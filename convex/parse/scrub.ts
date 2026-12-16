@@ -104,6 +104,8 @@ const MANEUVER_START = new RegExp(
     "(?:left|right|straight|through|thru|past|u-?turn|u|red|light|stop)(?![\\p{L}\\p{N}'’-])",
   "u",
 );
+// The same turn in any case, for a telling in capitals ("MAKING A LEFT").
+const MANEUVER_START_ANY_CASE = new RegExp(MANEUVER_START.source, "iu");
 
 const introductions = ["my name is", "my friend", "i'm", "i am"] as const;
 const relations = new Set([
@@ -170,8 +172,9 @@ const personFollowers = new Set(
 const subjectPronouns = new Set(["i", "we", "he", "she", "they", "you"]);
 
 // Verbs a person takes and a car, a sign or a plate does not, for a companion after "with".
+// "crossed" is not one: a car crosses too.
 const companionVerbs = new Set(
-  `walked walks crossed crosses said says told yelled screamed waved stepped`.trim().split(/\s+/u),
+  `walked walks said says told yelled screamed waved stepped`.trim().split(/\s+/u),
 );
 
 // A single word that is a vehicle model ("Camry was speeding") is not a name either.
@@ -723,16 +726,17 @@ export function scrub(
     // after "near" or "by" does not apply here.
     if (word.key === "with" && cueOnly[i + 1] && companionAfterWith(i + 1)) {
       // The name keeps its capitalized words after the second, up to four words, by the same
-      // rule as removeName ("with Frey Lee SMITH"). It stops at a person's verb or a pronoun
-      // ("WITH FREY SMITH AND WE CROSSED") and at a line break.
+      // rule as removeName ("with Frey Lee SMITH", across a line break too). It stops at a
+      // person's verb, a pronoun ("WITH FREY SMITH AND WE CROSSED") or a turn in any case
+      // ("with Roosevelt Smith MAKING a left").
       let last = i + 2;
       while (
         last - (i + 1) < 3 &&
         words[last + 1]?.spaced &&
-        sameLine(last, last + 1) &&
         !cornerWords.has(words[last + 1].key) &&
         !personFollowers.has(words[last + 1].key) &&
         !subjectPronouns.has(words[last + 1].key) &&
+        !maneuverAt(last + 1) &&
         nameCandidate(last + 1)
       ) {
         last++;
@@ -745,9 +749,13 @@ export function scrub(
     return !/[\n\r]/u.test(text.slice(words[a].end, words[b].start));
   }
 
+  function maneuverAt(j: number): boolean {
+    return MANEUVER_START_ANY_CASE.test(text.slice(words[j].start));
+  }
+
   // A person's verb that a car or a thing does not take, or "and" with a pronoun after it:
-  // "with Frey SMITH and we crossed", "with Barrett Horn walked". "turned" or "was" is not
-  // enough here ("A CAR WITH HALSTED PLATES TURNED LEFT").
+  // "with Frey SMITH and we crossed", "with Barrett Horn walked". "turned", "crossed" or "was"
+  // is not enough here ("A CAR WITH HALSTED PLATES CROSSED IN FRONT OF ME").
   function personOnlyNext(j: number): boolean {
     const word = words[j];
     if (!word?.spaced) return false;
@@ -759,23 +767,30 @@ export function scrub(
   }
 
   // The corner word at j, after "with", starts a companion's name when a name-like word follows
-  // it on the same line ("with Frey Smith", "with Halsted Grace crossed"). A capitalized word in
-  // capitals, an opening word or a vehicle model ("with Frey SMITH", "with Barrett Horn", "with
-  // Roosevelt Sierra") counts only before a verb only a person takes. A pronoun, a contraction
-  // like "I've", a context word ("Car", "Police") or a word with no such verb after it ("with
-  // UIC Police decals", "WITH HALSTED PLATES TURNED") keeps the place.
+  // it on the same line ("with Frey Smith", "with Halsted Grace crossed"). Any other capitalized
+  // word, in capitals, an opening word, a model or a context word ("with Frey SMITH", "with
+  // Barrett Horn", "with Roosevelt Sierra", "with Roosevelt Green"), counts only before a verb
+  // only a person takes. A pronoun, a contraction like "I've", a street suffix, a plate cue, a
+  // turn, or a word with no such verb after it ("with UIC Police decals", "WITH HALSTED PLATES
+  // CROSSED") keeps the place.
   function companionAfterWith(j: number): boolean {
     const second = words[j + 1];
     if (second === undefined || !second.spaced || !sameLine(j, j + 1)) return false;
     if (nameFollower(j + 1)) return true;
 
     return (
-      nameCandidate(j + 1) &&
+      available(second.start, second.end) &&
+      /^\p{L}[\p{L}\p{M}'’-]*$/u.test(second.raw) &&
+      isCapitalized(second) &&
       !cornerWords.has(second.key) &&
+      !streetSuffixes.has(second.key) &&
+      !fillerWords.has(second.key) &&
+      !plateCues.has(second.key) &&
       !subjectPronouns.has(second.key) &&
       second.key !== "it" &&
       !/^i'/u.test(second.key) &&
       !personFollowers.has(second.key) &&
+      !maneuverAt(j + 1) &&
       personOnlyNext(j + 2)
     );
   }

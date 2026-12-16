@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CORNER_LEXICONS, cornerLexicon } from "./corners";
+import { parseFinal } from "./grammar";
 import { FAULT_PHRASES, scrub, VEHICLE_MAKES, VEHICLE_MODELS } from "./scrub";
 import type { RemovedKind } from "./scrub";
 
@@ -626,6 +627,17 @@ describe("scrub", () => {
       "with Roosevelt Sierra walked across when a car turning left almost hit me",
       "Roosevelt Sierra",
     ],
+    // A surname that is also a context word or a make, before "and" with a pronoun.
+    [
+      "chi-halsted-roosevelt",
+      "with Roosevelt Green and we turned left onto Halsted.",
+      "Roosevelt Green",
+    ],
+    [
+      "chi-halsted-roosevelt",
+      "with Roosevelt Ford and we turned left onto Halsted.",
+      "Roosevelt Ford",
+    ],
   ])("removes a companion named after 'with' at %s: %s", (slug, rest, name) => {
     const input = `I was walking ${rest}`;
     expect(removedText(input, { corner: lexiconOf(slug) })).toEqual({
@@ -646,6 +658,10 @@ describe("scrub", () => {
       "At the junction with Halsted I've got the walk signal and a car turns left onto Roosevelt",
     ],
     ["chi-halsted-roosevelt", "At the junction with Halsted WE crossed and a car turned left"],
+    // A plate cue, or "crossed", which a car does too, keeps the street.
+    ["chi-halsted-roosevelt", "A CAR WITH HALSTED PLATES CROSSED IN FRONT OF ME AND TURNED LEFT."],
+    // A make with a car's verb after it keeps the street.
+    ["chi-halsted-roosevelt", "a car with Halsted Ford turned left onto Roosevelt"],
   ])("keeps the corner's place after 'with' at %s: %s", (slug, input) => {
     expect(scrub(input, { corner: lexiconOf(slug) })).toEqual({ kept: input, removed: [] });
   });
@@ -659,6 +675,28 @@ describe("scrub", () => {
       expect(kept).toBe(input.replace("\n", " "));
     },
   );
+
+  it("removes a companion's name across a line break inside it", () => {
+    const input = "I was biking with Roosevelt James\nSmith and we turned left onto Halsted.";
+    expect(removedText(input, { corner: lexiconOf("chi-halsted-roosevelt") })).toEqual({
+      kept: "I was biking with [name] and we turned left onto Halsted.",
+      removed: [["name", "Roosevelt James\nSmith"]],
+    });
+  });
+
+  it("ends a companion's name before a turn in any case, so the turn still reads", () => {
+    const corner = lexiconOf("chi-halsted-roosevelt");
+    const input = "I was riding with Roosevelt Smith MAKING a left onto Halsted.";
+    const { kept } = scrub(input, { corner });
+
+    expect(kept).toBe("I was riding with [name] MAKING a left onto Halsted.");
+    const read = (text: string) => {
+      const result = parseFinal(text, corner);
+      return result.kind === "refusal" ? result.reason : result.movement;
+    };
+    expect(read(input)).not.toBe("NO_MOVEMENT");
+    expect(read(kept)).toBe(read(input));
+  });
 
   it("reads every word of an all-capitals telling with the same rule", () => {
     const corner = lexiconOf("ga-chastain-frey");
