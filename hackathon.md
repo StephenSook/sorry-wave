@@ -13,7 +13,7 @@
 - **Auth:** none
 - **AI models:** none
 - **Started:** 2026-12-15T19:27:23Z
-- **Last updated:** 2026-12-16T06:48:40Z
+- **Last updated:** 2026-12-16T06:51:09Z
 
 ## Partner evidence
 
@@ -22,6 +22,9 @@
 - **Entire:** coding sessions are recorded as checkpoints in a separate private repository; public commits carry an `Entire-Checkpoint` id (`.entire/settings.json`)
 
 ## Log
+
+### 2026-12-16 - every action pinned by commit SHA
+All 23 `uses:` lines in the three workflows now name a full commit SHA with the tag kept as a comment (`actions/checkout`, `actions/setup-node` and `actions/upload-artifact` at v7, `gitleaks/gitleaks-action` at v3), each resolved through the GitHub API and confirmed to exist, so a moved tag cannot change what CI runs. `scripts/check-workflows.mjs` now fails on any `uses:`, in a step or at job level, that is not a local `./` path or `owner/repo[/path]@` 40 lowercase hex characters, and fails when it finds no `uses:` at all (6 new selftest cases; each of 7 rule mutations is caught by its own case, and a short SHA planted in `live.yml` fails the real run).
 
 ### 2026-12-16 - every vendor a page names is called by the code
 `scripts/check-claims.mjs` now also reads every judge-facing surface (`README.md`, this file, `docs/`, `index.html` and the app's `.tsx` copy) for 32 vendor and model names, matched without case and only as whole words, and fails when a name has no import, API host, CLI call or model id in `src/`, `convex/`, `kernel/` or `scripts/deploy.sh`. A mention that is not a product claim needs a written exception naming its file, an exact phrase and a reason; the 10 exceptions today cover the dev tool that records coding sessions and the five vendors the README lists as considered and not used. The check also fails when it scans fewer than 4 surfaces or finds no name at all (7 planted violations in the selftest; each of 11 rule mutations is caught by its own case, and 2 violations planted in real files fail the real run).

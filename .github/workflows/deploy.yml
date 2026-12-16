@@ -43,7 +43,7 @@ jobs:
       name: production
       url: https://moonlit-salmon-276.convex.site
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
       - name: Skip when a newer commit is already on main
@@ -61,7 +61,7 @@ jobs:
             echo "deploy=false" >> "$GITHUB_OUTPUT"
             echo "Not deploying $SHA: main is now at $tip, whose own CI run deploys it." | tee -a "$GITHUB_STEP_SUMMARY"
           fi
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         if: steps.fresh.outputs.deploy == 'true'
         with:
           node-version-file: .nvmrc

@@ -11,6 +11,9 @@
 //    runner's user 1001. No step runs `playwright install`:
 //    the image already holds the browsers and their system packages, so no apt mirror is
 //    on the path (an apt mirror 403 once failed a green tree on main).
+// 5. Every `uses:` (a step's action or a job's reusable workflow) is a local
+//    ./ path or owner/repo[/path]@<40 lowercase hex>: a full commit SHA, so a
+//    moved or hijacked tag cannot change what runs. Keep the tag as a comment.
 // The production environment itself releases its secrets only to main; that
 // rule lives in the repository settings, outside these files.
 // Usage: node scripts/check-workflows.mjs [--selftest]
@@ -33,6 +36,14 @@ const BROWSER_STEP =
   /\bnpm run(?:-script)? e2e(?::live)?\b|\bplaywright test\b|scripts\/deploy\.sh/;
 const INSTALL_STEP = /\bplaywright install\b/;
 const RUNNER_UID = "1001";
+const PINNED_USES = /^(?:\.\/\S+|[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(?:\/[^@\s]+)?@[0-9a-f]{40})$/;
+
+/** Every `uses:` value in a job: the job's own reusable workflow and each step's action. */
+function usesValues(job) {
+  const values = job.uses === undefined ? [] : [job.uses];
+  for (const step of job.steps ?? []) if (step?.uses !== undefined) values.push(step.uses);
+  return values.map(String);
+}
 
 /** The values of every --user / -u flag in a container's docker options. */
 function userFlags(options) {
@@ -115,6 +126,7 @@ export function checkWorkflows(dir, { playwrightVersion } = {}) {
   if (!files.includes(DEPLOY_FILE)) problems.push(`${DEPLOY_FILE} is missing`);
 
   let ciFound = false;
+  let usesChecked = 0;
   const images = new Set();
   for (const file of files) {
     const text = readFileSync(join(dir, file), "utf8");
@@ -138,6 +150,15 @@ export function checkWorkflows(dir, { playwrightVersion } = {}) {
     if (jobs.length === 0) problems.push(`${file}: has no jobs`);
     for (const [id, job] of jobs) {
       problems.push(...browserProblems(file, id, job, playwrightVersion, images));
+      for (const uses of usesValues(job)) {
+        usesChecked += 1;
+        if (!PINNED_USES.test(uses)) {
+          problems.push(
+            `${file}: job ${id} uses ${uses}; pin it as owner/repo@<full 40-character commit SHA>` +
+              " (resolve the tag with gh api) or use a local ./ path",
+          );
+        }
+      }
     }
 
     if (file !== DEPLOY_FILE) {
@@ -187,9 +208,12 @@ export function checkWorkflows(dir, { playwrightVersion } = {}) {
     problems.push(`browser jobs use ${images.size} different Playwright images; pin one digest`);
   }
   if (!ciFound) problems.push(`no workflow is named ${CI_NAME}, so ${DEPLOY_FILE} would never run`);
+  if (usesChecked === 0)
+    problems.push("no uses: found in any workflow, so the pin check proved nothing");
   return problems;
 }
 
+const PINNED_CHECKOUT = `actions/checkout@${"0123456789abcdef".repeat(2)}01234567 # v7`;
 const GOOD_CI = `name: CI
 on:
   push:
@@ -198,6 +222,7 @@ jobs:
   unit:
     runs-on: ubuntu-24.04
     steps:
+      - uses: ${PINNED_CHECKOUT}
       - run: npm test
 `;
 const GOOD_LIVE = `name: Live
@@ -368,6 +393,44 @@ function selftest() {
       },
       false,
     ],
+    [
+      "a tag-only uses fails",
+      { "ci.yml": GOOD_CI.replace(PINNED_CHECKOUT, "actions/checkout@v7") },
+      false,
+    ],
+    [
+      "a short commit SHA fails",
+      { "ci.yml": GOOD_CI.replace(PINNED_CHECKOUT, "actions/checkout@0123456 # v7") },
+      false,
+    ],
+    [
+      "an uppercase commit SHA fails",
+      { "ci.yml": GOOD_CI.replace(PINNED_CHECKOUT, PINNED_CHECKOUT.toUpperCase()) },
+      false,
+    ],
+    [
+      "a tag-only reusable workflow at job level fails",
+      {
+        "ci.yml": `${GOOD_CI}  shared:\n    uses: octo/flows/.github/workflows/x.yml@main\n`,
+      },
+      false,
+    ],
+    [
+      "a pinned action in a sub-path and a local action pass",
+      {
+        "ci.yml": GOOD_CI.replace(
+          "- run: npm test",
+          `- uses: github/codeql-action/init@${"f".repeat(40)} # v4\n` +
+            "      - uses: ./.github/actions/setup\n      - run: npm test",
+        ),
+      },
+      true,
+    ],
+    [
+      "a set with no uses at all fails the pin floor",
+      { "ci.yml": GOOD_CI.replace(`      - uses: ${PINNED_CHECKOUT}\n`, "") },
+      false,
+    ],
   ];
   let failed = 0;
   for (const [label, overrides, shouldPass] of cases) {
@@ -410,4 +473,5 @@ if (process.argv.includes("--selftest")) {
   }
   console.log("check-workflows: deploy secrets reach only the main-branch deploy after green CI.");
   console.log("check-workflows: every browser job runs in the locked Playwright image.");
+  console.log("check-workflows: every action and reusable workflow is pinned by commit SHA.");
 }
