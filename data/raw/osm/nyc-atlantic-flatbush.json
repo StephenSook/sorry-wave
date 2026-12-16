@@ -1,0 +1,5956 @@
+{
+  "version": 0.6,
+  "generator": "Overpass API 0.7.62.11 87bfad18",
+  "osm3s": {
+    "timestamp_osm_base": "2026-12-16T04:31:36Z",
+    "copyright": "The data included in this document is from www.openstreetmap.org. The data is made available under ODbL."
+  },
+  "elements": [
+
+{
+  "type": "way",
+  "id": 5675915,
+  "bounds": {
+    "minlat": 40.6851998,
+    "minlon": -73.9779385,
+    "maxlat": 40.6898091,
+    "maxlon": -73.9770254
+  },
+  "nodes": [
+    42471615,
+    5832506890,
+    5780018171,
+    42464856,
+    5780018162,
+    5832506894,
+    42471617,
+    9912032665,
+    7396931483,
+    7067040746,
+    42471620
+  ],
+  "geometry": [
+    { "lat": 40.6898091, "lon": -73.9779385 },
+    { "lat": 40.6897312, "lon": -73.9779233 },
+    { "lat": 40.6876444, "lon": -73.9775184 },
+    { "lat": 40.6875345, "lon": -73.9774945 },
+    { "lat": 40.6874433, "lon": -73.9774783 },
+    { "lat": 40.6870084, "lon": -73.9773803 },
+    { "lat": 40.6869179, "lon": -73.9773625 },
+    { "lat": 40.6868290, "lon": -73.9773451 },
+    { "lat": 40.6866148, "lon": -73.9773031 },
+    { "lat": 40.6852828, "lon": -73.9770417 },
+    { "lat": 40.6851998, "lon": -73.9770254 }
+  ],
+  "tags": {
+    "cycleway:both": "no",
+    "highway": "residential",
+    "name": "Saint Felix Street",
+    "oneway": "yes",
+    "sidewalk": "separate",
+    "surface": "asphalt",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Kings, NY",
+    "tiger:name_base": "St Felix",
+    "tiger:name_type": "St",
+    "tiger:reviewed": "no",
+    "tiger:zip_left": "11217",
+    "tiger:zip_right": "11217"
+  }
+},
+{
+  "type": "way",
+  "id": 5677841,
+  "bounds": {
+    "minlat": 40.6834642,
+    "minlon": -73.9759990,
+    "maxlat": 40.6835797,
+    "maxlon": -73.9759521
+  },
+  "nodes": [
+    42465230,
+    11162133991
+  ],
+  "geometry": [
+    { "lat": 40.6834642, "lon": -73.9759990 },
+    { "lat": 40.6835797, "lon": -73.9759521 }
+  ],
+  "tags": {
+    "access": "no",
+    "highway": "unclassified",
+    "lanes": "2",
+    "maxspeed": "25 mph",
+    "name": "Fort Greene Place",
+    "oneway": "no",
+    "sidewalk:both": "separate",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 5682164,
+  "bounds": {
+    "minlat": 40.6851998,
+    "minlon": -73.9770254,
+    "maxlat": 40.6855032,
+    "maxlon": -73.9742794
+  },
+  "nodes": [
+    42471620,
+    7067040748,
+    7067082978,
+    42490936,
+    7067082976,
+    10259714075,
+    42528730,
+    10259714074,
+    7067040740,
+    42537496
+  ],
+  "geometry": [
+    { "lat": 40.6851998, "lon": -73.9770254 },
+    { "lat": 40.6852075, "lon": -73.9769579 },
+    { "lat": 40.6852832, "lon": -73.9762942 },
+    { "lat": 40.6852938, "lon": -73.9762006 },
+    { "lat": 40.6853035, "lon": -73.9761161 },
+    { "lat": 40.6853924, "lon": -73.9753356 },
+    { "lat": 40.6854029, "lon": -73.9752440 },
+    { "lat": 40.6854128, "lon": -73.9751567 },
+    { "lat": 40.6855021, "lon": -73.9743738 },
+    { "lat": 40.6855032, "lon": -73.9742794 }
+  ],
+  "tags": {
+    "cycleway:both": "no",
+    "highway": "residential",
+    "name": "Hanson Place",
+    "sidewalk:both": "separate",
+    "surface": "asphalt",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Kings, NY",
+    "tiger:name_base": "Hanson",
+    "tiger:name_type": "Pl"
+  }
+},
+{
+  "type": "way",
+  "id": 5682175,
+  "bounds": {
+    "minlat": 40.6831018,
+    "minlon": -73.9787032,
+    "maxlat": 40.6837521,
+    "maxlon": -73.9768873
+  },
+  "nodes": [
+    13894504121,
+    9897510948,
+    4207738549,
+    5864344088,
+    4487203993,
+    9897510962,
+    42521121
+  ],
+  "geometry": [
+    { "lat": 40.6831625, "lon": -73.9768873 },
+    { "lat": 40.6831241, "lon": -73.9769266 },
+    { "lat": 40.6831079, "lon": -73.9769835 },
+    { "lat": 40.6831018, "lon": -73.9770379 },
+    { "lat": 40.6834793, "lon": -73.9780059 },
+    { "lat": 40.6837044, "lon": -73.9785876 },
+    { "lat": 40.6837521, "lon": -73.9787032 }
+  ],
+  "tags": {
+    "cycleway:both": "no",
+    "highway": "residential",
+    "lane_markings": "no",
+    "name": "Pacific Street",
+    "oneway": "yes",
+    "parking:both": "lane",
+    "parking:both:orientation": "parallel",
+    "sidewalk": "separate",
+    "surface": "asphalt",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Kings, NY",
+    "tiger:name_base": "Pacific",
+    "tiger:name_type": "St",
+    "tiger:reviewed": "no",
+    "tiger:zip_left": "11217",
+    "tiger:zip_right": "11217"
+  }
+},
+{
+  "type": "way",
+  "id": 23334090,
+  "bounds": {
+    "minlat": 40.6832082,
+    "minlon": -73.9773684,
+    "maxlat": 40.6840241,
+    "maxlon": -73.9768380
+  },
+  "nodes": [
+    4487203991,
+    14323672741,
+    4207738550,
+    11162133989,
+    11162133988,
+    11162133987,
+    42491613
+  ],
+  "geometry": [
+    { "lat": 40.6832082, "lon": -73.9768380 },
+    { "lat": 40.6832298, "lon": -73.9768534 },
+    { "lat": 40.6834598, "lon": -73.9770179 },
+    { "lat": 40.6837617, "lon": -73.9772561 },
+    { "lat": 40.6838019, "lon": -73.9772862 },
+    { "lat": 40.6838687, "lon": -73.9773339 },
+    { "lat": 40.6840241, "lon": -73.9773684 }
+  ],
+  "tags": {
+    "bus": "yes",
+    "highway": "busway",
+    "lanes": "2",
+    "maxspeed": "25 mph",
+    "name": "Flatbush Avenue",
+    "oneway": "no",
+    "surface": "asphalt",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Kings, NY",
+    "tiger:name_base": "Flatbush",
+    "tiger:name_type": "Ave",
+    "wikidata": "Q5457870",
+    "wikipedia": "en:Flatbush Avenue"
+  }
+},
+{
+  "type": "way",
+  "id": 123001160,
+  "bounds": {
+    "minlat": 40.6844259,
+    "minlon": -73.9783923,
+    "maxlat": 40.6848845,
+    "maxlon": -73.9780610
+  },
+  "nodes": [
+    1372888639,
+    11162168312,
+    11162168311,
+    9715681865,
+    9912032706,
+    1372888911
+  ],
+  "geometry": [
+    { "lat": 40.6848845, "lon": -73.9780610 },
+    { "lat": 40.6848416, "lon": -73.9780988 },
+    { "lat": 40.6848006, "lon": -73.9781316 },
+    { "lat": 40.6847729, "lon": -73.9781523 },
+    { "lat": 40.6845236, "lon": -73.9783237 },
+    { "lat": 40.6844259, "lon": -73.9783923 }
+  ],
+  "tags": {
+    "cycleway:left": "separate",
+    "cycleway:right": "lane",
+    "cycleway:right:oneway": "yes",
+    "hgv": "local",
+    "highway": "primary",
+    "lanes": "2",
+    "maxspeed": "25 mph",
+    "name": "4th Avenue",
+    "oneway": "yes",
+    "sidewalk:both": "separate",
+    "surface": "asphalt",
+    "turn:lanes": "left;through|through;right",
+    "wikidata": "Q5476000",
+    "wikipedia": "en:Fourth Avenue (Brooklyn)"
+  }
+},
+{
+  "type": "way",
+  "id": 145079213,
+  "bounds": {
+    "minlat": 40.6837888,
+    "minlon": -73.9811330,
+    "maxlat": 40.6846890,
+    "maxlon": -73.9788027
+  },
+  "nodes": [
+    1372888533,
+    9897510965,
+    3727112164,
+    10764005184,
+    42466282
+  ],
+  "geometry": [
+    { "lat": 40.6837888, "lon": -73.9788027 },
+    { "lat": 40.6838324, "lon": -73.9789158 },
+    { "lat": 40.6841217, "lon": -73.9796661 },
+    { "lat": 40.6846549, "lon": -73.9810448 },
+    { "lat": 40.6846890, "lon": -73.9811330 }
+  ],
+  "tags": {
+    "cycleway:right": "no",
+    "highway": "residential",
+    "lane_markings": "no",
+    "name": "Pacific Street",
+    "oneway": "yes",
+    "parking:lane:both": "parallel",
+    "parking:lane:both:parallel": "on_street",
+    "sidewalk:both": "separate",
+    "surface": "asphalt",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Kings, NY",
+    "tiger:name_base": "Pacific",
+    "tiger:name_type": "St",
+    "tiger:reviewed": "no",
+    "tiger:zip_left": "11217",
+    "tiger:zip_right": "11217"
+  }
+},
+{
+  "type": "way",
+  "id": 221731899,
+  "bounds": {
+    "minlat": 40.6852155,
+    "minlon": -73.9784499,
+    "maxlat": 40.6854586,
+    "maxlon": -73.9782943
+  },
+  "nodes": [
+    13107903578,
+    14103584409,
+    11162168313,
+    42491608
+  ],
+  "geometry": [
+    { "lat": 40.6854586, "lon": -73.9784499 },
+    { "lat": 40.6853927, "lon": -73.9784074 },
+    { "lat": 40.6853153, "lon": -73.9783575 },
+    { "lat": 40.6852155, "lon": -73.9782943 }
+  ],
+  "tags": {
+    "access:lanes:backward": "no|yes|yes",
+    "access:lanes:forward": "no|yes|yes",
+    "bus:lanes:backward": "designated|yes|yes",
+    "bus:lanes:forward": "designated|yes|yes",
+    "cyclerating": "5",
+    "cycleway:both": "no",
+    "hgv": "designated",
+    "highway": "primary",
+    "lanes": "6",
+    "lanes:bus": "2",
+    "maxspeed": "25 mph",
+    "name": "Flatbush Avenue",
+    "oneway": "no",
+    "sidewalk:both": "separate",
+    "surface": "asphalt",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Kings, NY",
+    "tiger:name_base": "Flatbush",
+    "tiger:name_type": "Ave",
+    "turn:lanes:forward": "|through|right",
+    "wikidata": "Q5457870",
+    "wikipedia": "en:Flatbush Avenue"
+  }
+},
+{
+  "type": "way",
+  "id": 221759331,
+  "bounds": {
+    "minlat": 40.6841088,
+    "minlon": -73.9783923,
+    "maxlat": 40.6844259,
+    "maxlon": -73.9775942
+  },
+  "nodes": [
+    1372888911,
+    42484806,
+    9912032707,
+    11162133984,
+    11162133983,
+    11162133982,
+    13894504136
+  ],
+  "geometry": [
+    { "lat": 40.6844259, "lon": -73.9783923 },
+    { "lat": 40.6843811, "lon": -73.9782849 },
+    { "lat": 40.6843523, "lon": -73.9782141 },
+    { "lat": 40.6842848, "lon": -73.9780516 },
+    { "lat": 40.6841955, "lon": -73.9778197 },
+    { "lat": 40.6841574, "lon": -73.9777212 },
+    { "lat": 40.6841088, "lon": -73.9775942 }
+  ],
+  "tags": {
+    "cycleway": "no",
+    "hgv": "designated",
+    "highway": "primary",
+    "lanes": "5",
+    "lanes:backward": "2",
+    "lanes:forward": "3",
+    "maxspeed": "25 mph",
+    "name": "Atlantic Avenue",
+    "oneway": "no",
+    "sidewalk:both": "separate",
+    "surface": "asphalt",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Kings, NY",
+    "tiger:name_base": "Atlantic",
+    "tiger:name_type": "Ave",
+    "tiger:zip_left": "11208",
+    "tiger:zip_right": "11208",
+    "turn:lanes:backward": "through|through",
+    "turn:lanes:forward": "through|through|right",
+    "wikidata": "Q2891409",
+    "wikipedia": "en:Atlantic Avenue (New York City)"
+  }
+},
+{
+  "type": "way",
+  "id": 221759332,
+  "bounds": {
+    "minlat": 40.6832449,
+    "minlon": -73.9791637,
+    "maxlat": 40.6837888,
+    "maxlon": -73.9788027
+  },
+  "nodes": [
+    1372888533,
+    9897510960,
+    9947418373
+  ],
+  "geometry": [
+    { "lat": 40.6837888, "lon": -73.9788027 },
+    { "lat": 40.6837266, "lon": -73.9788440 },
+    { "lat": 40.6832449, "lon": -73.9791637 }
+  ],
+  "tags": {
+    "cycleway:right": "lane",
+    "hgv": "local",
+    "highway": "primary",
+    "lanes": "2",
+    "lit": "yes",
+    "maxspeed": "25 mph",
+    "name": "4th Avenue",
+    "oneway": "yes",
+    "sidewalk:left": "no",
+    "sidewalk:right": "separate",
+    "surface": "asphalt",
+    "wikidata": "Q5476000",
+    "wikipedia": "en:Fourth Avenue (Brooklyn)"
+  }
+},
+{
+  "type": "way",
+  "id": 420880042,
+  "bounds": {
+    "minlat": 40.6828121,
+    "minlon": -73.9768380,
+    "maxlat": 40.6832082,
+    "maxlon": -73.9765526
+  },
+  "nodes": [
+    4207738548,
+    11201597513,
+    9897510949,
+    4487203991
+  ],
+  "geometry": [
+    { "lat": 40.6828121, "lon": -73.9765526 },
+    { "lat": 40.6829733, "lon": -73.9766705 },
+    { "lat": 40.6830671, "lon": -73.9767375 },
+    { "lat": 40.6832082, "lon": -73.9768380 }
+  ],
+  "tags": {
+    "bus": "yes",
+    "highway": "busway",
+    "lanes": "2",
+    "maxspeed": "25 mph",
+    "name": "Flatbush Avenue",
+    "oneway": "no",
+    "surface": "asphalt",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Kings, NY",
+    "tiger:name_base": "Flatbush",
+    "tiger:name_type": "Ave",
+    "wikidata": "Q5457870",
+    "wikipedia": "en:Flatbush Avenue"
+  }
+},
+{
+  "type": "way",
+  "id": 420880631,
+  "bounds": {
+    "minlat": 40.6837484,
+    "minlon": -73.9773684,
+    "maxlat": 40.6840241,
+    "maxlon": -73.9766631
+  },
+  "nodes": [
+    4207744354,
+    11162133978,
+    11162133977,
+    42491613
+  ],
+  "geometry": [
+    { "lat": 40.6837484, "lon": -73.9766631 },
+    { "lat": 40.6839193, "lon": -73.9771023 },
+    { "lat": 40.6839559, "lon": -73.9771965 },
+    { "lat": 40.6840241, "lon": -73.9773684 }
+  ],
+  "tags": {
+    "cycleway": "no",
+    "hgv": "designated",
+    "highway": "primary",
+    "lanes": "5",
+    "lanes:forward": "3",
+    "maxspeed": "25 mph",
+    "name": "Atlantic Avenue",
+    "oneway": "no",
+    "sidewalk:both": "separate",
+    "surface": "asphalt",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Kings, NY",
+    "tiger:name_base": "Atlantic",
+    "tiger:name_type": "Ave",
+    "tiger:reviewed": "yes",
+    "tiger:zip_left": "11208",
+    "tiger:zip_right": "11208",
+    "turn:lanes:forward": "through|through|right",
+    "wikidata": "Q2891409",
+    "wikipedia": "en:Atlantic Avenue (New York City)"
+  }
+},
+{
+  "type": "way",
+  "id": 420880633,
+  "bounds": {
+    "minlat": 40.6846302,
+    "minlon": -73.9803685,
+    "maxlat": 40.6852009,
+    "maxlon": -73.9789114
+  },
+  "nodes": [
+    4207744356,
+    11162168310
+  ],
+  "geometry": [
+    { "lat": 40.6852009, "lon": -73.9803685 },
+    { "lat": 40.6846302, "lon": -73.9789114 }
+  ],
+  "tags": {
+    "cycleway:both": "no",
+    "hgv": "designated",
+    "highway": "primary",
+    "lanes": "4",
+    "lanes:backward": "2",
+    "lanes:forward": "2",
+    "maxspeed": "25 mph",
+    "name": "Atlantic Avenue",
+    "oneway": "no",
+    "parking:lane:both": "parallel",
+    "parking:lane:both:parallel": "on_street",
+    "sidewalk:both": "separate",
+    "surface": "asphalt",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Kings, NY",
+    "tiger:name_base": "Atlantic",
+    "tiger:name_type": "Ave",
+    "tiger:reviewed": "yes",
+    "tiger:zip_left": "11208",
+    "tiger:zip_right": "11208",
+    "wikidata": "Q2891409",
+    "wikipedia": "en:Atlantic Avenue (New York City)"
+  }
+},
+{
+  "type": "way",
+  "id": 420883000,
+  "bounds": {
+    "minlat": 40.6834450,
+    "minlon": -73.9788829,
+    "maxlat": 40.6837521,
+    "maxlon": -73.9787032
+  },
+  "nodes": [
+    4207763066,
+    9897510961,
+    42521121
+  ],
+  "geometry": [
+    { "lat": 40.6834450, "lon": -73.9788829 },
+    { "lat": 40.6836876, "lon": -73.9787387 },
+    { "lat": 40.6837521, "lon": -73.9787032 }
+  ],
+  "tags": {
+    "cycleway:right": "track",
+    "cycleway:right:oneway": "yes",
+    "hgv": "local",
+    "highway": "primary",
+    "lanes": "3",
+    "maxspeed": "25 mph",
+    "name": "4th Avenue",
+    "oneway": "yes",
+    "sidewalk:left": "no",
+    "sidewalk:right": "separate",
+    "surface": "asphalt",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Kings, NY",
+    "tiger:name_base": "4th",
+    "tiger:name_type": "Ave",
+    "tiger:zip_left": "11209",
+    "tiger:zip_right": "11209",
+    "turn:lanes": "left|through|through",
+    "wikidata": "Q5476000",
+    "wikipedia": "en:Fourth Avenue (Brooklyn)"
+  }
+},
+{
+  "type": "way",
+  "id": 420883002,
+  "bounds": {
+    "minlat": 40.6837888,
+    "minlon": -73.9788027,
+    "maxlat": 40.6844259,
+    "maxlon": -73.9783923
+  },
+  "nodes": [
+    1372888911,
+    9912032704,
+    4207763070,
+    9897510963,
+    1372888533
+  ],
+  "geometry": [
+    { "lat": 40.6844259, "lon": -73.9783923 },
+    { "lat": 40.6843278, "lon": -73.9784669 },
+    { "lat": 40.6839996, "lon": -73.9786831 },
+    { "lat": 40.6838516, "lon": -73.9787798 },
+    { "lat": 40.6837888, "lon": -73.9788027 }
+  ],
+  "tags": {
+    "cycleway:right": "track",
+    "cycleway:right:oneway": "yes",
+    "cycleway:right:separation": "jersey_barrier",
+    "hgv": "local",
+    "highway": "primary",
+    "lanes": "2",
+    "maxspeed": "25 mph",
+    "name": "4th Avenue",
+    "oneway": "yes",
+    "sidewalk:left": "no",
+    "sidewalk:right": "separate",
+    "surface": "asphalt",
+    "wikidata": "Q5476000",
+    "wikipedia": "en:Fourth Avenue (Brooklyn)"
+  }
+},
+{
+  "type": "way",
+  "id": 420883003,
+  "bounds": {
+    "minlat": 40.6837521,
+    "minlon": -73.9787032,
+    "maxlat": 40.6843811,
+    "maxlon": -73.9782849
+  },
+  "nodes": [
+    42521121,
+    9897510964,
+    4207763071,
+    9912032703,
+    42484806
+  ],
+  "geometry": [
+    { "lat": 40.6837521, "lon": -73.9787032 },
+    { "lat": 40.6838102, "lon": -73.9786722 },
+    { "lat": 40.6840481, "lon": -73.9785076 },
+    { "lat": 40.6842734, "lon": -73.9783563 },
+    { "lat": 40.6843811, "lon": -73.9782849 }
+  ],
+  "tags": {
+    "cycleway:right": "track",
+    "cycleway:right:oneway": "yes",
+    "cycleway:right:separation": "flex_post",
+    "hgv": "local",
+    "highway": "primary",
+    "lanes": "3",
+    "maxspeed": "25 mph",
+    "name": "4th Avenue",
+    "oneway": "yes",
+    "sidewalk:left": "no",
+    "sidewalk:right": "separate",
+    "surface": "asphalt",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Kings, NY",
+    "tiger:name_base": "4th",
+    "tiger:name_type": "Ave",
+    "tiger:zip_left": "11209",
+    "tiger:zip_right": "11209",
+    "turn:lanes": "left|left;right|right",
+    "wikidata": "Q5476000",
+    "wikipedia": "en:Fourth Avenue (Brooklyn)"
+  }
+},
+{
+  "type": "way",
+  "id": 420883013,
+  "bounds": {
+    "minlat": 40.6831482,
+    "minlon": -73.9759521,
+    "maxlat": 40.6835797,
+    "maxlon": -73.9737895
+  },
+  "nodes": [
+    42477215,
+    9912249264,
+    4207763064,
+    11162133994,
+    11162133993,
+    11162133996,
+    11162133995,
+    11162133997,
+    4207763069,
+    11162134002,
+    11162133991
+  ],
+  "geometry": [
+    { "lat": 40.6831482, "lon": -73.9737895 },
+    { "lat": 40.6831785, "lon": -73.9739371 },
+    { "lat": 40.6832497, "lon": -73.9742842 },
+    { "lat": 40.6832741, "lon": -73.9744179 },
+    { "lat": 40.6832980, "lon": -73.9745608 },
+    { "lat": 40.6833223, "lon": -73.9747049 },
+    { "lat": 40.6833473, "lon": -73.9748416 },
+    { "lat": 40.6833764, "lon": -73.9749833 },
+    { "lat": 40.6835553, "lon": -73.9758392 },
+    { "lat": 40.6835642, "lon": -73.9758830 },
+    { "lat": 40.6835797, "lon": -73.9759521 }
+  ],
+  "tags": {
+    "cycleway:both": "no",
+    "hgv": "designated",
+    "highway": "primary",
+    "lanes": "3",
+    "maxspeed": "25 mph",
+    "name": "Atlantic Avenue",
+    "oneway": "yes",
+    "parking:lane:right": "parallel",
+    "parking:lane:right:parallel": "on_street",
+    "sidewalk:left": "no",
+    "sidewalk:right": "separate",
+    "surface": "asphalt",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Kings, NY",
+    "tiger:name_base": "Atlantic",
+    "tiger:name_type": "Ave",
+    "tiger:reviewed": "yes",
+    "tiger:zip_left": "11208",
+    "tiger:zip_right": "11208",
+    "wikidata": "Q2891409",
+    "wikipedia": "en:Atlantic Avenue (New York City)"
+  }
+},
+{
+  "type": "way",
+  "id": 451915583,
+  "bounds": {
+    "minlat": 40.6832031,
+    "minlon": -73.9766309,
+    "maxlat": 40.6834109,
+    "maxlon": -73.9761575
+  },
+  "nodes": [
+    10046631390,
+    14310023020,
+    9897530732
+  ],
+  "geometry": [
+    { "lat": 40.6832031, "lon": -73.9766309 },
+    { "lat": 40.6833089, "lon": -73.9763900 },
+    { "lat": 40.6834109, "lon": -73.9761575 }
+  ],
+  "tags": {
+    "highway": "footway",
+    "surface": "paving_stones"
+  }
+},
+{
+  "type": "way",
+  "id": 451915584,
+  "bounds": {
+    "minlat": 40.6834793,
+    "minlon": -73.9780059,
+    "maxlat": 40.6839493,
+    "maxlon": -73.9776972
+  },
+  "nodes": [
+    4487203993,
+    9897510959,
+    4487203994
+  ],
+  "geometry": [
+    { "lat": 40.6834793, "lon": -73.9780059 },
+    { "lat": 40.6835299, "lon": -73.9779727 },
+    { "lat": 40.6839493, "lon": -73.9776972 }
+  ],
+  "tags": {
+    "highway": "service",
+    "sidewalk": "both"
+  }
+},
+{
+  "type": "way",
+  "id": 451915586,
+  "bounds": {
+    "minlat": 40.6844789,
+    "minlon": -73.9782231,
+    "maxlat": 40.6846970,
+    "maxlon": -73.9780982
+  },
+  "nodes": [
+    10259709513,
+    10665942185,
+    7951732973
+  ],
+  "geometry": [
+    { "lat": 40.6844789, "lon": -73.9782231 },
+    { "lat": 40.6846555, "lon": -73.9781198 },
+    { "lat": 40.6846970, "lon": -73.9780982 }
+  ],
+  "tags": {
+    "bicycle": "designated",
+    "footway": "sidewalk",
+    "highway": "footway",
+    "name": "Times Plaza",
+    "oneway": "yes",
+    "oneway:foot": "no",
+    "segregated": "no",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 510502202,
+  "bounds": {
+    "minlat": 40.6833619,
+    "minlon": -73.9767035,
+    "maxlat": 40.6834376,
+    "maxlon": -73.9766030
+  },
+  "nodes": [
+    4995007878,
+    4995007877
+  ],
+  "geometry": [
+    { "lat": 40.6834376, "lon": -73.9767035 },
+    { "lat": 40.6833619, "lon": -73.9766030 }
+  ],
+  "tags": {
+    "highway": "steps",
+    "indoor": "yes",
+    "layer": "-1",
+    "level": "-1;0",
+    "location": "underground",
+    "tunnel": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 510502203,
+  "bounds": {
+    "minlat": 40.6833747,
+    "minlon": -73.9767004,
+    "maxlat": 40.6834559,
+    "maxlon": -73.9765891
+  },
+  "nodes": [
+    4995007880,
+    4995007879
+  ],
+  "geometry": [
+    { "lat": 40.6834559, "lon": -73.9767004 },
+    { "lat": 40.6833747, "lon": -73.9765891 }
+  ],
+  "tags": {
+    "highway": "steps",
+    "indoor": "yes",
+    "layer": "-1",
+    "level": "-1;0",
+    "location": "underground",
+    "tunnel": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 510502204,
+  "bounds": {
+    "minlat": 40.6833894,
+    "minlon": -73.9766823,
+    "maxlat": 40.6834784,
+    "maxlon": -73.9765601
+  },
+  "nodes": [
+    4995007882,
+    4995007881
+  ],
+  "geometry": [
+    { "lat": 40.6834784, "lon": -73.9766823 },
+    { "lat": 40.6833894, "lon": -73.9765601 }
+  ],
+  "tags": {
+    "highway": "steps",
+    "indoor": "yes",
+    "layer": "-1",
+    "level": "-1;0",
+    "location": "underground",
+    "tunnel": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 510502205,
+  "bounds": {
+    "minlat": 40.6834106,
+    "minlon": -73.9766750,
+    "maxlat": 40.6835004,
+    "maxlon": -73.9765513
+  },
+  "nodes": [
+    4995007884,
+    4995007883
+  ],
+  "geometry": [
+    { "lat": 40.6835004, "lon": -73.9766750 },
+    { "lat": 40.6834106, "lon": -73.9765513 }
+  ],
+  "tags": {
+    "highway": "steps",
+    "indoor": "yes",
+    "layer": "-1",
+    "level": "-1;0",
+    "location": "underground",
+    "tunnel": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 510502206,
+  "bounds": {
+    "minlat": 40.6834206,
+    "minlon": -73.9766563,
+    "maxlat": 40.6835110,
+    "maxlon": -73.9765340
+  },
+  "nodes": [
+    4995007886,
+    4995007885
+  ],
+  "geometry": [
+    { "lat": 40.6835110, "lon": -73.9766563 },
+    { "lat": 40.6834206, "lon": -73.9765340 }
+  ],
+  "tags": {
+    "highway": "steps",
+    "indoor": "yes",
+    "layer": "-1",
+    "level": "-1;0",
+    "location": "underground",
+    "tunnel": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 510502207,
+  "bounds": {
+    "minlat": 40.6842595,
+    "minlon": -73.9768403,
+    "maxlat": 40.6842860,
+    "maxlon": -73.9767815
+  },
+  "nodes": [
+    4995007888,
+    4995007887
+  ],
+  "geometry": [
+    { "lat": 40.6842860, "lon": -73.9768403 },
+    { "lat": 40.6842595, "lon": -73.9767815 }
+  ],
+  "tags": {
+    "highway": "steps",
+    "indoor": "yes",
+    "layer": "-1",
+    "level": "-2;-1",
+    "location": "underground",
+    "tunnel": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 510502208,
+  "bounds": {
+    "minlat": 40.6841638,
+    "minlon": -73.9771035,
+    "maxlat": 40.6843507,
+    "maxlon": -73.9769140
+  },
+  "nodes": [
+    4995007890,
+    4995007889
+  ],
+  "geometry": [
+    { "lat": 40.6843507, "lon": -73.9771035 },
+    { "lat": 40.6841638, "lon": -73.9769140 }
+  ],
+  "tags": {
+    "highway": "steps",
+    "indoor": "yes",
+    "layer": "-1",
+    "level": "-1;0",
+    "location": "underground",
+    "tunnel": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 510502209,
+  "bounds": {
+    "minlat": 40.6842652,
+    "minlon": -73.9772757,
+    "maxlat": 40.6843791,
+    "maxlon": -73.9771498
+  },
+  "nodes": [
+    4995007893,
+    4995007892,
+    4995007891
+  ],
+  "geometry": [
+    { "lat": 40.6843791, "lon": -73.9772757 },
+    { "lat": 40.6843198, "lon": -73.9772227 },
+    { "lat": 40.6842652, "lon": -73.9771498 }
+  ],
+  "tags": {
+    "highway": "steps",
+    "indoor": "yes",
+    "layer": "-1",
+    "level": "-1;0",
+    "location": "underground",
+    "tunnel": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 510502210,
+  "bounds": {
+    "minlat": 40.6843535,
+    "minlon": -73.9774198,
+    "maxlat": 40.6843695,
+    "maxlon": -73.9773987
+  },
+  "nodes": [
+    4995007897,
+    4995007896,
+    4995007895,
+    4995007894,
+    4995007897
+  ],
+  "geometry": [
+    { "lat": 40.6843639, "lon": -73.9774198 },
+    { "lat": 40.6843695, "lon": -73.9774056 },
+    { "lat": 40.6843577, "lon": -73.9773987 },
+    { "lat": 40.6843535, "lon": -73.9774148 },
+    { "lat": 40.6843639, "lon": -73.9774198 }
+  ],
+  "tags": {
+    "highway": "elevator",
+    "indoor": "yes",
+    "layer": "-1",
+    "level": "-2;-1",
+    "location": "underground",
+    "tunnel": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 510502211,
+  "bounds": {
+    "minlat": 40.6843542,
+    "minlon": -73.9774739,
+    "maxlat": 40.6843973,
+    "maxlon": -73.9774606
+  },
+  "nodes": [
+    4995007899,
+    4995007898
+  ],
+  "geometry": [
+    { "lat": 40.6843973, "lon": -73.9774739 },
+    { "lat": 40.6843542, "lon": -73.9774606 }
+  ],
+  "tags": {
+    "highway": "steps",
+    "indoor": "yes",
+    "layer": "-1",
+    "level": "-2;-1",
+    "location": "underground",
+    "tunnel": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 510502213,
+  "bounds": {
+    "minlat": 40.6849837,
+    "minlon": -73.9774886,
+    "maxlat": 40.6850008,
+    "maxlon": -73.9774730
+  },
+  "nodes": [
+    4995008050,
+    4995008049,
+    4995008048,
+    4995008047,
+    4995008050
+  ],
+  "geometry": [
+    { "lat": 40.6850001, "lon": -73.9774886 },
+    { "lat": 40.6849837, "lon": -73.9774886 },
+    { "lat": 40.6849844, "lon": -73.9774739 },
+    { "lat": 40.6850008, "lon": -73.9774730 },
+    { "lat": 40.6850001, "lon": -73.9774886 }
+  ],
+  "tags": {
+    "highway": "elevator",
+    "indoor": "yes",
+    "layer": "-1",
+    "level": "-1;0",
+    "location": "underground",
+    "tunnel": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 510502214,
+  "bounds": {
+    "minlat": 40.6852532,
+    "minlon": -73.9776000,
+    "maxlat": 40.6852655,
+    "maxlon": -73.9775510
+  },
+  "nodes": [
+    4995008052,
+    4995008051,
+    4733889763
+  ],
+  "geometry": [
+    { "lat": 40.6852612, "lon": -73.9776000 },
+    { "lat": 40.6852655, "lon": -73.9775530 },
+    { "lat": 40.6852532, "lon": -73.9775510 }
+  ],
+  "tags": {
+    "highway": "steps",
+    "indoor": "yes",
+    "layer": "-1",
+    "level": "-1;0",
+    "location": "underground",
+    "tunnel": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 510502216,
+  "bounds": {
+    "minlat": 40.6843653,
+    "minlon": -73.9769371,
+    "maxlat": 40.6843865,
+    "maxlon": -73.9769100
+  },
+  "nodes": [
+    4995008096,
+    4995008095,
+    4995008094,
+    4995008093,
+    4995008096
+  ],
+  "geometry": [
+    { "lat": 40.6843865, "lon": -73.9769371 },
+    { "lat": 40.6843862, "lon": -73.9769119 },
+    { "lat": 40.6843653, "lon": -73.9769100 },
+    { "lat": 40.6843657, "lon": -73.9769343 },
+    { "lat": 40.6843865, "lon": -73.9769371 }
+  ],
+  "tags": {
+    "highway": "elevator",
+    "indoor": "yes",
+    "layer": "-2",
+    "level": "-3;-2",
+    "location": "underground",
+    "tunnel": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 510502217,
+  "bounds": {
+    "minlat": 40.6839120,
+    "minlon": -73.9768890,
+    "maxlat": 40.6839603,
+    "maxlon": -73.9768816
+  },
+  "nodes": [
+    4995008098,
+    4995008097
+  ],
+  "geometry": [
+    { "lat": 40.6839603, "lon": -73.9768890 },
+    { "lat": 40.6839120, "lon": -73.9768816 }
+  ],
+  "tags": {
+    "highway": "steps",
+    "indoor": "yes",
+    "layer": "-2",
+    "level": "-3;-2",
+    "location": "underground",
+    "tunnel": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 510502218,
+  "bounds": {
+    "minlat": 40.6839857,
+    "minlon": -73.9768977,
+    "maxlat": 40.6840510,
+    "maxlon": -73.9768903
+  },
+  "nodes": [
+    4995008100,
+    4995008099
+  ],
+  "geometry": [
+    { "lat": 40.6839857, "lon": -73.9768903 },
+    { "lat": 40.6840510, "lon": -73.9768977 }
+  ],
+  "tags": {
+    "highway": "steps",
+    "indoor": "yes",
+    "layer": "-2",
+    "level": "-3;-2",
+    "location": "underground",
+    "tunnel": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 510502219,
+  "bounds": {
+    "minlat": 40.6842043,
+    "minlon": -73.9769178,
+    "maxlat": 40.6842544,
+    "maxlon": -73.9769119
+  },
+  "nodes": [
+    4995008102,
+    4995008101
+  ],
+  "geometry": [
+    { "lat": 40.6842043, "lon": -73.9769119 },
+    { "lat": 40.6842544, "lon": -73.9769178 }
+  ],
+  "tags": {
+    "highway": "steps",
+    "indoor": "yes",
+    "layer": "-2",
+    "level": "-3;-2",
+    "location": "underground",
+    "tunnel": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 510502220,
+  "bounds": {
+    "minlat": 40.6844039,
+    "minlon": -73.9769298,
+    "maxlat": 40.6844446,
+    "maxlon": -73.9769284
+  },
+  "nodes": [
+    4995008104,
+    4995008103
+  ],
+  "geometry": [
+    { "lat": 40.6844039, "lon": -73.9769284 },
+    { "lat": 40.6844446, "lon": -73.9769298 }
+  ],
+  "tags": {
+    "highway": "steps",
+    "indoor": "yes",
+    "layer": "-2",
+    "level": "-3;-2",
+    "location": "underground",
+    "tunnel": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 510502221,
+  "bounds": {
+    "minlat": 40.6845012,
+    "minlon": -73.9769499,
+    "maxlat": 40.6845641,
+    "maxlon": -73.9769357
+  },
+  "nodes": [
+    4995008106,
+    4995008105
+  ],
+  "geometry": [
+    { "lat": 40.6845641, "lon": -73.9769499 },
+    { "lat": 40.6845012, "lon": -73.9769357 }
+  ],
+  "tags": {
+    "highway": "steps",
+    "indoor": "yes",
+    "layer": "-2",
+    "level": "-3;-2",
+    "location": "underground",
+    "tunnel": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 510502222,
+  "bounds": {
+    "minlat": 40.6849573,
+    "minlon": -73.9769816,
+    "maxlat": 40.6850053,
+    "maxlon": -73.9769742
+  },
+  "nodes": [
+    4995008108,
+    4995008107
+  ],
+  "geometry": [
+    { "lat": 40.6849573, "lon": -73.9769742 },
+    { "lat": 40.6850053, "lon": -73.9769816 }
+  ],
+  "tags": {
+    "highway": "steps",
+    "indoor": "yes",
+    "layer": "-1",
+    "level": "-3;-1",
+    "location": "underground",
+    "tunnel": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 510502223,
+  "bounds": {
+    "minlat": 40.6850623,
+    "minlon": -73.9770013,
+    "maxlat": 40.6851082,
+    "maxlon": -73.9769990
+  },
+  "nodes": [
+    4995008110,
+    4995008109
+  ],
+  "geometry": [
+    { "lat": 40.6851082, "lon": -73.9770013 },
+    { "lat": 40.6850623, "lon": -73.9769990 }
+  ],
+  "tags": {
+    "highway": "steps",
+    "indoor": "yes",
+    "layer": "-1",
+    "level": "-3;-1",
+    "location": "underground",
+    "tunnel": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 510502227,
+  "bounds": {
+    "minlat": 40.6843332,
+    "minlon": -73.9774605,
+    "maxlat": 40.6843514,
+    "maxlon": -73.9774374
+  },
+  "nodes": [
+    4995008228,
+    4995008227,
+    4995008226,
+    4995008225,
+    4995008228
+  ],
+  "geometry": [
+    { "lat": 40.6843453, "lon": -73.9774605 },
+    { "lat": 40.6843514, "lon": -73.9774454 },
+    { "lat": 40.6843403, "lon": -73.9774374 },
+    { "lat": 40.6843332, "lon": -73.9774537 },
+    { "lat": 40.6843453, "lon": -73.9774605 }
+  ],
+  "tags": {
+    "highway": "elevator",
+    "indoor": "yes",
+    "layer": "-1",
+    "level": "-2;-1",
+    "location": "underground",
+    "tunnel": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 510502229,
+  "bounds": {
+    "minlat": 40.6843065,
+    "minlon": -73.9775065,
+    "maxlat": 40.6843525,
+    "maxlon": -73.9774695
+  },
+  "nodes": [
+    4995008230,
+    4995008229
+  ],
+  "geometry": [
+    { "lat": 40.6843065, "lon": -73.9774695 },
+    { "lat": 40.6843525, "lon": -73.9775065 }
+  ],
+  "tags": {
+    "highway": "steps",
+    "indoor": "yes",
+    "layer": "-1",
+    "level": "-2;-1",
+    "location": "underground",
+    "tunnel": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 510502231,
+  "bounds": {
+    "minlat": 40.6845290,
+    "minlon": -73.9776254,
+    "maxlat": 40.6845911,
+    "maxlon": -73.9775705
+  },
+  "nodes": [
+    4995008232,
+    4995008231
+  ],
+  "geometry": [
+    { "lat": 40.6845911, "lon": -73.9776254 },
+    { "lat": 40.6845290, "lon": -73.9775705 }
+  ],
+  "tags": {
+    "highway": "steps",
+    "indoor": "yes",
+    "layer": "-1",
+    "level": "-2;-1",
+    "location": "underground",
+    "tunnel": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 510502233,
+  "bounds": {
+    "minlat": 40.6845023,
+    "minlon": -73.9776495,
+    "maxlat": 40.6845743,
+    "maxlon": -73.9776028
+  },
+  "nodes": [
+    4995008234,
+    4995008233
+  ],
+  "geometry": [
+    { "lat": 40.6845743, "lon": -73.9776495 },
+    { "lat": 40.6845023, "lon": -73.9776028 }
+  ],
+  "tags": {
+    "highway": "steps",
+    "indoor": "yes",
+    "layer": "-1",
+    "level": "-2;-1",
+    "location": "underground",
+    "tunnel": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 510502240,
+  "bounds": {
+    "minlat": 40.6844100,
+    "minlon": -73.9780647,
+    "maxlat": 40.6844416,
+    "maxlon": -73.9779828
+  },
+  "nodes": [
+    4995008261,
+    4995008260
+  ],
+  "geometry": [
+    { "lat": 40.6844100, "lon": -73.9780647 },
+    { "lat": 40.6844416, "lon": -73.9779828 }
+  ],
+  "tags": {
+    "highway": "steps",
+    "indoor": "yes",
+    "layer": "-1",
+    "level": "-2;-1",
+    "location": "underground",
+    "tunnel": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 510502242,
+  "bounds": {
+    "minlat": 40.6845669,
+    "minlon": -73.9778447,
+    "maxlat": 40.6845869,
+    "maxlon": -73.9778178
+  },
+  "nodes": [
+    4995008265,
+    4995008264,
+    4995008263,
+    4995008262,
+    4995008265
+  ],
+  "geometry": [
+    { "lat": 40.6845800, "lon": -73.9778447 },
+    { "lat": 40.6845869, "lon": -73.9778264 },
+    { "lat": 40.6845738, "lon": -73.9778178 },
+    { "lat": 40.6845669, "lon": -73.9778361 },
+    { "lat": 40.6845800, "lon": -73.9778447 }
+  ],
+  "tags": {
+    "highway": "elevator",
+    "indoor": "yes",
+    "layer": "-1",
+    "level": "-2;-1",
+    "location": "underground",
+    "tunnel": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 510502245,
+  "bounds": {
+    "minlat": 40.6846410,
+    "minlon": -73.9779325,
+    "maxlat": 40.6846955,
+    "maxlon": -73.9778916
+  },
+  "nodes": [
+    4995008267,
+    4995008266
+  ],
+  "geometry": [
+    { "lat": 40.6846955, "lon": -73.9779325 },
+    { "lat": 40.6846410, "lon": -73.9778916 }
+  ],
+  "tags": {
+    "highway": "steps",
+    "indoor": "yes",
+    "layer": "-1",
+    "level": "-2;-1",
+    "location": "underground",
+    "tunnel": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 510502247,
+  "bounds": {
+    "minlat": 40.6844509,
+    "minlon": -73.9778054,
+    "maxlat": 40.6845162,
+    "maxlon": -73.9777594
+  },
+  "nodes": [
+    4995008269,
+    4995008268
+  ],
+  "geometry": [
+    { "lat": 40.6844509, "lon": -73.9777594 },
+    { "lat": 40.6845162, "lon": -73.9778054 }
+  ],
+  "tags": {
+    "highway": "steps",
+    "indoor": "yes",
+    "layer": "-1",
+    "level": "-2;-1",
+    "location": "underground",
+    "tunnel": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 510502249,
+  "bounds": {
+    "minlat": 40.6845135,
+    "minlon": -73.9780094,
+    "maxlat": 40.6845446,
+    "maxlon": -73.9779850
+  },
+  "nodes": [
+    4995008271,
+    4995008270
+  ],
+  "geometry": [
+    { "lat": 40.6845135, "lon": -73.9779850 },
+    { "lat": 40.6845446, "lon": -73.9780094 }
+  ],
+  "tags": {
+    "highway": "steps",
+    "indoor": "yes",
+    "layer": "-1",
+    "level": "-2;-1",
+    "location": "underground",
+    "tunnel": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 510502251,
+  "bounds": {
+    "minlat": 40.6845369,
+    "minlon": -73.9780202,
+    "maxlat": 40.6845800,
+    "maxlon": -73.9779965
+  },
+  "nodes": [
+    4995008273,
+    4995008272
+  ],
+  "geometry": [
+    { "lat": 40.6845800, "lon": -73.9780202 },
+    { "lat": 40.6845369, "lon": -73.9779965 }
+  ],
+  "tags": {
+    "highway": "steps",
+    "indoor": "yes",
+    "layer": "-1",
+    "level": "-2;-1",
+    "location": "underground",
+    "tunnel": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 510502253,
+  "bounds": {
+    "minlat": 40.6842700,
+    "minlon": -73.9778341,
+    "maxlat": 40.6843168,
+    "maxlon": -73.9778039
+  },
+  "nodes": [
+    4995008275,
+    4995008274
+  ],
+  "geometry": [
+    { "lat": 40.6842700, "lon": -73.9778039 },
+    { "lat": 40.6843168, "lon": -73.9778341 }
+  ],
+  "tags": {
+    "highway": "steps",
+    "indoor": "yes",
+    "layer": "-1",
+    "level": "-2;-1",
+    "location": "underground",
+    "tunnel": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 510502256,
+  "bounds": {
+    "minlat": 40.6843054,
+    "minlon": -73.9776833,
+    "maxlat": 40.6843490,
+    "maxlon": -73.9776509
+  },
+  "nodes": [
+    4995008277,
+    4995008276
+  ],
+  "geometry": [
+    { "lat": 40.6843054, "lon": -73.9776509 },
+    { "lat": 40.6843490, "lon": -73.9776833 }
+  ],
+  "tags": {
+    "highway": "steps",
+    "indoor": "yes",
+    "layer": "-1",
+    "level": "-2;-1",
+    "location": "underground",
+    "tunnel": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 510502258,
+  "bounds": {
+    "minlat": 40.6843310,
+    "minlon": -73.9778823,
+    "maxlat": 40.6843691,
+    "maxlon": -73.9778521
+  },
+  "nodes": [
+    4995008279,
+    4995008278
+  ],
+  "geometry": [
+    { "lat": 40.6843691, "lon": -73.9778823 },
+    { "lat": 40.6843310, "lon": -73.9778521 }
+  ],
+  "tags": {
+    "highway": "steps",
+    "indoor": "yes",
+    "layer": "-1",
+    "level": "-2;-1",
+    "location": "underground",
+    "tunnel": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 510502260,
+  "bounds": {
+    "minlat": 40.6837846,
+    "minlon": -73.9773133,
+    "maxlat": 40.6838227,
+    "maxlon": -73.9772831
+  },
+  "nodes": [
+    4995008281,
+    4995008280
+  ],
+  "geometry": [
+    { "lat": 40.6838227, "lon": -73.9773133 },
+    { "lat": 40.6837846, "lon": -73.9772831 }
+  ],
+  "tags": {
+    "highway": "steps",
+    "indoor": "yes",
+    "layer": "-1",
+    "level": "-2;-1",
+    "location": "underground",
+    "tunnel": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 510502262,
+  "bounds": {
+    "minlat": 40.6836816,
+    "minlon": -73.9774210,
+    "maxlat": 40.6837366,
+    "maxlon": -73.9773894
+  },
+  "nodes": [
+    4995008283,
+    4995008282
+  ],
+  "geometry": [
+    { "lat": 40.6837366, "lon": -73.9774210 },
+    { "lat": 40.6836816, "lon": -73.9773894 }
+  ],
+  "tags": {
+    "highway": "steps",
+    "indoor": "yes",
+    "layer": "-1",
+    "level": "-2;-1",
+    "location": "underground",
+    "tunnel": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 510502274,
+  "bounds": {
+    "minlat": 40.6838317,
+    "minlon": -73.9785921,
+    "maxlat": 40.6838701,
+    "maxlon": -73.9785633
+  },
+  "nodes": [
+    4995008535,
+    4995008534
+  ],
+  "geometry": [
+    { "lat": 40.6838701, "lon": -73.9785633 },
+    { "lat": 40.6838317, "lon": -73.9785921 }
+  ],
+  "tags": {
+    "highway": "steps",
+    "indoor": "yes",
+    "layer": "-1",
+    "level": "-3;-1",
+    "location": "underground",
+    "tunnel": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 510502276,
+  "bounds": {
+    "minlat": 40.6838897,
+    "minlon": -73.9787293,
+    "maxlat": 40.6839268,
+    "maxlon": -73.9787049
+  },
+  "nodes": [
+    4995008537,
+    4995008536
+  ],
+  "geometry": [
+    { "lat": 40.6838897, "lon": -73.9787293 },
+    { "lat": 40.6839268, "lon": -73.9787049 }
+  ],
+  "tags": {
+    "highway": "steps",
+    "indoor": "yes",
+    "layer": "-1",
+    "level": "-3;-1",
+    "location": "underground",
+    "tunnel": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 510502283,
+  "bounds": {
+    "minlat": 40.6840959,
+    "minlon": -73.9784211,
+    "maxlat": 40.6841327,
+    "maxlon": -73.9784017
+  },
+  "nodes": [
+    4995008562,
+    4995008561
+  ],
+  "geometry": [
+    { "lat": 40.6840959, "lon": -73.9784211 },
+    { "lat": 40.6841327, "lon": -73.9784017 }
+  ],
+  "tags": {
+    "description": "P16",
+    "highway": "steps",
+    "indoor": "yes",
+    "layer": "-1",
+    "level": "-3;-1",
+    "location": "underground",
+    "tunnel": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 510502286,
+  "bounds": {
+    "minlat": 40.6841439,
+    "minlon": -73.9785533,
+    "maxlat": 40.6841809,
+    "maxlon": -73.9785292
+  },
+  "nodes": [
+    4995008564,
+    4995008563
+  ],
+  "geometry": [
+    { "lat": 40.6841439, "lon": -73.9785533 },
+    { "lat": 40.6841809, "lon": -73.9785292 }
+  ],
+  "tags": {
+    "description": "P15",
+    "highway": "steps",
+    "indoor": "yes",
+    "layer": "-1",
+    "level": "-3;-1",
+    "location": "underground",
+    "tunnel": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 510502299,
+  "bounds": {
+    "minlat": 40.6842201,
+    "minlon": -73.9783456,
+    "maxlat": 40.6842391,
+    "maxlon": -73.9783203
+  },
+  "nodes": [
+    4995008731,
+    4995008730,
+    4995008729,
+    4995008728,
+    4995008731
+  ],
+  "geometry": [
+    { "lat": 40.6842391, "lon": -73.9783374 },
+    { "lat": 40.6842265, "lon": -73.9783456 },
+    { "lat": 40.6842201, "lon": -73.9783285 },
+    { "lat": 40.6842326, "lon": -73.9783203 },
+    { "lat": 40.6842391, "lon": -73.9783374 }
+  ],
+  "tags": {
+    "description": "E303",
+    "highway": "elevator",
+    "indoor": "yes",
+    "layer": "-1",
+    "level": "-3;-1",
+    "location": "underground",
+    "owner": "New York City Transit Authority",
+    "owner:wikidata": "Q1325591",
+    "ref": "EL303",
+    "start_date": "2004-04-21",
+    "tunnel": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 510502302,
+  "bounds": {
+    "minlat": 40.6842711,
+    "minlon": -73.9784826,
+    "maxlat": 40.6842903,
+    "maxlon": -73.9784573
+  },
+  "nodes": [
+    4995008735,
+    4995008734,
+    4995008579,
+    4995008578,
+    4995008735
+  ],
+  "geometry": [
+    { "lat": 40.6842846, "lon": -73.9784573 },
+    { "lat": 40.6842711, "lon": -73.9784660 },
+    { "lat": 40.6842785, "lon": -73.9784826 },
+    { "lat": 40.6842903, "lon": -73.9784751 },
+    { "lat": 40.6842846, "lon": -73.9784573 }
+  ],
+  "tags": {
+    "description": "E302",
+    "highway": "elevator",
+    "indoor": "yes",
+    "layer": "-1",
+    "level": "-3;-1",
+    "location": "underground",
+    "owner": "New York City Transit Authority",
+    "owner:wikidata": "Q1325591",
+    "ref": "EL302",
+    "start_date": "2004-04-20",
+    "tunnel": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 510502304,
+  "bounds": {
+    "minlat": 40.6840902,
+    "minlon": -73.9786022,
+    "maxlat": 40.6841250,
+    "maxlon": -73.9785774
+  },
+  "nodes": [
+    4995008737,
+    4995008736
+  ],
+  "geometry": [
+    { "lat": 40.6840902, "lon": -73.9786022 },
+    { "lat": 40.6841250, "lon": -73.9785774 }
+  ],
+  "tags": {
+    "description": "P13",
+    "highway": "steps",
+    "indoor": "yes",
+    "layer": "-1",
+    "level": "-3;-1",
+    "location": "underground",
+    "tunnel": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 510502307,
+  "bounds": {
+    "minlat": 40.6840372,
+    "minlon": -73.9784577,
+    "maxlat": 40.6840726,
+    "maxlon": -73.9784333
+  },
+  "nodes": [
+    4995008739,
+    4995008738
+  ],
+  "geometry": [
+    { "lat": 40.6840372, "lon": -73.9784577 },
+    { "lat": 40.6840726, "lon": -73.9784333 }
+  ],
+  "tags": {
+    "description": "P14",
+    "highway": "steps",
+    "indoor": "yes",
+    "layer": "-1",
+    "level": "-3;-1",
+    "location": "underground",
+    "tunnel": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 510502309,
+  "bounds": {
+    "minlat": 40.6840202,
+    "minlon": -73.9786446,
+    "maxlat": 40.6840665,
+    "maxlon": -73.9786131
+  },
+  "nodes": [
+    4995008741,
+    4995008740
+  ],
+  "geometry": [
+    { "lat": 40.6840202, "lon": -73.9786446 },
+    { "lat": 40.6840665, "lon": -73.9786131 }
+  ],
+  "tags": {
+    "description": "P9",
+    "highway": "steps",
+    "indoor": "yes",
+    "layer": "-1",
+    "level": "-3;-1",
+    "location": "underground",
+    "tunnel": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 510502312,
+  "bounds": {
+    "minlat": 40.6839672,
+    "minlon": -73.9785018,
+    "maxlat": 40.6840080,
+    "maxlon": -73.9784748
+  },
+  "nodes": [
+    4995008743,
+    4995008742
+  ],
+  "geometry": [
+    { "lat": 40.6839672, "lon": -73.9785018 },
+    { "lat": 40.6840080, "lon": -73.9784748 }
+  ],
+  "tags": {
+    "description": "P10",
+    "highway": "steps",
+    "indoor": "yes",
+    "layer": "-1",
+    "level": "-3;-1",
+    "location": "underground",
+    "tunnel": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 510502314,
+  "bounds": {
+    "minlat": 40.6839516,
+    "minlon": -73.9786932,
+    "maxlat": 40.6839906,
+    "maxlon": -73.9786662
+  },
+  "nodes": [
+    4995008745,
+    4995008744
+  ],
+  "geometry": [
+    { "lat": 40.6839906, "lon": -73.9786662 },
+    { "lat": 40.6839516, "lon": -73.9786932 }
+  ],
+  "tags": {
+    "description": "P7",
+    "highway": "steps",
+    "indoor": "yes",
+    "layer": "-1",
+    "level": "-3;-1",
+    "location": "underground",
+    "tunnel": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 510502317,
+  "bounds": {
+    "minlat": 40.6839009,
+    "minlon": -73.9785443,
+    "maxlat": 40.6839375,
+    "maxlon": -73.9785224
+  },
+  "nodes": [
+    4995008747,
+    4995008746
+  ],
+  "geometry": [
+    { "lat": 40.6839375, "lon": -73.9785224 },
+    { "lat": 40.6839009, "lon": -73.9785443 }
+  ],
+  "tags": {
+    "description": "P8",
+    "highway": "steps",
+    "indoor": "yes",
+    "layer": "-1",
+    "level": "-3;-1",
+    "location": "underground",
+    "tunnel": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 510502319,
+  "bounds": {
+    "minlat": 40.6838898,
+    "minlon": -73.9784519,
+    "maxlat": 40.6839449,
+    "maxlon": -73.9784164
+  },
+  "nodes": [
+    7576375933,
+    4733889765
+  ],
+  "geometry": [
+    { "lat": 40.6838898, "lon": -73.9784519 },
+    { "lat": 40.6839449, "lon": -73.9784164 }
+  ],
+  "tags": {
+    "highway": "steps",
+    "indoor": "yes",
+    "layer": "-1",
+    "level": "-1;0",
+    "location": "underground",
+    "tunnel": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 510502320,
+  "bounds": {
+    "minlat": 40.6838120,
+    "minlon": -73.9785027,
+    "maxlat": 40.6838310,
+    "maxlon": -73.9784773
+  },
+  "nodes": [
+    4995008753,
+    4995008752,
+    4995008751,
+    4995008577,
+    4995008750,
+    4995008753
+  ],
+  "geometry": [
+    { "lat": 40.6838310, "lon": -73.9784946 },
+    { "lat": 40.6838245, "lon": -73.9784773 },
+    { "lat": 40.6838120, "lon": -73.9784854 },
+    { "lat": 40.6838141, "lon": -73.9784910 },
+    { "lat": 40.6838185, "lon": -73.9785027 },
+    { "lat": 40.6838310, "lon": -73.9784946 }
+  ],
+  "tags": {
+    "description": "E301",
+    "highway": "elevator",
+    "level": "-1;0",
+    "owner": "New York City Transit Authority",
+    "owner:wikidata": "Q1325591",
+    "ref": "EL301",
+    "start_date": "2004-04-15"
+  }
+},
+{
+  "type": "way",
+  "id": 510502321,
+  "bounds": {
+    "minlat": 40.6839111,
+    "minlon": -73.9788782,
+    "maxlat": 40.6839545,
+    "maxlon": -73.9788493
+  },
+  "nodes": [
+    247122110,
+    4995008754
+  ],
+  "geometry": [
+    { "lat": 40.6839111, "lon": -73.9788782 },
+    { "lat": 40.6839545, "lon": -73.9788493 }
+  ],
+  "tags": {
+    "description": "E301",
+    "highway": "steps",
+    "indoor": "yes",
+    "layer": "-1",
+    "level": "-1;0",
+    "location": "underground",
+    "tunnel": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 527223926,
+  "bounds": {
+    "minlat": 40.6848845,
+    "minlon": -73.9782943,
+    "maxlat": 40.6852155,
+    "maxlon": -73.9780610
+  },
+  "nodes": [
+    42491608,
+    11162168314,
+    11869419912,
+    9715681841,
+    1372888639
+  ],
+  "geometry": [
+    { "lat": 40.6852155, "lon": -73.9782943 },
+    { "lat": 40.6851362, "lon": -73.9782361 },
+    { "lat": 40.6850236, "lon": -73.9781535 },
+    { "lat": 40.6849714, "lon": -73.9781152 },
+    { "lat": 40.6848845, "lon": -73.9780610 }
+  ],
+  "tags": {
+    "access:lanes:backward": "no|yes|yes",
+    "access:lanes:forward": "no|yes|yes",
+    "bus:lanes:backward": "designated|yes|yes",
+    "bus:lanes:forward": "designated|yes|yes",
+    "cyclerating": "5",
+    "cycleway:both": "no",
+    "hgv": "designated",
+    "highway": "primary",
+    "lanes": "6",
+    "lanes:bus": "2",
+    "maxspeed": "25 mph",
+    "name": "Flatbush Avenue",
+    "oneway": "no",
+    "sidewalk:both": "separate",
+    "surface": "asphalt",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Kings, NY",
+    "tiger:name_base": "Flatbush",
+    "tiger:name_type": "Ave",
+    "turn:lanes:forward": "|through|right",
+    "wikidata": "Q5457870",
+    "wikipedia": "en:Flatbush Avenue"
+  }
+},
+{
+  "type": "way",
+  "id": 604334774,
+  "bounds": {
+    "minlat": 40.6837521,
+    "minlon": -73.9788027,
+    "maxlat": 40.6837888,
+    "maxlon": -73.9787032
+  },
+  "nodes": [
+    42521121,
+    1372888533
+  ],
+  "geometry": [
+    { "lat": 40.6837521, "lon": -73.9787032 },
+    { "lat": 40.6837888, "lon": -73.9788027 }
+  ],
+  "tags": {
+    "highway": "residential",
+    "lane_markings": "no",
+    "name": "Pacific Street",
+    "oneway": "yes",
+    "sidewalk:both": "separate",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 620132897,
+  "bounds": {
+    "minlat": 40.6830984,
+    "minlon": -73.9791142,
+    "maxlat": 40.6834450,
+    "maxlon": -73.9788829
+  },
+  "nodes": [
+    42521124,
+    9897510982,
+    4207763066
+  ],
+  "geometry": [
+    { "lat": 40.6830984, "lon": -73.9791142 },
+    { "lat": 40.6831635, "lon": -73.9790710 },
+    { "lat": 40.6834450, "lon": -73.9788829 }
+  ],
+  "tags": {
+    "cycleway:right": "track",
+    "cycleway:right:oneway": "yes",
+    "hgv": "local",
+    "highway": "primary",
+    "lanes": "2",
+    "lit": "yes",
+    "maxspeed": "25 mph",
+    "name": "4th Avenue",
+    "oneway": "yes",
+    "sidewalk:left": "no",
+    "sidewalk:right": "separate",
+    "surface": "asphalt",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Kings, NY",
+    "tiger:name_base": "4th",
+    "tiger:name_type": "Ave",
+    "tiger:zip_left": "11209",
+    "tiger:zip_right": "11209",
+    "wikidata": "Q5476000",
+    "wikipedia": "en:Fourth Avenue (Brooklyn)"
+  }
+},
+{
+  "type": "way",
+  "id": 756628215,
+  "bounds": {
+    "minlat": 40.6843221,
+    "minlon": -73.9762006,
+    "maxlat": 40.6852938,
+    "maxlon": -73.9760182
+  },
+  "nodes": [
+    7067046975,
+    7067082977,
+    42490936
+  ],
+  "geometry": [
+    { "lat": 40.6843221, "lon": -73.9760182 },
+    { "lat": 40.6852091, "lon": -73.9761832 },
+    { "lat": 40.6852938, "lon": -73.9762006 }
+  ],
+  "tags": {
+    "highway": "unclassified",
+    "name": "Fort Greene Place",
+    "oneway": "no",
+    "sidewalk": "separate",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 756628216,
+  "bounds": {
+    "minlat": 40.6842823,
+    "minlon": -73.9760182,
+    "maxlat": 40.6843221,
+    "maxlon": -73.9760114
+  },
+  "nodes": [
+    7067046974,
+    7067046975
+  ],
+  "geometry": [
+    { "lat": 40.6842823, "lon": -73.9760114 },
+    { "lat": 40.6843221, "lon": -73.9760182 }
+  ],
+  "tags": {
+    "covered": "yes",
+    "highway": "unclassified",
+    "name": "Fort Greene Place",
+    "oneway": "no",
+    "sidewalk": "separate",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 814244406,
+  "bounds": {
+    "minlat": 40.6852155,
+    "minlon": -73.9802720,
+    "maxlat": 40.6859590,
+    "maxlon": -73.9782943
+  },
+  "nodes": [
+    42466299,
+    7707216439,
+    14103584408,
+    13107903572,
+    42491608
+  ],
+  "geometry": [
+    { "lat": 40.6859590, "lon": -73.9802720 },
+    { "lat": 40.6859275, "lon": -73.9801900 },
+    { "lat": 40.6853460, "lon": -73.9786417 },
+    { "lat": 40.6853074, "lon": -73.9785389 },
+    { "lat": 40.6852155, "lon": -73.9782943 }
+  ],
+  "tags": {
+    "cycleway:both": "no",
+    "highway": "residential",
+    "lane_markings": "no",
+    "lanes": "1",
+    "maxspeed": "25 mph",
+    "name": "State Street",
+    "oneway": "yes",
+    "parking:both": "lane",
+    "parking:both:orientation": "parallel",
+    "sidewalk:both": "separate",
+    "surface": "asphalt",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Kings, NY",
+    "tiger:name_base": "State",
+    "tiger:name_type": "St",
+    "tiger:zip_left": "11217",
+    "tiger:zip_right": "11217"
+  }
+},
+{
+  "type": "way",
+  "id": 876641381,
+  "bounds": {
+    "minlat": 40.6848845,
+    "minlon": -73.9780610,
+    "maxlat": 40.6851131,
+    "maxlon": -73.9779150
+  },
+  "nodes": [
+    1372888639,
+    13565329268,
+    9898775040,
+    13565329269,
+    3279453283
+  ],
+  "geometry": [
+    { "lat": 40.6848845, "lon": -73.9780610 },
+    { "lat": 40.6849826, "lon": -73.9779586 },
+    { "lat": 40.6850483, "lon": -73.9779397 },
+    { "lat": 40.6850715, "lon": -73.9779302 },
+    { "lat": 40.6851131, "lon": -73.9779150 }
+  ],
+  "tags": {
+    "highway": "cycleway",
+    "oneway": "no",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 1057264572,
+  "bounds": {
+    "minlat": 40.6845573,
+    "minlon": -73.9805506,
+    "maxlat": 40.6853934,
+    "maxlon": -73.9781945
+  },
+  "nodes": [
+    9912032702,
+    9912032711,
+    9715681870,
+    9715681840
+  ],
+  "geometry": [
+    { "lat": 40.6853934, "lon": -73.9805506 },
+    { "lat": 40.6845573, "lon": -73.9784216 },
+    { "lat": 40.6848759, "lon": -73.9782072 },
+    { "lat": 40.6848944, "lon": -73.9781945 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "footway": "sidewalk",
+    "highway": "footway",
+    "surface": "concrete:plates"
+  }
+},
+{
+  "type": "way",
+  "id": 1057367427,
+  "bounds": {
+    "minlat": 40.6848944,
+    "minlon": -73.9781945,
+    "maxlat": 40.6850577,
+    "maxlon": -73.9780196
+  },
+  "nodes": [
+    9715681839,
+    9715681841,
+    9715681840
+  ],
+  "geometry": [
+    { "lat": 40.6850577, "lon": -73.9780196 },
+    { "lat": 40.6849714, "lon": -73.9781152 },
+    { "lat": 40.6848944, "lon": -73.9781945 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "crossing": "traffic_signals",
+    "crossing:markings": "zebra",
+    "footway": "crossing",
+    "highway": "footway",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 1057367428,
+  "bounds": {
+    "minlat": 40.6850698,
+    "minlon": -73.9778646,
+    "maxlat": 40.6851676,
+    "maxlon": -73.9778509
+  },
+  "nodes": [
+    9715681845,
+    9715681844,
+    9715681843
+  ],
+  "geometry": [
+    { "lat": 40.6851676, "lon": -73.9778646 },
+    { "lat": 40.6851076, "lon": -73.9778562 },
+    { "lat": 40.6850698, "lon": -73.9778509 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "crossing": "uncontrolled",
+    "crossing:markings": "zebra",
+    "footway": "crossing",
+    "highway": "footway",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 1057367429,
+  "bounds": {
+    "minlat": 40.6851755,
+    "minlon": -73.9780369,
+    "maxlat": 40.6851882,
+    "maxlon": -73.9778970
+  },
+  "nodes": [
+    13520667119,
+    9715681847,
+    9715681846
+  ],
+  "geometry": [
+    { "lat": 40.6851882, "lon": -73.9778970 },
+    { "lat": 40.6851810, "lon": -73.9779761 },
+    { "lat": 40.6851755, "lon": -73.9780369 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "crossing": "uncontrolled",
+    "crossing:markings": "zebra",
+    "footway": "crossing",
+    "highway": "footway",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 1057367431,
+  "bounds": {
+    "minlat": 40.6851649,
+    "minlon": -73.9780560,
+    "maxlat": 40.6851755,
+    "maxlon": -73.9780369
+  },
+  "nodes": [
+    9715681850,
+    9715681846
+  ],
+  "geometry": [
+    { "lat": 40.6851649, "lon": -73.9780560 },
+    { "lat": 40.6851755, "lon": -73.9780369 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "footway": "sidewalk",
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1057367432,
+  "bounds": {
+    "minlat": 40.6850577,
+    "minlon": -73.9780196,
+    "maxlat": 40.6850752,
+    "maxlon": -73.9780009
+  },
+  "nodes": [
+    9715681839,
+    9715681851
+  ],
+  "geometry": [
+    { "lat": 40.6850577, "lon": -73.9780196 },
+    { "lat": 40.6850752, "lon": -73.9780009 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "footway": "sidewalk",
+    "highway": "footway",
+    "surface": "concrete"
+  }
+},
+{
+  "type": "way",
+  "id": 1057367433,
+  "bounds": {
+    "minlat": 40.6836920,
+    "minlon": -73.9779148,
+    "maxlat": 40.6850407,
+    "maxlon": -73.9760595
+  },
+  "nodes": [
+    13565329271,
+    9715681856,
+    9715681869,
+    12784340889,
+    9715681852,
+    9715681853,
+    11162133980,
+    11162133979,
+    11952546488,
+    9715681854,
+    9715681855,
+    9912249230,
+    11952546489,
+    9912249231,
+    9912249232
+  ],
+  "geometry": [
+    { "lat": 40.6850407, "lon": -73.9779148 },
+    { "lat": 40.6850219, "lon": -73.9778529 },
+    { "lat": 40.6848872, "lon": -73.9778523 },
+    { "lat": 40.6847176, "lon": -73.9777183 },
+    { "lat": 40.6846867, "lon": -73.9776938 },
+    { "lat": 40.6842341, "lon": -73.9773782 },
+    { "lat": 40.6841654, "lon": -73.9773140 },
+    { "lat": 40.6841065, "lon": -73.9771653 },
+    { "lat": 40.6840316, "lon": -73.9769771 },
+    { "lat": 40.6837278, "lon": -73.9762138 },
+    { "lat": 40.6836920, "lon": -73.9760595 },
+    { "lat": 40.6840531, "lon": -73.9761319 },
+    { "lat": 40.6840585, "lon": -73.9760907 },
+    { "lat": 40.6840791, "lon": -73.9760709 },
+    { "lat": 40.6847126, "lon": -73.9761823 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "footway": "sidewalk",
+    "highway": "footway",
+    "surface": "concrete"
+  }
+},
+{
+  "type": "way",
+  "id": 1057367434,
+  "bounds": {
+    "minlat": 40.6852471,
+    "minlon": -73.9781072,
+    "maxlat": 40.6868429,
+    "maxlon": -73.9771084
+  },
+  "nodes": [
+    9715681861,
+    11850723788,
+    11850723789,
+    11850723790,
+    11850723791,
+    9912032674,
+    9715681859,
+    9899806724
+  ],
+  "geometry": [
+    { "lat": 40.6867677, "lon": -73.9781072 },
+    { "lat": 40.6867797, "lon": -73.9779984 },
+    { "lat": 40.6867640, "lon": -73.9779078 },
+    { "lat": 40.6867971, "lon": -73.9775928 },
+    { "lat": 40.6868336, "lon": -73.9775184 },
+    { "lat": 40.6868429, "lon": -73.9774298 },
+    { "lat": 40.6852745, "lon": -73.9771139 },
+    { "lat": 40.6852471, "lon": -73.9771084 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "footway": "sidewalk",
+    "highway": "footway",
+    "surface": "concrete"
+  }
+},
+{
+  "type": "way",
+  "id": 1057367436,
+  "bounds": {
+    "minlat": 40.6847179,
+    "minlon": -73.9781940,
+    "maxlat": 40.6848315,
+    "maxlon": -73.9781110
+  },
+  "nodes": [
+    9715681864,
+    9715681865,
+    3279453293
+  ],
+  "geometry": [
+    { "lat": 40.6848315, "lon": -73.9781940 },
+    { "lat": 40.6847729, "lon": -73.9781523 },
+    { "lat": 40.6847179, "lon": -73.9781110 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "crossing": "traffic_signals",
+    "crossing:markings": "zebra",
+    "footway": "crossing",
+    "highway": "footway",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 1057367437,
+  "bounds": {
+    "minlat": 40.6846980,
+    "minlon": -73.9780764,
+    "maxlat": 40.6848643,
+    "maxlon": -73.9778838
+  },
+  "nodes": [
+    9715681866,
+    13894504119,
+    13894504117,
+    9715681868,
+    9715681867
+  ],
+  "geometry": [
+    { "lat": 40.6846980, "lon": -73.9780764 },
+    { "lat": 40.6847267, "lon": -73.9780477 },
+    { "lat": 40.6847529, "lon": -73.9780216 },
+    { "lat": 40.6848126, "lon": -73.9779496 },
+    { "lat": 40.6848643, "lon": -73.9778838 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "crossing": "traffic_signals",
+    "crossing:island": "yes",
+    "crossing:markings": "zebra",
+    "footway": "crossing",
+    "highway": "footway",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 1057367438,
+  "bounds": {
+    "minlat": 40.6848643,
+    "minlon": -73.9778838,
+    "maxlat": 40.6848872,
+    "maxlon": -73.9778523
+  },
+  "nodes": [
+    9715681867,
+    9715681869
+  ],
+  "geometry": [
+    { "lat": 40.6848643, "lon": -73.9778838 },
+    { "lat": 40.6848872, "lon": -73.9778523 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "footway": "sidewalk",
+    "highway": "footway",
+    "surface": "concrete"
+  }
+},
+{
+  "type": "way",
+  "id": 1057367439,
+  "bounds": {
+    "minlat": 40.6850219,
+    "minlon": -73.9778529,
+    "maxlat": 40.6850698,
+    "maxlon": -73.9778509
+  },
+  "nodes": [
+    9715681856,
+    9715681843
+  ],
+  "geometry": [
+    { "lat": 40.6850219, "lon": -73.9778529 },
+    { "lat": 40.6850698, "lon": -73.9778509 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "footway": "sidewalk",
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1057367440,
+  "bounds": {
+    "minlat": 40.6848315,
+    "minlon": -73.9784727,
+    "maxlat": 40.6852193,
+    "maxlon": -73.9781940
+  },
+  "nodes": [
+    13107903571,
+    14103575519,
+    9715681871,
+    9715681870,
+    9715681864
+  ],
+  "geometry": [
+    { "lat": 40.6852193, "lon": -73.9784727 },
+    { "lat": 40.6851964, "lon": -73.9784548 },
+    { "lat": 40.6851771, "lon": -73.9784397 },
+    { "lat": 40.6848759, "lon": -73.9782072 },
+    { "lat": 40.6848315, "lon": -73.9781940 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "footway": "sidewalk",
+    "highway": "footway",
+    "surface": "concrete"
+  }
+},
+{
+  "type": "way",
+  "id": 1079772415,
+  "bounds": {
+    "minlat": 40.6831711,
+    "minlon": -73.9775902,
+    "maxlat": 40.6839999,
+    "maxlon": -73.9769636
+  },
+  "nodes": [
+    9897510950,
+    9897510957,
+    9897510956,
+    9912249229
+  ],
+  "geometry": [
+    { "lat": 40.6831711, "lon": -73.9769636 },
+    { "lat": 40.6831846, "lon": -73.9769782 },
+    { "lat": 40.6839499, "lon": -73.9775509 },
+    { "lat": 40.6839999, "lon": -73.9775902 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "footway": "sidewalk",
+    "highway": "footway",
+    "surface": "concrete:plates"
+  }
+},
+{
+  "type": "way",
+  "id": 1079772416,
+  "bounds": {
+    "minlat": 40.6830726,
+    "minlon": -73.9769636,
+    "maxlat": 40.6831711,
+    "maxlon": -73.9768875
+  },
+  "nodes": [
+    9897510951,
+    9897510948,
+    9897510950
+  ],
+  "geometry": [
+    { "lat": 40.6830726, "lon": -73.9768875 },
+    { "lat": 40.6831241, "lon": -73.9769266 },
+    { "lat": 40.6831711, "lon": -73.9769636 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "crossing": "traffic_signals",
+    "crossing:markings": "zebra",
+    "footway": "crossing",
+    "highway": "footway",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 1079772417,
+  "bounds": {
+    "minlat": 40.6830306,
+    "minlon": -73.9768300,
+    "maxlat": 40.6831101,
+    "maxlon": -73.9766289
+  },
+  "nodes": [
+    9897510953,
+    13998089156,
+    9897510949,
+    13894504122,
+    9897510952
+  ],
+  "geometry": [
+    { "lat": 40.6831101, "lon": -73.9766289 },
+    { "lat": 40.6830999, "lon": -73.9766546 },
+    { "lat": 40.6830671, "lon": -73.9767375 },
+    { "lat": 40.6830427, "lon": -73.9767994 },
+    { "lat": 40.6830306, "lon": -73.9768300 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "crossing": "traffic_signals",
+    "crossing:island": "yes",
+    "crossing:markings": "zebra",
+    "footway": "crossing",
+    "highway": "footway",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 1079772419,
+  "bounds": {
+    "minlat": 40.6822184,
+    "minlon": -73.9789790,
+    "maxlat": 40.6831301,
+    "maxlon": -73.9764676
+  },
+  "nodes": [
+    9897510988,
+    9897530679,
+    9897530668,
+    9897510979,
+    9897510951
+  ],
+  "geometry": [
+    { "lat": 40.6831301, "lon": -73.9789790 },
+    { "lat": 40.6822184, "lon": -73.9766529 },
+    { "lat": 40.6824829, "lon": -73.9764676 },
+    { "lat": 40.6830209, "lon": -73.9768555 },
+    { "lat": 40.6830726, "lon": -73.9768875 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "footway": "sidewalk",
+    "highway": "footway",
+    "lit": "yes",
+    "surface": "concrete"
+  }
+},
+{
+  "type": "way",
+  "id": 1079772421,
+  "bounds": {
+    "minlat": 40.6836527,
+    "minlon": -73.9789326,
+    "maxlat": 40.6837601,
+    "maxlon": -73.9786491
+  },
+  "nodes": [
+    9897510966,
+    9897510961,
+    9897510960,
+    9897510976
+  ],
+  "geometry": [
+    { "lat": 40.6836527, "lon": -73.9786491 },
+    { "lat": 40.6836876, "lon": -73.9787387 },
+    { "lat": 40.6837266, "lon": -73.9788440 },
+    { "lat": 40.6837601, "lon": -73.9789326 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "crossing": "traffic_signals",
+    "crossing:island": "no",
+    "crossing:markings": "zebra",
+    "crossing:signals": "yes",
+    "footway": "crossing",
+    "highway": "footway",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 1079772422,
+  "bounds": {
+    "minlat": 40.6836652,
+    "minlon": -73.9786134,
+    "maxlat": 40.6837405,
+    "maxlon": -73.9785638
+  },
+  "nodes": [
+    9897510968,
+    9897510962,
+    9897510967
+  ],
+  "geometry": [
+    { "lat": 40.6837405, "lon": -73.9785638 },
+    { "lat": 40.6837044, "lon": -73.9785876 },
+    { "lat": 40.6836652, "lon": -73.9786134 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "crossing": "traffic_signals",
+    "crossing:island": "no",
+    "crossing:markings": "zebra",
+    "crossing:signals": "yes",
+    "footway": "crossing",
+    "highway": "footway",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 1079772423,
+  "bounds": {
+    "minlat": 40.6837405,
+    "minlon": -73.9785806,
+    "maxlat": 40.6837750,
+    "maxlon": -73.9785482
+  },
+  "nodes": [
+    9897510970,
+    9897510969,
+    9897510968
+  ],
+  "geometry": [
+    { "lat": 40.6837750, "lon": -73.9785806 },
+    { "lat": 40.6837642, "lon": -73.9785482 },
+    { "lat": 40.6837405, "lon": -73.9785638 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "footway": "sidewalk",
+    "highway": "footway",
+    "surface": "concrete"
+  }
+},
+{
+  "type": "way",
+  "id": 1079772424,
+  "bounds": {
+    "minlat": 40.6837750,
+    "minlon": -73.9788474,
+    "maxlat": 40.6838776,
+    "maxlon": -73.9785806
+  },
+  "nodes": [
+    9897510971,
+    9897510963,
+    9897510964,
+    11748757664,
+    9897510970
+  ],
+  "geometry": [
+    { "lat": 40.6838776, "lon": -73.9788474 },
+    { "lat": 40.6838516, "lon": -73.9787798 },
+    { "lat": 40.6838102, "lon": -73.9786722 },
+    { "lat": 40.6837892, "lon": -73.9786176 },
+    { "lat": 40.6837750, "lon": -73.9785806 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "crossing": "traffic_signals",
+    "crossing:island": "no",
+    "crossing:markings": "zebra",
+    "crossing:signals": "yes",
+    "footway": "crossing",
+    "highway": "footway",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 1079772425,
+  "bounds": {
+    "minlat": 40.6838686,
+    "minlon": -73.9788920,
+    "maxlat": 40.6843900,
+    "maxlon": -73.9785376
+  },
+  "nodes": [
+    9897510973,
+    9897510972,
+    10764005182,
+    9912032714,
+    9912032713
+  ],
+  "geometry": [
+    { "lat": 40.6838686, "lon": -73.9788920 },
+    { "lat": 40.6838873, "lon": -73.9788736 },
+    { "lat": 40.6839489, "lon": -73.9788323 },
+    { "lat": 40.6843718, "lon": -73.9785486 },
+    { "lat": 40.6843900, "lon": -73.9785376 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "footway": "sidewalk",
+    "highway": "footway",
+    "surface": "concrete"
+  }
+},
+{
+  "type": "way",
+  "id": 1079772426,
+  "bounds": {
+    "minlat": 40.6837922,
+    "minlon": -73.9789423,
+    "maxlat": 40.6838686,
+    "maxlon": -73.9788920
+  },
+  "nodes": [
+    9897510974,
+    9897510965,
+    9897510973
+  ],
+  "geometry": [
+    { "lat": 40.6837922, "lon": -73.9789423 },
+    { "lat": 40.6838324, "lon": -73.9789158 },
+    { "lat": 40.6838686, "lon": -73.9788920 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "crossing": "traffic_signals",
+    "crossing:island": "no",
+    "crossing:markings": "zebra",
+    "crossing:signals": "yes",
+    "footway": "crossing",
+    "highway": "footway",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 1079772427,
+  "bounds": {
+    "minlat": 40.6837601,
+    "minlon": -73.9811051,
+    "maxlat": 40.6846140,
+    "maxlon": -73.9789326
+  },
+  "nodes": [
+    9897510976,
+    9897510975,
+    10764005197,
+    10764005196
+  ],
+  "geometry": [
+    { "lat": 40.6837601, "lon": -73.9789326 },
+    { "lat": 40.6837695, "lon": -73.9789573 },
+    { "lat": 40.6846041, "lon": -73.9810807 },
+    { "lat": 40.6846140, "lon": -73.9811051 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "footway": "sidewalk",
+    "highway": "footway",
+    "surface": "concrete"
+  }
+},
+{
+  "type": "way",
+  "id": 1079772428,
+  "bounds": {
+    "minlat": 40.6836444,
+    "minlon": -73.9786491,
+    "maxlat": 40.6836652,
+    "maxlon": -73.9786134
+  },
+  "nodes": [
+    9897510967,
+    9897510977,
+    9897510966
+  ],
+  "geometry": [
+    { "lat": 40.6836652, "lon": -73.9786134 },
+    { "lat": 40.6836444, "lon": -73.9786272 },
+    { "lat": 40.6836527, "lon": -73.9786491 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "footway": "sidewalk",
+    "highway": "footway",
+    "surface": "concrete"
+  }
+},
+{
+  "type": "way",
+  "id": 1079772435,
+  "bounds": {
+    "minlat": 40.6832128,
+    "minlon": -73.9793163,
+    "maxlat": 40.6837922,
+    "maxlon": -73.9789423
+  },
+  "nodes": [
+    9897510994,
+    9897510993,
+    9897510975,
+    9897510974
+  ],
+  "geometry": [
+    { "lat": 40.6832128, "lon": -73.9793163 },
+    { "lat": 40.6832402, "lon": -73.9792987 },
+    { "lat": 40.6837695, "lon": -73.9789573 },
+    { "lat": 40.6837922, "lon": -73.9789423 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "footway": "sidewalk",
+    "highway": "footway",
+    "surface": "concrete"
+  }
+},
+{
+  "type": "way",
+  "id": 1079772623,
+  "bounds": {
+    "minlat": 40.6836729,
+    "minlon": -73.9760662,
+    "maxlat": 40.6836920,
+    "maxlon": -73.9760595
+  },
+  "nodes": [
+    9897530722,
+    9715681855
+  ],
+  "geometry": [
+    { "lat": 40.6836729, "lon": -73.9760662 },
+    { "lat": 40.6836920, "lon": -73.9760595 }
+  ],
+  "tags": {
+    "footway": "sidewalk",
+    "highway": "footway",
+    "surface": "concrete:plates"
+  }
+},
+{
+  "type": "way",
+  "id": 1079772624,
+  "bounds": {
+    "minlat": 40.6834385,
+    "minlon": -73.9761479,
+    "maxlat": 40.6836729,
+    "maxlon": -73.9760662
+  },
+  "nodes": [
+    9897530723,
+    9897530721,
+    11162133992,
+    9897530722
+  ],
+  "geometry": [
+    { "lat": 40.6834385, "lon": -73.9761479 },
+    { "lat": 40.6834947, "lon": -73.9761269 },
+    { "lat": 40.6836158, "lon": -73.9760856 },
+    { "lat": 40.6836729, "lon": -73.9760662 }
+  ],
+  "tags": {
+    "crossing": "traffic_signals",
+    "crossing:markings": "zebra",
+    "footway": "crossing",
+    "highway": "footway",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 1079772625,
+  "bounds": {
+    "minlat": 40.6834109,
+    "minlon": -73.9761575,
+    "maxlat": 40.6834385,
+    "maxlon": -73.9761479
+  },
+  "nodes": [
+    9897530732,
+    9897530723
+  ],
+  "geometry": [
+    { "lat": 40.6834109, "lon": -73.9761575 },
+    { "lat": 40.6834385, "lon": -73.9761479 }
+  ],
+  "tags": {
+    "footway": "sidewalk",
+    "highway": "footway",
+    "surface": "concrete:plates"
+  }
+},
+{
+  "type": "way",
+  "id": 1079772627,
+  "bounds": {
+    "minlat": 40.6833855,
+    "minlon": -73.9758973,
+    "maxlat": 40.6834658,
+    "maxlon": -73.9758699
+  },
+  "nodes": [
+    10259709548,
+    4207763065,
+    9897530724
+  ],
+  "geometry": [
+    { "lat": 40.6834658, "lon": -73.9758699 },
+    { "lat": 40.6834378, "lon": -73.9758805 },
+    { "lat": 40.6833855, "lon": -73.9758973 }
+  ],
+  "tags": {
+    "crossing": "traffic_signals",
+    "crossing:markings": "zebra",
+    "footway": "crossing",
+    "highway": "footway",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 1079772628,
+  "bounds": {
+    "minlat": 40.6834916,
+    "minlon": -73.9758613,
+    "maxlat": 40.6835123,
+    "maxlon": -73.9758544
+  },
+  "nodes": [
+    9897530726,
+    9897530725
+  ],
+  "geometry": [
+    { "lat": 40.6835123, "lon": -73.9758544 },
+    { "lat": 40.6834916, "lon": -73.9758613 }
+  ],
+  "tags": {
+    "footway": "traffic_island",
+    "highway": "footway",
+    "surface": "concrete:plates"
+  }
+},
+{
+  "type": "way",
+  "id": 1079772629,
+  "bounds": {
+    "minlat": 40.6835123,
+    "minlon": -73.9758544,
+    "maxlat": 40.6836188,
+    "maxlon": -73.9758130
+  },
+  "nodes": [
+    9897530727,
+    4207763069,
+    9897530726
+  ],
+  "geometry": [
+    { "lat": 40.6836188, "lon": -73.9758130 },
+    { "lat": 40.6835553, "lon": -73.9758392 },
+    { "lat": 40.6835123, "lon": -73.9758544 }
+  ],
+  "tags": {
+    "crossing": "traffic_signals",
+    "crossing:markings": "zebra",
+    "footway": "crossing",
+    "highway": "footway",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 1079772630,
+  "bounds": {
+    "minlat": 40.6836588,
+    "minlon": -73.9760233,
+    "maxlat": 40.6836888,
+    "maxlon": -73.9758470
+  },
+  "nodes": [
+    9897530730,
+    1258875645,
+    9897530729
+  ],
+  "geometry": [
+    { "lat": 40.6836888, "lon": -73.9760233 },
+    { "lat": 40.6836685, "lon": -73.9759183 },
+    { "lat": 40.6836588, "lon": -73.9758470 }
+  ],
+  "tags": {
+    "crossing": "traffic_signals",
+    "crossing:markings": "zebra",
+    "footway": "crossing",
+    "highway": "footway",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 1079772631,
+  "bounds": {
+    "minlat": 40.6836888,
+    "minlon": -73.9760595,
+    "maxlat": 40.6836920,
+    "maxlon": -73.9760233
+  },
+  "nodes": [
+    9715681855,
+    9897530730
+  ],
+  "geometry": [
+    { "lat": 40.6836920, "lon": -73.9760595 },
+    { "lat": 40.6836888, "lon": -73.9760233 }
+  ],
+  "tags": {
+    "footway": "sidewalk",
+    "highway": "footway",
+    "surface": "concrete"
+  }
+},
+{
+  "type": "way",
+  "id": 1079772632,
+  "bounds": {
+    "minlat": 40.6836188,
+    "minlon": -73.9758470,
+    "maxlat": 40.6836588,
+    "maxlon": -73.9758044
+  },
+  "nodes": [
+    9897530729,
+    9897530728,
+    9897530727
+  ],
+  "geometry": [
+    { "lat": 40.6836588, "lon": -73.9758470 },
+    { "lat": 40.6836504, "lon": -73.9758044 },
+    { "lat": 40.6836188, "lon": -73.9758130 }
+  ],
+  "tags": {
+    "footway": "sidewalk",
+    "highway": "footway",
+    "surface": "concrete"
+  }
+},
+{
+  "type": "way",
+  "id": 1079772642,
+  "bounds": {
+    "minlat": 40.6818618,
+    "minlon": -73.9769306,
+    "maxlat": 40.6836646,
+    "maxlon": -73.9756877
+  },
+  "nodes": [
+    9897530731,
+    9897530732,
+    9897530733,
+    9897530734,
+    9897530735,
+    14064745540,
+    10046631390,
+    10567797404,
+    11952546483,
+    9897530737,
+    9897530738,
+    9897530752,
+    9897530699
+  ],
+  "geometry": [
+    { "lat": 40.6833692, "lon": -73.9759060 },
+    { "lat": 40.6834109, "lon": -73.9761575 },
+    { "lat": 40.6834272, "lon": -73.9762453 },
+    { "lat": 40.6836646, "lon": -73.9768830 },
+    { "lat": 40.6836382, "lon": -73.9769306 },
+    { "lat": 40.6832892, "lon": -73.9766902 },
+    { "lat": 40.6832031, "lon": -73.9766309 },
+    { "lat": 40.6831310, "lon": -73.9765812 },
+    { "lat": 40.6828299, "lon": -73.9763738 },
+    { "lat": 40.6825698, "lon": -73.9761937 },
+    { "lat": 40.6824107, "lon": -73.9760864 },
+    { "lat": 40.6819002, "lon": -73.9757136 },
+    { "lat": 40.6818618, "lon": -73.9756877 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "footway": "sidewalk",
+    "highway": "footway",
+    "surface": "concrete"
+  }
+},
+{
+  "type": "way",
+  "id": 1079991581,
+  "bounds": {
+    "minlat": 40.6844259,
+    "minlon": -73.9789114,
+    "maxlat": 40.6846302,
+    "maxlon": -73.9783923
+  },
+  "nodes": [
+    11162168310,
+    9899381807,
+    11172992254,
+    9912032705,
+    1372888911
+  ],
+  "geometry": [
+    { "lat": 40.6846302, "lon": -73.9789114 },
+    { "lat": 40.6845706, "lon": -73.9787581 },
+    { "lat": 40.6845316, "lon": -73.9786577 },
+    { "lat": 40.6844646, "lon": -73.9784853 },
+    { "lat": 40.6844259, "lon": -73.9783923 }
+  ],
+  "tags": {
+    "cycleway:both": "no",
+    "hgv": "designated",
+    "highway": "primary",
+    "lanes": "5",
+    "lanes:backward": "2",
+    "lanes:forward": "3",
+    "maxspeed": "25 mph",
+    "name": "Atlantic Avenue",
+    "oneway": "no",
+    "parking:both": "no",
+    "sidewalk:both": "separate",
+    "surface": "asphalt",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Kings, NY",
+    "tiger:name_base": "Atlantic",
+    "tiger:name_type": "Ave",
+    "tiger:reviewed": "yes",
+    "tiger:zip_left": "11208",
+    "tiger:zip_right": "11208",
+    "turn:lanes:forward": "through|through|right",
+    "wikidata": "Q2891409",
+    "wikipedia": "en:Atlantic Avenue (New York City)"
+  }
+},
+{
+  "type": "way",
+  "id": 1081484098,
+  "bounds": {
+    "minlat": 40.6851882,
+    "minlon": -73.9778970,
+    "maxlat": 40.6852772,
+    "maxlon": -73.9770908
+  },
+  "nodes": [
+    13520667119,
+    9715681863,
+    9715681859,
+    9912032656
+  ],
+  "geometry": [
+    { "lat": 40.6851882, "lon": -73.9778970 },
+    { "lat": 40.6851882, "lon": -73.9778676 },
+    { "lat": 40.6852745, "lon": -73.9771139 },
+    { "lat": 40.6852772, "lon": -73.9770908 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "footway": "sidewalk",
+    "highway": "footway",
+    "surface": "concrete"
+  }
+},
+{
+  "type": "way",
+  "id": 1081484099,
+  "bounds": {
+    "minlat": 40.6852641,
+    "minlon": -73.9772748,
+    "maxlat": 40.6869072,
+    "maxlon": -73.9763065
+  },
+  "nodes": [
+    9912249240,
+    9912249239,
+    9912032659,
+    9912032671,
+    9912032658,
+    9912032662,
+    4514804304
+  ],
+  "geometry": [
+    { "lat": 40.6853397, "lon": -73.9763065 },
+    { "lat": 40.6853664, "lon": -73.9763123 },
+    { "lat": 40.6869072, "lon": -73.9766176 },
+    { "lat": 40.6868147, "lon": -73.9772748 },
+    { "lat": 40.6866222, "lon": -73.9772374 },
+    { "lat": 40.6852905, "lon": -73.9769743 },
+    { "lat": 40.6852641, "lon": -73.9769691 }
+  ],
+  "tags": {
+    "footway": "sidewalk",
+    "highway": "footway",
+    "surface": "concrete"
+  }
+},
+{
+  "type": "way",
+  "id": 1081484100,
+  "bounds": {
+    "minlat": 40.6851213,
+    "minlon": -73.9769460,
+    "maxlat": 40.6851462,
+    "maxlon": -73.9769409
+  },
+  "nodes": [
+    9912032661,
+    9912032660
+  ],
+  "geometry": [
+    { "lat": 40.6851462, "lon": -73.9769460 },
+    { "lat": 40.6851213, "lon": -73.9769409 }
+  ],
+  "tags": {
+    "footway": "sidewalk",
+    "highway": "footway",
+    "surface": "concrete:plates"
+  }
+},
+{
+  "type": "way",
+  "id": 1081484101,
+  "bounds": {
+    "minlat": 40.6851462,
+    "minlon": -73.9769691,
+    "maxlat": 40.6852641,
+    "maxlon": -73.9769460
+  },
+  "nodes": [
+    4514804304,
+    7067040748,
+    9912032661
+  ],
+  "geometry": [
+    { "lat": 40.6852641, "lon": -73.9769691 },
+    { "lat": 40.6852075, "lon": -73.9769579 },
+    { "lat": 40.6851462, "lon": -73.9769460 }
+  ],
+  "tags": {
+    "crossing": "traffic_signals",
+    "crossing:markings": "zebra",
+    "footway": "crossing",
+    "highway": "footway",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 1081484102,
+  "bounds": {
+    "minlat": 40.6852772,
+    "minlon": -73.9770908,
+    "maxlat": 40.6852879,
+    "maxlon": -73.9769978
+  },
+  "nodes": [
+    9912032656,
+    7067040746,
+    9912032657
+  ],
+  "geometry": [
+    { "lat": 40.6852772, "lon": -73.9770908 },
+    { "lat": 40.6852828, "lon": -73.9770417 },
+    { "lat": 40.6852879, "lon": -73.9769978 }
+  ],
+  "tags": {
+    "crossing": "traffic_signals",
+    "crossing:markings": "zebra",
+    "footway": "crossing",
+    "highway": "footway",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 1081484103,
+  "bounds": {
+    "minlat": 40.6851052,
+    "minlon": -73.9770849,
+    "maxlat": 40.6851301,
+    "maxlon": -73.9770799
+  },
+  "nodes": [
+    9912032664,
+    9912032663
+  ],
+  "geometry": [
+    { "lat": 40.6851052, "lon": -73.9770799 },
+    { "lat": 40.6851301, "lon": -73.9770849 }
+  ],
+  "tags": {
+    "footway": "sidewalk",
+    "highway": "footway",
+    "surface": "concrete:plates"
+  }
+},
+{
+  "type": "way",
+  "id": 1081484104,
+  "bounds": {
+    "minlat": 40.6851301,
+    "minlon": -73.9771084,
+    "maxlat": 40.6852471,
+    "maxlon": -73.9770849
+  },
+  "nodes": [
+    9912032663,
+    7067040747,
+    9899806724
+  ],
+  "geometry": [
+    { "lat": 40.6851301, "lon": -73.9770849 },
+    { "lat": 40.6851916, "lon": -73.9770972 },
+    { "lat": 40.6852471, "lon": -73.9771084 }
+  ],
+  "tags": {
+    "crossing": "traffic_signals",
+    "crossing:markings": "zebra",
+    "footway": "crossing",
+    "highway": "footway",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 1081484113,
+  "bounds": {
+    "minlat": 40.6851676,
+    "minlon": -73.9781072,
+    "maxlat": 40.6867908,
+    "maxlon": -73.9778646
+  },
+  "nodes": [
+    9715681845,
+    9715681863,
+    9715681860,
+    9715681861,
+    9715681862
+  ],
+  "geometry": [
+    { "lat": 40.6851676, "lon": -73.9778646 },
+    { "lat": 40.6851882, "lon": -73.9778676 },
+    { "lat": 40.6858508, "lon": -73.9779666 },
+    { "lat": 40.6867677, "lon": -73.9781072 },
+    { "lat": 40.6867908, "lon": -73.9781018 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "footway": "sidewalk",
+    "highway": "footway",
+    "surface": "concrete"
+  }
+},
+{
+  "type": "way",
+  "id": 1081484114,
+  "bounds": {
+    "minlat": 40.6852236,
+    "minlon": -73.9783056,
+    "maxlat": 40.6867438,
+    "maxlon": -73.9780895
+  },
+  "nodes": [
+    13107903576,
+    9715681849,
+    13695739596,
+    9715681872
+  ],
+  "geometry": [
+    { "lat": 40.6855150, "lon": -73.9783056 },
+    { "lat": 40.6852236, "lon": -73.9780895 },
+    { "lat": 40.6864617, "lon": -73.9782631 },
+    { "lat": 40.6867438, "lon": -73.9783027 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "footway": "sidewalk",
+    "highway": "footway",
+    "surface": "concrete"
+  }
+},
+{
+  "type": "way",
+  "id": 1081484125,
+  "bounds": {
+    "minlat": 40.6845060,
+    "minlon": -73.9783958,
+    "maxlat": 40.6845489,
+    "maxlon": -73.9782737
+  },
+  "nodes": [
+    9912032710,
+    9912032706,
+    3279453289
+  ],
+  "geometry": [
+    { "lat": 40.6845489, "lon": -73.9783958 },
+    { "lat": 40.6845236, "lon": -73.9783237 },
+    { "lat": 40.6845060, "lon": -73.9782737 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "crossing": "traffic_signals",
+    "crossing:markings": "zebra",
+    "footway": "crossing",
+    "highway": "footway",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 1081484126,
+  "bounds": {
+    "minlat": 40.6845387,
+    "minlon": -73.9784377,
+    "maxlat": 40.6845573,
+    "maxlon": -73.9783958
+  },
+  "nodes": [
+    9912032712,
+    9912032711,
+    9912032710
+  ],
+  "geometry": [
+    { "lat": 40.6845387, "lon": -73.9784377 },
+    { "lat": 40.6845573, "lon": -73.9784216 },
+    { "lat": 40.6845489, "lon": -73.9783958 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "footway": "sidewalk",
+    "highway": "footway",
+    "surface": "concrete:plates"
+  }
+},
+{
+  "type": "way",
+  "id": 1081484127,
+  "bounds": {
+    "minlat": 40.6843900,
+    "minlon": -73.9785376,
+    "maxlat": 40.6844646,
+    "maxlon": -73.9784853
+  },
+  "nodes": [
+    9912032713,
+    9912032705
+  ],
+  "geometry": [
+    { "lat": 40.6843900, "lon": -73.9785376 },
+    { "lat": 40.6844646, "lon": -73.9784853 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "crossing": "traffic_signals",
+    "crossing:markings": "zebra",
+    "footway": "crossing",
+    "highway": "footway",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 1081484128,
+  "bounds": {
+    "minlat": 40.6843612,
+    "minlon": -73.9807042,
+    "maxlat": 40.6852086,
+    "maxlon": -73.9785255
+  },
+  "nodes": [
+    9912032715,
+    9912032714,
+    9912032699,
+    9912032698
+  ],
+  "geometry": [
+    { "lat": 40.6843612, "lon": -73.9785255 },
+    { "lat": 40.6843718, "lon": -73.9785486 },
+    { "lat": 40.6851996, "lon": -73.9806810 },
+    { "lat": 40.6852086, "lon": -73.9807042 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "footway": "sidewalk",
+    "highway": "footway",
+    "surface": "concrete:plates"
+  }
+},
+{
+  "type": "way",
+  "id": 1081484129,
+  "bounds": {
+    "minlat": 40.6842281,
+    "minlon": -73.9785255,
+    "maxlat": 40.6843612,
+    "maxlon": -73.9782576
+  },
+  "nodes": [
+    9912032716,
+    11748757665,
+    9912032703,
+    9912032704,
+    9912032715
+  ],
+  "geometry": [
+    { "lat": 40.6842281, "lon": -73.9782576 },
+    { "lat": 40.6842505, "lon": -73.9783064 },
+    { "lat": 40.6842734, "lon": -73.9783563 },
+    { "lat": 40.6843278, "lon": -73.9784669 },
+    { "lat": 40.6843612, "lon": -73.9785255 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "crossing": "traffic_signals",
+    "crossing:markings": "zebra",
+    "footway": "crossing",
+    "highway": "footway",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 1081484130,
+  "bounds": {
+    "minlat": 40.6842376,
+    "minlon": -73.9782281,
+    "maxlat": 40.6843523,
+    "maxlon": -73.9782141
+  },
+  "nodes": [
+    9912032707,
+    9912032709
+  ],
+  "geometry": [
+    { "lat": 40.6843523, "lon": -73.9782141 },
+    { "lat": 40.6842376, "lon": -73.9782281 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "crossing": "traffic_signals",
+    "crossing:markings": "zebra",
+    "footway": "crossing",
+    "highway": "footway",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 1081484131,
+  "bounds": {
+    "minlat": 40.6842265,
+    "minlon": -73.9782576,
+    "maxlat": 40.6842376,
+    "maxlon": -73.9782281
+  },
+  "nodes": [
+    9912032709,
+    9897510954,
+    9912032716
+  ],
+  "geometry": [
+    { "lat": 40.6842376, "lon": -73.9782281 },
+    { "lat": 40.6842265, "lon": -73.9782382 },
+    { "lat": 40.6842281, "lon": -73.9782576 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "footway": "sidewalk",
+    "highway": "footway",
+    "surface": "concrete:plates"
+  }
+},
+{
+  "type": "way",
+  "id": 1081484132,
+  "bounds": {
+    "minlat": 40.6842341,
+    "minlon": -73.9774130,
+    "maxlat": 40.6842396,
+    "maxlon": -73.9773782
+  },
+  "nodes": [
+    9912249219,
+    9715681853
+  ],
+  "geometry": [
+    { "lat": 40.6842396, "lon": -73.9774130 },
+    { "lat": 40.6842341, "lon": -73.9773782 }
+  ],
+  "tags": {
+    "footway": "sidewalk",
+    "highway": "footway",
+    "surface": "concrete"
+  }
+},
+{
+  "type": "way",
+  "id": 1081484133,
+  "bounds": {
+    "minlat": 40.6842396,
+    "minlon": -73.9778079,
+    "maxlat": 40.6843185,
+    "maxlon": -73.9774130
+  },
+  "nodes": [
+    13520667117,
+    13894504120,
+    13894504118,
+    11162133985,
+    13998089159,
+    9912249219
+  ],
+  "geometry": [
+    { "lat": 40.6843185, "lon": -73.9778079 },
+    { "lat": 40.6843077, "lon": -73.9777652 },
+    { "lat": 40.6842912, "lon": -73.9776995 },
+    { "lat": 40.6842663, "lon": -73.9775347 },
+    { "lat": 40.6842482, "lon": -73.9774670 },
+    { "lat": 40.6842396, "lon": -73.9774130 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "crossing": "traffic_signals",
+    "crossing:island": "yes",
+    "crossing:markings": "zebra",
+    "crossing:signals": "yes",
+    "footway": "crossing",
+    "highway": "footway",
+    "surface": "asphalt",
+    "tactile_paving": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 1081484135,
+  "bounds": {
+    "minlat": 40.6837995,
+    "minlon": -73.9774945,
+    "maxlat": 40.6839291,
+    "maxlon": -73.9771368
+  },
+  "nodes": [
+    14323672744,
+    10259681092,
+    14190177934,
+    11162133987,
+    9912249225,
+    9912249226
+  ],
+  "geometry": [
+    { "lat": 40.6837995, "lon": -73.9771368 },
+    { "lat": 40.6838117, "lon": -73.9771698 },
+    { "lat": 40.6838305, "lon": -73.9772238 },
+    { "lat": 40.6838687, "lon": -73.9773339 },
+    { "lat": 40.6838993, "lon": -73.9774136 },
+    { "lat": 40.6839291, "lon": -73.9774945 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "crossing": "traffic_signals",
+    "crossing:island": "yes",
+    "crossing:markings": "zebra",
+    "crossing:signals": "yes",
+    "footway": "crossing",
+    "highway": "footway",
+    "surface": "asphalt",
+    "tactile_paving": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 1081484136,
+  "bounds": {
+    "minlat": 40.6837778,
+    "minlon": -73.9771014,
+    "maxlat": 40.6837875,
+    "maxlon": -73.9770741
+  },
+  "nodes": [
+    9912249223,
+    9912249224
+  ],
+  "geometry": [
+    { "lat": 40.6837778, "lon": -73.9770741 },
+    { "lat": 40.6837875, "lon": -73.9771014 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "footway": "sidewalk",
+    "highway": "footway",
+    "surface": "concrete"
+  }
+},
+{
+  "type": "way",
+  "id": 1081484137,
+  "bounds": {
+    "minlat": 40.6839493,
+    "minlon": -73.9776972,
+    "maxlat": 40.6839983,
+    "maxlon": -73.9776671
+  },
+  "nodes": [
+    4487203994,
+    9897510955
+  ],
+  "geometry": [
+    { "lat": 40.6839493, "lon": -73.9776972 },
+    { "lat": 40.6839983, "lon": -73.9776671 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "highway": "footway",
+    "surface": "concrete"
+  }
+},
+{
+  "type": "way",
+  "id": 1081484138,
+  "bounds": {
+    "minlat": 40.6839999,
+    "minlon": -73.9777104,
+    "maxlat": 40.6841431,
+    "maxlon": -73.9775902
+  },
+  "nodes": [
+    9912249229,
+    10259709528
+  ],
+  "geometry": [
+    { "lat": 40.6839999, "lon": -73.9775902 },
+    { "lat": 40.6841431, "lon": -73.9777104 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "crossing": "traffic_signals",
+    "crossing:island": "yes",
+    "crossing:markings": "zebra",
+    "crossing:signals": "yes",
+    "footway": "crossing",
+    "highway": "footway",
+    "surface": "asphalt",
+    "tactile_paving": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 1081484139,
+  "bounds": {
+    "minlat": 40.6839691,
+    "minlon": -73.9771995,
+    "maxlat": 40.6840819,
+    "maxlon": -73.9771714
+  },
+  "nodes": [
+    9912249220,
+    10259709535
+  ],
+  "geometry": [
+    { "lat": 40.6840819, "lon": -73.9771714 },
+    { "lat": 40.6839691, "lon": -73.9771995 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "crossing": "traffic_signals",
+    "crossing:island": "yes",
+    "crossing:markings": "zebra",
+    "crossing:signals": "yes",
+    "footway": "crossing",
+    "highway": "footway",
+    "surface": "asphalt",
+    "tactile_paving": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 1081484140,
+  "bounds": {
+    "minlat": 40.6850219,
+    "minlon": -73.9778529,
+    "maxlat": 40.6851984,
+    "maxlon": -73.9762594
+  },
+  "nodes": [
+    9912249233,
+    9715681858,
+    9912032660,
+    9912032664,
+    12784340890,
+    9715681856
+  ],
+  "geometry": [
+    { "lat": 40.6851235, "lon": -73.9762594 },
+    { "lat": 40.6851984, "lon": -73.9762757 },
+    { "lat": 40.6851213, "lon": -73.9769409 },
+    { "lat": 40.6851052, "lon": -73.9770799 },
+    { "lat": 40.6850585, "lon": -73.9774831 },
+    { "lat": 40.6850219, "lon": -73.9778529 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "footway": "sidewalk",
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1081484141,
+  "bounds": {
+    "minlat": 40.6847126,
+    "minlon": -73.9762594,
+    "maxlat": 40.6851235,
+    "maxlon": -73.9761823
+  },
+  "nodes": [
+    9912249232,
+    9912249233
+  ],
+  "geometry": [
+    { "lat": 40.6847126, "lon": -73.9761823 },
+    { "lat": 40.6851235, "lon": -73.9762594 }
+  ],
+  "tags": {
+    "crossing": "unmarked",
+    "crossing:markings": "no",
+    "footway": "crossing",
+    "highway": "footway",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 1081484145,
+  "bounds": {
+    "minlat": 40.6852879,
+    "minlon": -73.9769978,
+    "maxlat": 40.6853697,
+    "maxlon": -73.9762841
+  },
+  "nodes": [
+    9912032657,
+    9912032662,
+    9912249239,
+    9912249238
+  ],
+  "geometry": [
+    { "lat": 40.6852879, "lon": -73.9769978 },
+    { "lat": 40.6852905, "lon": -73.9769743 },
+    { "lat": 40.6853664, "lon": -73.9763123 },
+    { "lat": 40.6853697, "lon": -73.9762841 }
+  ],
+  "tags": {
+    "footway": "sidewalk",
+    "highway": "footway",
+    "surface": "concrete"
+  }
+},
+{
+  "type": "way",
+  "id": 1081484157,
+  "bounds": {
+    "minlat": 40.6847415,
+    "minlon": -73.9760267,
+    "maxlat": 40.6848667,
+    "maxlon": -73.9760041
+  },
+  "nodes": [
+    9912249259,
+    9912249258
+  ],
+  "geometry": [
+    { "lat": 40.6848667, "lon": -73.9760267 },
+    { "lat": 40.6847415, "lon": -73.9760041 }
+  ],
+  "tags": {
+    "crossing": "marked",
+    "crossing:markings": "ladder",
+    "footway": "crossing",
+    "highway": "footway",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 1081484166,
+  "bounds": {
+    "minlat": 40.6832647,
+    "minlon": -73.9760041,
+    "maxlat": 40.6847415,
+    "maxlon": -73.9739202
+  },
+  "nodes": [
+    9912249258,
+    11952546490,
+    11952546491,
+    9897530728,
+    9912249267,
+    9912249268
+  ],
+  "geometry": [
+    { "lat": 40.6847415, "lon": -73.9760041 },
+    { "lat": 40.6838817, "lon": -73.9758299 },
+    { "lat": 40.6838481, "lon": -73.9758457 },
+    { "lat": 40.6836504, "lon": -73.9758044 },
+    { "lat": 40.6832647, "lon": -73.9739466 },
+    { "lat": 40.6832652, "lon": -73.9739202 }
+  ],
+  "tags": {
+    "footway": "sidewalk",
+    "highway": "footway",
+    "surface": "concrete:plates"
+  }
+},
+{
+  "type": "way",
+  "id": 1082120686,
+  "bounds": {
+    "minlat": 40.6836382,
+    "minlon": -73.9770741,
+    "maxlat": 40.6837778,
+    "maxlon": -73.9769306
+  },
+  "nodes": [
+    9912249223,
+    9897530735
+  ],
+  "geometry": [
+    { "lat": 40.6837778, "lon": -73.9770741 },
+    { "lat": 40.6836382, "lon": -73.9769306 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "footway": "sidewalk",
+    "highway": "footway",
+    "surface": "concrete"
+  }
+},
+{
+  "type": "way",
+  "id": 1082120687,
+  "bounds": {
+    "minlat": 40.6836646,
+    "minlon": -73.9770741,
+    "maxlat": 40.6837778,
+    "maxlon": -73.9768830
+  },
+  "nodes": [
+    9912249223,
+    9897530734
+  ],
+  "geometry": [
+    { "lat": 40.6837778, "lon": -73.9770741 },
+    { "lat": 40.6836646, "lon": -73.9768830 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "footway": "sidewalk",
+    "highway": "footway",
+    "surface": "concrete"
+  }
+},
+{
+  "type": "way",
+  "id": 1121724623,
+  "bounds": {
+    "minlat": 40.6840241,
+    "minlon": -73.9780610,
+    "maxlat": 40.6848845,
+    "maxlon": -73.9773684
+  },
+  "nodes": [
+    42491613,
+    11162133985,
+    11162133986,
+    11201597512,
+    11201597511,
+    11869419913,
+    9715681868,
+    1372888639
+  ],
+  "geometry": [
+    { "lat": 40.6840241, "lon": -73.9773684 },
+    { "lat": 40.6842663, "lon": -73.9775347 },
+    { "lat": 40.6843650, "lon": -73.9776074 },
+    { "lat": 40.6844680, "lon": -73.9776763 },
+    { "lat": 40.6847039, "lon": -73.9778450 },
+    { "lat": 40.6847788, "lon": -73.9779039 },
+    { "lat": 40.6848126, "lon": -73.9779496 },
+    { "lat": 40.6848845, "lon": -73.9780610 }
+  ],
+  "tags": {
+    "access:lanes:forward": "no|yes",
+    "bus:lanes:forward": "designated|yes",
+    "cyclerating": "5",
+    "cycleway:both": "no",
+    "hgv": "designated",
+    "highway": "secondary",
+    "lanes": "3",
+    "lanes:bus": "2",
+    "lanes:bus:backward": "1",
+    "lanes:forward": "2",
+    "maxspeed": "25 mph",
+    "name": "Flatbush Avenue",
+    "oneway": "yes",
+    "oneway:bus": "no",
+    "sidewalk:both": "separate",
+    "surface": "asphalt",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Kings, NY",
+    "tiger:name_base": "Flatbush",
+    "tiger:name_type": "Ave",
+    "wikidata": "Q5457870",
+    "wikipedia": "en:Flatbush Avenue"
+  }
+},
+{
+  "type": "way",
+  "id": 1121724626,
+  "bounds": {
+    "minlat": 40.6843118,
+    "minlon": -73.9781110,
+    "maxlat": 40.6847179,
+    "maxlon": -73.9778133
+  },
+  "nodes": [
+    9912249217,
+    13520667118,
+    7951732973,
+    3279453293
+  ],
+  "geometry": [
+    { "lat": 40.6843118, "lon": -73.9778133 },
+    { "lat": 40.6843214, "lon": -73.9778204 },
+    { "lat": 40.6846970, "lon": -73.9780982 },
+    { "lat": 40.6847179, "lon": -73.9781110 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "footway": "sidewalk",
+    "highway": "footway",
+    "surface": "concrete"
+  }
+},
+{
+  "type": "way",
+  "id": 1121724627,
+  "bounds": {
+    "minlat": 40.6844429,
+    "minlon": -73.9782231,
+    "maxlat": 40.6844789,
+    "maxlon": -73.9782003
+  },
+  "nodes": [
+    10259709513,
+    9912032708
+  ],
+  "geometry": [
+    { "lat": 40.6844789, "lon": -73.9782231 },
+    { "lat": 40.6844429, "lon": -73.9782003 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "footway": "sidewalk",
+    "highway": "footway",
+    "surface": "concrete:plates"
+  }
+},
+{
+  "type": "way",
+  "id": 1121724628,
+  "bounds": {
+    "minlat": 40.6844789,
+    "minlon": -73.9782737,
+    "maxlat": 40.6845060,
+    "maxlon": -73.9782231
+  },
+  "nodes": [
+    3279453289,
+    10259709513
+  ],
+  "geometry": [
+    { "lat": 40.6845060, "lon": -73.9782737 },
+    { "lat": 40.6844789, "lon": -73.9782231 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "footway": "sidewalk",
+    "highway": "footway",
+    "surface": "concrete:plates"
+  }
+},
+{
+  "type": "way",
+  "id": 1121724632,
+  "bounds": {
+    "minlat": 40.6841574,
+    "minlon": -73.9777291,
+    "maxlat": 40.6841680,
+    "maxlon": -73.9777212
+  },
+  "nodes": [
+    11162133982,
+    10259709529
+  ],
+  "geometry": [
+    { "lat": 40.6841574, "lon": -73.9777212 },
+    { "lat": 40.6841680, "lon": -73.9777291 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "footway": "traffic_island",
+    "highway": "footway",
+    "surface": "concrete:plates"
+  }
+},
+{
+  "type": "way",
+  "id": 1121724633,
+  "bounds": {
+    "minlat": 40.6841680,
+    "minlon": -73.9778133,
+    "maxlat": 40.6843118,
+    "maxlon": -73.9777291
+  },
+  "nodes": [
+    10259709529,
+    9912249217
+  ],
+  "geometry": [
+    { "lat": 40.6841680, "lon": -73.9777291 },
+    { "lat": 40.6843118, "lon": -73.9778133 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "crossing": "traffic_signals",
+    "crossing:island": "yes",
+    "crossing:markings": "zebra",
+    "crossing:signals": "yes",
+    "footway": "crossing",
+    "highway": "footway",
+    "surface": "asphalt",
+    "tactile_paving": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 1121724636,
+  "bounds": {
+    "minlat": 40.6839414,
+    "minlon": -73.9771965,
+    "maxlat": 40.6839559,
+    "maxlon": -73.9771917
+  },
+  "nodes": [
+    11162133977,
+    10259709536
+  ],
+  "geometry": [
+    { "lat": 40.6839559, "lon": -73.9771965 },
+    { "lat": 40.6839414, "lon": -73.9771917 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "footway": "traffic_island",
+    "highway": "footway",
+    "surface": "concrete:plates"
+  }
+},
+{
+  "type": "way",
+  "id": 1121724637,
+  "bounds": {
+    "minlat": 40.6838252,
+    "minlon": -73.9771917,
+    "maxlat": 40.6839414,
+    "maxlon": -73.9771081
+  },
+  "nodes": [
+    10259709536,
+    9912249221,
+    14323672745
+  ],
+  "geometry": [
+    { "lat": 40.6839414, "lon": -73.9771917 },
+    { "lat": 40.6838767, "lon": -73.9771452 },
+    { "lat": 40.6838252, "lon": -73.9771081 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "crossing": "traffic_signals",
+    "crossing:island": "yes",
+    "crossing:markings": "zebra",
+    "crossing:signals": "yes",
+    "footway": "crossing",
+    "highway": "footway",
+    "surface": "asphalt",
+    "tactile_paving": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 1121724640,
+  "bounds": {
+    "minlat": 40.6834658,
+    "minlon": -73.9758699,
+    "maxlat": 40.6834916,
+    "maxlon": -73.9758613
+  },
+  "nodes": [
+    9897530725,
+    10259709548
+  ],
+  "geometry": [
+    { "lat": 40.6834916, "lon": -73.9758613 },
+    { "lat": 40.6834658, "lon": -73.9758699 }
+  ],
+  "tags": {
+    "footway": "traffic_island",
+    "highway": "footway",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 1121724641,
+  "bounds": {
+    "minlat": 40.6834521,
+    "minlon": -73.9758976,
+    "maxlat": 40.6835026,
+    "maxlon": -73.9757727
+  },
+  "nodes": [
+    10259709551,
+    10259709550,
+    10259709549,
+    10259709548,
+    10259709547,
+    10259709546,
+    10259709545,
+    9897530725,
+    10259709544,
+    10259709551
+  ],
+  "geometry": [
+    { "lat": 40.6835026, "lon": -73.9758944 },
+    { "lat": 40.6834851, "lon": -73.9758976 },
+    { "lat": 40.6834705, "lon": -73.9758911 },
+    { "lat": 40.6834658, "lon": -73.9758699 },
+    { "lat": 40.6834521, "lon": -73.9758039 },
+    { "lat": 40.6834548, "lon": -73.9757930 },
+    { "lat": 40.6834728, "lon": -73.9757727 },
+    { "lat": 40.6834916, "lon": -73.9758613 },
+    { "lat": 40.6834958, "lon": -73.9758817 },
+    { "lat": 40.6835026, "lon": -73.9758944 }
+  ],
+  "tags": {
+    "area:highway": "traffic_island",
+    "highway": "footway",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 1133464950,
+  "bounds": {
+    "minlat": 40.6831101,
+    "minlon": -73.9766289,
+    "maxlat": 40.6831310,
+    "maxlon": -73.9765812
+  },
+  "nodes": [
+    10567797404,
+    9897510953
+  ],
+  "geometry": [
+    { "lat": 40.6831310, "lon": -73.9765812 },
+    { "lat": 40.6831101, "lon": -73.9766289 }
+  ],
+  "tags": {
+    "footway": "sidewalk",
+    "highway": "footway",
+    "surface": "concrete:plates"
+  }
+},
+{
+  "type": "way",
+  "id": 1157453906,
+  "bounds": {
+    "minlat": 40.6839489,
+    "minlon": -73.9788493,
+    "maxlat": 40.6839545,
+    "maxlon": -73.9788323
+  },
+  "nodes": [
+    10764005182,
+    4995008754
+  ],
+  "geometry": [
+    { "lat": 40.6839489, "lon": -73.9788323 },
+    { "lat": 40.6839545, "lon": -73.9788493 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "footway": "sidewalk",
+    "highway": "footway",
+    "surface": "concrete:plates"
+  }
+},
+{
+  "type": "way",
+  "id": 1157453907,
+  "bounds": {
+    "minlat": 40.6838776,
+    "minlon": -73.9810290,
+    "maxlat": 40.6847254,
+    "maxlon": -73.9788474
+  },
+  "nodes": [
+    10764005189,
+    10764005188,
+    9897510972,
+    9897510971
+  ],
+  "geometry": [
+    { "lat": 40.6847254, "lon": -73.9810290 },
+    { "lat": 40.6847147, "lon": -73.9810034 },
+    { "lat": 40.6838873, "lon": -73.9788736 },
+    { "lat": 40.6838776, "lon": -73.9788474 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "footway": "sidewalk",
+    "highway": "footway",
+    "surface": "concrete"
+  }
+},
+{
+  "type": "way",
+  "id": 1164493976,
+  "bounds": {
+    "minlat": 40.6851076,
+    "minlon": -73.9779150,
+    "maxlat": 40.6851550,
+    "maxlon": -73.9774181
+  },
+  "nodes": [
+    14164722294,
+    3279453281,
+    9715681844,
+    11162168319,
+    3279453283
+  ],
+  "geometry": [
+    { "lat": 40.6851550, "lon": -73.9774181 },
+    { "lat": 40.6851117, "lon": -73.9777983 },
+    { "lat": 40.6851076, "lon": -73.9778562 },
+    { "lat": 40.6851080, "lon": -73.9778961 },
+    { "lat": 40.6851131, "lon": -73.9779150 }
+  ],
+  "tags": {
+    "cycleway:left": "track",
+    "cycleway:left:oneway": "-1",
+    "cycleway:left:separation": "flex_post",
+    "cycleway:right": "shared_lane",
+    "highway": "residential",
+    "lanes": "1",
+    "maxspeed": "25 mph",
+    "name": "Hanson Place",
+    "oneway": "yes",
+    "oneway:bicycle": "no",
+    "sidewalk": "separate",
+    "surface": "asphalt",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Kings, NY",
+    "tiger:name_base": "Hanson",
+    "tiger:name_type": "Pl",
+    "tiger:zip_left": "11217",
+    "tiger:zip_right": "11217"
+  }
+},
+{
+  "type": "way",
+  "id": 1164496082,
+  "bounds": {
+    "minlat": 40.6843389,
+    "minlon": -73.9782231,
+    "maxlat": 40.6844789,
+    "maxlon": -73.9778972
+  },
+  "nodes": [
+    10259709513,
+    10259709512
+  ],
+  "geometry": [
+    { "lat": 40.6844789, "lon": -73.9782231 },
+    { "lat": 40.6843389, "lon": -73.9778972 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "footway": "sidewalk",
+    "highway": "footway",
+    "surface": "concrete"
+  }
+},
+{
+  "type": "way",
+  "id": 1164496083,
+  "bounds": {
+    "minlat": 40.6843811,
+    "minlon": -73.9782849,
+    "maxlat": 40.6844789,
+    "maxlon": -73.9782231
+  },
+  "nodes": [
+    42484806,
+    7951732974,
+    10259709513
+  ],
+  "geometry": [
+    { "lat": 40.6843811, "lon": -73.9782849 },
+    { "lat": 40.6844571, "lon": -73.9782354 },
+    { "lat": 40.6844789, "lon": -73.9782231 }
+  ],
+  "tags": {
+    "bicycle": "designated",
+    "highway": "cycleway",
+    "name": "Times Plaza",
+    "oneway": "yes",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 1164496084,
+  "bounds": {
+    "minlat": 40.6846970,
+    "minlon": -73.9780982,
+    "maxlat": 40.6848845,
+    "maxlon": -73.9780610
+  },
+  "nodes": [
+    7951732973,
+    3279453295,
+    1372888639
+  ],
+  "geometry": [
+    { "lat": 40.6846970, "lon": -73.9780982 },
+    { "lat": 40.6847156, "lon": -73.9780963 },
+    { "lat": 40.6848845, "lon": -73.9780610 }
+  ],
+  "tags": {
+    "bicycle": "designated",
+    "highway": "cycleway",
+    "name": "Times Plaza",
+    "oneway": "yes",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 1193000052,
+  "bounds": {
+    "minlat": 40.6851131,
+    "minlon": -73.9781984,
+    "maxlat": 40.6867560,
+    "maxlon": -73.9779150
+  },
+  "nodes": [
+    3279453283,
+    11162168317,
+    11162168316,
+    8158756964,
+    9715681847,
+    11162168321,
+    7677479328,
+    11289472215,
+    9912032678
+  ],
+  "geometry": [
+    { "lat": 40.6851131, "lon": -73.9779150 },
+    { "lat": 40.6851299, "lon": -73.9779490 },
+    { "lat": 40.6851414, "lon": -73.9779619 },
+    { "lat": 40.6851560, "lon": -73.9779700 },
+    { "lat": 40.6851810, "lon": -73.9779761 },
+    { "lat": 40.6852415, "lon": -73.9779827 },
+    { "lat": 40.6858433, "lon": -73.9780608 },
+    { "lat": 40.6859212, "lon": -73.9780735 },
+    { "lat": 40.6867560, "lon": -73.9781984 }
+  ],
+  "tags": {
+    "bicycle": "yes",
+    "cycleway:right": "track",
+    "cycleway:right:oneway": "no",
+    "cycleway:right:traffic_mode": "parking",
+    "highway": "residential",
+    "lanes": "1",
+    "maxspeed": "25 mph",
+    "name": "Ashland Place",
+    "oneway": "yes",
+    "oneway:bicycle": "no",
+    "parking:both": "lane",
+    "sidewalk": "separate",
+    "surface": "asphalt",
+    "tiger:name_base": "Ashland",
+    "tiger:name_type": "Pl",
+    "tiger:zip_left": "11217",
+    "tiger:zip_right": "11217"
+  }
+},
+{
+  "type": "way",
+  "id": 1204329821,
+  "bounds": {
+    "minlat": 40.6840819,
+    "minlon": -73.9771714,
+    "maxlat": 40.6841065,
+    "maxlon": -73.9771653
+  },
+  "nodes": [
+    11162133979,
+    9912249220
+  ],
+  "geometry": [
+    { "lat": 40.6841065, "lon": -73.9771653 },
+    { "lat": 40.6840819, "lon": -73.9771714 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "footway": "sidewalk",
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1204329822,
+  "bounds": {
+    "minlat": 40.6837778,
+    "minlon": -73.9770871,
+    "maxlat": 40.6837960,
+    "maxlon": -73.9770741
+  },
+  "nodes": [
+    9912249222,
+    9912249223
+  ],
+  "geometry": [
+    { "lat": 40.6837960, "lon": -73.9770871 },
+    { "lat": 40.6837778, "lon": -73.9770741 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "footway": "sidewalk",
+    "highway": "footway",
+    "surface": "concrete"
+  }
+},
+{
+  "type": "way",
+  "id": 1204329823,
+  "bounds": {
+    "minlat": 40.6835299,
+    "minlon": -73.9785482,
+    "maxlat": 40.6842265,
+    "maxlon": -73.9774945
+  },
+  "nodes": [
+    9912249226,
+    9897510956,
+    9897510955,
+    9897510954,
+    9897510969,
+    9897510959
+  ],
+  "geometry": [
+    { "lat": 40.6839291, "lon": -73.9774945 },
+    { "lat": 40.6839499, "lon": -73.9775509 },
+    { "lat": 40.6839983, "lon": -73.9776671 },
+    { "lat": 40.6842265, "lon": -73.9782382 },
+    { "lat": 40.6837642, "lon": -73.9785482 },
+    { "lat": 40.6835299, "lon": -73.9779727 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "footway": "sidewalk",
+    "highway": "footway",
+    "surface": "concrete"
+  }
+},
+{
+  "type": "way",
+  "id": 1204329824,
+  "bounds": {
+    "minlat": 40.6841431,
+    "minlon": -73.9777212,
+    "maxlat": 40.6841574,
+    "maxlon": -73.9777104
+  },
+  "nodes": [
+    10259709528,
+    11162133982
+  ],
+  "geometry": [
+    { "lat": 40.6841431, "lon": -73.9777104 },
+    { "lat": 40.6841574, "lon": -73.9777212 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "footway": "traffic_island",
+    "highway": "footway",
+    "surface": "concrete:plates"
+  }
+},
+{
+  "type": "way",
+  "id": 1204329826,
+  "bounds": {
+    "minlat": 40.6839559,
+    "minlon": -73.9771995,
+    "maxlat": 40.6839691,
+    "maxlon": -73.9771965
+  },
+  "nodes": [
+    10259709535,
+    11162133977
+  ],
+  "geometry": [
+    { "lat": 40.6839691, "lon": -73.9771995 },
+    { "lat": 40.6839559, "lon": -73.9771965 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "footway": "traffic_island",
+    "highway": "footway",
+    "surface": "concrete:plates"
+  }
+},
+{
+  "type": "way",
+  "id": 1204329827,
+  "bounds": {
+    "minlat": 40.6834642,
+    "minlon": -73.9766631,
+    "maxlat": 40.6837484,
+    "maxlon": -73.9759990
+  },
+  "nodes": [
+    4207744354,
+    13685508447,
+    11162134004,
+    11162168305,
+    9897530721,
+    14013664891,
+    42465230
+  ],
+  "geometry": [
+    { "lat": 40.6837484, "lon": -73.9766631 },
+    { "lat": 40.6835488, "lon": -73.9763030 },
+    { "lat": 40.6835294, "lon": -73.9762472 },
+    { "lat": 40.6835121, "lon": -73.9761893 },
+    { "lat": 40.6834947, "lon": -73.9761269 },
+    { "lat": 40.6834797, "lon": -73.9760656 },
+    { "lat": 40.6834642, "lon": -73.9759990 }
+  ],
+  "tags": {
+    "hgv": "designated",
+    "highway": "primary",
+    "lanes": "2",
+    "maxspeed": "25 mph",
+    "name": "Atlantic Avenue",
+    "oneway": "yes",
+    "parking:lane:right": "parallel",
+    "parking:lane:right:parallel": "on_street",
+    "sidewalk:left": "no",
+    "sidewalk:right": "separate",
+    "surface": "asphalt",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Kings, NY",
+    "tiger:name_base": "Atlantic",
+    "tiger:name_type": "Ave",
+    "tiger:zip_left": "11208",
+    "tiger:zip_right": "11208",
+    "turn:lanes": "through|",
+    "wikidata": "Q2891409",
+    "wikipedia": "en:Atlantic Avenue (New York City)"
+  }
+},
+{
+  "type": "way",
+  "id": 1204329828,
+  "bounds": {
+    "minlat": 40.6833696,
+    "minlon": -73.9759990,
+    "maxlat": 40.6834642,
+    "maxlon": -73.9755067
+  },
+  "nodes": [
+    42465230,
+    4207763065,
+    11162168308,
+    11162168309
+  ],
+  "geometry": [
+    { "lat": 40.6834642, "lon": -73.9759990 },
+    { "lat": 40.6834378, "lon": -73.9758805 },
+    { "lat": 40.6834241, "lon": -73.9758067 },
+    { "lat": 40.6833696, "lon": -73.9755067 }
+  ],
+  "tags": {
+    "hgv": "designated",
+    "highway": "primary",
+    "lanes": "2",
+    "maxspeed": "25 mph",
+    "name": "Atlantic Avenue",
+    "oneway": "yes",
+    "parking:lane:right": "parallel",
+    "parking:lane:right:parallel": "on_street",
+    "sidewalk:left": "no",
+    "sidewalk:right": "separate",
+    "surface": "asphalt",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Kings, NY",
+    "tiger:name_base": "Atlantic",
+    "tiger:name_type": "Ave",
+    "tiger:zip_left": "11208",
+    "tiger:zip_right": "11208",
+    "wikidata": "Q2891409",
+    "wikipedia": "en:Atlantic Avenue (New York City)"
+  }
+},
+{
+  "type": "way",
+  "id": 1204329829,
+  "bounds": {
+    "minlat": 40.6835797,
+    "minlon": -73.9760114,
+    "maxlat": 40.6842823,
+    "maxlon": -73.9759122
+  },
+  "nodes": [
+    11162133991,
+    11162134001,
+    1258875645,
+    11162134000,
+    11162133999,
+    11162133998,
+    7067046974
+  ],
+  "geometry": [
+    { "lat": 40.6835797, "lon": -73.9759521 },
+    { "lat": 40.6836406, "lon": -73.9759299 },
+    { "lat": 40.6836685, "lon": -73.9759183 },
+    { "lat": 40.6836916, "lon": -73.9759134 },
+    { "lat": 40.6837151, "lon": -73.9759122 },
+    { "lat": 40.6837431, "lon": -73.9759133 },
+    { "lat": 40.6842823, "lon": -73.9760114 }
+  ],
+  "tags": {
+    "highway": "pedestrian",
+    "lanes": "2",
+    "maxspeed": "25 mph",
+    "name": "Fort Greene Place",
+    "oneway": "no",
+    "sidewalk": "separate",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 1204329830,
+  "bounds": {
+    "minlat": 40.6835797,
+    "minlon": -73.9766631,
+    "maxlat": 40.6837484,
+    "maxlon": -73.9759521
+  },
+  "nodes": [
+    11162133991,
+    11162133992,
+    11162134003,
+    4207744354
+  ],
+  "geometry": [
+    { "lat": 40.6835797, "lon": -73.9759521 },
+    { "lat": 40.6836158, "lon": -73.9760856 },
+    { "lat": 40.6836593, "lon": -73.9762370 },
+    { "lat": 40.6837484, "lon": -73.9766631 }
+  ],
+  "tags": {
+    "cycleway:right": "no",
+    "hgv": "designated",
+    "highway": "primary",
+    "lanes": "3",
+    "maxspeed": "25 mph",
+    "name": "Atlantic Avenue",
+    "oneway": "yes",
+    "parking:right": "no",
+    "sidewalk:left": "no",
+    "sidewalk:right": "separate",
+    "surface": "asphalt",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Kings, NY",
+    "tiger:name_base": "Atlantic",
+    "tiger:name_type": "Ave",
+    "tiger:reviewed": "yes",
+    "tiger:zip_left": "11208",
+    "tiger:zip_right": "11208",
+    "wikidata": "Q2891409",
+    "wikipedia": "en:Atlantic Avenue (New York City)"
+  }
+},
+{
+  "type": "way",
+  "id": 1204329831,
+  "bounds": {
+    "minlat": 40.6843523,
+    "minlon": -73.9782141,
+    "maxlat": 40.6844429,
+    "maxlon": -73.9782003
+  },
+  "nodes": [
+    9912032708,
+    9912032707
+  ],
+  "geometry": [
+    { "lat": 40.6844429, "lon": -73.9782003 },
+    { "lat": 40.6843523, "lon": -73.9782141 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "crossing": "traffic_signals",
+    "crossing:markings": "zebra",
+    "footway": "crossing",
+    "highway": "footway",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 1204329832,
+  "bounds": {
+    "minlat": 40.6844646,
+    "minlon": -73.9784853,
+    "maxlat": 40.6845387,
+    "maxlon": -73.9784377
+  },
+  "nodes": [
+    9912032705,
+    9912032712
+  ],
+  "geometry": [
+    { "lat": 40.6844646, "lon": -73.9784853 },
+    { "lat": 40.6845387, "lon": -73.9784377 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "crossing": "traffic_signals",
+    "crossing:markings": "zebra",
+    "footway": "crossing",
+    "highway": "footway",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 1264605110,
+  "bounds": {
+    "minlat": 40.6837405,
+    "minlon": -73.9786273,
+    "maxlat": 40.6842655,
+    "maxlon": -73.9782281
+  },
+  "nodes": [
+    9897510968,
+    11748757661,
+    11748757662,
+    11748757663,
+    11748757664,
+    11748757665,
+    11748757666,
+    11748757667,
+    11748757668,
+    9912032709,
+    9897510954,
+    9897510969,
+    9897510968
+  ],
+  "geometry": [
+    { "lat": 40.6837405, "lon": -73.9785638 },
+    { "lat": 40.6837600, "lon": -73.9786164 },
+    { "lat": 40.6837685, "lon": -73.9786273 },
+    { "lat": 40.6837778, "lon": -73.9786257 },
+    { "lat": 40.6837892, "lon": -73.9786176 },
+    { "lat": 40.6842505, "lon": -73.9783064 },
+    { "lat": 40.6842628, "lon": -73.9782975 },
+    { "lat": 40.6842651, "lon": -73.9782922 },
+    { "lat": 40.6842655, "lon": -73.9782858 },
+    { "lat": 40.6842376, "lon": -73.9782281 },
+    { "lat": 40.6842265, "lon": -73.9782382 },
+    { "lat": 40.6837642, "lon": -73.9785482 },
+    { "lat": 40.6837405, "lon": -73.9785638 }
+  ],
+  "tags": {
+    "area": "yes",
+    "highway": "pedestrian"
+  }
+},
+{
+  "type": "way",
+  "id": 1288988161,
+  "bounds": {
+    "minlat": 40.6828299,
+    "minlon": -73.9764991,
+    "maxlat": 40.6834077,
+    "maxlon": -73.9761850
+  },
+  "nodes": [
+    11952546483,
+    11952546484,
+    14310023020,
+    1956618005
+  ],
+  "geometry": [
+    { "lat": 40.6828299, "lon": -73.9763738 },
+    { "lat": 40.6831233, "lon": -73.9761850 },
+    { "lat": 40.6833089, "lon": -73.9763900 },
+    { "lat": 40.6834077, "lon": -73.9764991 }
+  ],
+  "tags": {
+    "highway": "footway",
+    "surface": "paving_stones"
+  }
+},
+{
+  "type": "way",
+  "id": 1288988162,
+  "bounds": {
+    "minlat": 40.6840316,
+    "minlon": -73.9769771,
+    "maxlat": 40.6841011,
+    "maxlon": -73.9761319
+  },
+  "nodes": [
+    9912249230,
+    11952546486,
+    11952546487,
+    11952546488
+  ],
+  "geometry": [
+    { "lat": 40.6840531, "lon": -73.9761319 },
+    { "lat": 40.6840411, "lon": -73.9762433 },
+    { "lat": 40.6841011, "lon": -73.9763265 },
+    { "lat": 40.6840316, "lon": -73.9769771 }
+  ],
+  "tags": {
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1380959586,
+  "bounds": {
+    "minlat": 40.6847176,
+    "minlon": -73.9777183,
+    "maxlat": 40.6847313,
+    "maxlon": -73.9776972
+  },
+  "nodes": [
+    2954727305,
+    12784340889
+  ],
+  "geometry": [
+    { "lat": 40.6847313, "lon": -73.9776972 },
+    { "lat": 40.6847176, "lon": -73.9777183 }
+  ],
+  "tags": {
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1380959587,
+  "bounds": {
+    "minlat": 40.6850268,
+    "minlon": -73.9774831,
+    "maxlat": 40.6850585,
+    "maxlon": -73.9774767
+  },
+  "nodes": [
+    2954728434,
+    12784340890
+  ],
+  "geometry": [
+    { "lat": 40.6850268, "lon": -73.9774767 },
+    { "lat": 40.6850585, "lon": -73.9774831 }
+  ],
+  "tags": {
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1425941303,
+  "bounds": {
+    "minlat": 40.6851771,
+    "minlon": -73.9805506,
+    "maxlat": 40.6858663,
+    "maxlon": -73.9784397
+  },
+  "nodes": [
+    9715681871,
+    9714587534,
+    9912032702
+  ],
+  "geometry": [
+    { "lat": 40.6851771, "lon": -73.9784397 },
+    { "lat": 40.6858663, "lon": -73.9802221 },
+    { "lat": 40.6853934, "lon": -73.9805506 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "footway": "sidewalk",
+    "highway": "footway",
+    "surface": "concrete"
+  }
+},
+{
+  "type": "way",
+  "id": 1473514037,
+  "bounds": {
+    "minlat": 40.6831658,
+    "minlon": -73.9779727,
+    "maxlat": 40.6835299,
+    "maxlon": -73.9769782
+  },
+  "nodes": [
+    9897510959,
+    9897510958,
+    9897510957
+  ],
+  "geometry": [
+    { "lat": 40.6835299, "lon": -73.9779727 },
+    { "lat": 40.6831658, "lon": -73.9770332 },
+    { "lat": 40.6831846, "lon": -73.9769782 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "footway": "sidewalk",
+    "highway": "footway",
+    "surface": "concrete:plates"
+  }
+},
+{
+  "type": "way",
+  "id": 1473514038,
+  "bounds": {
+    "minlat": 40.6830199,
+    "minlon": -73.9789790,
+    "maxlat": 40.6836444,
+    "maxlon": -73.9768300
+  },
+  "nodes": [
+    9897510952,
+    9897510979,
+    9897510978,
+    9897510977,
+    9897510988
+  ],
+  "geometry": [
+    { "lat": 40.6830306, "lon": -73.9768300 },
+    { "lat": 40.6830209, "lon": -73.9768555 },
+    { "lat": 40.6830199, "lon": -73.9770084 },
+    { "lat": 40.6836444, "lon": -73.9786272 },
+    { "lat": 40.6831301, "lon": -73.9789790 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "footway": "sidewalk",
+    "highway": "footway",
+    "lit": "yes",
+    "surface": "concrete"
+  }
+},
+{
+  "type": "way",
+  "id": 1473743385,
+  "bounds": {
+    "minlat": 40.6843185,
+    "minlon": -73.9778972,
+    "maxlat": 40.6843389,
+    "maxlon": -73.9778079
+  },
+  "nodes": [
+    10259709512,
+    13520667118,
+    13520667117
+  ],
+  "geometry": [
+    { "lat": 40.6843389, "lon": -73.9778972 },
+    { "lat": 40.6843214, "lon": -73.9778204 },
+    { "lat": 40.6843185, "lon": -73.9778079 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "footway": "sidewalk",
+    "highway": "footway",
+    "surface": "concrete"
+  }
+},
+{
+  "type": "way",
+  "id": 1473743386,
+  "bounds": {
+    "minlat": 40.6846970,
+    "minlon": -73.9780982,
+    "maxlat": 40.6846980,
+    "maxlon": -73.9780764
+  },
+  "nodes": [
+    7951732973,
+    9715681866
+  ],
+  "geometry": [
+    { "lat": 40.6846970, "lon": -73.9780982 },
+    { "lat": 40.6846980, "lon": -73.9780764 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "footway": "sidewalk",
+    "highway": "footway",
+    "surface": "concrete:plates"
+  }
+},
+{
+  "type": "way",
+  "id": 1478676487,
+  "bounds": {
+    "minlat": 40.6850568,
+    "minlon": -73.9780895,
+    "maxlat": 40.6852236,
+    "maxlon": -73.9779591
+  },
+  "nodes": [
+    9715681849,
+    9715681850,
+    9715681851,
+    13565329270
+  ],
+  "geometry": [
+    { "lat": 40.6852236, "lon": -73.9780895 },
+    { "lat": 40.6851649, "lon": -73.9780560 },
+    { "lat": 40.6850752, "lon": -73.9780009 },
+    { "lat": 40.6850568, "lon": -73.9779591 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "footway": "sidewalk",
+    "highway": "footway",
+    "surface": "concrete"
+  }
+},
+{
+  "type": "way",
+  "id": 1478676488,
+  "bounds": {
+    "minlat": 40.6850407,
+    "minlon": -73.9779591,
+    "maxlat": 40.6850568,
+    "maxlon": -73.9779148
+  },
+  "nodes": [
+    13565329270,
+    9898775040,
+    13565329271
+  ],
+  "geometry": [
+    { "lat": 40.6850568, "lon": -73.9779591 },
+    { "lat": 40.6850483, "lon": -73.9779397 },
+    { "lat": 40.6850407, "lon": -73.9779148 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "crossing": "uncontrolled",
+    "crossing:markings": "zebra",
+    "footway": "crossing",
+    "highway": "footway",
+    "surface": "concrete"
+  }
+},
+{
+  "type": "way",
+  "id": 1524432631,
+  "bounds": {
+    "minlat": 40.6842912,
+    "minlon": -73.9780216,
+    "maxlat": 40.6847529,
+    "maxlon": -73.9776995
+  },
+  "nodes": [
+    13894504117,
+    13894504118
+  ],
+  "geometry": [
+    { "lat": 40.6847529, "lon": -73.9780216 },
+    { "lat": 40.6842912, "lon": -73.9776995 }
+  ],
+  "tags": {
+    "bus": "yes",
+    "highway": "platform",
+    "public_transport": "platform",
+    "surface": "concrete"
+  }
+},
+{
+  "type": "way",
+  "id": 1524432632,
+  "bounds": {
+    "minlat": 40.6824166,
+    "minlon": -73.9775942,
+    "maxlat": 40.6841088,
+    "maxlon": -73.9763430
+  },
+  "nodes": [
+    13894504136,
+    9912249225,
+    14072964779,
+    14190177937,
+    13894504121,
+    13894504122,
+    14072964778,
+    13894504123,
+    13894504124
+  ],
+  "geometry": [
+    { "lat": 40.6841088, "lon": -73.9775942 },
+    { "lat": 40.6838993, "lon": -73.9774136 },
+    { "lat": 40.6832272, "lon": -73.9769314 },
+    { "lat": 40.6832069, "lon": -73.9769168 },
+    { "lat": 40.6831625, "lon": -73.9768873 },
+    { "lat": 40.6830427, "lon": -73.9767994 },
+    { "lat": 40.6825582, "lon": -73.9764429 },
+    { "lat": 40.6825030, "lon": -73.9764022 },
+    { "lat": 40.6824166, "lon": -73.9763430 }
+  ],
+  "tags": {
+    "highway": "secondary",
+    "lanes": "1",
+    "maxspeed": "25 mph",
+    "name": "Flatbush Avenue",
+    "oneway": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 1546380790,
+  "bounds": {
+    "minlat": 40.6831846,
+    "minlon": -73.9769782,
+    "maxlat": 40.6832892,
+    "maxlon": -73.9766902
+  },
+  "nodes": [
+    9897510957,
+    14190177937,
+    14323672741,
+    14190177933,
+    14190177938,
+    14064745540
+  ],
+  "geometry": [
+    { "lat": 40.6831846, "lon": -73.9769782 },
+    { "lat": 40.6832069, "lon": -73.9769168 },
+    { "lat": 40.6832298, "lon": -73.9768534 },
+    { "lat": 40.6832497, "lon": -73.9767989 },
+    { "lat": 40.6832600, "lon": -73.9767705 },
+    { "lat": 40.6832892, "lon": -73.9766902 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "crossing": "traffic_signals",
+    "crossing:island": "yes",
+    "crossing:markings": "zebra",
+    "footway": "crossing",
+    "highway": "footway",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 1547963091,
+  "bounds": {
+    "minlat": 40.6841088,
+    "minlon": -73.9780610,
+    "maxlat": 40.6848845,
+    "maxlon": -73.9775942
+  },
+  "nodes": [
+    1372888639,
+    13894504119,
+    13894504120,
+    13894504136
+  ],
+  "geometry": [
+    { "lat": 40.6848845, "lon": -73.9780610 },
+    { "lat": 40.6847267, "lon": -73.9780477 },
+    { "lat": 40.6843077, "lon": -73.9777652 },
+    { "lat": 40.6841088, "lon": -73.9775942 }
+  ],
+  "tags": {
+    "highway": "secondary",
+    "lanes": "1",
+    "maxspeed": "25 mph",
+    "name": "Flatbush Avenue",
+    "oneway": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 1547963092,
+  "bounds": {
+    "minlat": 40.6840241,
+    "minlon": -73.9775942,
+    "maxlat": 40.6841088,
+    "maxlon": -73.9773684
+  },
+  "nodes": [
+    13894504136,
+    42491613
+  ],
+  "geometry": [
+    { "lat": 40.6841088, "lon": -73.9775942 },
+    { "lat": 40.6840241, "lon": -73.9773684 }
+  ],
+  "tags": {
+    "cycleway": "no",
+    "hgv": "designated",
+    "highway": "primary",
+    "lanes": "5",
+    "lanes:backward": "2",
+    "lanes:forward": "3",
+    "maxspeed": "25 mph",
+    "name": "Atlantic Avenue",
+    "oneway": "no",
+    "sidewalk:both": "separate",
+    "surface": "asphalt",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Kings, NY",
+    "tiger:name_base": "Atlantic",
+    "tiger:name_type": "Ave",
+    "tiger:zip_left": "11208",
+    "tiger:zip_right": "11208",
+    "turn:lanes:backward": "through|through",
+    "turn:lanes:forward": "through|through|right",
+    "wikidata": "Q2891409",
+    "wikipedia": "en:Atlantic Avenue (New York City)"
+  }
+},
+{
+  "type": "way",
+  "id": 1557434108,
+  "bounds": {
+    "minlat": 40.6851550,
+    "minlon": -73.9774181,
+    "maxlat": 40.6851998,
+    "maxlon": -73.9770254
+  },
+  "nodes": [
+    42471620,
+    7067040747,
+    14164722294
+  ],
+  "geometry": [
+    { "lat": 40.6851998, "lon": -73.9770254 },
+    { "lat": 40.6851916, "lon": -73.9770972 },
+    { "lat": 40.6851550, "lon": -73.9774181 }
+  ],
+  "tags": {
+    "cycleway:left": "lane",
+    "cycleway:left:buffer": "yes",
+    "cycleway:left:oneway": "-1",
+    "cycleway:right": "shared_lane",
+    "highway": "residential",
+    "lanes": "1",
+    "maxspeed": "25 mph",
+    "name": "Hanson Place",
+    "oneway": "yes",
+    "oneway:bicycle": "no",
+    "sidewalk": "separate",
+    "surface": "asphalt",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Kings, NY",
+    "tiger:name_base": "Hanson",
+    "tiger:name_type": "Pl",
+    "tiger:zip_left": "11217",
+    "tiger:zip_right": "11217"
+  }
+},
+{
+  "type": "way",
+  "id": 1559991224,
+  "bounds": {
+    "minlat": 40.6831625,
+    "minlon": -73.9768873,
+    "maxlat": 40.6832082,
+    "maxlon": -73.9768380
+  },
+  "nodes": [
+    4487203991,
+    13894504121
+  ],
+  "geometry": [
+    { "lat": 40.6832082, "lon": -73.9768380 },
+    { "lat": 40.6831625, "lon": -73.9768873 }
+  ],
+  "tags": {
+    "access": "no",
+    "emergency": "yes",
+    "highway": "service",
+    "name": "Pacific Street",
+    "service": "emergency_access",
+    "sidewalk:both": "separate",
+    "surface": "asphalt",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Kings, NY",
+    "tiger:name_base": "Pacific",
+    "tiger:name_type": "St",
+    "tiger:zip_left": "11217",
+    "tiger:zip_right": "11217"
+  }
+},
+{
+  "type": "way",
+  "id": 1559991225,
+  "bounds": {
+    "minlat": 40.6832497,
+    "minlon": -73.9772238,
+    "maxlat": 40.6838305,
+    "maxlon": -73.9767989
+  },
+  "nodes": [
+    14190177933,
+    14190177934
+  ],
+  "geometry": [
+    { "lat": 40.6832497, "lon": -73.9767989 },
+    { "lat": 40.6838305, "lon": -73.9772238 }
+  ],
+  "tags": {
+    "bus": "yes",
+    "highway": "platform",
+    "public_transport": "platform",
+    "surface": "concrete"
+  }
+},
+{
+  "type": "way",
+  "id": 1570813140,
+  "bounds": {
+    "minlat": 40.6831233,
+    "minlon": -73.9761850,
+    "maxlat": 40.6834109,
+    "maxlon": -73.9761575
+  },
+  "nodes": [
+    11952546484,
+    9897530732
+  ],
+  "geometry": [
+    { "lat": 40.6831233, "lon": -73.9761850 },
+    { "lat": 40.6834109, "lon": -73.9761575 }
+  ],
+  "tags": {
+    "highway": "footway",
+    "surface": "paving_stones"
+  }
+},
+{
+  "type": "way",
+  "id": 1572265748,
+  "bounds": {
+    "minlat": 40.6837875,
+    "minlon": -73.9771368,
+    "maxlat": 40.6837995,
+    "maxlon": -73.9771014
+  },
+  "nodes": [
+    9912249224,
+    14323672744
+  ],
+  "geometry": [
+    { "lat": 40.6837875, "lon": -73.9771014 },
+    { "lat": 40.6837995, "lon": -73.9771368 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "footway": "sidewalk",
+    "highway": "footway",
+    "surface": "asphalt",
+    "tactile_paving": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 1572265749,
+  "bounds": {
+    "minlat": 40.6837960,
+    "minlon": -73.9771081,
+    "maxlat": 40.6838252,
+    "maxlon": -73.9770871
+  },
+  "nodes": [
+    14323672745,
+    9912249222
+  ],
+  "geometry": [
+    { "lat": 40.6838252, "lon": -73.9771081 },
+    { "lat": 40.6837960, "lon": -73.9770871 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "footway": "sidewalk",
+    "highway": "footway",
+    "surface": "asphalt",
+    "tactile_paving": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 1584872411,
+  "bounds": {
+    "minlat": 40.6824767,
+    "minlon": -73.9773684,
+    "maxlat": 40.6840241,
+    "maxlon": -73.9762061
+  },
+  "nodes": [
+    14323672742,
+    13998089155,
+    13998089156,
+    14190177938,
+    10259681092,
+    42491613
+  ],
+  "geometry": [
+    { "lat": 40.6824767, "lon": -73.9762061 },
+    { "lat": 40.6825477, "lon": -73.9762572 },
+    { "lat": 40.6830999, "lon": -73.9766546 },
+    { "lat": 40.6832600, "lon": -73.9767705 },
+    { "lat": 40.6838117, "lon": -73.9771698 },
+    { "lat": 40.6840241, "lon": -73.9773684 }
+  ],
+  "tags": {
+    "highway": "secondary",
+    "lanes": "1",
+    "name": "Flatbush Avenue",
+    "oneway": "yes"
+  }
+}
+
+  ]
+}

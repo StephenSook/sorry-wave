@@ -1,0 +1,4061 @@
+{
+  "version": 0.6,
+  "generator": "Overpass API 0.7.62.11 87bfad18",
+  "osm3s": {
+    "timestamp_osm_base": "2026-12-16T04:38:47Z",
+    "copyright": "The data included in this document is from www.openstreetmap.org. The data is made available under ODbL."
+  },
+  "elements": [
+
+{
+  "type": "way",
+  "id": 9126803,
+  "bounds": {
+    "minlat": 34.0329958,
+    "minlon": -84.5799782,
+    "maxlat": 34.0332788,
+    "maxlon": -84.5797130
+  },
+  "nodes": [
+    67621202,
+    13610878910,
+    3467967242,
+    3957464454
+  ],
+  "geometry": [
+    { "lat": 34.0329958, "lon": -84.5797130 },
+    { "lat": 34.0330575, "lon": -84.5797644 },
+    { "lat": 34.0330913, "lon": -84.5797926 },
+    { "lat": 34.0332788, "lon": -84.5799782 }
+  ],
+  "tags": {
+    "highway": "secondary",
+    "name": "Frey Road Northwest",
+    "short_name": "Frey Road",
+    "surface": "asphalt",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Cobb, GA",
+    "tiger:name_base": "Frey",
+    "tiger:name_direction_suffix": "NW",
+    "tiger:name_type": "Rd",
+    "tiger:reviewed": "no"
+  }
+},
+{
+  "type": "way",
+  "id": 111562512,
+  "bounds": {
+    "minlat": 34.0325191,
+    "minlon": -84.5793692,
+    "maxlat": 34.0330190,
+    "maxlon": -84.5792061
+  },
+  "nodes": [
+    3957464962,
+    1270758609,
+    1270758610,
+    13607997660,
+    3957464964,
+    1270758594,
+    3957464965,
+    1270758545
+  ],
+  "geometry": [
+    { "lat": 34.0325191, "lon": -84.5793692 },
+    { "lat": 34.0327130, "lon": -84.5793592 },
+    { "lat": 34.0327842, "lon": -84.5793511 },
+    { "lat": 34.0328459, "lon": -84.5793290 },
+    { "lat": 34.0328536, "lon": -84.5793263 },
+    { "lat": 34.0329090, "lon": -84.5792933 },
+    { "lat": 34.0329550, "lon": -84.5792592 },
+    { "lat": 34.0330190, "lon": -84.5792061 }
+  ],
+  "tags": {
+    "highway": "primary_link",
+    "lanes": "1",
+    "oneway": "yes",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 111562513,
+  "bounds": {
+    "minlat": 34.0331412,
+    "minlon": -84.5799782,
+    "maxlat": 34.0332788,
+    "maxlon": -84.5793422
+  },
+  "nodes": [
+    1270758569,
+    1270758562,
+    1270758553,
+    13607997654,
+    1270758574,
+    1270758564,
+    3957464448,
+    3957464454
+  ],
+  "geometry": [
+    { "lat": 34.0331498, "lon": -84.5793422 },
+    { "lat": 34.0331412, "lon": -84.5795239 },
+    { "lat": 34.0331451, "lon": -84.5796281 },
+    { "lat": 34.0331461, "lon": -84.5796335 },
+    { "lat": 34.0331612, "lon": -84.5797170 },
+    { "lat": 34.0331940, "lon": -84.5798118 },
+    { "lat": 34.0332362, "lon": -84.5798976 },
+    { "lat": 34.0332788, "lon": -84.5799782 }
+  ],
+  "tags": {
+    "highway": "primary_link",
+    "lanes": "1",
+    "oneway": "yes",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 111562514,
+  "bounds": {
+    "minlat": 34.0326098,
+    "minlon": -84.5799252,
+    "maxlat": 34.0327054,
+    "maxlon": -84.5794340
+  },
+  "nodes": [
+    1270758575,
+    1270758614,
+    1270758565,
+    8519218452,
+    13610878918,
+    1270758591,
+    1270758616,
+    3957464963
+  ],
+  "geometry": [
+    { "lat": 34.0327037, "lon": -84.5799252 },
+    { "lat": 34.0327054, "lon": -84.5798296 },
+    { "lat": 34.0327032, "lon": -84.5797571 },
+    { "lat": 34.0326953, "lon": -84.5796851 },
+    { "lat": 34.0326928, "lon": -84.5796739 },
+    { "lat": 34.0326780, "lon": -84.5796062 },
+    { "lat": 34.0326536, "lon": -84.5795272 },
+    { "lat": 34.0326098, "lon": -84.5794340 }
+  ],
+  "tags": {
+    "highway": "primary_link",
+    "lanes": "1",
+    "oneway": "yes",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 111562516,
+  "bounds": {
+    "minlat": 34.0329793,
+    "minlon": -84.5788608,
+    "maxlat": 34.0331128,
+    "maxlon": -84.5782735
+  },
+  "nodes": [
+    1270758608,
+    4670062107,
+    4670062108,
+    1270758592,
+    13607997647,
+    1270758612,
+    4670062109,
+    1270758595,
+    1270758543
+  ],
+  "geometry": [
+    { "lat": 34.0331128, "lon": -84.5788608 },
+    { "lat": 34.0331095, "lon": -84.5787166 },
+    { "lat": 34.0331045, "lon": -84.5786378 },
+    { "lat": 34.0330945, "lon": -84.5785690 },
+    { "lat": 34.0330852, "lon": -84.5785241 },
+    { "lat": 34.0330768, "lon": -84.5784832 },
+    { "lat": 34.0330545, "lon": -84.5784189 },
+    { "lat": 34.0330278, "lon": -84.5783599 },
+    { "lat": 34.0329793, "lon": -84.5782735 }
+  ],
+  "tags": {
+    "destination": "Atlanta",
+    "destination:ref": "I 75 South",
+    "highway": "motorway_link",
+    "lanes": "1",
+    "oneway": "yes",
+    "smoothness": "excellent",
+    "surface": "asphalt",
+    "turn:lanes": "right"
+  }
+},
+{
+  "type": "way",
+  "id": 111562518,
+  "bounds": {
+    "minlat": 34.0333069,
+    "minlon": -84.5787743,
+    "maxlat": 34.0337096,
+    "maxlon": -84.5783746
+  },
+  "nodes": [
+    1270758593,
+    4356794714,
+    1270758549,
+    1270758561,
+    13607997152,
+    1270758613,
+    4356804083,
+    1270758601
+  ],
+  "geometry": [
+    { "lat": 34.0337096, "lon": -84.5783746 },
+    { "lat": 34.0336124, "lon": -84.5784147 },
+    { "lat": 34.0335302, "lon": -84.5784604 },
+    { "lat": 34.0334546, "lon": -84.5785181 },
+    { "lat": 34.0334495, "lon": -84.5785240 },
+    { "lat": 34.0334024, "lon": -84.5785785 },
+    { "lat": 34.0333578, "lon": -84.5786616 },
+    { "lat": 34.0333069, "lon": -84.5787743 }
+  ],
+  "tags": {
+    "destination": "Cobb County Airport McCollum Field;Kennesaw Civil War Museum;Kennesaw;Kennesaw State University",
+    "highway": "motorway_link",
+    "lanes": "1",
+    "oneway": "yes",
+    "smoothness": "excellent",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 111562522,
+  "bounds": {
+    "minlat": 34.0327953,
+    "minlon": -84.5801038,
+    "maxlat": 34.0333876,
+    "maxlon": -84.5799826
+  },
+  "nodes": [
+    3957464453,
+    1270758550,
+    1270758606,
+    1270758579,
+    1270758586,
+    8519218454,
+    1270758587,
+    8519218453,
+    1270758584
+  ],
+  "geometry": [
+    { "lat": 34.0333876, "lon": -84.5800907 },
+    { "lat": 34.0331791, "lon": -84.5800043 },
+    { "lat": 34.0330923, "lon": -84.5799826 },
+    { "lat": 34.0330412, "lon": -84.5799826 },
+    { "lat": 34.0329992, "lon": -84.5799882 },
+    { "lat": 34.0329607, "lon": -84.5799998 },
+    { "lat": 34.0329167, "lon": -84.5800202 },
+    { "lat": 34.0328560, "lon": -84.5800588 },
+    { "lat": 34.0327953, "lon": -84.5801038 }
+  ],
+  "tags": {
+    "highway": "primary_link",
+    "lanes": "1",
+    "oneway": "yes",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 111719952,
+  "bounds": {
+    "minlat": 34.0317355,
+    "minlon": -84.5809147,
+    "maxlat": 34.0321560,
+    "maxlon": -84.5808134
+  },
+  "nodes": [
+    67661891,
+    4356794693,
+    1272143697,
+    8519395270,
+    8614031135,
+    4356794695,
+    1272143694,
+    8519218433,
+    1272143683
+  ],
+  "geometry": [
+    { "lat": 34.0317355, "lon": -84.5809095 },
+    { "lat": 34.0318112, "lon": -84.5809147 },
+    { "lat": 34.0318690, "lon": -84.5809144 },
+    { "lat": 34.0319212, "lon": -84.5809106 },
+    { "lat": 34.0319524, "lon": -84.5809053 },
+    { "lat": 34.0319726, "lon": -84.5809019 },
+    { "lat": 34.0320224, "lon": -84.5808850 },
+    { "lat": 34.0320875, "lon": -84.5808537 },
+    { "lat": 34.0321560, "lon": -84.5808134 }
+  ],
+  "tags": {
+    "highway": "primary_link",
+    "lanes": "1",
+    "oneway": "yes",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 266482103,
+  "bounds": {
+    "minlat": 34.0308597,
+    "minlon": -84.5804254,
+    "maxlat": 34.0317255,
+    "maxlon": -84.5788063
+  },
+  "nodes": [
+    1272143679,
+    13607997732,
+    2720235015,
+    9009158860,
+    9009158861,
+    9009158862,
+    9009158863
+  ],
+  "geometry": [
+    { "lat": 34.0312020, "lon": -84.5804254 },
+    { "lat": 34.0312495, "lon": -84.5803511 },
+    { "lat": 34.0313689, "lon": -84.5801645 },
+    { "lat": 34.0314622, "lon": -84.5800413 },
+    { "lat": 34.0317255, "lon": -84.5794088 },
+    { "lat": 34.0317065, "lon": -84.5793473 },
+    { "lat": 34.0308597, "lon": -84.5788063 }
+  ],
+  "tags": {
+    "highway": "service",
+    "service": "driveway"
+  }
+},
+{
+  "type": "way",
+  "id": 372658438,
+  "bounds": {
+    "minlat": 34.0322003,
+    "minlon": -84.5799201,
+    "maxlat": 34.0323275,
+    "maxlon": -84.5795184
+  },
+  "nodes": [
+    5439558661,
+    3762081874,
+    3762081875,
+    3762081876,
+    3762081877,
+    3762081866
+  ],
+  "geometry": [
+    { "lat": 34.0322207, "lon": -84.5795184 },
+    { "lat": 34.0323059, "lon": -84.5795705 },
+    { "lat": 34.0323275, "lon": -84.5796421 },
+    { "lat": 34.0322897, "lon": -84.5797300 },
+    { "lat": 34.0322465, "lon": -84.5798277 },
+    { "lat": 34.0322003, "lon": -84.5799201 }
+  ],
+  "tags": {
+    "highway": "service",
+    "oneway": "yes",
+    "service": "parking_aisle",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 372658439,
+  "bounds": {
+    "minlat": 34.0316194,
+    "minlon": -84.5806224,
+    "maxlat": 34.0320630,
+    "maxlon": -84.5801111
+  },
+  "nodes": [
+    3762081865,
+    3762081878,
+    3762081863
+  ],
+  "geometry": [
+    { "lat": 34.0320630, "lon": -84.5801111 },
+    { "lat": 34.0318066, "lon": -84.5806224 },
+    { "lat": 34.0316194, "lon": -84.5804804 }
+  ],
+  "tags": {
+    "highway": "service",
+    "service": "parking_aisle",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 372658440,
+  "bounds": {
+    "minlat": 34.0321583,
+    "minlon": -84.5794819,
+    "maxlat": 34.0322645,
+    "maxlon": -84.5791932
+  },
+  "nodes": [
+    3762081873,
+    13607997708,
+    3467967244
+  ],
+  "geometry": [
+    { "lat": 34.0321583, "lon": -84.5794819 },
+    { "lat": 34.0322248, "lon": -84.5793012 },
+    { "lat": 34.0322645, "lon": -84.5791932 }
+  ],
+  "tags": {
+    "highway": "service",
+    "oneway": "no",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 372658441,
+  "bounds": {
+    "minlat": 34.0322768,
+    "minlon": -84.5804821,
+    "maxlat": 34.0323698,
+    "maxlon": -84.5801440
+  },
+  "nodes": [
+    3762081880,
+    8519218440,
+    8519218439,
+    8519218441,
+    8519218442,
+    8519218436,
+    13607997720,
+    8519218438,
+    8519218437,
+    8519218432
+  ],
+  "geometry": [
+    { "lat": 34.0323679, "lon": -84.5804821 },
+    { "lat": 34.0323698, "lon": -84.5804244 },
+    { "lat": 34.0323681, "lon": -84.5803720 },
+    { "lat": 34.0323631, "lon": -84.5803268 },
+    { "lat": 34.0323566, "lon": -84.5802947 },
+    { "lat": 34.0323466, "lon": -84.5802609 },
+    { "lat": 34.0323431, "lon": -84.5802528 },
+    { "lat": 34.0323317, "lon": -84.5802261 },
+    { "lat": 34.0323124, "lon": -84.5801923 },
+    { "lat": 34.0322768, "lon": -84.5801440 }
+  ],
+  "tags": {
+    "highway": "service",
+    "lanes": "1",
+    "oneway": "yes",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 392529185,
+  "bounds": {
+    "minlat": 34.0332328,
+    "minlon": -84.5800907,
+    "maxlat": 34.0339846,
+    "maxlon": -84.5783782
+  },
+  "nodes": [
+    3957464432,
+    3957464433,
+    3957464434,
+    3957464435,
+    3957464436,
+    3957464437,
+    13607997149,
+    3957464438,
+    3957464439,
+    3957464440,
+    3957464441,
+    3957464442,
+    3957464443,
+    13607997653,
+    3957464444,
+    3957464445,
+    3957464446,
+    3957464447,
+    3957464453
+  ],
+  "geometry": [
+    { "lat": 34.0339846, "lon": -84.5783782 },
+    { "lat": 34.0338991, "lon": -84.5784101 },
+    { "lat": 34.0337974, "lon": -84.5784524 },
+    { "lat": 34.0336423, "lon": -84.5785389 },
+    { "lat": 34.0335851, "lon": -84.5785831 },
+    { "lat": 34.0335278, "lon": -84.5786421 },
+    { "lat": 34.0335149, "lon": -84.5786578 },
+    { "lat": 34.0334845, "lon": -84.5786951 },
+    { "lat": 34.0334539, "lon": -84.5787528 },
+    { "lat": 34.0334295, "lon": -84.5788212 },
+    { "lat": 34.0334023, "lon": -84.5789164 },
+    { "lat": 34.0332483, "lon": -84.5794770 },
+    { "lat": 34.0332344, "lon": -84.5795481 },
+    { "lat": 34.0332330, "lon": -84.5796015 },
+    { "lat": 34.0332328, "lon": -84.5796104 },
+    { "lat": 34.0332389, "lon": -84.5796795 },
+    { "lat": 34.0332589, "lon": -84.5797787 },
+    { "lat": 34.0332932, "lon": -84.5798876 },
+    { "lat": 34.0333876, "lon": -84.5800907 }
+  ],
+  "tags": {
+    "destination": "Frey Road North",
+    "highway": "motorway_link",
+    "lanes": "1",
+    "oneway": "yes",
+    "smoothness": "excellent",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 392529186,
+  "bounds": {
+    "minlat": 34.0338614,
+    "minlon": -84.5802892,
+    "maxlat": 34.0341903,
+    "maxlon": -84.5797984
+  },
+  "nodes": [
+    3957464957,
+    3957464958
+  ],
+  "geometry": [
+    { "lat": 34.0341903, "lon": -84.5797984 },
+    { "lat": 34.0338614, "lon": -84.5802892 }
+  ],
+  "tags": {
+    "highway": "service",
+    "oneway": "no",
+    "service": "parking_aisle",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 392529187,
+  "bounds": {
+    "minlat": 34.0337493,
+    "minlon": -84.5804579,
+    "maxlat": 34.0338614,
+    "maxlon": -84.5802892
+  },
+  "nodes": [
+    3957464958,
+    13607997139,
+    3957464959
+  ],
+  "geometry": [
+    { "lat": 34.0338614, "lon": -84.5802892 },
+    { "lat": 34.0338236, "lon": -84.5803461 },
+    { "lat": 34.0337493, "lon": -84.5804579 }
+  ],
+  "tags": {
+    "highway": "service",
+    "oneway": "no",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 392529188,
+  "bounds": {
+    "minlat": 34.0334401,
+    "minlon": -84.5799331,
+    "maxlat": 34.0336269,
+    "maxlon": -84.5794420
+  },
+  "nodes": [
+    5439535421,
+    5439535422,
+    5439535423,
+    5439534215
+  ],
+  "geometry": [
+    { "lat": 34.0336269, "lon": -84.5794420 },
+    { "lat": 34.0334824, "lon": -84.5796485 },
+    { "lat": 34.0334401, "lon": -84.5798014 },
+    { "lat": 34.0335657, "lon": -84.5799331 }
+  ],
+  "tags": {
+    "highway": "service",
+    "oneway": "no",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 437901769,
+  "bounds": {
+    "minlat": 34.0333903,
+    "minlon": -84.5783746,
+    "maxlat": 34.0337096,
+    "maxlon": -84.5783558
+  },
+  "nodes": [
+    1270758593,
+    67540282,
+    13607997155,
+    67540285
+  ],
+  "geometry": [
+    { "lat": 34.0337096, "lon": -84.5783746 },
+    { "lat": 34.0335295, "lon": -84.5783668 },
+    { "lat": 34.0334703, "lon": -84.5783621 },
+    { "lat": 34.0333903, "lon": -84.5783558 }
+  ],
+  "tags": {
+    "destination:ref:to": "I 575",
+    "highway": "motorway_link",
+    "lanes": "2",
+    "maxspeed:advisory": "40 mph",
+    "oneway": "yes",
+    "smoothness": "excellent",
+    "surface": "asphalt",
+    "tiger:cfcc": "A63",
+    "tiger:county": "Cobb, GA",
+    "turn:lanes": "left|left"
+  }
+},
+{
+  "type": "way",
+  "id": 437901771,
+  "bounds": {
+    "minlat": 34.0332950,
+    "minlon": -84.5782786,
+    "maxlat": 34.0334365,
+    "maxlon": -84.5781164
+  },
+  "nodes": [
+    4356794713,
+    4356794712,
+    4356794708,
+    4356794706
+  ],
+  "geometry": [
+    { "lat": 34.0334365, "lon": -84.5781164 },
+    { "lat": 34.0333784, "lon": -84.5781894 },
+    { "lat": 34.0333145, "lon": -84.5782612 },
+    { "lat": 34.0332950, "lon": -84.5782786 }
+  ],
+  "tags": {
+    "destination": "Atlanta",
+    "destination:ref": "I 75 South",
+    "highway": "motorway_link",
+    "lanes": "2",
+    "oneway": "yes",
+    "smoothness": "excellent",
+    "surface": "asphalt",
+    "tiger:cfcc": "A63",
+    "tiger:county": "Cobb, GA"
+  }
+},
+{
+  "type": "way",
+  "id": 437902866,
+  "bounds": {
+    "minlat": 34.0332706,
+    "minlon": -84.5789245,
+    "maxlat": 34.0333069,
+    "maxlon": -84.5787743
+  },
+  "nodes": [
+    1270758601,
+    4356804082
+  ],
+  "geometry": [
+    { "lat": 34.0333069, "lon": -84.5787743 },
+    { "lat": 34.0332706, "lon": -84.5789245 }
+  ],
+  "tags": {
+    "highway": "primary",
+    "lanes": "4",
+    "maxspeed": "45 mph",
+    "name": "Chastain Road",
+    "oneway": "yes",
+    "surface": "asphalt",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Cobb, GA",
+    "tiger:name_base": "Chastain",
+    "tiger:name_type": "Rd",
+    "tiger:reviewed": "no",
+    "turn:lanes": "left|left|none|none"
+  }
+},
+{
+  "type": "way",
+  "id": 437902868,
+  "bounds": {
+    "minlat": 34.0331498,
+    "minlon": -84.5793422,
+    "maxlat": 34.0332706,
+    "maxlon": -84.5789245
+  },
+  "nodes": [
+    4356804082,
+    1270758577,
+    8519395305,
+    1270758569
+  ],
+  "geometry": [
+    { "lat": 34.0332706, "lon": -84.5789245 },
+    { "lat": 34.0332331, "lon": -84.5790713 },
+    { "lat": 34.0331925, "lon": -84.5792067 },
+    { "lat": 34.0331498, "lon": -84.5793422 }
+  ],
+  "tags": {
+    "highway": "primary",
+    "lanes": "5",
+    "maxspeed": "45 mph",
+    "name": "Chastain Road",
+    "oneway": "yes",
+    "surface": "asphalt",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Cobb, GA",
+    "tiger:name_base": "Chastain",
+    "tiger:name_type": "Rd",
+    "tiger:reviewed": "no",
+    "turn:lanes": "left|left|through|through|slight_right"
+  }
+},
+{
+  "type": "way",
+  "id": 437902869,
+  "bounds": {
+    "minlat": 34.0329958,
+    "minlon": -84.5797130,
+    "maxlat": 34.0331498,
+    "maxlon": -84.5793422
+  },
+  "nodes": [
+    1270758569,
+    12067396025,
+    3467967240,
+    13607997657,
+    67621202
+  ],
+  "geometry": [
+    { "lat": 34.0331498, "lon": -84.5793422 },
+    { "lat": 34.0330883, "lon": -84.5795018 },
+    { "lat": 34.0330741, "lon": -84.5795387 },
+    { "lat": 34.0330487, "lon": -84.5795952 },
+    { "lat": 34.0329958, "lon": -84.5797130 }
+  ],
+  "tags": {
+    "highway": "primary",
+    "lanes": "4",
+    "maxspeed": "45 mph",
+    "name": "Chastain Road",
+    "oneway": "yes",
+    "surface": "asphalt",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Cobb, GA",
+    "tiger:name_base": "Chastain",
+    "tiger:name_type": "Rd",
+    "tiger:reviewed": "no",
+    "turn:lanes": "left|left|through|through"
+  }
+},
+{
+  "type": "way",
+  "id": 437902870,
+  "bounds": {
+    "minlat": 34.0333903,
+    "minlon": -84.5783558,
+    "maxlat": 34.0334365,
+    "maxlon": -84.5781164
+  },
+  "nodes": [
+    4356794713,
+    67540285
+  ],
+  "geometry": [
+    { "lat": 34.0334365, "lon": -84.5781164 },
+    { "lat": 34.0333903, "lon": -84.5783558 }
+  ],
+  "tags": {
+    "highway": "primary",
+    "maxspeed": "45 mph",
+    "name": "Chastain Road",
+    "oneway": "yes",
+    "sidewalk:left": "no",
+    "sidewalk:right": "separate",
+    "surface": "asphalt",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Cobb, GA",
+    "tiger:name_base": "Chastain",
+    "tiger:name_type": "Rd",
+    "tiger:reviewed": "no"
+  }
+},
+{
+  "type": "way",
+  "id": 437905323,
+  "bounds": {
+    "minlat": 34.0330544,
+    "minlon": -84.5790866,
+    "maxlat": 34.0331128,
+    "maxlon": -84.5788608
+  },
+  "nodes": [
+    4356794698,
+    8519395306,
+    1270758608
+  ],
+  "geometry": [
+    { "lat": 34.0330544, "lon": -84.5790866 },
+    { "lat": 34.0330847, "lon": -84.5789737 },
+    { "lat": 34.0331128, "lon": -84.5788608 }
+  ],
+  "tags": {
+    "highway": "primary",
+    "lanes": "3",
+    "maxspeed": "45 mph",
+    "name": "Chastain Road",
+    "oneway": "yes",
+    "sidewalk:left": "no",
+    "sidewalk:right": "separate",
+    "surface": "asphalt",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Cobb, GA",
+    "tiger:name_base": "Chastain",
+    "tiger:name_type": "Rd",
+    "tiger:reviewed": "no",
+    "turn:lanes": "none|none|slight_right"
+  }
+},
+{
+  "type": "way",
+  "id": 437905324,
+  "bounds": {
+    "minlat": 34.0331128,
+    "minlon": -84.5788608,
+    "maxlat": 34.0332148,
+    "maxlon": -84.5783361
+  },
+  "nodes": [
+    1270758608,
+    4356794699,
+    4670062106,
+    1270758555
+  ],
+  "geometry": [
+    { "lat": 34.0331128, "lon": -84.5788608 },
+    { "lat": 34.0331590, "lon": -84.5786340 },
+    { "lat": 34.0331929, "lon": -84.5784579 },
+    { "lat": 34.0332148, "lon": -84.5783361 }
+  ],
+  "tags": {
+    "highway": "primary",
+    "lanes": "2",
+    "maxspeed": "45 mph",
+    "name": "Chastain Road",
+    "oneway": "yes",
+    "sidewalk:left": "no",
+    "sidewalk:right": "separate",
+    "surface": "asphalt",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Cobb, GA",
+    "tiger:name_base": "Chastain",
+    "tiger:name_type": "Rd",
+    "tiger:reviewed": "no"
+  }
+},
+{
+  "type": "way",
+  "id": 533659096,
+  "bounds": {
+    "minlat": 34.0323745,
+    "minlon": -84.5792913,
+    "maxlat": 34.0324614,
+    "maxlon": -84.5789315
+  },
+  "nodes": [
+    5176988280,
+    11929703391,
+    8515712283,
+    8515712284,
+    6399947430,
+    6399947429,
+    8515712282,
+    6399947428
+  ],
+  "geometry": [
+    { "lat": 34.0324614, "lon": -84.5789315 },
+    { "lat": 34.0324215, "lon": -84.5789515 },
+    { "lat": 34.0323946, "lon": -84.5789828 },
+    { "lat": 34.0323764, "lon": -84.5790358 },
+    { "lat": 34.0323745, "lon": -84.5790731 },
+    { "lat": 34.0323782, "lon": -84.5791362 },
+    { "lat": 34.0323881, "lon": -84.5792064 },
+    { "lat": 34.0324085, "lon": -84.5792913 }
+  ],
+  "tags": {
+    "highway": "service",
+    "oneway": "yes",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 533659098,
+  "bounds": {
+    "minlat": 34.0312007,
+    "minlon": -84.5787981,
+    "maxlat": 34.0322648,
+    "maxlon": -84.5780861
+  },
+  "nodes": [
+    5439558605,
+    11929703394,
+    5439558606,
+    5176988279,
+    5176988283,
+    5439558615,
+    5176988284
+  ],
+  "geometry": [
+    { "lat": 34.0322648, "lon": -84.5787981 },
+    { "lat": 34.0322262, "lon": -84.5787443 },
+    { "lat": 34.0321932, "lon": -84.5787189 },
+    { "lat": 34.0318114, "lon": -84.5784738 },
+    { "lat": 34.0318008, "lon": -84.5784670 },
+    { "lat": 34.0315658, "lon": -84.5783178 },
+    { "lat": 34.0312007, "lon": -84.5780861 }
+  ],
+  "tags": {
+    "highway": "service",
+    "service": "parking_aisle",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 533659370,
+  "bounds": {
+    "minlat": 34.0322645,
+    "minlon": -84.5793692,
+    "maxlat": 34.0325191,
+    "maxlon": -84.5791932
+  },
+  "nodes": [
+    3467967244,
+    6399947428,
+    3957464962
+  ],
+  "geometry": [
+    { "lat": 34.0322645, "lon": -84.5791932 },
+    { "lat": 34.0324085, "lon": -84.5792913 },
+    { "lat": 34.0325191, "lon": -84.5793692 }
+  ],
+  "tags": {
+    "highway": "secondary",
+    "lanes": "4",
+    "name": "Barrett Lakes Boulevard Northwest",
+    "oneway": "no",
+    "short_name": "Barrett Lakes Boulevard",
+    "sidewalk:both": "separate",
+    "smoothness": "good",
+    "surface": "asphalt",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Cobb, GA",
+    "tiger:name_base": "Barrett Lakes",
+    "tiger:name_direction_suffix": "NW",
+    "tiger:name_type": "Blvd",
+    "tiger:zip_left": "30144",
+    "tiger:zip_right": "30144"
+  }
+},
+{
+  "type": "way",
+  "id": 533660366,
+  "bounds": {
+    "minlat": 34.0328606,
+    "minlon": -84.5797130,
+    "maxlat": 34.0329958,
+    "maxlon": -84.5796126
+  },
+  "nodes": [
+    1270758581,
+    67621202
+  ],
+  "geometry": [
+    { "lat": 34.0328606, "lon": -84.5796126 },
+    { "lat": 34.0329958, "lon": -84.5797130 }
+  ],
+  "tags": {
+    "highway": "secondary",
+    "lanes": "4",
+    "name": "Barrett Lakes Boulevard Northwest",
+    "oneway": "no",
+    "short_name": "Barrett Lakes Boulevard",
+    "smoothness": "good",
+    "surface": "asphalt",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Cobb, GA",
+    "tiger:name_base": "Barrett Lakes",
+    "tiger:name_direction_suffix": "NW",
+    "tiger:name_type": "Blvd",
+    "tiger:zip_left": "30144",
+    "tiger:zip_right": "30144"
+  }
+},
+{
+  "type": "way",
+  "id": 533660373,
+  "bounds": {
+    "minlat": 34.0326098,
+    "minlon": -84.5796126,
+    "maxlat": 34.0328606,
+    "maxlon": -84.5794340
+  },
+  "nodes": [
+    3957464963,
+    12067396023,
+    13610878921,
+    1270758581
+  ],
+  "geometry": [
+    { "lat": 34.0326098, "lon": -84.5794340 },
+    { "lat": 34.0327352, "lon": -84.5795233 },
+    { "lat": 34.0327847, "lon": -84.5795585 },
+    { "lat": 34.0328606, "lon": -84.5796126 }
+  ],
+  "tags": {
+    "highway": "secondary",
+    "lanes": "4",
+    "name": "Barrett Lakes Boulevard Northwest",
+    "oneway": "no",
+    "short_name": "Barrett Lakes Boulevard",
+    "sidewalk:both": "separate",
+    "smoothness": "good",
+    "surface": "asphalt",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Cobb, GA",
+    "tiger:name_base": "Barrett Lakes",
+    "tiger:name_direction_suffix": "NW",
+    "tiger:name_type": "Blvd",
+    "tiger:zip_left": "30144",
+    "tiger:zip_right": "30144"
+  }
+},
+{
+  "type": "way",
+  "id": 540984883,
+  "bounds": {
+    "minlat": 34.0332562,
+    "minlon": -84.5782786,
+    "maxlat": 34.0332950,
+    "maxlon": -84.5780878
+  },
+  "nodes": [
+    4356794706,
+    4356794705,
+    4356794704,
+    4356794701,
+    4356794703
+  ],
+  "geometry": [
+    { "lat": 34.0332950, "lon": -84.5782786 },
+    { "lat": 34.0332773, "lon": -84.5782437 },
+    { "lat": 34.0332623, "lon": -84.5781988 },
+    { "lat": 34.0332562, "lon": -84.5781572 },
+    { "lat": 34.0332573, "lon": -84.5780878 }
+  ],
+  "tags": {
+    "destination:ref:to": "I 575",
+    "highway": "motorway_link",
+    "lanes": "2",
+    "maxspeed:advisory": "40 mph",
+    "oneway": "yes",
+    "smoothness": "excellent",
+    "surface": "asphalt",
+    "tiger:cfcc": "A63",
+    "tiger:county": "Cobb, GA",
+    "turn:lanes": "left|left"
+  }
+},
+{
+  "type": "way",
+  "id": 540984884,
+  "bounds": {
+    "minlat": 34.0332148,
+    "minlon": -84.5783361,
+    "maxlat": 34.0332950,
+    "maxlon": -84.5782786
+  },
+  "nodes": [
+    4356794706,
+    4356794702,
+    1270758555
+  ],
+  "geometry": [
+    { "lat": 34.0332950, "lon": -84.5782786 },
+    { "lat": 34.0332567, "lon": -84.5783128 },
+    { "lat": 34.0332148, "lon": -84.5783361 }
+  ],
+  "tags": {
+    "destination": "Atlanta",
+    "destination:ref": "I 75 South",
+    "highway": "motorway_link",
+    "lanes": "2",
+    "oneway": "yes",
+    "smoothness": "excellent",
+    "surface": "asphalt",
+    "tiger:cfcc": "A63",
+    "tiger:county": "Cobb, GA"
+  }
+},
+{
+  "type": "way",
+  "id": 540984885,
+  "bounds": {
+    "minlat": 34.0332148,
+    "minlon": -84.5783361,
+    "maxlat": 34.0332573,
+    "maxlon": -84.5780878
+  },
+  "nodes": [
+    1270758555,
+    4356794703
+  ],
+  "geometry": [
+    { "lat": 34.0332148, "lon": -84.5783361 },
+    { "lat": 34.0332573, "lon": -84.5780878 }
+  ],
+  "tags": {
+    "highway": "primary",
+    "lanes": "2",
+    "maxspeed": "45 mph",
+    "name": "Chastain Road",
+    "oneway": "yes",
+    "sidewalk:left": "no",
+    "sidewalk:right": "separate",
+    "surface": "asphalt",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Cobb, GA",
+    "tiger:name_base": "Chastain",
+    "tiger:name_type": "Rd",
+    "tiger:reviewed": "no"
+  }
+},
+{
+  "type": "way",
+  "id": 540984886,
+  "bounds": {
+    "minlat": 34.0297335,
+    "minlon": -84.5782735,
+    "maxlat": 34.0329793,
+    "maxlon": -84.5763617
+  },
+  "nodes": [
+    1270758543,
+    67540287,
+    67540288,
+    67540289,
+    4356802799,
+    67540291,
+    4356802798,
+    4356802797
+  ],
+  "geometry": [
+    { "lat": 34.0329793, "lon": -84.5782735 },
+    { "lat": 34.0325265, "lon": -84.5779878 },
+    { "lat": 34.0316668, "lon": -84.5774345 },
+    { "lat": 34.0309899, "lon": -84.5769971 },
+    { "lat": 34.0307438, "lon": -84.5768404 },
+    { "lat": 34.0304806, "lon": -84.5766890 },
+    { "lat": 34.0301191, "lon": -84.5765186 },
+    { "lat": 34.0297335, "lon": -84.5763617 }
+  ],
+  "tags": {
+    "destination": "Atlanta",
+    "destination:ref": "I 75 South",
+    "highway": "motorway_link",
+    "lanes": "2",
+    "maxspeed": "65 mph",
+    "oneway": "yes",
+    "smoothness": "excellent",
+    "surface": "asphalt",
+    "tiger:cfcc": "A63",
+    "tiger:county": "Cobb, GA"
+  }
+},
+{
+  "type": "way",
+  "id": 540984887,
+  "bounds": {
+    "minlat": 34.0332950,
+    "minlon": -84.5783558,
+    "maxlat": 34.0333903,
+    "maxlon": -84.5782786
+  },
+  "nodes": [
+    67540285,
+    4356794711,
+    4356794709,
+    4356794707,
+    4356794706
+  ],
+  "geometry": [
+    { "lat": 34.0333903, "lon": -84.5783558 },
+    { "lat": 34.0333584, "lon": -84.5783456 },
+    { "lat": 34.0333323, "lon": -84.5783242 },
+    { "lat": 34.0333112, "lon": -84.5783014 },
+    { "lat": 34.0332950, "lon": -84.5782786 }
+  ],
+  "tags": {
+    "destination:ref:to": "I 575",
+    "highway": "motorway_link",
+    "lanes": "2",
+    "maxspeed:advisory": "40 mph",
+    "oneway": "yes",
+    "smoothness": "excellent",
+    "surface": "asphalt",
+    "tiger:cfcc": "A63",
+    "tiger:county": "Cobb, GA",
+    "turn:lanes": "left|left"
+  }
+},
+{
+  "type": "way",
+  "id": 540984888,
+  "bounds": {
+    "minlat": 34.0333069,
+    "minlon": -84.5787743,
+    "maxlat": 34.0333903,
+    "maxlon": -84.5783558
+  },
+  "nodes": [
+    67540285,
+    4356794710,
+    1270758601
+  ],
+  "geometry": [
+    { "lat": 34.0333903, "lon": -84.5783558 },
+    { "lat": 34.0333579, "lon": -84.5785207 },
+    { "lat": 34.0333069, "lon": -84.5787743 }
+  ],
+  "tags": {
+    "highway": "primary",
+    "lanes": "2",
+    "maxspeed": "45 mph",
+    "name": "Chastain Road",
+    "oneway": "yes",
+    "sidewalk:left": "no",
+    "sidewalk:right": "separate",
+    "surface": "asphalt",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Cobb, GA",
+    "tiger:name_base": "Chastain",
+    "tiger:name_type": "Rd",
+    "tiger:reviewed": "no"
+  }
+},
+{
+  "type": "way",
+  "id": 564511963,
+  "bounds": {
+    "minlat": 34.0328606,
+    "minlon": -84.5796126,
+    "maxlat": 34.0330190,
+    "maxlon": -84.5792061
+  },
+  "nodes": [
+    1270758581,
+    13607997658,
+    4356794697,
+    1270758545
+  ],
+  "geometry": [
+    { "lat": 34.0328606, "lon": -84.5796126 },
+    { "lat": 34.0329086, "lon": -84.5794968 },
+    { "lat": 34.0329617, "lon": -84.5793689 },
+    { "lat": 34.0330190, "lon": -84.5792061 }
+  ],
+  "tags": {
+    "highway": "primary",
+    "lanes": "2",
+    "maxspeed": "45 mph",
+    "name": "Chastain Road",
+    "oneway": "yes",
+    "sidewalk:left": "no",
+    "sidewalk:right": "separate",
+    "surface": "asphalt",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Cobb, GA",
+    "tiger:name_base": "Chastain",
+    "tiger:name_type": "Rd",
+    "tiger:reviewed": "no"
+  }
+},
+{
+  "type": "way",
+  "id": 564524042,
+  "bounds": {
+    "minlat": 34.0333876,
+    "minlon": -84.5807519,
+    "maxlat": 34.0340998,
+    "maxlon": -84.5800907
+  },
+  "nodes": [
+    3957464453,
+    3957464961,
+    3957464451,
+    3957464959,
+    3957464452,
+    3957464449,
+    3957464450,
+    67621206
+  ],
+  "geometry": [
+    { "lat": 34.0333876, "lon": -84.5800907 },
+    { "lat": 34.0334832, "lon": -84.5801877 },
+    { "lat": 34.0336930, "lon": -84.5804005 },
+    { "lat": 34.0337493, "lon": -84.5804579 },
+    { "lat": 34.0338419, "lon": -84.5805521 },
+    { "lat": 34.0339453, "lon": -84.5806473 },
+    { "lat": 34.0340220, "lon": -84.5807063 },
+    { "lat": 34.0340998, "lon": -84.5807519 }
+  ],
+  "tags": {
+    "highway": "secondary",
+    "name": "Frey Road Northwest",
+    "short_name": "Frey Road",
+    "sidewalk:both": "separate",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Cobb, GA",
+    "tiger:name_base": "Frey",
+    "tiger:name_direction_suffix": "NW",
+    "tiger:name_type": "Rd",
+    "tiger:reviewed": "no"
+  }
+},
+{
+  "type": "way",
+  "id": 564524050,
+  "bounds": {
+    "minlat": 34.0332788,
+    "minlon": -84.5800907,
+    "maxlat": 34.0333876,
+    "maxlon": -84.5799782
+  },
+  "nodes": [
+    3957464454,
+    3957464453
+  ],
+  "geometry": [
+    { "lat": 34.0332788, "lon": -84.5799782 },
+    { "lat": 34.0333876, "lon": -84.5800907 }
+  ],
+  "tags": {
+    "highway": "secondary",
+    "name": "Frey Road Northwest",
+    "short_name": "Frey Road",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Cobb, GA",
+    "tiger:name_base": "Frey",
+    "tiger:name_direction_suffix": "NW",
+    "tiger:name_type": "Rd",
+    "tiger:reviewed": "no"
+  }
+},
+{
+  "type": "way",
+  "id": 564622918,
+  "bounds": {
+    "minlat": 34.0337791,
+    "minlon": -84.5795479,
+    "maxlat": 34.0341525,
+    "maxlon": -84.5791604
+  },
+  "nodes": [
+    5439532690,
+    5439532689,
+    5439532707
+  ],
+  "geometry": [
+    { "lat": 34.0341525, "lon": -84.5795479 },
+    { "lat": 34.0337791, "lon": -84.5791858 },
+    { "lat": 34.0340814, "lon": -84.5791604 }
+  ],
+  "tags": {
+    "highway": "service",
+    "service": "parking_aisle"
+  }
+},
+{
+  "type": "way",
+  "id": 564622919,
+  "bounds": {
+    "minlat": 34.0341525,
+    "minlon": -84.5803374,
+    "maxlat": 34.0347118,
+    "maxlon": -84.5795479
+  },
+  "nodes": [
+    5439532691,
+    5439532692,
+    5439532694,
+    5439532690
+  ],
+  "geometry": [
+    { "lat": 34.0347118, "lon": -84.5803374 },
+    { "lat": 34.0345671, "lon": -84.5801407 },
+    { "lat": 34.0344548, "lon": -84.5799744 },
+    { "lat": 34.0341525, "lon": -84.5795479 }
+  ],
+  "tags": {
+    "highway": "service",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 564622923,
+  "bounds": {
+    "minlat": 34.0341581,
+    "minlon": -84.5804867,
+    "maxlat": 34.0348071,
+    "maxlon": -84.5799744
+  },
+  "nodes": [
+    5439532706,
+    5439532691,
+    5439532699,
+    5439532698,
+    5439532697,
+    5439532693,
+    5439532696,
+    5439532695,
+    5439532694
+  ],
+  "geometry": [
+    { "lat": 34.0348071, "lon": -84.5802520 },
+    { "lat": 34.0347118, "lon": -84.5803374 },
+    { "lat": 34.0346949, "lon": -84.5803526 },
+    { "lat": 34.0345660, "lon": -84.5804465 },
+    { "lat": 34.0343793, "lon": -84.5804814 },
+    { "lat": 34.0343462, "lon": -84.5804827 },
+    { "lat": 34.0342515, "lon": -84.5804867 },
+    { "lat": 34.0341581, "lon": -84.5804076 },
+    { "lat": 34.0344548, "lon": -84.5799744 }
+  ],
+  "tags": {
+    "highway": "service",
+    "service": "parking_aisle",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 564622929,
+  "bounds": {
+    "minlat": 34.0340814,
+    "minlon": -84.5802520,
+    "maxlat": 34.0352017,
+    "maxlon": -84.5791107
+  },
+  "nodes": [
+    5439532708,
+    5439532704,
+    5439532702,
+    5439532700,
+    5439532707,
+    5439532706,
+    5439532701,
+    5439532703,
+    5439532705,
+    5439532704
+  ],
+  "geometry": [
+    { "lat": 34.0349850, "lon": -84.5791107 },
+    { "lat": 34.0347249, "lon": -84.5791250 },
+    { "lat": 34.0344916, "lon": -84.5791378 },
+    { "lat": 34.0342847, "lon": -84.5791492 },
+    { "lat": 34.0340814, "lon": -84.5791604 },
+    { "lat": 34.0348071, "lon": -84.5802520 },
+    { "lat": 34.0349466, "lon": -84.5801032 },
+    { "lat": 34.0350809, "lon": -84.5799598 },
+    { "lat": 34.0352017, "lon": -84.5798309 },
+    { "lat": 34.0347249, "lon": -84.5791250 }
+  ],
+  "tags": {
+    "highway": "service",
+    "service": "parking_aisle",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 564624370,
+  "bounds": {
+    "minlat": 34.0334832,
+    "minlon": -84.5801877,
+    "maxlat": 34.0336213,
+    "maxlon": -84.5799915
+  },
+  "nodes": [
+    3957464960,
+    13607997140,
+    3957464961
+  ],
+  "geometry": [
+    { "lat": 34.0336213, "lon": -84.5799915 },
+    { "lat": 34.0335614, "lon": -84.5800766 },
+    { "lat": 34.0334832, "lon": -84.5801877 }
+  ],
+  "tags": {
+    "highway": "service",
+    "oneway": "no",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 564624371,
+  "bounds": {
+    "minlat": 34.0335657,
+    "minlon": -84.5799915,
+    "maxlat": 34.0336213,
+    "maxlon": -84.5799331
+  },
+  "nodes": [
+    5439534215,
+    3957464960
+  ],
+  "geometry": [
+    { "lat": 34.0335657, "lon": -84.5799331 },
+    { "lat": 34.0336213, "lon": -84.5799915 }
+  ],
+  "tags": {
+    "highway": "service",
+    "oneway": "no",
+    "service": "parking_aisle",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 564624372,
+  "bounds": {
+    "minlat": 34.0336213,
+    "minlon": -84.5800532,
+    "maxlat": 34.0336974,
+    "maxlon": -84.5799915
+  },
+  "nodes": [
+    5439534216,
+    3957464960
+  ],
+  "geometry": [
+    { "lat": 34.0336974, "lon": -84.5800532 },
+    { "lat": 34.0336213, "lon": -84.5799915 }
+  ],
+  "tags": {
+    "highway": "service",
+    "service": "parking_aisle"
+  }
+},
+{
+  "type": "way",
+  "id": 564624373,
+  "bounds": {
+    "minlat": 34.0336974,
+    "minlon": -84.5800897,
+    "maxlat": 34.0339869,
+    "maxlon": -84.5798148
+  },
+  "nodes": [
+    5439534220,
+    5439534219,
+    5439534218,
+    5439534217,
+    5439534216
+  ],
+  "geometry": [
+    { "lat": 34.0339869, "lon": -84.5798148 },
+    { "lat": 34.0339114, "lon": -84.5799677 },
+    { "lat": 34.0338269, "lon": -84.5800656 },
+    { "lat": 34.0337424, "lon": -84.5800897 },
+    { "lat": 34.0336974, "lon": -84.5800532 }
+  ],
+  "tags": {
+    "highway": "service"
+  }
+},
+{
+  "type": "way",
+  "id": 564624374,
+  "bounds": {
+    "minlat": 34.0336269,
+    "minlon": -84.5798148,
+    "maxlat": 34.0339869,
+    "maxlon": -84.5794420
+  },
+  "nodes": [
+    5439535421,
+    5439534220
+  ],
+  "geometry": [
+    { "lat": 34.0336269, "lon": -84.5794420 },
+    { "lat": 34.0339869, "lon": -84.5798148 }
+  ],
+  "tags": {
+    "highway": "service",
+    "service": "parking_aisle"
+  }
+},
+{
+  "type": "way",
+  "id": 564628647,
+  "bounds": {
+    "minlat": 34.0325470,
+    "minlon": -84.5789519,
+    "maxlat": 34.0326550,
+    "maxlon": -84.5787238
+  },
+  "nodes": [
+    5439558602,
+    5439558601,
+    5176988281
+  ],
+  "geometry": [
+    { "lat": 34.0326550, "lon": -84.5787238 },
+    { "lat": 34.0325899, "lon": -84.5788948 },
+    { "lat": 34.0325470, "lon": -84.5789519 }
+  ],
+  "tags": {
+    "highway": "service",
+    "oneway": "yes",
+    "service": "parking_aisle",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 564628648,
+  "bounds": {
+    "minlat": 34.0322648,
+    "minlon": -84.5787981,
+    "maxlat": 34.0326550,
+    "maxlon": -84.5785616
+  },
+  "nodes": [
+    5439558605,
+    11929703395,
+    11929703392,
+    5439558604,
+    5439558603,
+    11929703390,
+    5439558602
+  ],
+  "geometry": [
+    { "lat": 34.0322648, "lon": -84.5787981 },
+    { "lat": 34.0322696, "lon": -84.5787486 },
+    { "lat": 34.0322897, "lon": -84.5786998 },
+    { "lat": 34.0323460, "lon": -84.5785616 },
+    { "lat": 34.0324888, "lon": -84.5785971 },
+    { "lat": 34.0325788, "lon": -84.5786658 },
+    { "lat": 34.0326550, "lon": -84.5787238 }
+  ],
+  "tags": {
+    "highway": "service",
+    "oneway": "yes",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 564628649,
+  "bounds": {
+    "minlat": 34.0318114,
+    "minlon": -84.5787189,
+    "maxlat": 34.0322776,
+    "maxlon": -84.5782484
+  },
+  "nodes": [
+    5176988279,
+    5439558612,
+    5439558611,
+    5439558610,
+    5439558609,
+    5439558608,
+    5439558607,
+    5439558606
+  ],
+  "geometry": [
+    { "lat": 34.0318114, "lon": -84.5784738 },
+    { "lat": 34.0319086, "lon": -84.5782484 },
+    { "lat": 34.0320565, "lon": -84.5783047 },
+    { "lat": 34.0321843, "lon": -84.5783959 },
+    { "lat": 34.0322776, "lon": -84.5784764 },
+    { "lat": 34.0322732, "lon": -84.5785180 },
+    { "lat": 34.0322409, "lon": -84.5786132 },
+    { "lat": 34.0321932, "lon": -84.5787189 }
+  ],
+  "tags": {
+    "highway": "service",
+    "oneway": "yes",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 564629373,
+  "bounds": {
+    "minlat": 34.0320387,
+    "minlon": -84.5794562,
+    "maxlat": 34.0321144,
+    "maxlon": -84.5794109
+  },
+  "nodes": [
+    3762081872,
+    5439558660
+  ],
+  "geometry": [
+    { "lat": 34.0320387, "lon": -84.5794109 },
+    { "lat": 34.0321144, "lon": -84.5794562 }
+  ],
+  "tags": {
+    "highway": "service",
+    "oneway": "yes",
+    "service": "parking_aisle",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 564629374,
+  "bounds": {
+    "minlat": 34.0321144,
+    "minlon": -84.5795184,
+    "maxlat": 34.0322207,
+    "maxlon": -84.5794562
+  },
+  "nodes": [
+    5439558660,
+    3762081873,
+    5439558661
+  ],
+  "geometry": [
+    { "lat": 34.0321144, "lon": -84.5794562 },
+    { "lat": 34.0321583, "lon": -84.5794819 },
+    { "lat": 34.0322207, "lon": -84.5795184 }
+  ],
+  "tags": {
+    "highway": "service",
+    "oneway": "yes",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 564629376,
+  "bounds": {
+    "minlat": 34.0318498,
+    "minlon": -84.5796519,
+    "maxlat": 34.0320387,
+    "maxlon": -84.5794109
+  },
+  "nodes": [
+    3762081869,
+    3762081870,
+    3762081871,
+    3762081872
+  ],
+  "geometry": [
+    { "lat": 34.0318498, "lon": -84.5796519 },
+    { "lat": 34.0318902, "lon": -84.5795444 },
+    { "lat": 34.0319415, "lon": -84.5794337 },
+    { "lat": 34.0320387, "lon": -84.5794109 }
+  ],
+  "tags": {
+    "highway": "service",
+    "oneway": "yes",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 564629378,
+  "bounds": {
+    "minlat": 34.0318498,
+    "minlon": -84.5799201,
+    "maxlat": 34.0322003,
+    "maxlon": -84.5796519
+  },
+  "nodes": [
+    3762081866,
+    3762081867,
+    3762081868,
+    3762081869
+  ],
+  "geometry": [
+    { "lat": 34.0322003, "lon": -84.5799201 },
+    { "lat": 34.0319901, "lon": -84.5798245 },
+    { "lat": 34.0318821, "lon": -84.5797496 },
+    { "lat": 34.0318498, "lon": -84.5796519 }
+  ],
+  "tags": {
+    "highway": "service",
+    "oneway": "yes",
+    "service": "parking_aisle",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 564629379,
+  "bounds": {
+    "minlat": 34.0320630,
+    "minlon": -84.5801111,
+    "maxlat": 34.0322003,
+    "maxlon": -84.5799201
+  },
+  "nodes": [
+    3762081865,
+    3762081879,
+    3762081866
+  ],
+  "geometry": [
+    { "lat": 34.0320630, "lon": -84.5801111 },
+    { "lat": 34.0321415, "lon": -84.5800156 },
+    { "lat": 34.0322003, "lon": -84.5799201 }
+  ],
+  "tags": {
+    "highway": "service",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 564629381,
+  "bounds": {
+    "minlat": 34.0319145,
+    "minlon": -84.5801111,
+    "maxlat": 34.0320630,
+    "maxlon": -84.5800199
+  },
+  "nodes": [
+    3762081864,
+    3762081865
+  ],
+  "geometry": [
+    { "lat": 34.0319145, "lon": -84.5800199 },
+    { "lat": 34.0320630, "lon": -84.5801111 }
+  ],
+  "tags": {
+    "highway": "service",
+    "service": "parking_aisle",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 564629383,
+  "bounds": {
+    "minlat": 34.0314873,
+    "minlon": -84.5806822,
+    "maxlat": 34.0319145,
+    "maxlon": -84.5800199
+  },
+  "nodes": [
+    67661889,
+    13607997730,
+    3762081863,
+    3762081864
+  ],
+  "geometry": [
+    { "lat": 34.0314873, "lon": -84.5806822 },
+    { "lat": 34.0315357, "lon": -84.5806083 },
+    { "lat": 34.0316194, "lon": -84.5804804 },
+    { "lat": 34.0319145, "lon": -84.5800199 }
+  ],
+  "tags": {
+    "highway": "service",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 631653298,
+  "bounds": {
+    "minlat": 34.0329793,
+    "minlon": -84.5783423,
+    "maxlat": 34.0332148,
+    "maxlon": -84.5782735
+  },
+  "nodes": [
+    1270758555,
+    4356794700,
+    13607997644,
+    2725621875,
+    1270758558,
+    1270758543
+  ],
+  "geometry": [
+    { "lat": 34.0332148, "lon": -84.5783361 },
+    { "lat": 34.0331656, "lon": -84.5783423 },
+    { "lat": 34.0331303, "lon": -84.5783358 },
+    { "lat": 34.0331089, "lon": -84.5783319 },
+    { "lat": 34.0330403, "lon": -84.5783071 },
+    { "lat": 34.0329793, "lon": -84.5782735 }
+  ],
+  "tags": {
+    "destination": "Atlanta",
+    "destination:ref": "I 75 South",
+    "highway": "motorway_link",
+    "lanes": "2",
+    "oneway": "yes",
+    "smoothness": "excellent",
+    "surface": "asphalt",
+    "tiger:cfcc": "A63",
+    "tiger:county": "Cobb, GA"
+  }
+},
+{
+  "type": "way",
+  "id": 631653299,
+  "bounds": {
+    "minlat": 34.0330190,
+    "minlon": -84.5792061,
+    "maxlat": 34.0330544,
+    "maxlon": -84.5790866
+  },
+  "nodes": [
+    1270758545,
+    4356794698
+  ],
+  "geometry": [
+    { "lat": 34.0330190, "lon": -84.5792061 },
+    { "lat": 34.0330544, "lon": -84.5790866 }
+  ],
+  "tags": {
+    "highway": "primary",
+    "lanes": "2",
+    "maxspeed": "45 mph",
+    "name": "Chastain Road",
+    "oneway": "yes",
+    "sidewalk:left": "no",
+    "sidewalk:right": "separate",
+    "surface": "asphalt",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Cobb, GA",
+    "tiger:name_base": "Chastain",
+    "tiger:name_type": "Rd",
+    "tiger:reviewed": "no"
+  }
+},
+{
+  "type": "way",
+  "id": 631653300,
+  "bounds": {
+    "minlat": 34.0325191,
+    "minlon": -84.5794340,
+    "maxlat": 34.0326098,
+    "maxlon": -84.5793692
+  },
+  "nodes": [
+    3957464962,
+    3957464963
+  ],
+  "geometry": [
+    { "lat": 34.0325191, "lon": -84.5793692 },
+    { "lat": 34.0326098, "lon": -84.5794340 }
+  ],
+  "tags": {
+    "highway": "secondary",
+    "lanes": "4",
+    "name": "Barrett Lakes Boulevard Northwest",
+    "oneway": "no",
+    "short_name": "Barrett Lakes Boulevard",
+    "sidewalk:both": "separate",
+    "smoothness": "good",
+    "surface": "asphalt",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Cobb, GA",
+    "tiger:name_base": "Barrett Lakes",
+    "tiger:name_direction_suffix": "NW",
+    "tiger:name_type": "Blvd",
+    "tiger:zip_left": "30144",
+    "tiger:zip_right": "30144"
+  }
+},
+{
+  "type": "way",
+  "id": 631653316,
+  "bounds": {
+    "minlat": 34.0327037,
+    "minlon": -84.5799252,
+    "maxlat": 34.0328606,
+    "maxlon": -84.5796126
+  },
+  "nodes": [
+    1270758575,
+    12067396024,
+    1270758560,
+    13610878913,
+    1270758581
+  ],
+  "geometry": [
+    { "lat": 34.0327037, "lon": -84.5799252 },
+    { "lat": 34.0327685, "lon": -84.5798011 },
+    { "lat": 34.0327789, "lon": -84.5797812 },
+    { "lat": 34.0327996, "lon": -84.5797384 },
+    { "lat": 34.0328606, "lon": -84.5796126 }
+  ],
+  "tags": {
+    "highway": "primary",
+    "lanes": "3",
+    "maxspeed": "45 mph",
+    "name": "Chastain Road",
+    "oneway": "yes",
+    "sidewalk:left": "no",
+    "sidewalk:right": "separate",
+    "surface": "asphalt",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Cobb, GA",
+    "tiger:name_base": "Chastain",
+    "tiger:name_type": "Rd",
+    "tiger:reviewed": "no",
+    "turn:lanes": "left|through|through"
+  }
+},
+{
+  "type": "way",
+  "id": 631653332,
+  "bounds": {
+    "minlat": 34.0320837,
+    "minlon": -84.5812189,
+    "maxlat": 34.0326771,
+    "maxlon": -84.5802959
+  },
+  "nodes": [
+    67637794,
+    7662619181,
+    7662619180,
+    7662619182,
+    67637796,
+    8614031137,
+    67637799
+  ],
+  "geometry": [
+    { "lat": 34.0326771, "lon": -84.5802959 },
+    { "lat": 34.0325480, "lon": -84.5805030 },
+    { "lat": 34.0324276, "lon": -84.5806944 },
+    { "lat": 34.0323008, "lon": -84.5808896 },
+    { "lat": 34.0321860, "lon": -84.5810641 },
+    { "lat": 34.0321405, "lon": -84.5811329 },
+    { "lat": 34.0320837, "lon": -84.5812189 }
+  ],
+  "tags": {
+    "highway": "primary",
+    "lanes": "4",
+    "maxspeed": "45 mph",
+    "name": "Chastain Road",
+    "oneway": "yes",
+    "surface": "asphalt",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Cobb, GA",
+    "tiger:name_base": "Chastain",
+    "tiger:name_type": "Rd",
+    "tiger:reviewed": "no",
+    "turn:lanes": "left|through|through|right"
+  }
+},
+{
+  "type": "way",
+  "id": 631653333,
+  "bounds": {
+    "minlat": 34.0327953,
+    "minlon": -84.5801038,
+    "maxlat": 34.0329958,
+    "maxlon": -84.5797130
+  },
+  "nodes": [
+    67621202,
+    3467967241,
+    3467967243,
+    1270758584
+  ],
+  "geometry": [
+    { "lat": 34.0329958, "lon": -84.5797130 },
+    { "lat": 34.0329373, "lon": -84.5798365 },
+    { "lat": 34.0328769, "lon": -84.5799590 },
+    { "lat": 34.0327953, "lon": -84.5801038 }
+  ],
+  "tags": {
+    "highway": "primary",
+    "lanes": "2",
+    "maxspeed": "45 mph",
+    "name": "Chastain Road",
+    "oneway": "yes",
+    "surface": "asphalt",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Cobb, GA",
+    "tiger:name_base": "Chastain",
+    "tiger:name_type": "Rd",
+    "tiger:reviewed": "no"
+  }
+},
+{
+  "type": "way",
+  "id": 683285672,
+  "bounds": {
+    "minlat": 34.0322648,
+    "minlon": -84.5789519,
+    "maxlat": 34.0325470,
+    "maxlon": -84.5787981
+  },
+  "nodes": [
+    5176988281,
+    5176988280,
+    6399947423,
+    5439558605
+  ],
+  "geometry": [
+    { "lat": 34.0325470, "lon": -84.5789519 },
+    { "lat": 34.0324614, "lon": -84.5789315 },
+    { "lat": 34.0323743, "lon": -84.5788704 },
+    { "lat": 34.0322648, "lon": -84.5787981 }
+  ],
+  "tags": {
+    "highway": "service",
+    "oneway": "yes",
+    "service": "parking_aisle",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 683285673,
+  "bounds": {
+    "minlat": 34.0321229,
+    "minlon": -84.5791932,
+    "maxlat": 34.0322645,
+    "maxlon": -84.5791005
+  },
+  "nodes": [
+    6399947427,
+    3467967244
+  ],
+  "geometry": [
+    { "lat": 34.0321229, "lon": -84.5791005 },
+    { "lat": 34.0322645, "lon": -84.5791932 }
+  ],
+  "tags": {
+    "highway": "secondary",
+    "lanes": "4",
+    "name": "Barrett Lakes Boulevard Northwest",
+    "oneway": "no",
+    "short_name": "Barrett Lakes Boulevard",
+    "sidewalk:both": "separate",
+    "smoothness": "good",
+    "surface": "asphalt",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Cobb, GA",
+    "tiger:name_base": "Barrett Lakes",
+    "tiger:name_direction_suffix": "NW",
+    "tiger:name_type": "Blvd",
+    "tiger:reviewed": "no",
+    "tiger:zip_left": "30144",
+    "tiger:zip_right": "30144"
+  }
+},
+{
+  "type": "way",
+  "id": 683285674,
+  "bounds": {
+    "minlat": 34.0321229,
+    "minlon": -84.5791005,
+    "maxlat": 34.0323743,
+    "maxlon": -84.5788704
+  },
+  "nodes": [
+    6399947427,
+    8515712285,
+    8515712286,
+    6399947426,
+    13607997666,
+    6399947425,
+    6399947424,
+    6399947423
+  ],
+  "geometry": [
+    { "lat": 34.0321229, "lon": -84.5791005 },
+    { "lat": 34.0322003, "lon": -84.5790775 },
+    { "lat": 34.0322423, "lon": -84.5790586 },
+    { "lat": 34.0322787, "lon": -84.5790343 },
+    { "lat": 34.0322967, "lon": -84.5790183 },
+    { "lat": 34.0323088, "lon": -84.5790075 },
+    { "lat": 34.0323371, "lon": -84.5789652 },
+    { "lat": 34.0323743, "lon": -84.5788704 }
+  ],
+  "tags": {
+    "highway": "service",
+    "oneway": "yes",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 818297963,
+  "bounds": {
+    "minlat": 34.0329033,
+    "minlon": -84.5821323,
+    "maxlat": 34.0368409,
+    "maxlon": -84.5807377
+  },
+  "nodes": [
+    11914275600,
+    11914275599,
+    8614031140,
+    7642214568,
+    7642214569,
+    7642214570,
+    7642214571,
+    7642214572,
+    7642214573,
+    7642214574,
+    7642214575,
+    7642214576,
+    7642214577,
+    7642214578,
+    7642214579,
+    7642214580,
+    7642214581,
+    7642214582,
+    7642214583,
+    7642214584,
+    7642236588,
+    7642236589,
+    7642236590,
+    7642236591,
+    7642236592,
+    7259522735
+  ],
+  "geometry": [
+    { "lat": 34.0329033, "lon": -84.5821323 },
+    { "lat": 34.0329150, "lon": -84.5820478 },
+    { "lat": 34.0329572, "lon": -84.5819324 },
+    { "lat": 34.0331880, "lon": -84.5813913 },
+    { "lat": 34.0333659, "lon": -84.5810024 },
+    { "lat": 34.0335041, "lon": -84.5807738 },
+    { "lat": 34.0335496, "lon": -84.5807377 },
+    { "lat": 34.0335921, "lon": -84.5807435 },
+    { "lat": 34.0336994, "lon": -84.5808181 },
+    { "lat": 34.0338173, "lon": -84.5808800 },
+    { "lat": 34.0339739, "lon": -84.5809476 },
+    { "lat": 34.0340783, "lon": -84.5810071 },
+    { "lat": 34.0341237, "lon": -84.5810514 },
+    { "lat": 34.0341663, "lon": -84.5811226 },
+    { "lat": 34.0342204, "lon": -84.5811727 },
+    { "lat": 34.0344118, "lon": -84.5812206 },
+    { "lat": 34.0344495, "lon": -84.5812031 },
+    { "lat": 34.0346554, "lon": -84.5812730 },
+    { "lat": 34.0346913, "lon": -84.5812439 },
+    { "lat": 34.0347015, "lon": -84.5811615 },
+    { "lat": 34.0350913, "lon": -84.5811580 },
+    { "lat": 34.0351293, "lon": -84.5811792 },
+    { "lat": 34.0351645, "lon": -84.5812853 },
+    { "lat": 34.0352041, "lon": -84.5813171 },
+    { "lat": 34.0367907, "lon": -84.5812959 },
+    { "lat": 34.0368409, "lon": -84.5812477 }
+  ],
+  "tags": {
+    "highway": "service",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 917212747,
+  "bounds": {
+    "minlat": 34.0321415,
+    "minlon": -84.5801440,
+    "maxlat": 34.0322768,
+    "maxlon": -84.5800156
+  },
+  "nodes": [
+    8519218432,
+    3762081879
+  ],
+  "geometry": [
+    { "lat": 34.0322768, "lon": -84.5801440 },
+    { "lat": 34.0321415, "lon": -84.5800156 }
+  ],
+  "tags": {
+    "highway": "service",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 917212748,
+  "bounds": {
+    "minlat": 34.0322768,
+    "minlon": -84.5801942,
+    "maxlat": 34.0325566,
+    "maxlon": -84.5801440
+  },
+  "nodes": [
+    8519218432,
+    8519218443,
+    8519218444,
+    13607997719,
+    8519218445,
+    8519218446,
+    8519218447,
+    8519218448,
+    8519218449,
+    8519218450
+  ],
+  "geometry": [
+    { "lat": 34.0322768, "lon": -84.5801440 },
+    { "lat": 34.0323285, "lon": -84.5801708 },
+    { "lat": 34.0323580, "lon": -84.5801820 },
+    { "lat": 34.0323770, "lon": -84.5801867 },
+    { "lat": 34.0323858, "lon": -84.5801889 },
+    { "lat": 34.0324180, "lon": -84.5801931 },
+    { "lat": 34.0324484, "lon": -84.5801942 },
+    { "lat": 34.0324824, "lon": -84.5801926 },
+    { "lat": 34.0325181, "lon": -84.5801878 },
+    { "lat": 34.0325566, "lon": -84.5801807 }
+  ],
+  "tags": {
+    "highway": "service",
+    "lanes": "1",
+    "oneway": "yes",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 917212749,
+  "bounds": {
+    "minlat": 34.0325566,
+    "minlon": -84.5801807,
+    "maxlat": 34.0327037,
+    "maxlon": -84.5799252
+  },
+  "nodes": [
+    8519218450,
+    3762081887,
+    1270758575
+  ],
+  "geometry": [
+    { "lat": 34.0325566, "lon": -84.5801807 },
+    { "lat": 34.0326135, "lon": -84.5800857 },
+    { "lat": 34.0327037, "lon": -84.5799252 }
+  ],
+  "tags": {
+    "highway": "primary",
+    "lanes": "4",
+    "maxspeed": "45 mph",
+    "name": "Chastain Road",
+    "oneway": "yes",
+    "sidewalk:left": "no",
+    "sidewalk:right": "separate",
+    "surface": "asphalt",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Cobb, GA",
+    "tiger:name_base": "Chastain",
+    "tiger:name_type": "Rd",
+    "tiger:reviewed": "no",
+    "turn:lanes": "left|through|through|slight_right"
+  }
+},
+{
+  "type": "way",
+  "id": 917212750,
+  "bounds": {
+    "minlat": 34.0323679,
+    "minlon": -84.5804821,
+    "maxlat": 34.0325566,
+    "maxlon": -84.5801807
+  },
+  "nodes": [
+    3762081880,
+    8519218451,
+    8519218450
+  ],
+  "geometry": [
+    { "lat": 34.0323679, "lon": -84.5804821 },
+    { "lat": 34.0324631, "lon": -84.5803309 },
+    { "lat": 34.0325566, "lon": -84.5801807 }
+  ],
+  "tags": {
+    "highway": "primary",
+    "lanes": "3",
+    "maxspeed": "45 mph",
+    "name": "Chastain Road",
+    "oneway": "yes",
+    "sidewalk:left": "no",
+    "sidewalk:right": "separate",
+    "surface": "asphalt",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Cobb, GA",
+    "tiger:name_base": "Chastain",
+    "tiger:name_type": "Rd",
+    "tiger:reviewed": "no",
+    "turn:lanes": "left|through|through"
+  }
+},
+{
+  "type": "way",
+  "id": 917212751,
+  "bounds": {
+    "minlat": 34.0323281,
+    "minlon": -84.5805452,
+    "maxlat": 34.0323679,
+    "maxlon": -84.5804821
+  },
+  "nodes": [
+    1270758620,
+    3762081880
+  ],
+  "geometry": [
+    { "lat": 34.0323281, "lon": -84.5805452 },
+    { "lat": 34.0323679, "lon": -84.5804821 }
+  ],
+  "tags": {
+    "highway": "primary",
+    "lanes": "4",
+    "maxspeed": "45 mph",
+    "name": "Chastain Road",
+    "oneway": "yes",
+    "sidewalk:left": "no",
+    "sidewalk:right": "separate",
+    "surface": "asphalt",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Cobb, GA",
+    "tiger:name_base": "Chastain",
+    "tiger:name_type": "Rd",
+    "tiger:reviewed": "no",
+    "turn:lanes": "left|through|through|slight_right"
+  }
+},
+{
+  "type": "way",
+  "id": 917212752,
+  "bounds": {
+    "minlat": 34.0322069,
+    "minlon": -84.5807354,
+    "maxlat": 34.0323281,
+    "maxlon": -84.5805452
+  },
+  "nodes": [
+    8519218434,
+    8519218435,
+    1270758620
+  ],
+  "geometry": [
+    { "lat": 34.0322069, "lon": -84.5807354 },
+    { "lat": 34.0322680, "lon": -84.5806389 },
+    { "lat": 34.0323281, "lon": -84.5805452 }
+  ],
+  "tags": {
+    "highway": "primary",
+    "lanes": "3",
+    "maxspeed": "45 mph",
+    "name": "Chastain Road",
+    "oneway": "yes",
+    "sidewalk:left": "no",
+    "sidewalk:right": "separate",
+    "surface": "asphalt",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Cobb, GA",
+    "tiger:name_base": "Chastain",
+    "tiger:name_type": "Rd",
+    "tiger:reviewed": "no",
+    "turn:lanes": "through|through|slight_right"
+  }
+},
+{
+  "type": "way",
+  "id": 917235289,
+  "bounds": {
+    "minlat": 34.0326771,
+    "minlon": -84.5802959,
+    "maxlat": 34.0327953,
+    "maxlon": -84.5801038
+  },
+  "nodes": [
+    1270758584,
+    67637794
+  ],
+  "geometry": [
+    { "lat": 34.0327953, "lon": -84.5801038 },
+    { "lat": 34.0326771, "lon": -84.5802959 }
+  ],
+  "tags": {
+    "highway": "primary",
+    "lanes": "3",
+    "maxspeed": "45 mph",
+    "name": "Chastain Road",
+    "oneway": "yes",
+    "surface": "asphalt",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Cobb, GA",
+    "tiger:name_base": "Chastain",
+    "tiger:name_type": "Rd",
+    "tiger:reviewed": "no",
+    "turn:lanes": "through|through|right"
+  }
+},
+{
+  "type": "way",
+  "id": 917235291,
+  "bounds": {
+    "minlat": 34.0319698,
+    "minlon": -84.5811188,
+    "maxlat": 34.0322069,
+    "maxlon": -84.5807354
+  },
+  "nodes": [
+    1270758559,
+    8614031136,
+    1272143683,
+    8519218434
+  ],
+  "geometry": [
+    { "lat": 34.0319698, "lon": -84.5811188 },
+    { "lat": 34.0320270, "lon": -84.5810250 },
+    { "lat": 34.0321560, "lon": -84.5808134 },
+    { "lat": 34.0322069, "lon": -84.5807354 }
+  ],
+  "tags": {
+    "highway": "primary",
+    "lanes": "2",
+    "maxspeed": "45 mph",
+    "name": "Chastain Road",
+    "oneway": "yes",
+    "sidewalk:left": "no",
+    "sidewalk:right": "separate",
+    "surface": "asphalt",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Cobb, GA",
+    "tiger:name_base": "Chastain",
+    "tiger:name_type": "Rd",
+    "tiger:reviewed": "no"
+  }
+},
+{
+  "type": "way",
+  "id": 1168119657,
+  "bounds": {
+    "minlat": 34.0336040,
+    "minlon": -84.5809269,
+    "maxlat": 34.0344858,
+    "maxlon": -84.5805037
+  },
+  "nodes": [
+    10863428487,
+    10863428488,
+    10863428489,
+    10863428490,
+    10863428491
+  ],
+  "geometry": [
+    { "lat": 34.0344858, "lon": -84.5809269 },
+    { "lat": 34.0342338, "lon": -84.5809222 },
+    { "lat": 34.0340040, "lon": -84.5808438 },
+    { "lat": 34.0337533, "lon": -84.5806652 },
+    { "lat": 34.0336040, "lon": -84.5805037 }
+  ],
+  "tags": {
+    "bicycle": "designated",
+    "foot": "designated",
+    "highway": "cycleway",
+    "segregated": "no",
+    "surface": "concrete"
+  }
+},
+{
+  "type": "way",
+  "id": 1168119658,
+  "bounds": {
+    "minlat": 34.0329806,
+    "minlon": -84.5805037,
+    "maxlat": 34.0336040,
+    "maxlon": -84.5800258
+  },
+  "nodes": [
+    10863428491,
+    10863428492,
+    10863428493,
+    13610878903,
+    10863428494
+  ],
+  "geometry": [
+    { "lat": 34.0336040, "lon": -84.5805037 },
+    { "lat": 34.0332092, "lon": -84.5801057 },
+    { "lat": 34.0331027, "lon": -84.5800258 },
+    { "lat": 34.0330119, "lon": -84.5800363 },
+    { "lat": 34.0329806, "lon": -84.5800399 }
+  ],
+  "tags": {
+    "bicycle": "designated",
+    "foot": "designated",
+    "highway": "cycleway"
+  }
+},
+{
+  "type": "way",
+  "id": 1168119659,
+  "bounds": {
+    "minlat": 34.0322495,
+    "minlon": -84.5811447,
+    "maxlat": 34.0329806,
+    "maxlon": -84.5800399
+  },
+  "nodes": [
+    10863428494,
+    10863428495,
+    10863428496,
+    10863428497
+  ],
+  "geometry": [
+    { "lat": 34.0329806, "lon": -84.5800399 },
+    { "lat": 34.0328910, "lon": -84.5801261 },
+    { "lat": 34.0325443, "lon": -84.5807043 },
+    { "lat": 34.0322495, "lon": -84.5811447 }
+  ],
+  "tags": {
+    "bicycle": "designated",
+    "foot": "designated",
+    "highway": "cycleway",
+    "segregated": "no",
+    "surface": "concrete"
+  }
+},
+{
+  "type": "way",
+  "id": 1286141388,
+  "bounds": {
+    "minlat": 34.0298623,
+    "minlon": -84.5791005,
+    "maxlat": 34.0321229,
+    "maxlon": -84.5776958
+  },
+  "nodes": [
+    5439552295,
+    5439554175,
+    67659068,
+    5439554170,
+    5176988277,
+    67659071,
+    5176988278,
+    3020740811,
+    6399947427
+  ],
+  "geometry": [
+    { "lat": 34.0298623, "lon": -84.5776958 },
+    { "lat": 34.0302484, "lon": -84.5779709 },
+    { "lat": 34.0305325, "lon": -84.5781734 },
+    { "lat": 34.0308739, "lon": -84.5783733 },
+    { "lat": 34.0310304, "lon": -84.5784649 },
+    { "lat": 34.0312903, "lon": -84.5786171 },
+    { "lat": 34.0317242, "lon": -84.5788690 },
+    { "lat": 34.0319516, "lon": -84.5789973 },
+    { "lat": 34.0321229, "lon": -84.5791005 }
+  ],
+  "tags": {
+    "highway": "secondary",
+    "lanes": "4",
+    "name": "Barrett Lakes Boulevard Northwest",
+    "oneway": "no",
+    "short_name": "Barrett Lakes Boulevard",
+    "sidewalk:both": "separate",
+    "smoothness": "good",
+    "surface": "asphalt",
+    "tiger:cfcc": "A41",
+    "tiger:county": "Cobb, GA",
+    "tiger:name_base": "Barrett Lakes",
+    "tiger:name_direction_suffix": "NW",
+    "tiger:name_type": "Blvd",
+    "tiger:reviewed": "no",
+    "tiger:zip_left": "30144",
+    "tiger:zip_right": "30144"
+  }
+},
+{
+  "type": "way",
+  "id": 1286141389,
+  "bounds": {
+    "minlat": 34.0322696,
+    "minlon": -84.5789149,
+    "maxlat": 34.0326019,
+    "maxlon": -84.5786658
+  },
+  "nodes": [
+    11929703390,
+    11929703389,
+    11929703388,
+    11929703387,
+    11929703386,
+    11929703385,
+    11929703384,
+    11929703383,
+    11929703382,
+    11929703381,
+    11929703395
+  ],
+  "geometry": [
+    { "lat": 34.0325788, "lon": -84.5786658 },
+    { "lat": 34.0325944, "lon": -84.5787084 },
+    { "lat": 34.0326019, "lon": -84.5787450 },
+    { "lat": 34.0325944, "lon": -84.5787751 },
+    { "lat": 34.0325405, "lon": -84.5789005 },
+    { "lat": 34.0325191, "lon": -84.5789129 },
+    { "lat": 34.0324977, "lon": -84.5789149 },
+    { "lat": 34.0324893, "lon": -84.5789113 },
+    { "lat": 34.0322862, "lon": -84.5787818 },
+    { "lat": 34.0322751, "lon": -84.5787698 },
+    { "lat": 34.0322696, "lon": -84.5787486 }
+  ],
+  "tags": {
+    "highway": "service",
+    "oneway": "yes",
+    "service": "drive-through",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 1286141390,
+  "bounds": {
+    "minlat": 34.0321932,
+    "minlon": -84.5787189,
+    "maxlat": 34.0322897,
+    "maxlon": -84.5786998
+  },
+  "nodes": [
+    5439558606,
+    11929703393,
+    11929703392
+  ],
+  "geometry": [
+    { "lat": 34.0321932, "lon": -84.5787189 },
+    { "lat": 34.0322396, "lon": -84.5787168 },
+    { "lat": 34.0322897, "lon": -84.5786998 }
+  ],
+  "tags": {
+    "highway": "service",
+    "oneway": "yes",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 1393321148,
+  "bounds": {
+    "minlat": 34.0338819,
+    "minlon": -84.5806523,
+    "maxlat": 34.0353206,
+    "maxlon": -84.5798477
+  },
+  "nodes": [
+    13610881354,
+    13607997138,
+    13607997137,
+    13607997136,
+    13607997135,
+    13607997134,
+    13607997133,
+    13607997132,
+    13607997131,
+    13607997130,
+    13607997129,
+    13607997128,
+    13607997127,
+    13607997126,
+    13607997125,
+    13610873735
+  ],
+  "geometry": [
+    { "lat": 34.0338819, "lon": -84.5804016 },
+    { "lat": 34.0339803, "lon": -84.5804954 },
+    { "lat": 34.0340847, "lon": -84.5805759 },
+    { "lat": 34.0342059, "lon": -84.5806309 },
+    { "lat": 34.0343159, "lon": -84.5806523 },
+    { "lat": 34.0344359, "lon": -84.5806383 },
+    { "lat": 34.0345571, "lon": -84.5806121 },
+    { "lat": 34.0346471, "lon": -84.5805632 },
+    { "lat": 34.0347505, "lon": -84.5804948 },
+    { "lat": 34.0348427, "lon": -84.5804049 },
+    { "lat": 34.0349522, "lon": -84.5802929 },
+    { "lat": 34.0351556, "lon": -84.5800797 },
+    { "lat": 34.0351900, "lon": -84.5800173 },
+    { "lat": 34.0352622, "lon": -84.5799268 },
+    { "lat": 34.0353028, "lon": -84.5798524 },
+    { "lat": 34.0353206, "lon": -84.5798477 }
+  ],
+  "tags": {
+    "footway": "sidewalk",
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1484101108,
+  "bounds": {
+    "minlat": 34.0331390,
+    "minlon": -84.5782716,
+    "maxlat": 34.0332945,
+    "maxlon": -84.5775423
+  },
+  "nodes": [
+    13610881363,
+    13607997643,
+    13607997642,
+    13607997641
+  ],
+  "geometry": [
+    { "lat": 34.0331390, "lon": -84.5782716 },
+    { "lat": 34.0331423, "lon": -84.5782477 },
+    { "lat": 34.0331695, "lon": -84.5781545 },
+    { "lat": 34.0332945, "lon": -84.5775423 }
+  ],
+  "tags": {
+    "footway": "sidewalk",
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1484101122,
+  "bounds": {
+    "minlat": 34.0253201,
+    "minlon": -84.5792086,
+    "maxlat": 34.0320848,
+    "maxlon": -84.5754572
+  },
+  "nodes": [
+    8614007580,
+    13607997706,
+    13607997705,
+    13607997704,
+    13607997703,
+    13607997702,
+    13607997701,
+    13607997700,
+    13607997699,
+    13607997698,
+    13607997697,
+    13607997696,
+    13607997695,
+    13607997694,
+    13607997693,
+    13607997692,
+    13607997691,
+    13607997690,
+    13607997689,
+    13607997688,
+    13607997687,
+    13607997686,
+    13607997685,
+    13607997684,
+    13607997707
+  ],
+  "geometry": [
+    { "lat": 34.0253201, "lon": -84.5754572 },
+    { "lat": 34.0254388, "lon": -84.5754861 },
+    { "lat": 34.0261702, "lon": -84.5757137 },
+    { "lat": 34.0264826, "lon": -84.5758049 },
+    { "lat": 34.0267642, "lon": -84.5758975 },
+    { "lat": 34.0270505, "lon": -84.5760168 },
+    { "lat": 34.0273517, "lon": -84.5761630 },
+    { "lat": 34.0274972, "lon": -84.5762431 },
+    { "lat": 34.0276457, "lon": -84.5763159 },
+    { "lat": 34.0278069, "lon": -84.5764171 },
+    { "lat": 34.0279630, "lon": -84.5765284 },
+    { "lat": 34.0280197, "lon": -84.5765693 },
+    { "lat": 34.0280970, "lon": -84.5766049 },
+    { "lat": 34.0281859, "lon": -84.5766458 },
+    { "lat": 34.0284065, "lon": -84.5767973 },
+    { "lat": 34.0289089, "lon": -84.5771688 },
+    { "lat": 34.0289702, "lon": -84.5772366 },
+    { "lat": 34.0291401, "lon": -84.5773713 },
+    { "lat": 34.0294457, "lon": -84.5775792 },
+    { "lat": 34.0295130, "lon": -84.5776013 },
+    { "lat": 34.0295702, "lon": -84.5776208 },
+    { "lat": 34.0296480, "lon": -84.5776771 },
+    { "lat": 34.0305583, "lon": -84.5783061 },
+    { "lat": 34.0309706, "lon": -84.5785555 },
+    { "lat": 34.0320848, "lon": -84.5792086 }
+  ],
+  "tags": {
+    "footway": "sidewalk",
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1484101123,
+  "bounds": {
+    "minlat": 34.0301548,
+    "minlon": -84.5808618,
+    "maxlat": 34.0323194,
+    "maxlon": -84.5797920
+  },
+  "nodes": [
+    13607997738,
+    13607997737,
+    13607997736,
+    13607997735,
+    13607997734,
+    13607997733,
+    13607997732,
+    13607997731,
+    13607997730,
+    13607997729,
+    13607997728,
+    13607997727,
+    8614031134,
+    13607997726,
+    13607997725,
+    13607997724,
+    13607997723,
+    13607997722,
+    13607997721,
+    13610881359
+  ],
+  "geometry": [
+    { "lat": 34.0301548, "lon": -84.5797920 },
+    { "lat": 34.0303760, "lon": -84.5798121 },
+    { "lat": 34.0305171, "lon": -84.5798537 },
+    { "lat": 34.0307183, "lon": -84.5799436 },
+    { "lat": 34.0309028, "lon": -84.5800562 },
+    { "lat": 34.0311118, "lon": -84.5802051 },
+    { "lat": 34.0312495, "lon": -84.5803511 },
+    { "lat": 34.0314063, "lon": -84.5805149 },
+    { "lat": 34.0315357, "lon": -84.5806083 },
+    { "lat": 34.0316697, "lon": -84.5807013 },
+    { "lat": 34.0317942, "lon": -84.5808180 },
+    { "lat": 34.0318586, "lon": -84.5808555 },
+    { "lat": 34.0319406, "lon": -84.5808618 },
+    { "lat": 34.0320081, "lon": -84.5808314 },
+    { "lat": 34.0320515, "lon": -84.5807985 },
+    { "lat": 34.0321198, "lon": -84.5806932 },
+    { "lat": 34.0323043, "lon": -84.5803868 },
+    { "lat": 34.0323143, "lon": -84.5803432 },
+    { "lat": 34.0323118, "lon": -84.5802996 },
+    { "lat": 34.0323194, "lon": -84.5802882 }
+  ],
+  "tags": {
+    "footway": "sidewalk",
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1484444677,
+  "bounds": {
+    "minlat": 34.0332679,
+    "minlon": -84.5800244,
+    "maxlat": 34.0335396,
+    "maxlon": -84.5786693
+  },
+  "nodes": [
+    13610881361,
+    13607997148,
+    13607997147,
+    13607997146,
+    13607997145,
+    13607997144,
+    13607997652,
+    13607997143,
+    13607997142,
+    13607997141,
+    13610881352
+  ],
+  "geometry": [
+    { "lat": 34.0335273, "lon": -84.5786693 },
+    { "lat": 34.0335396, "lon": -84.5786809 },
+    { "lat": 34.0335216, "lon": -84.5787215 },
+    { "lat": 34.0334882, "lon": -84.5787781 },
+    { "lat": 34.0334501, "lon": -84.5788831 },
+    { "lat": 34.0334112, "lon": -84.5790303 },
+    { "lat": 34.0332679, "lon": -84.5795962 },
+    { "lat": 34.0332779, "lon": -84.5796981 },
+    { "lat": 34.0333101, "lon": -84.5797873 },
+    { "lat": 34.0334363, "lon": -84.5799409 },
+    { "lat": 34.0335132, "lon": -84.5800244 }
+  ],
+  "tags": {
+    "footway": "sidewalk",
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1484444678,
+  "bounds": {
+    "minlat": 34.0335132,
+    "minlon": -84.5801342,
+    "maxlat": 34.0336174,
+    "maxlon": -84.5800244
+  },
+  "nodes": [
+    13610881352,
+    13607997140,
+    13610881353
+  ],
+  "geometry": [
+    { "lat": 34.0335132, "lon": -84.5800244 },
+    { "lat": 34.0335614, "lon": -84.5800766 },
+    { "lat": 34.0336174, "lon": -84.5801342 }
+  ],
+  "tags": {
+    "crossing": "unmarked",
+    "crossing:markings": "no",
+    "footway": "crossing",
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1484444679,
+  "bounds": {
+    "minlat": 34.0336174,
+    "minlon": -84.5802963,
+    "maxlat": 34.0337751,
+    "maxlon": -84.5801342
+  },
+  "nodes": [
+    13610881353,
+    13610881355
+  ],
+  "geometry": [
+    { "lat": 34.0336174, "lon": -84.5801342 },
+    { "lat": 34.0337751, "lon": -84.5802963 }
+  ],
+  "tags": {
+    "footway": "sidewalk",
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1484444680,
+  "bounds": {
+    "minlat": 34.0337751,
+    "minlon": -84.5804016,
+    "maxlat": 34.0338819,
+    "maxlon": -84.5802963
+  },
+  "nodes": [
+    13610881355,
+    13607997139,
+    13610881354
+  ],
+  "geometry": [
+    { "lat": 34.0337751, "lon": -84.5802963 },
+    { "lat": 34.0338236, "lon": -84.5803461 },
+    { "lat": 34.0338819, "lon": -84.5804016 }
+  ],
+  "tags": {
+    "crossing": "unmarked",
+    "crossing:markings": "no",
+    "footway": "crossing",
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1484444681,
+  "bounds": {
+    "minlat": 34.0320848,
+    "minlon": -84.5792803,
+    "maxlat": 34.0321932,
+    "maxlon": -84.5792086
+  },
+  "nodes": [
+    13610881357,
+    13607997707
+  ],
+  "geometry": [
+    { "lat": 34.0321932, "lon": -84.5792803 },
+    { "lat": 34.0320848, "lon": -84.5792086 }
+  ],
+  "tags": {
+    "footway": "sidewalk",
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1484444682,
+  "bounds": {
+    "minlat": 34.0321932,
+    "minlon": -84.5793345,
+    "maxlat": 34.0322712,
+    "maxlon": -84.5792803
+  },
+  "nodes": [
+    13610881356,
+    13607997708,
+    13610881357
+  ],
+  "geometry": [
+    { "lat": 34.0322712, "lon": -84.5793345 },
+    { "lat": 34.0322248, "lon": -84.5793012 },
+    { "lat": 34.0321932, "lon": -84.5792803 }
+  ],
+  "tags": {
+    "crossing": "uncontrolled",
+    "crossing:markings": "ladder:paired",
+    "crossing:signals": "no",
+    "footway": "crossing",
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1484444683,
+  "bounds": {
+    "minlat": 34.0324031,
+    "minlon": -84.5793159,
+    "maxlat": 34.0328401,
+    "maxlon": -84.5790951
+  },
+  "nodes": [
+    13610881358,
+    13607997665,
+    13607997664,
+    13607997663,
+    13607997662,
+    13607997661,
+    13610878927
+  ],
+  "geometry": [
+    { "lat": 34.0324031, "lon": -84.5790951 },
+    { "lat": 34.0324732, "lon": -84.5791490 },
+    { "lat": 34.0326777, "lon": -84.5793012 },
+    { "lat": 34.0327211, "lon": -84.5793112 },
+    { "lat": 34.0327794, "lon": -84.5793159 },
+    { "lat": 34.0328378, "lon": -84.5792938 },
+    { "lat": 34.0328401, "lon": -84.5793039 }
+  ],
+  "tags": {
+    "footway": "sidewalk",
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1484444684,
+  "bounds": {
+    "minlat": 34.0322610,
+    "minlon": -84.5790951,
+    "maxlat": 34.0324031,
+    "maxlon": -84.5789941
+  },
+  "nodes": [
+    13607997667,
+    13607997666,
+    6399947430,
+    13610881358
+  ],
+  "geometry": [
+    { "lat": 34.0322610, "lon": -84.5789941 },
+    { "lat": 34.0322967, "lon": -84.5790183 },
+    { "lat": 34.0323745, "lon": -84.5790731 },
+    { "lat": 34.0324031, "lon": -84.5790951 }
+  ],
+  "tags": {
+    "crossing": "uncontrolled",
+    "crossing:markings": "ladder:paired",
+    "crossing:signals": "no",
+    "footway": "crossing",
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1484444685,
+  "bounds": {
+    "minlat": 34.0322712,
+    "minlon": -84.5801440,
+    "maxlat": 34.0326572,
+    "maxlon": -84.5793345
+  },
+  "nodes": [
+    13610881360,
+    13607997718,
+    13607997717,
+    13607997716,
+    13607997715,
+    13607997714,
+    13607997713,
+    13607997712,
+    13610878919,
+    13607997711,
+    13607997710,
+    13607997709,
+    13610881356
+  ],
+  "geometry": [
+    { "lat": 34.0323981, "lon": -84.5801440 },
+    { "lat": 34.0324054, "lon": -84.5801293 },
+    { "lat": 34.0324416, "lon": -84.5801236 },
+    { "lat": 34.0324785, "lon": -84.5801062 },
+    { "lat": 34.0325130, "lon": -84.5800676 },
+    { "lat": 34.0326255, "lon": -84.5798685 },
+    { "lat": 34.0326544, "lon": -84.5797806 },
+    { "lat": 34.0326572, "lon": -84.5796941 },
+    { "lat": 34.0326501, "lon": -84.5796727 },
+    { "lat": 34.0326377, "lon": -84.5796358 },
+    { "lat": 34.0325816, "lon": -84.5795560 },
+    { "lat": 34.0324716, "lon": -84.5794782 },
+    { "lat": 34.0322712, "lon": -84.5793345 }
+  ],
+  "tags": {
+    "footway": "sidewalk",
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1484444686,
+  "bounds": {
+    "minlat": 34.0323194,
+    "minlon": -84.5802882,
+    "maxlat": 34.0323981,
+    "maxlon": -84.5801440
+  },
+  "nodes": [
+    13610881359,
+    13607997720,
+    13607997719,
+    13610881360
+  ],
+  "geometry": [
+    { "lat": 34.0323194, "lon": -84.5802882 },
+    { "lat": 34.0323431, "lon": -84.5802528 },
+    { "lat": 34.0323770, "lon": -84.5801867 },
+    { "lat": 34.0323981, "lon": -84.5801440 }
+  ],
+  "tags": {
+    "crossing": "uncontrolled",
+    "crossing:markings": "ladder:paired",
+    "crossing:signals": "no",
+    "footway": "crossing",
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1484444687,
+  "bounds": {
+    "minlat": 34.0334918,
+    "minlon": -84.5782822,
+    "maxlat": 34.0335824,
+    "maxlon": -84.5776409
+  },
+  "nodes": [
+    13607997159,
+    13607997158,
+    13607997157,
+    13607997156,
+    13610881362
+  ],
+  "geometry": [
+    { "lat": 34.0335824, "lon": -84.5776409 },
+    { "lat": 34.0334979, "lon": -84.5781371 },
+    { "lat": 34.0334918, "lon": -84.5781867 },
+    { "lat": 34.0335124, "lon": -84.5782648 },
+    { "lat": 34.0335049, "lon": -84.5782822 }
+  ],
+  "tags": {
+    "footway": "sidewalk",
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1484444688,
+  "bounds": {
+    "minlat": 34.0334957,
+    "minlon": -84.5786693,
+    "maxlat": 34.0335273,
+    "maxlon": -84.5786427
+  },
+  "nodes": [
+    13607997150,
+    13607997149,
+    13610881361
+  ],
+  "geometry": [
+    { "lat": 34.0334957, "lon": -84.5786427 },
+    { "lat": 34.0335149, "lon": -84.5786578 },
+    { "lat": 34.0335273, "lon": -84.5786693 }
+  ],
+  "tags": {
+    "crossing": "traffic_signals",
+    "crossing:markings": "ladder:paired",
+    "crossing:signals": "yes",
+    "footway": "crossing",
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1484444689,
+  "bounds": {
+    "minlat": 34.0334560,
+    "minlon": -84.5786427,
+    "maxlat": 34.0334957,
+    "maxlon": -84.5785713
+  },
+  "nodes": [
+    13607997151,
+    13607997150
+  ],
+  "geometry": [
+    { "lat": 34.0334560, "lon": -84.5785713 },
+    { "lat": 34.0334957, "lon": -84.5786427 }
+  ],
+  "tags": {
+    "footway": "traffic_island",
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1484444690,
+  "bounds": {
+    "minlat": 34.0334457,
+    "minlon": -84.5785713,
+    "maxlat": 34.0334560,
+    "maxlon": -84.5784885
+  },
+  "nodes": [
+    13607997153,
+    13607997152,
+    13607997151
+  ],
+  "geometry": [
+    { "lat": 34.0334457, "lon": -84.5784885 },
+    { "lat": 34.0334495, "lon": -84.5785240 },
+    { "lat": 34.0334560, "lon": -84.5785713 }
+  ],
+  "tags": {
+    "crossing": "traffic_signals",
+    "crossing:markings": "ladder:paired",
+    "crossing:signals": "yes",
+    "footway": "crossing",
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1484444691,
+  "bounds": {
+    "minlat": 34.0334457,
+    "minlon": -84.5784885,
+    "maxlat": 34.0334529,
+    "maxlon": -84.5784194
+  },
+  "nodes": [
+    13607997154,
+    13607997153
+  ],
+  "geometry": [
+    { "lat": 34.0334529, "lon": -84.5784194 },
+    { "lat": 34.0334457, "lon": -84.5784885 }
+  ],
+  "tags": {
+    "footway": "traffic_island",
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1484444692,
+  "bounds": {
+    "minlat": 34.0334529,
+    "minlon": -84.5784194,
+    "maxlat": 34.0335049,
+    "maxlon": -84.5782822
+  },
+  "nodes": [
+    13610881362,
+    13607997155,
+    13607997154
+  ],
+  "geometry": [
+    { "lat": 34.0335049, "lon": -84.5782822 },
+    { "lat": 34.0334703, "lon": -84.5783621 },
+    { "lat": 34.0334529, "lon": -84.5784194 }
+  ],
+  "tags": {
+    "crossing": "traffic_signals",
+    "crossing:markings": "ladder:paired",
+    "crossing:signals": "yes",
+    "footway": "crossing",
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1484444693,
+  "bounds": {
+    "minlat": 34.0328378,
+    "minlon": -84.5792938,
+    "maxlat": 34.0330590,
+    "maxlon": -84.5785644
+  },
+  "nodes": [
+    13607997661,
+    13607997651,
+    13607997650,
+    13607997649,
+    13607997648
+  ],
+  "geometry": [
+    { "lat": 34.0328378, "lon": -84.5792938 },
+    { "lat": 34.0328653, "lon": -84.5792522 },
+    { "lat": 34.0329017, "lon": -84.5791915 },
+    { "lat": 34.0329453, "lon": -84.5790889 },
+    { "lat": 34.0330590, "lon": -84.5785644 }
+  ],
+  "tags": {
+    "footway": "sidewalk",
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1484444694,
+  "bounds": {
+    "minlat": 34.0330590,
+    "minlon": -84.5785644,
+    "maxlat": 34.0331112,
+    "maxlon": -84.5784751
+  },
+  "nodes": [
+    13607997648,
+    13607997647,
+    13607997646
+  ],
+  "geometry": [
+    { "lat": 34.0330590, "lon": -84.5785644 },
+    { "lat": 34.0330852, "lon": -84.5785241 },
+    { "lat": 34.0331112, "lon": -84.5784751 }
+  ],
+  "tags": {
+    "crossing": "traffic_signals",
+    "crossing:markings": "no",
+    "crossing:signals": "yes",
+    "footway": "crossing",
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1484444695,
+  "bounds": {
+    "minlat": 34.0331112,
+    "minlon": -84.5784751,
+    "maxlat": 34.0331184,
+    "maxlon": -84.5784207
+  },
+  "nodes": [
+    13607997646,
+    13607997645
+  ],
+  "geometry": [
+    { "lat": 34.0331112, "lon": -84.5784751 },
+    { "lat": 34.0331184, "lon": -84.5784207 }
+  ],
+  "tags": {
+    "footway": "traffic_island",
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1484444696,
+  "bounds": {
+    "minlat": 34.0331184,
+    "minlon": -84.5784207,
+    "maxlat": 34.0331390,
+    "maxlon": -84.5782716
+  },
+  "nodes": [
+    13607997645,
+    13607997644,
+    13610881363
+  ],
+  "geometry": [
+    { "lat": 34.0331184, "lon": -84.5784207 },
+    { "lat": 34.0331303, "lon": -84.5783358 },
+    { "lat": 34.0331390, "lon": -84.5782716 }
+  ],
+  "tags": {
+    "crossing": "traffic_signals",
+    "crossing:markings": "ladder:paired",
+    "crossing:signals": "yes",
+    "footway": "crossing",
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1484445437,
+  "bounds": {
+    "minlat": 34.0330041,
+    "minlon": -84.5800363,
+    "maxlat": 34.0330119,
+    "maxlon": -84.5800108
+  },
+  "nodes": [
+    13610878903,
+    13610878904
+  ],
+  "geometry": [
+    { "lat": 34.0330119, "lon": -84.5800363 },
+    { "lat": 34.0330041, "lon": -84.5800108 }
+  ],
+  "tags": {
+    "footway": "sidewalk",
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1484445438,
+  "bounds": {
+    "minlat": 34.0329920,
+    "minlon": -84.5800108,
+    "maxlat": 34.0330041,
+    "maxlon": -84.5799555
+  },
+  "nodes": [
+    13610878904,
+    1270758586,
+    13610878905
+  ],
+  "geometry": [
+    { "lat": 34.0330041, "lon": -84.5800108 },
+    { "lat": 34.0329992, "lon": -84.5799882 },
+    { "lat": 34.0329920, "lon": -84.5799555 }
+  ],
+  "tags": {
+    "crossing": "uncontrolled",
+    "crossing:markings": "ladder:paired",
+    "crossing:signals": "no",
+    "footway": "crossing",
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1484445439,
+  "bounds": {
+    "minlat": 34.0329920,
+    "minlon": -84.5799555,
+    "maxlat": 34.0330190,
+    "maxlon": -84.5798588
+  },
+  "nodes": [
+    13610878905,
+    13610878908,
+    13610878906
+  ],
+  "geometry": [
+    { "lat": 34.0329920, "lon": -84.5799555 },
+    { "lat": 34.0330115, "lon": -84.5798856 },
+    { "lat": 34.0330190, "lon": -84.5798588 }
+  ],
+  "tags": {
+    "footway": "traffic_island",
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1484445440,
+  "bounds": {
+    "minlat": 34.0329791,
+    "minlon": -84.5798856,
+    "maxlat": 34.0330115,
+    "maxlon": -84.5798662
+  },
+  "nodes": [
+    13610878907,
+    13610878908
+  ],
+  "geometry": [
+    { "lat": 34.0329791, "lon": -84.5798662 },
+    { "lat": 34.0330115, "lon": -84.5798856 }
+  ],
+  "tags": {
+    "footway": "traffic_island",
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1484445441,
+  "bounds": {
+    "minlat": 34.0330190,
+    "minlon": -84.5798588,
+    "maxlat": 34.0330913,
+    "maxlon": -84.5796815
+  },
+  "nodes": [
+    13610878906,
+    13610878910,
+    13610878909
+  ],
+  "geometry": [
+    { "lat": 34.0330190, "lon": -84.5798588 },
+    { "lat": 34.0330575, "lon": -84.5797644 },
+    { "lat": 34.0330913, "lon": -84.5796815 }
+  ],
+  "tags": {
+    "crossing": "traffic_signals",
+    "crossing:markings": "ladder:paired",
+    "crossing:signals": "yes",
+    "footway": "crossing",
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1484445442,
+  "bounds": {
+    "minlat": 34.0330913,
+    "minlon": -84.5796815,
+    "maxlat": 34.0331064,
+    "maxlon": -84.5796278
+  },
+  "nodes": [
+    13610878909,
+    13610878911
+  ],
+  "geometry": [
+    { "lat": 34.0330913, "lon": -84.5796815 },
+    { "lat": 34.0331064, "lon": -84.5796278 }
+  ],
+  "tags": {
+    "footway": "traffic_island",
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1484445443,
+  "bounds": {
+    "minlat": 34.0327548,
+    "minlon": -84.5798662,
+    "maxlat": 34.0329791,
+    "maxlon": -84.5797065
+  },
+  "nodes": [
+    13610878912,
+    13610878913,
+    3467967241,
+    13610878907
+  ],
+  "geometry": [
+    { "lat": 34.0327548, "lon": -84.5797065 },
+    { "lat": 34.0327996, "lon": -84.5797384 },
+    { "lat": 34.0329373, "lon": -84.5798365 },
+    { "lat": 34.0329791, "lon": -84.5798662 }
+  ],
+  "tags": {
+    "crossing": "traffic_signals",
+    "crossing:markings": "ladder:paired",
+    "crossing:signals": "yes",
+    "footway": "crossing",
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1484445444,
+  "bounds": {
+    "minlat": 34.0327112,
+    "minlon": -84.5797065,
+    "maxlat": 34.0327548,
+    "maxlon": -84.5796747
+  },
+  "nodes": [
+    13610878912,
+    13610878915,
+    13610878914
+  ],
+  "geometry": [
+    { "lat": 34.0327548, "lon": -84.5797065 },
+    { "lat": 34.0327322, "lon": -84.5796900 },
+    { "lat": 34.0327112, "lon": -84.5796747 }
+  ],
+  "tags": {
+    "footway": "traffic_island",
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1484445445,
+  "bounds": {
+    "minlat": 34.0327322,
+    "minlon": -84.5796900,
+    "maxlat": 34.0327423,
+    "maxlon": -84.5796603
+  },
+  "nodes": [
+    13610878915,
+    13610878916
+  ],
+  "geometry": [
+    { "lat": 34.0327322, "lon": -84.5796900 },
+    { "lat": 34.0327423, "lon": -84.5796603 }
+  ],
+  "tags": {
+    "footway": "traffic_island",
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1484445446,
+  "bounds": {
+    "minlat": 34.0326645,
+    "minlon": -84.5796747,
+    "maxlat": 34.0327112,
+    "maxlon": -84.5796726
+  },
+  "nodes": [
+    13610878914,
+    13610878918,
+    13610878917
+  ],
+  "geometry": [
+    { "lat": 34.0327112, "lon": -84.5796747 },
+    { "lat": 34.0326928, "lon": -84.5796739 },
+    { "lat": 34.0326645, "lon": -84.5796726 }
+  ],
+  "tags": {
+    "crossing": "uncontrolled",
+    "crossing:markings": "ladder:paired",
+    "crossing:signals": "no",
+    "footway": "crossing",
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1484445447,
+  "bounds": {
+    "minlat": 34.0326501,
+    "minlon": -84.5796727,
+    "maxlat": 34.0326645,
+    "maxlon": -84.5796726
+  },
+  "nodes": [
+    13610878919,
+    13610878917
+  ],
+  "geometry": [
+    { "lat": 34.0326501, "lon": -84.5796727 },
+    { "lat": 34.0326645, "lon": -84.5796726 }
+  ],
+  "tags": {
+    "footway": "sidewalk",
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1484445448,
+  "bounds": {
+    "minlat": 34.0327423,
+    "minlon": -84.5796603,
+    "maxlat": 34.0328201,
+    "maxlon": -84.5794734
+  },
+  "nodes": [
+    13610878916,
+    13610878921,
+    13610878920
+  ],
+  "geometry": [
+    { "lat": 34.0327423, "lon": -84.5796603 },
+    { "lat": 34.0327847, "lon": -84.5795585 },
+    { "lat": 34.0328201, "lon": -84.5794734 }
+  ],
+  "tags": {
+    "crossing": "traffic_signals",
+    "crossing:markings": "ladder:paired",
+    "crossing:signals": "yes",
+    "footway": "crossing",
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1484445449,
+  "bounds": {
+    "minlat": 34.0328201,
+    "minlon": -84.5794734,
+    "maxlat": 34.0328516,
+    "maxlon": -84.5794061
+  },
+  "nodes": [
+    13610878920,
+    13610878922
+  ],
+  "geometry": [
+    { "lat": 34.0328201, "lon": -84.5794734 },
+    { "lat": 34.0328516, "lon": -84.5794061 }
+  ],
+  "tags": {
+    "footway": "traffic_island",
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1484445450,
+  "bounds": {
+    "minlat": 34.0332080,
+    "minlon": -84.5796107,
+    "maxlat": 34.0332505,
+    "maxlon": -84.5795988
+  },
+  "nodes": [
+    13610878924,
+    13607997653,
+    13610878925
+  ],
+  "geometry": [
+    { "lat": 34.0332080, "lon": -84.5796107 },
+    { "lat": 34.0332330, "lon": -84.5796015 },
+    { "lat": 34.0332505, "lon": -84.5795988 }
+  ],
+  "tags": {
+    "crossing": "traffic_signals",
+    "crossing:markings": "ladder:paired",
+    "crossing:signals": "yes",
+    "footway": "crossing",
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1484445451,
+  "bounds": {
+    "minlat": 34.0331290,
+    "minlon": -84.5796365,
+    "maxlat": 34.0331729,
+    "maxlon": -84.5796236
+  },
+  "nodes": [
+    13607997655,
+    13607997654,
+    13610878923
+  ],
+  "geometry": [
+    { "lat": 34.0331290, "lon": -84.5796365 },
+    { "lat": 34.0331461, "lon": -84.5796335 },
+    { "lat": 34.0331729, "lon": -84.5796236 }
+  ],
+  "tags": {
+    "crossing": "traffic_signals",
+    "crossing:markings": "ladder:paired",
+    "crossing:signals": "yes",
+    "footway": "crossing",
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1484445452,
+  "bounds": {
+    "minlat": 34.0331729,
+    "minlon": -84.5796236,
+    "maxlat": 34.0332080,
+    "maxlon": -84.5796107
+  },
+  "nodes": [
+    13610878923,
+    13610878924
+  ],
+  "geometry": [
+    { "lat": 34.0331729, "lon": -84.5796236 },
+    { "lat": 34.0332080, "lon": -84.5796107 }
+  ],
+  "tags": {
+    "footway": "traffic_island",
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1484445453,
+  "bounds": {
+    "minlat": 34.0332505,
+    "minlon": -84.5795988,
+    "maxlat": 34.0332679,
+    "maxlon": -84.5795962
+  },
+  "nodes": [
+    13610878925,
+    13607997652
+  ],
+  "geometry": [
+    { "lat": 34.0332505, "lon": -84.5795988 },
+    { "lat": 34.0332679, "lon": -84.5795962 }
+  ],
+  "tags": {
+    "footway": "sidewalk",
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1484445454,
+  "bounds": {
+    "minlat": 34.0330856,
+    "minlon": -84.5796365,
+    "maxlat": 34.0331290,
+    "maxlon": -84.5796197
+  },
+  "nodes": [
+    13607997656,
+    13610878911,
+    13607997655
+  ],
+  "geometry": [
+    { "lat": 34.0330856, "lon": -84.5796197 },
+    { "lat": 34.0331064, "lon": -84.5796278 },
+    { "lat": 34.0331290, "lon": -84.5796365 }
+  ],
+  "tags": {
+    "footway": "traffic_island",
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1484445455,
+  "bounds": {
+    "minlat": 34.0328544,
+    "minlon": -84.5796197,
+    "maxlat": 34.0330856,
+    "maxlon": -84.5794440
+  },
+  "nodes": [
+    13607997659,
+    13607997658,
+    13607997657,
+    13607997656
+  ],
+  "geometry": [
+    { "lat": 34.0328544, "lon": -84.5794440 },
+    { "lat": 34.0329086, "lon": -84.5794968 },
+    { "lat": 34.0330487, "lon": -84.5795952 },
+    { "lat": 34.0330856, "lon": -84.5796197 }
+  ],
+  "tags": {
+    "crossing": "traffic_signals",
+    "crossing:markings": "ladder:paired",
+    "crossing:signals": "yes",
+    "footway": "crossing",
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1484445456,
+  "bounds": {
+    "minlat": 34.0328488,
+    "minlon": -84.5794440,
+    "maxlat": 34.0328544,
+    "maxlon": -84.5793676
+  },
+  "nodes": [
+    13610878926,
+    13610878922,
+    13607997659
+  ],
+  "geometry": [
+    { "lat": 34.0328488, "lon": -84.5793676 },
+    { "lat": 34.0328516, "lon": -84.5794061 },
+    { "lat": 34.0328544, "lon": -84.5794440 }
+  ],
+  "tags": {
+    "footway": "traffic_island",
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1484445457,
+  "bounds": {
+    "minlat": 34.0328401,
+    "minlon": -84.5793676,
+    "maxlat": 34.0328488,
+    "maxlon": -84.5793039
+  },
+  "nodes": [
+    13610878927,
+    13607997660,
+    13610878926
+  ],
+  "geometry": [
+    { "lat": 34.0328401, "lon": -84.5793039 },
+    { "lat": 34.0328459, "lon": -84.5793290 },
+    { "lat": 34.0328488, "lon": -84.5793676 }
+  ],
+  "tags": {
+    "crossing": "uncontrolled",
+    "crossing:markings": "ladder:paired",
+    "crossing:signals": "no",
+    "footway": "crossing",
+    "highway": "footway"
+  }
+},
+{
+  "type": "way",
+  "id": 1484447942,
+  "bounds": {
+    "minlat": 34.0318189,
+    "minlon": -84.5789941,
+    "maxlat": 34.0322610,
+    "maxlon": -84.5787560
+  },
+  "nodes": [
+    13607997668,
+    13607997667
+  ],
+  "geometry": [
+    { "lat": 34.0318189, "lon": -84.5787560 },
+    { "lat": 34.0322610, "lon": -84.5789941 }
+  ],
+  "tags": {
+    "footway": "sidewalk",
+    "highway": "footway"
+  }
+}
+
+  ]
+}
