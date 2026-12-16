@@ -7,8 +7,8 @@ import { legLabels, roadPaths, type CornerGeometry, type Pt } from "../corner/ge
 import { markCoreReady, resetProbe } from "../motion/probe";
 import { playCornerDraw, playRecordsDrop, type Running } from "../motion/timeline";
 import { motionMode, onMotionChange } from "../prefs/motion";
-import type { CornerSlug } from "../routes/corners";
-import { countLine, HIDDEN_ROWS_LINE, MARK_LEGEND } from "./count";
+import { cornerStreets, type CornerSlug } from "../routes/corners";
+import { countLine, HIDDEN_ROWS_LINE, MARK_LEGEND, stageLabel } from "./count";
 import { RecordLayer, type RecordLayerHandle } from "./RecordLayer";
 import { RoadLabels, RoadLayer } from "./RoadLayer";
 
@@ -204,6 +204,12 @@ export function CornerStage({
       <div
         ref={stageRef}
         data-testid="stage"
+        role="group"
+        aria-label={stageLabel(
+          cornerStreets(corner),
+          pile && live ? live.recordsTotal : null,
+          radiusM,
+        )}
         className="@container reticle relative aspect-square w-full shrink-0 overflow-hidden border border-line bg-bg lg:w-[min(100%,max(24rem,calc(100svh-19rem)))]"
       >
         {ready && (

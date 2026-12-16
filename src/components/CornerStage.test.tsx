@@ -90,6 +90,19 @@ describe("CornerStage", () => {
     expect(screen.getAllByText("Roosevelt Rd").length).toBeGreaterThan(0);
   });
 
+  it("gives the stage one text alternative: the place and the count", async () => {
+    render(
+      <CornerStage
+        corner="chi-halsted-roosevelt"
+        pile={pile("chi-halsted-roosevelt", [{ x: 1, y: 2 }])}
+        live={live(384)}
+      />,
+    );
+    expect(
+      screen.getByRole("group", { name: /^Halsted St and Roosevelt Rd\./ }),
+    ).toHaveAccessibleName("Halsted St and Roosevelt Rd. 384 crashes on file within 40 m.");
+  });
+
   it("shows the count line and every stored credit line", async () => {
     render(
       <CornerStage

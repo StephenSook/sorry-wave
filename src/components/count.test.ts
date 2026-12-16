@@ -4,6 +4,7 @@ import {
   HIDDEN_ROWS_LINE,
   MARK_LEGEND,
   spotsLabel,
+  stageLabel,
   NO_TURNS_NOTE,
   ILLUSTRATION_LINE,
   binOf,
@@ -138,5 +139,22 @@ describe("spotsLabel", () => {
     );
     expect(spotsLabel(5, [5])).toBe("5 crashes on file at one spot, where each record places it.");
     expect(spotsLabel(1, [1])).toBe("1 crash on file at one spot, where the record places it.");
+  });
+});
+
+describe("stageLabel", () => {
+  it("names the place and, once known, the count from the data, with no direction words", () => {
+    expect(stageLabel(["Halsted St", "Roosevelt Rd"], 384, 40)).toBe(
+      "Halsted St and Roosevelt Rd. 384 crashes on file within 40 m.",
+    );
+    expect(stageLabel(["Chastain Rd", "Frey Rd"], 1, 40)).toBe(
+      "Chastain Rd and Frey Rd. 1 crash on file within 40 m.",
+    );
+    expect(stageLabel(["Atlantic Ave", "Flatbush Ave"], null, 40)).toBe(
+      "Atlantic Ave and Flatbush Ave.",
+    );
+    expect(stageLabel(["Chastain Rd", "Frey Rd"], 113, 40)).not.toMatch(
+      /\b(north|south|east|west|left|right|turn|straight|bound)/i,
+    );
   });
 });

@@ -99,3 +99,19 @@ export function spotsLabel(total: number, spotCounts: readonly number[]): string
   const largest = Math.max(...spotCounts);
   return `${crashes} at ${spotCounts.length} spots, ${where}. The largest holds ${largest}.`;
 }
+
+/**
+ * The drawing's text alternative for a screen reader, which cannot see the streets: the two
+ * streets and, once the count is known, how many crashes are on file within the circle. Every
+ * number comes from the data. It names no direction, so it holds for Georgia's dots too.
+ */
+export function stageLabel(
+  streets: readonly [string, string],
+  recordsTotal: number | null,
+  radiusM: number,
+): string {
+  const place = `${streets[0]} and ${streets[1]}.`;
+  if (recordsTotal === null) return place;
+  const crashes = `${recordsTotal} ${recordsTotal === 1 ? "crash" : "crashes"} on file`;
+  return `${place} ${crashes} within ${radiusM} m.`;
+}
