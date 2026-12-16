@@ -11,6 +11,8 @@ uniform float uBlend;
 uniform float uCut;
 uniform float uFocus;
 uniform float uPulse;
+uniform float uZoom;
+uniform bool uArrow;
 varying vec2 vUv;
 varying float vOpacity;
 varying float vGlow;
@@ -23,8 +25,15 @@ void main(){
   vOpacity=mix(aLit,opacity,uBlend);
   vGlow=0.18*matchKey*uBlend+focus*uPulse;
   vUv=uv*2.0-1.0;
-  vec4 p=instanceMatrix*vec4(position,1.);
-  p.z+=aDate*lift;
-  gl_Position=projectionMatrix*modelViewMatrix*p;
+  vec4 center=instanceMatrix[3];
+  center.z+=aDate*lift;
+  vec4 view=modelViewMatrix*center;
+  if(uArrow){
+    view+=modelViewMatrix*instanceMatrix*vec4(position,0.);
+  }else{
+    // Offset in the camera plane. The ink covers 48% of the quad width.
+    view.xy+=vUv*max(.5*3.,3.5/(.48*uZoom));
+  }
+  gl_Position=projectionMatrix*view;
   if(aDate>min(uSweep,uCut)+0.0001)gl_Position=vec4(2.,2.,2.,1.);
 }

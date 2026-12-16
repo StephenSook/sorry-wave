@@ -1,4 +1,5 @@
 uniform bool uArrow;
+uniform float uPixelRatio;
 varying vec2 vUv;
 varying float vOpacity;
 varying float vGlow;
@@ -10,8 +11,12 @@ void main(){
     float shaft=max(abs(p.x)-.18,abs(p.y+.32)-.39);
     d=min(head,shaft);
   }
-  float aa=max(.01,fwidth(d)*.6);
+  float pixel=max(.0001,length(vec2(dFdx(d),dFdy(d))));
+  float aa=pixel*.6;
   float ink=1.-smoothstep(-aa,aa,d);
+  float outer=1.-smoothstep(-aa,aa,d-pixel*uPixelRatio);
   float halo=(1.-smoothstep(.35,1.,length(p)))*vGlow;
-  gl_FragColor=vec4(1.,210./255.,31./255.,min(1.,vOpacity*ink+halo));
+  vec3 gold=vec3(1.,210./255.,31./255.);
+  vec3 color=mix(gold,vec3(7.,9.,18.)/255.,outer-ink);
+  gl_FragColor=vec4(color,min(1.,vOpacity*outer+halo));
 }

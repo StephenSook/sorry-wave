@@ -263,6 +263,8 @@ export function driver(
   function frame(width: number, height: number) {
     if (!(camera instanceof OrthographicCamera)) return;
     const span = fit(camera, width, height, pose.tilt, target, pose.pan);
+    u.uZoom.value = camera.zoom;
+    u.uPixelRatio.value = gl.getPixelRatio();
     rail.style.height = span + "px";
     rail.style.visibility = span > 1 ? "visible" : "hidden";
     // Project the last visible mark again after a scrub, resize or record jump.

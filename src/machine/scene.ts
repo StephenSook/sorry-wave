@@ -109,6 +109,8 @@ export function buildScene(slug: string, rows: Glyph[], axis: Axis) {
   const stacks = [...spots.values()].filter((spot) => spot.length > STACK_LIMIT);
   for (const stack of stacks) stack.sort((a, b) => a.z - b.z);
   const u = {
+    uZoom: { value: 1 },
+    uPixelRatio: { value: 1 },
     uRise: { value: 0 },
     uSweep: { value: 0 },
     uCut: { value: HEIGHT },
@@ -122,7 +124,7 @@ export function buildScene(slug: string, rows: Glyph[], axis: Axis) {
   for (const kind of ["dot", "arrow"] as const) {
     const items = rows.map((g, i) => ({ g, i })).filter(({ g }) => g.kind === kind);
     if (!items.length) continue;
-    const size = kind === "dot" ? 3 : 5;
+    const size = kind === "dot" ? 3 : 6.5;
     const geometry = new PlaneGeometry(size, size);
     function attribute(name: string, values: number[]) {
       geometry.setAttribute(name, new InstancedBufferAttribute(new Float32Array(values), 1));

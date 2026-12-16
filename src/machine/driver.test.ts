@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { Group, InstancedMesh, Mesh, OrthographicCamera, Scene } from "three";
+import { Group, InstancedMesh, Mesh, OrthographicCamera, Scene, ShaderMaterial } from "three";
 import type { RootState } from "@react-three/fiber";
 import { driver } from "./driver";
 import { setMotion } from "../prefs/motion";
@@ -32,6 +32,7 @@ function setup(rows: Glyph[] = []) {
   const camera = new OrthographicCamera();
   const gl = {
     domElement: canvas,
+    getPixelRatio: () => 2,
     compile: vi.fn(),
     render: vi.fn(),
     info: { render: { calls: 1 } },
@@ -53,6 +54,26 @@ function setup(rows: Glyph[] = []) {
   const frame = () => api.frame(360, 460);
   return { api, frame, gl, marks, canvas, scene, camera, controls };
 }
+
+it("sizes marks in CSS pixels on a high density screen and updates on resize", () => {
+  const dot: Glyph = { id: "a", kind: "dot", x: 0, y: 0, z: 0, occurredAt: Date.UTC(2020, 0) };
+  const { api, frame, scene, camera } = setup([
+    dot,
+    { ...dot, id: "b", kind: "arrow", bearing: 90 },
+  ]);
+  try {
+    frame();
+    const [dots, arrows] = scene.children[0].children.filter((c) => c instanceof InstancedMesh);
+    expect(arrows.geometry.getAttribute("position").getX(1) * 2).toBe(6.5);
+    const uniforms = (dots.material as ShaderMaterial).uniforms;
+    expect(uniforms.uPixelRatio.value).toBe(2);
+    expect(uniforms.uZoom.value).toBe(camera.zoom);
+    api.frame(220, 460);
+    expect(uniforms.uZoom.value).toBe(camera.zoom);
+  } finally {
+    api.dispose();
+  }
+});
 
 it("labels and dims only stacks over 40 at the same coordinates", () => {
   setMotion("reduce");
