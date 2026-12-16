@@ -214,6 +214,58 @@ export function partnerUses(file, source) {
   return [...hits];
 }
 
+function gatewayFacts() {
+  const file = "data/evals/gateway/setB-result.json";
+  const r = json(file);
+  const t = r.disagreement;
+  const label = "Model check on set B";
+  return [
+    sourced(`${label}: model`, r.model, `${file} model`),
+    sourced(`${label}: runs`, r.runs, `${file} runs`),
+    sourced(`${label}: answers changed`, t.changed, `${file} disagreement.changed`),
+    measured(
+      `${label}: changed to right`,
+      t.fixedFromRefused + t.fixedFromWrong,
+      `${file} disagreement.fixedFromRefused + fixedFromWrong`,
+    ),
+    sourced(`${label}: changed from right to wrong`, t.broke, `${file} disagreement.broke`),
+    sourced(
+      `${label}: arrows added with no movement`,
+      t.falseDrawsAdded,
+      `${file} disagreement.falseDrawsAdded`,
+    ),
+    sourced(`${label}: drawn right`, r.withModel.right, `${file} withModel.right`),
+    measured(
+      `${label}: lower bound (%)`,
+      Number((100 * r.withModel.lo).toFixed(1)),
+      `${file} withModel.lo as a percent`,
+    ),
+    measured(
+      `${label}: upper bound (%)`,
+      Number((100 * r.withModel.hi).toFixed(1)),
+      `${file} withModel.hi as a percent`,
+    ),
+    ...gatewayTimes(),
+  ];
+}
+
+/** Call times on the dev set, timed from the recording laptop (data/evals/gateway/dev-result.json). */
+function gatewayTimes() {
+  const file = "data/evals/gateway/dev-result.json";
+  const t = json(file).latency;
+  if (!t) throw Error(`${file} has no call times: record the dev set again`);
+  const label = "Model check call time on the dev set";
+  return [
+    sourced(`${label}: calls timed`, t.measured, `${file} latency.measured`),
+    sourced(`${label}: median (ms)`, t.p50Ms, `${file} latency.p50Ms`),
+    sourced(`${label}: percentile reported`, 95, "scripts/evals/run_gateway.ts latencyOf p95Ms"),
+    sourced(`${label}: 95th percentile (ms)`, t.p95Ms, `${file} latency.p95Ms`),
+    sourced(`${label}: slowest (ms)`, t.maxMs, `${file} latency.maxMs`),
+    sourced(`${label}: over the site's wait`, t.overTimeout, `${file} latency.overTimeout`),
+    sourced(`${label}: site's wait (ms)`, t.timeoutMs, `${file} latency.timeoutMs`),
+  ];
+}
+
 function partnerFacts() {
   const files = trackedFiles().filter(isShipped).sort();
   if (!files.some((f) => f.startsWith("src/")) || !files.some((f) => f.startsWith("convex/"))) {
@@ -351,6 +403,7 @@ async function generate() {
     ...slugs.flatMap(cornerFacts),
     ...(await speechFacts()),
     ...textFacts(),
+    ...gatewayFacts(),
     ...partnerFacts(),
     ...otherFacts(),
     ...unverified(),

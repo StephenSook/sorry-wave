@@ -34,6 +34,11 @@ const rules = [
     "named software releases and v-prefixed versions identify software",
     /\b(?:(?:Node\.js|React|Tailwind CSS|Playwright(?: version)?) +\(?v?|v)\d+(?:\.\d+)*\b/g,
   ],
+  [
+    "model",
+    "a model id such as gemini-2.5-flash-lite names a model, not a measurement",
+    /\b(?:gemini|gpt|claude)-[\w.-]+/g,
+  ],
   ["ordinal", "a Markdown ordered list marker locates a step", /^ {0,3}\d+[.)](?=\s)/gm],
   [
     "snapshot",

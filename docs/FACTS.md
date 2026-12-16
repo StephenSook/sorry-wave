@@ -82,13 +82,46 @@ Partner counts include each shipped file once per partner, including type import
 
 - **Set B sha256**: 5f62dc9a11c20f37b0645cc1e01ecbdcd7fb2f7484c3baaf3578f01c57c2c7ea (SOURCED). `data/evals/setB/result.json sha256`
 
-- **Convex files**: 29 (MEASURED). `npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)`
+- **Model check on set B: model**: gemini-2.5-flash-lite (SOURCED). `data/evals/gateway/setB-result.json model`
+
+- **Model check on set B: runs**: 1 (SOURCED). `data/evals/gateway/setB-result.json runs`
+
+- **Model check on set B: answers changed**: 5 (SOURCED). `data/evals/gateway/setB-result.json disagreement.changed`
+
+- **Model check on set B: changed to right**: 4 (MEASURED). `data/evals/gateway/setB-result.json disagreement.fixedFromRefused + fixedFromWrong`
+
+- **Model check on set B: changed from right to wrong**: 0 (SOURCED). `data/evals/gateway/setB-result.json disagreement.broke`
+
+- **Model check on set B: arrows added with no movement**: 0 (SOURCED). `data/evals/gateway/setB-result.json disagreement.falseDrawsAdded`
+
+- **Model check on set B: drawn right**: 11 (SOURCED). `data/evals/gateway/setB-result.json withModel.right`
+
+- **Model check on set B: lower bound (%)**: 21.1 (MEASURED). `data/evals/gateway/setB-result.json withModel.lo as a percent`
+
+- **Model check on set B: upper bound (%)**: 53.1 (MEASURED). `data/evals/gateway/setB-result.json withModel.hi as a percent`
+
+- **Model check call time on the dev set: calls timed**: 228 (SOURCED). `data/evals/gateway/dev-result.json latency.measured`
+
+- **Model check call time on the dev set: median (ms)**: 884 (SOURCED). `data/evals/gateway/dev-result.json latency.p50Ms`
+
+- **Model check call time on the dev set: percentile reported**: 95 (SOURCED). `scripts/evals/run_gateway.ts latencyOf p95Ms`
+
+- **Model check call time on the dev set: 95th percentile (ms)**: 1287 (SOURCED). `data/evals/gateway/dev-result.json latency.p95Ms`
+
+- **Model check call time on the dev set: slowest (ms)**: 1939 (SOURCED). `data/evals/gateway/dev-result.json latency.maxMs`
+
+- **Model check call time on the dev set: over the site's wait**: 0 (SOURCED). `data/evals/gateway/dev-result.json latency.overTimeout`
+
+- **Model check call time on the dev set: site's wait (ms)**: 2000 (SOURCED). `data/evals/gateway/dev-result.json latency.timeoutMs`
+
+- **Convex files**: 30 (MEASURED). `npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)`
   - `convex/accounts.ts`
   - `convex/clerk.ts`
   - `convex/clerkData.ts`
   - `convex/convex.config.ts`
   - `convex/corners.ts`
   - `convex/crons.ts`
+  - `convex/gateway.ts`
   - `convex/health.ts`
   - `convex/http.ts`
   - `convex/kernel.ts`

@@ -122,7 +122,23 @@ const TEST_VOICES_PHRASE = "19 stock voices (macOS, ElevenLabs, Cartesia and Dee
  * its vendor, only inside its phrase, only in its file, and fails when the phrase
  * is gone. Runs of spaces in a phrase match any whitespace, so rewrapping is safe.
  */
+const SETB_LABELLERS_REASON =
+  "names the models that labelled set B (data/evals/setB/manifest.json passes.first and" +
+  " passes.second), to show they are not the model being scored; the product never calls them";
+
 const VENDOR_EXCEPTIONS = [
+  {
+    file: "src/routes/pages/ProofPage.tsx",
+    name: "Codex",
+    phrase: "Labels by Codex and Claude, not by this model.",
+    reason: SETB_LABELLERS_REASON,
+  },
+  {
+    file: "src/routes/pages/ProofPage.tsx",
+    name: "Claude",
+    phrase: "Labels by Codex and Claude, not by this model.",
+    reason: SETB_LABELLERS_REASON,
+  },
   {
     file: "README.md",
     name: "Entire",

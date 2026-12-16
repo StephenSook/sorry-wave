@@ -3,6 +3,8 @@ import { afterEach, expect, it, vi } from "vitest";
 import { ConnectedApp } from "../../App";
 import { api } from "../../../convex/_generated/api";
 import { getFunctionName, type FunctionReturnType } from "convex/server";
+import gateway from "../../../data/evals/gateway/setB-result.json";
+import setBManifest from "../../../data/evals/setB/manifest.json";
 import result from "../../../data/evals/setB/result.json";
 import manifest from "../../../data/snapshots/chi-halsted-roosevelt/manifest.json";
 import { KERNEL_SHA256 } from "../../kernel/artifact";
@@ -145,6 +147,33 @@ it("shows the pinned set B score, interval, label status and missing set A", () 
   );
   expect(section).toHaveTextContent(
     "Set A (NHTSA CISS) dropped: its public crash files carry no narratives.",
+  );
+});
+
+it("shows the model check against the grammar on set B, off on the live site", () => {
+  render(<ProofPage summary={summary} />);
+  const block = screen.getByTestId("model-check");
+  const t = gateway.disagreement;
+  const m = gateway.withModel;
+  const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
+  expect(block).toHaveTextContent(
+    `A second reader, off on the live site: ${gateway.model} through AssemblyAI's LLM Gateway, kept only when every word it quotes was said.`,
+  );
+  expect(block).toHaveTextContent(
+    `changed ${t.changed} of ${m.n + m.noneN} answers: ${t.fixedFromRefused + t.fixedFromWrong} became right, ${t.broke} went from right to wrong, and it added ${t.falseDrawsAdded} arrows to comments with no movement.`,
+  );
+  expect(block).toHaveTextContent(
+    `Drawn right ${m.right} of ${m.n} (${result.confidence}% interval ${pct(m.lo)} to ${pct(m.hi)}), against the grammar's ${gateway.grammar.right}.`,
+  );
+  // The overlap sentence must stay true: the model's interval starts below the grammar's top.
+  expect(m.lo).toBeLessThan(gateway.grammar.hi);
+  // The labellers named on the page are the ones the set B manifest records.
+  expect(block).toHaveTextContent("Labels by Codex and Claude, not by this model.");
+  expect(setBManifest.passes.first).toMatch(/^Codex\b/);
+  expect(setBManifest.passes.second).toMatch(/^Claude\b/);
+  expect(gateway.model).not.toMatch(/codex|gpt|claude/i);
+  expect(block).toHaveTextContent(
+    `The prompt and every check were settled on our own test sentences before any set B answer was read, and set B ran ${gateway.runs === 1 ? "once" : `${gateway.runs} times`}.`,
   );
 });
 
