@@ -33,6 +33,7 @@ export type ServerStamp =
 
 export interface TalkControlProps {
   disabled?: boolean;
+  checking?: boolean;
   corner: CornerLexicon;
   /** Words to prime the speech model with at this corner (speech.keyterms). */
   keyterms: string[];
@@ -79,6 +80,7 @@ const STATE_WORD: Partial<Record<string, string>> = {
  */
 export function TalkControl({
   disabled = false,
+  checking = false,
   corner,
   keyterms,
   mint,
@@ -133,7 +135,7 @@ export function TalkControl({
         {notice?.line && <span className="text-body text-ink-body">{notice.line}</span>}
       </div>
 
-      {state.typed === "closed" && screenNotice}
+      {(state.typed === "closed" || checking) && screenNotice}
       <div className="flex flex-wrap items-center gap-2">
         {!state.voiceOff && (
           <button
@@ -171,11 +173,11 @@ export function TalkControl({
       </div>
 
       {state.typed !== "closed" && (
-        <form onSubmit={submit} className="flex flex-col gap-2">
+        <form hidden={checking} onSubmit={submit} className="flex flex-col gap-2">
           <label htmlFor={inputId} className="font-display text-label text-ink-dim uppercase">
             Type what happened
           </label>
-          {screenNotice}
+          {!checking && screenNotice}
           <textarea
             id={inputId}
             disabled={disabled}

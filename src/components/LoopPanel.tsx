@@ -553,6 +553,7 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
       {lexicon && (
         <TalkControl
           ref={talk}
+          checking={step.kind === "confirm" || saving}
           disabled={saving}
           corner={lexicon}
           keyterms={keyterms}

@@ -226,10 +226,12 @@ describe("CornerLoop: typed", () => {
     fireEvent.click(screen.getByRole("button", { name: "From the west on Roosevelt Rd" }));
     await save(false);
     await waitFor(() => expect(handlers["accounts:add"]).toHaveBeenCalledTimes(1));
-    for (const name of ["Tap it", "Draw it", "Tell what happened", "Save"]) {
+    for (const name of ["Tap it", "Tell what happened", "Save"]) {
       expect(screen.getByRole("button", { name })).toBeDisabled();
     }
-    const box = screen.getByRole("textbox");
+    const box = screen.getByLabelText("Type what happened");
+    expect(box).not.toBeVisible();
+    expect(screen.queryByRole("button", { name: "Draw it" })).toBeNull();
     expect(box).toBeDisabled();
     fireEvent.submit(box.closest("form")!);
     expect(screen.getByRole("region", { name: "Check your words" })).toBeVisible();
@@ -321,7 +323,8 @@ describe("CornerLoop: typed", () => {
     const roomId = await db.run(async (ctx) => (await ctx.db.query("rooms").unique())!._id);
     const live = async () => (await db.query(api.corners.live, { slug, roomId }))?.room?.live;
     await typeIt(SENTENCE);
-    expect(screen.getByRole("textbox").previousElementSibling).toHaveTextContent(SCREEN_LINE);
+    const box = screen.getByRole("textbox");
+    expect(box.previousElementSibling).toHaveTextContent(SCREEN_LINE);
     fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
     await waitFor(async () =>
       expect(await live()).toMatchObject({
@@ -330,6 +333,14 @@ describe("CornerLoop: typed", () => {
         words: SENTENCE,
       }),
     );
+    expect(box).not.toBeVisible();
+    expect(screen.queryByRole("button", { name: "Draw it" })).toBeNull();
+    const decline = screen.getByRole("button", { name: "Don't save" });
+    decline.focus();
+    fireEvent.click(decline);
+    expect(screen.getByRole("textbox")).toBe(box);
+    expect(box).toHaveValue(SENTENCE);
+    expect(box).not.toHaveFocus();
     // The second approach is still waiting for the pusher's next slot.
     fireEvent.click(screen.getByRole("button", { name: "Draw it" }));
     await act(async () => {
