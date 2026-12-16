@@ -96,6 +96,10 @@ const positiveCases: [RemovedKind, string, string, string][] = [
   // A third capitalized word stays with the name it follows.
   ["name", "I saw Maria Lopez Garcia", "I saw [name]", "Maria Lopez Garcia"],
   ["name", "Maria Lopez Garcia crossed", "[name] crossed", "Maria Lopez Garcia"],
+  // So does it after an introduction.
+  ["name", "My name is Maria Lopez Garcia.", "My name is [name].", "Maria Lopez Garcia"],
+  ["name", "I'm Dev Patel Kumar and I bike", "I'm [name] and I bike", "Dev Patel Kumar"],
+  ["name", "my friend Jordan Lee Smith waved", "my friend [name] waved", "Jordan Lee Smith"],
   // An ordinary first word of a sentence is not part of the name after it.
   ["name", "Dude Maria Lopez crossed", "Dude [name] crossed", "Maria Lopez"],
   // An ordinary noun ("Rain", "Mom") is skipped only as the lone word opening a sentence.
@@ -392,6 +396,21 @@ describe("scrub", () => {
     expect(removedText("I waited near Frey Road", { corner })).toEqual({
       kept: "I waited near Frey Road",
       removed: [],
+    });
+  });
+
+  it("removes every word of an introduced three-word name, up to a place", () => {
+    expect(removedText("My name is Maria Lopez Garcia.")).toEqual({
+      kept: "My name is [name].",
+      removed: [["name", "Maria Lopez Garcia"]],
+    });
+    expect(
+      removedText("my name is Maria Lopez Barrett Lakes", {
+        corner: lexiconOf("ga-chastain-frey"),
+      }),
+    ).toEqual({
+      kept: "my name is [name] Barrett Lakes",
+      removed: [["name", "Maria Lopez"]],
     });
   });
 

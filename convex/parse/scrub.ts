@@ -520,13 +520,9 @@ export function scrub(
 
     let last = hasSecond ? i + 1 : i;
 
-    // "Maria Lopez Garcia": an unintroduced name keeps the capitalized words after it.
-    while (
-      !introduced &&
-      last - i < 3 &&
-      words[last + 1]?.spaced &&
-      nameCandidate(last + 1, false)
-    ) {
+    // "Maria Lopez Garcia": a name of two words, introduced or not, keeps the capitalized words
+    // after it, up to four words, stopping at a place.
+    while (hasSecond && last - i < 3 && words[last + 1]?.spaced && nameCandidate(last + 1, false)) {
       last++;
     }
 
