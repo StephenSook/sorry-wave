@@ -68,6 +68,43 @@ describe("validateProposal: the model may propose, never invent", () => {
     );
   });
 
+  it("refuses the speaker's own street given to someone else's movement", () => {
+    // Real answers from the dev set: each quote is real, but Frey is where the cyclist was.
+    const bike =
+      "I was on my bike going down Frey Road and somebody turning left onto Chastain cut me off.";
+    const speakers = proposal({
+      fromStreet: "frey",
+      fromQuote: "going down Frey Road",
+      movement: "LEFT",
+      movementQuote: "turning left",
+    });
+    expect(validateProposal(speakers, bike, CHASTAIN_FREY)).toEqual({
+      ok: false,
+      reason: "NOT_THE_MOVERS_STREET",
+    });
+    // No one is named before Halsted, so it does not say where the bus came from.
+    const bus = "On Halsted Street at Roosevelt Road, a bus turning left nearly hit me.";
+    const unattached = proposal({
+      fromStreet: "halsted",
+      fromQuote: "On Halsted Street",
+      movement: "LEFT",
+      movementQuote: "turning left",
+    });
+    expect(validateProposal(unattached, bus, CORNER_LEXICONS["chi-halsted-roosevelt"])).toEqual({
+      ok: false,
+      reason: "NOT_THE_MOVERS_STREET",
+    });
+    // The driver's own street with the driver's own turn is kept.
+    const driver =
+      "I was driving on Chastain, turning right onto Frey, and I almost hit someone in the crosswalk.";
+    const own = proposal({ fromStreet: "chastain", fromQuote: "on Chastain" });
+    expect(validateProposal(own, driver, CHASTAIN_FREY)).toEqual({
+      ok: true,
+      fromStreet: "chastain",
+      movement: "RIGHT",
+    });
+  });
+
   it("refuses a street that is not at this corner", () => {
     const outside = proposal({ fromStreet: "main", fromQuote: "on Frey" });
     expect(validateProposal(outside, SAID, CHASTAIN_FREY)).toEqual({

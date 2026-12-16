@@ -4,13 +4,14 @@
   "promptSha256": "82e5cc9ce5113f104dc3729bd1b41063046003e2cfb3b238ce1e2f3bf06d131c",
   "n": 228,
   "grammarMovementRight": 228,
-  "modelMovementRight": 57,
+  "modelMovementRight": 18,
   "modelMovementWrong": 0,
   "calls": 228,
   "failedCalls": 0,
   "reasons": {
     "NO_APPROACH_WORD": 151,
-    "ACCEPTED": 57,
+    "NOT_THE_MOVERS_STREET": 39,
+    "ACCEPTED": 18,
     "NONE": 19,
     "STREET_NOT_IN_QUOTE": 1
   },

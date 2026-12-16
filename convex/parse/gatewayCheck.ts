@@ -3,7 +3,13 @@
 // were said, the street quote names the street it proposes, and the movement quote is a
 // phrase this grammar itself reads as that movement. Pure, no network: the action in
 // convex/speech.ts sends the request and the eval in scripts/evals replays recordings.
-import { approachStreetsIn, maneuversIn, type Maneuver, type ParseResult } from "./grammar";
+import {
+  approachStreetsFor,
+  approachStreetsIn,
+  maneuversIn,
+  type Maneuver,
+  type ParseResult,
+} from "./grammar";
 import { findStreets, lowerSameLength, type CornerLexicon } from "./lexicon";
 
 export const GATEWAY_URL = "https://llm-gateway.assemblyai.com/v1/chat/completions";
@@ -60,7 +66,8 @@ export type Check =
         | "QUOTE_NOT_SAID"
         | "STREET_NOT_IN_QUOTE"
         | "NO_APPROACH_WORD"
-        | "MOVEMENT_NOT_IN_QUOTE";
+        | "MOVEMENT_NOT_IN_QUOTE"
+        | "NOT_THE_MOVERS_STREET";
     };
 
 const SYSTEM = [
@@ -167,6 +174,10 @@ export function validateProposal(raw: unknown, text: string, corner: CornerLexic
   }
   if (!maneuversIn(raw.movementQuote).includes(movement)) {
     return { ok: false, reason: "MOVEMENT_NOT_IN_QUOTE" };
+  }
+  // The street must be the one the mover came along, not where the speaker was.
+  if (!approachStreetsFor(text, corner, movement).includes(raw.fromStreet)) {
+    return { ok: false, reason: "NOT_THE_MOVERS_STREET" };
   }
   return { ok: true, fromStreet: raw.fromStreet, movement };
 }

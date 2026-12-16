@@ -221,6 +221,11 @@ function lastSubject(lower: string, from: number, to: number): Subject | undefin
  * right") borrows the subject of the clause before it.
  */
 function subjectOf(lower: string, hit: Hit): Subject {
+  return namedSubjectOf(lower, hit) ?? { mover: "other" };
+}
+
+/** subjectOf, but undefined when no subject is named rather than assuming someone else. */
+function namedSubjectOf(lower: string, hit: Hit): Subject | undefined {
   const breaks = allMatches(lower.slice(0, hit.start), CLAUSE_BREAK);
   const last = breaks[breaks.length - 1];
   const clauseStart = last ? last.index + last[0].length : 0;
@@ -229,10 +234,15 @@ function subjectOf(lower: string, hit: Hit): Subject {
   if (last && last[0] === "," && lower.slice(clauseStart, hit.start).trim() === "") {
     const prev = breaks[breaks.length - 2];
     const prevStart = prev ? prev.index + prev[0].length : 0;
-    const borrowed = lastSubject(lower, prevStart, last.index);
-    if (borrowed) return borrowed;
+    return lastSubject(lower, prevStart, last.index);
   }
-  return { mover: "other" };
+  return undefined;
+}
+
+/** The same road user: the speaker both times, or the same named party. */
+function sameSubject(a: Subject | undefined, b: Subject | undefined): boolean {
+  if (!a || !b || a.mover !== b.mover) return false;
+  return a.mover === "self" || (a.party !== undefined && a.party.start === b.party?.start);
 }
 
 function partyKind(text: string): PartyKind {
@@ -261,6 +271,33 @@ export function approachStreetsIn(text: string, corner: CornerLexicon): string[]
   const lower = lowerSameLength(text);
   return findStreets(text, corner)
     .filter((s) => ["from", "on", "along"].includes(streetRole(lower, s)))
+    .map((s) => s.streetId);
+}
+
+/**
+ * The streets in approachStreetsIn that belong to whoever made this movement: the street's
+ * subject is the movement's named subject, and, as in parseFinal, someone else's movement
+ * wins over the speaker's. "I was going down Frey and somebody turning left" gives Frey to
+ * the speaker, not to the left turn, so it returns nothing for LEFT.
+ */
+export function approachStreetsFor(
+  text: string,
+  corner: CornerLexicon,
+  movement: Maneuver,
+): string[] {
+  const lower = lowerSameLength(text);
+  const attributed = findManeuvers(lower).map((hit) => ({
+    hit,
+    subject: namedSubjectOf(lower, hit),
+  }));
+  const someoneElse = attributed.some((a) => a.subject?.mover !== "self");
+  const movers = attributed
+    .filter((a) => a.hit.maneuver === movement)
+    .filter((a) => !someoneElse || a.subject?.mover !== "self")
+    .map((a) => a.subject);
+  return findStreets(text, corner)
+    .filter((s) => ["from", "on", "along"].includes(streetRole(lower, s)))
+    .filter((s) => movers.some((m) => sameSubject(m, namedSubjectOf(lower, s))))
     .map((s) => s.streetId);
 }
 
