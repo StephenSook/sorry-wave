@@ -45,6 +45,13 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
   mintGlobal: { kind: "fixed window", rate: 4, period: MINUTE },
   // A daily ceiling on paid speech, whatever the per-minute limits allow.
   mintDaily: { kind: "fixed window", rate: 300, period: DAY },
+  // The model street check (convex/gateway.ts), off unless SW_GATEWAY=1. One check per
+  // spoken turn: a device may ask 6 in a burst, then 6 a minute. Site-wide it stays under
+  // the Gateway's 30 requests a minute per model, and under 1000 a day. Each check is also
+  // charged the worst case of its own request against spendDaily (requestWorstCaseMicroUsd).
+  gatewayPerDevice: { kind: "token bucket", rate: 6, period: MINUTE, capacity: 6 },
+  gatewayGlobal: { kind: "fixed window", rate: 25, period: MINUTE },
+  gatewayDaily: { kind: "fixed window", rate: 1000, period: DAY },
   // Room opens. The key is the device key hash, which the client chooses: this stops a
   // runaway loop or casual abuse from one browser, not someone who rotates keys. A page
   // opens one room a visit, so 10 in 10 minutes is room to spare.

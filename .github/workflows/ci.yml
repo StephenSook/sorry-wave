@@ -45,6 +45,7 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run evals -- --check
+      - run: npm run evals:gateway -- --check
 
   build:
     name: Build

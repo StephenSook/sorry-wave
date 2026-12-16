@@ -198,14 +198,134 @@
     "source": "data/evals/setB/result.json hi as a percent"
   },
   {
+    "name": "Set B comments with no movement",
+    "value": 269,
+    "tag": "SOURCED",
+    "source": "data/evals/setB/result.json noneN"
+  },
+  {
+    "name": "Set B arrows drawn on comments with no movement",
+    "value": 29,
+    "tag": "SOURCED",
+    "source": "data/evals/setB/result.json falseDraws"
+  },
+  {
+    "name": "Set B false draw lower bound (%)",
+    "value": 7.6,
+    "tag": "MEASURED",
+    "source": "data/evals/setB/result.json falseLo as a percent"
+  },
+  {
+    "name": "Set B false draw upper bound (%)",
+    "value": 15.1,
+    "tag": "MEASURED",
+    "source": "data/evals/setB/result.json falseHi as a percent"
+  },
+  {
     "name": "Set B sha256",
     "value": "5f62dc9a11c20f37b0645cc1e01ecbdcd7fb2f7484c3baaf3578f01c57c2c7ea",
     "tag": "SOURCED",
     "source": "data/evals/setB/result.json sha256"
   },
   {
+    "name": "Model check on set B: model",
+    "value": "gemini-2.5-flash-lite",
+    "tag": "SOURCED",
+    "source": "data/evals/gateway/setB-result.json model"
+  },
+  {
+    "name": "Model check on set B: runs",
+    "value": 1,
+    "tag": "SOURCED",
+    "source": "data/evals/gateway/setB-result.json runs"
+  },
+  {
+    "name": "Model check on set B: answers changed",
+    "value": 5,
+    "tag": "SOURCED",
+    "source": "data/evals/gateway/setB-result.json disagreement.changed"
+  },
+  {
+    "name": "Model check on set B: changed to right",
+    "value": 4,
+    "tag": "MEASURED",
+    "source": "data/evals/gateway/setB-result.json disagreement.fixedFromRefused + fixedFromWrong"
+  },
+  {
+    "name": "Model check on set B: changed from right to wrong",
+    "value": 0,
+    "tag": "SOURCED",
+    "source": "data/evals/gateway/setB-result.json disagreement.broke"
+  },
+  {
+    "name": "Model check on set B: arrows added with no movement",
+    "value": 0,
+    "tag": "SOURCED",
+    "source": "data/evals/gateway/setB-result.json disagreement.falseDrawsAdded"
+  },
+  {
+    "name": "Model check on set B: drawn right",
+    "value": 11,
+    "tag": "SOURCED",
+    "source": "data/evals/gateway/setB-result.json withModel.right"
+  },
+  {
+    "name": "Model check on set B: lower bound (%)",
+    "value": 21.1,
+    "tag": "MEASURED",
+    "source": "data/evals/gateway/setB-result.json withModel.lo as a percent"
+  },
+  {
+    "name": "Model check on set B: upper bound (%)",
+    "value": 53.1,
+    "tag": "MEASURED",
+    "source": "data/evals/gateway/setB-result.json withModel.hi as a percent"
+  },
+  {
+    "name": "Model check call time on the dev set: calls timed",
+    "value": 228,
+    "tag": "SOURCED",
+    "source": "data/evals/gateway/dev-result.json latency.measured"
+  },
+  {
+    "name": "Model check call time on the dev set: median (ms)",
+    "value": 884,
+    "tag": "SOURCED",
+    "source": "data/evals/gateway/dev-result.json latency.p50Ms"
+  },
+  {
+    "name": "Model check call time on the dev set: percentile reported",
+    "value": 95,
+    "tag": "SOURCED",
+    "source": "scripts/evals/run_gateway.ts latencyOf p95Ms"
+  },
+  {
+    "name": "Model check call time on the dev set: 95th percentile (ms)",
+    "value": 1287,
+    "tag": "SOURCED",
+    "source": "data/evals/gateway/dev-result.json latency.p95Ms"
+  },
+  {
+    "name": "Model check call time on the dev set: slowest (ms)",
+    "value": 1939,
+    "tag": "SOURCED",
+    "source": "data/evals/gateway/dev-result.json latency.maxMs"
+  },
+  {
+    "name": "Model check call time on the dev set: over the site's wait",
+    "value": 0,
+    "tag": "SOURCED",
+    "source": "data/evals/gateway/dev-result.json latency.overTimeout"
+  },
+  {
+    "name": "Model check call time on the dev set: site's wait (ms)",
+    "value": 2000,
+    "tag": "SOURCED",
+    "source": "data/evals/gateway/dev-result.json latency.timeoutMs"
+  },
+  {
     "name": "Convex files",
-    "value": 29,
+    "value": 30,
     "tag": "MEASURED",
     "source": "npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)",
     "files": [
@@ -215,6 +335,7 @@
       "convex/convex.config.ts",
       "convex/corners.ts",
       "convex/crons.ts",
+      "convex/gateway.ts",
       "convex/health.ts",
       "convex/http.ts",
       "convex/kernel.ts",

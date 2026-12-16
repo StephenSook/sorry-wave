@@ -1,0 +1,29 @@
+{
+  "set": "dev",
+  "model": "gemini-2.5-flash-lite",
+  "promptSha256": "82e5cc9ce5113f104dc3729bd1b41063046003e2cfb3b238ce1e2f3bf06d131c",
+  "n": 228,
+  "grammarMovementRight": 228,
+  "modelMovementRight": 18,
+  "modelMovementWrong": 0,
+  "calls": 228,
+  "failedCalls": 0,
+  "reasons": {
+    "NO_APPROACH_WORD": 151,
+    "NOT_THE_MOVERS_STREET": 39,
+    "ACCEPTED": 18,
+    "NONE": 19,
+    "STREET_NOT_IN_QUOTE": 1
+  },
+  "inputTokens": 81424,
+  "outputTokens": 11377,
+  "costMicroUsd": 13963,
+  "latency": {
+    "measured": 228,
+    "p50Ms": 884,
+    "p95Ms": 1287,
+    "maxMs": 1939,
+    "timeoutMs": 2000,
+    "overTimeout": 0
+  }
+}

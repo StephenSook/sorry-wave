@@ -3,6 +3,8 @@ import { useQuery, useAction } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
 import { OSM_CREDIT, OSM_COPYRIGHT_URL } from "../../../data/attribution";
+import gatewayDev from "../../../data/evals/gateway/dev-result.json";
+import gateway from "../../../data/evals/gateway/setB-result.json";
 import score from "../../../data/evals/setB/result.json";
 import { Page } from "../../components/Page";
 import { PageHeading } from "../../components/PageHeading";
@@ -90,6 +92,44 @@ function apiOrigin() {
 }
 
 const heading = "mb-4 font-display text-lg tracking-[0.15em] text-ink uppercase";
+
+/** The model street check on set B, item by item against the grammar. Off on the live site. */
+function ModelCheck() {
+  const t = gateway.disagreement;
+  const m = gateway.withModel;
+  const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
+  const time = gatewayDev.latency;
+  return (
+    <div className="mt-4" data-testid="model-check">
+      <p>
+        A second reader, <strong>off on the live site</strong>: {gateway.model} through
+        AssemblyAI&apos;s LLM Gateway, kept only when every word it quotes was said. On set B it
+        changed{" "}
+        <strong className="font-display tabular-nums">
+          {t.changed} of {m.n + m.noneN}
+        </strong>{" "}
+        answers: {t.fixedFromRefused + t.fixedFromWrong} became right, {t.broke} went from right to
+        wrong, and it added {t.falseDrawsAdded} arrows to comments with no movement. Drawn right{" "}
+        {m.right} of {m.n} ({score.confidence}% interval {pct(m.lo)} to {pct(m.hi)}), against the
+        grammar&apos;s {gateway.grammar.right}. The intervals overlap: too few comments to call it
+        better.
+      </p>
+      <p className="mt-2 text-sm text-ink-dim">
+        Labels by Codex and Claude, not by this model. The prompt and every check were settled on
+        our own test sentences before any set B answer was read, and set B ran{" "}
+        {gateway.runs === 1 ? "once" : `${gateway.runs} times`}.
+        {time && (
+          <>
+            {" "}
+            On the dev set, answers took {time.p50Ms} ms at the median and {time.p95Ms} ms at the
+            95th percentile, timed from a laptop; {time.overTimeout} of {time.measured} ran past the
+            site&apos;s {time.timeoutMs / 1000} s wait, which keeps the grammar&apos;s arrow.
+          </>
+        )}
+      </p>
+    </div>
+  );
+}
 
 export function ProofPage({
   summary,
@@ -183,7 +223,16 @@ export function ProofPage({
           </a>
           , {score.labelStatus}.
         </p>
+        <p className="mt-2">
+          Drew an arrow on{" "}
+          <strong className="font-display tabular-nums">
+            {score.falseDraws} of {score.noneN}
+          </strong>{" "}
+          comments that describe no movement ({score.confidence}% interval{" "}
+          {(score.falseLo * 100).toFixed(1)}% to {(score.falseHi * 100).toFixed(1)}%).
+        </p>
         <Digest hash={score.sha256} />
+        <ModelCheck />
         <p className="mt-2 text-sm text-ink-dim">
           Set A (NHTSA CISS) dropped: its public crash files carry no{" "}
           <a
