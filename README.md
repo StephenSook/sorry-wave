@@ -12,6 +12,16 @@ a frame.
 https://moonlit-salmon-276.convex.site (health check: `/api/health`; the commit it serves:
 `/status.json`)
 
+![The 3D time view at Halsted St and Roosevelt Rd in Chicago: every crash on file rises above a lidar scan of the street to the height of its date, with arrows for each vehicle's approach](docs/images/live-timeview-chi-halsted-roosevelt.webp)
+
+_Halsted St x Roosevelt Rd, Chicago: every crash on file, stacked by date over a lidar scan of the street. Arrows show each vehicle's approach._
+
+| The corner                                                                                                                                                                                                                         | The proof                                                                                                                                                                                          |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ![The corner page for Chastain Rd and Frey Rd near Kennesaw State: a road map with one mark per spot where Georgia DOT has a crash on file, and a yellow Tell what happened button](docs/images/live-corner-ga-chastain-frey.webp) | ![The Proof page: how often the parser draws a real comment right, with its interval and a hash of the labelled set, and each corner's crash count and snapshot hash](docs/images/live-proof.webp) |
+
+Real captures of the deployed site.
+
 ## Quick tour
 
 No login. Saving in the judge room adds 0 to the public count.
