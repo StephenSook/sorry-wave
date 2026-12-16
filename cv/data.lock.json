@@ -1,8 +1,50 @@
 {
-  "doi": "10.5281/zenodo.18375218",
-  "url": "https://zenodo.org/records/18375218/files/Dataset_Multi-perspective%20Traffic%20Video%20Recording.zip?download=1",
-  "member": "Dataset_Multi-perspective Traffic Video Recording/Scenario 1/Drone/Drone_1_no_fall.MP4",
-  "bytes": 867730380,
-  "sha256": "5ee0aa561ece96aef63d572ad820555d9fb4d500e108dbae4692c8a0d7d7dcef",
-  "credit": "Staged crossing, Universidad de Murcia, CC BY 4.0. Not our corner."
+  "scenario1_drone": {
+    "doi": "10.5281/zenodo.18375218",
+    "url": "https://zenodo.org/records/18375218/files/Dataset_Multi-perspective%20Traffic%20Video%20Recording.zip?download=1",
+    "member": "Dataset_Multi-perspective Traffic Video Recording/Scenario 1/Drone/Drone_1_no_fall.MP4",
+    "bytes": 867730380,
+    "sha256": "5ee0aa561ece96aef63d572ad820555d9fb4d500e108dbae4692c8a0d7d7dcef",
+    "credit": "Staged crossing, Universidad de Murcia, CC BY 4.0. Not our corner."
+  },
+  "scenario1_drone_with_fall": {
+    "doi": "10.5281/zenodo.18375218",
+    "url": "https://zenodo.org/records/18375218/files/Dataset_Multi-perspective%20Traffic%20Video%20Recording.zip?download=1",
+    "member": "Dataset_Multi-perspective Traffic Video Recording/Scenario 1/Drone/Drone_1_with_fall.MP4",
+    "bytes": 867674362,
+    "sha256": "a58b8ed2c757497314bc4b75b877e8c9e32819f237dd87690e2fb4ddb548d378",
+    "credit": "Staged crossing, Universidad de Murcia, CC BY 4.0. Not our corner."
+  },
+  "scenario2_drone_no_fall": {
+    "doi": "10.5281/zenodo.18375218",
+    "url": "https://zenodo.org/records/18375218/files/Dataset_Multi-perspective%20Traffic%20Video%20Recording.zip?download=1",
+    "member": "Dataset_Multi-perspective Traffic Video Recording/Scenario 2/Drone/Drone_2_no_fall.MP4",
+    "bytes": 886288633,
+    "sha256": "b47bc6cbd112e9632ef1c261678e54fae055f8cbc380959d754de7e7d248ec8e",
+    "credit": "Staged crossing, Universidad de Murcia, CC BY 4.0. Not our corner."
+  },
+  "scenario2_drone_with_fall": {
+    "doi": "10.5281/zenodo.18375218",
+    "url": "https://zenodo.org/records/18375218/files/Dataset_Multi-perspective%20Traffic%20Video%20Recording.zip?download=1",
+    "member": "Dataset_Multi-perspective Traffic Video Recording/Scenario 2/Drone/Drone_2_with_fall.MP4",
+    "bytes": 857931636,
+    "sha256": "c9911ceeb49cafb70329f440a8b2ed25103e66669052b2d8615b233b3a6aa94f",
+    "credit": "Staged crossing, Universidad de Murcia, CC BY 4.0. Not our corner."
+  },
+  "scenario3_drone_no_fall": {
+    "doi": "10.5281/zenodo.18375218",
+    "url": "https://zenodo.org/records/18375218/files/Dataset_Multi-perspective%20Traffic%20Video%20Recording.zip?download=1",
+    "member": "Dataset_Multi-perspective Traffic Video Recording/Scenario 3/Drone/Drone_3_no_fall.MP4",
+    "bytes": 727238195,
+    "sha256": "e6de406446154d6124d1cdd9789bbf38ef765188bae60c1f1890f6036c8251ad",
+    "credit": "Staged crossing, Universidad de Murcia, CC BY 4.0. Not our corner."
+  },
+  "scenario3_drone_with_fall": {
+    "doi": "10.5281/zenodo.18375218",
+    "url": "https://zenodo.org/records/18375218/files/Dataset_Multi-perspective%20Traffic%20Video%20Recording.zip?download=1",
+    "member": "Dataset_Multi-perspective Traffic Video Recording/Scenario 3/Drone/Drone_3_with_fall.MP4",
+    "bytes": 725127232,
+    "sha256": "02f8bf111ba2dc383a0ea9347c246dad23b4e3839c1e93ac1d7fcbe0e264cea6",
+    "credit": "Staged crossing, Universidad de Murcia, CC BY 4.0. Not our corner."
+  }
 }

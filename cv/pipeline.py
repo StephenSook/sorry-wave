@@ -74,10 +74,11 @@ class Crossing:
 
 
 class Detector:
-    def __init__(self):
+    def __init__(self, crop=CROP):
         import torch
         from transformers import RTDetrForObjectDetection, RTDetrImageProcessor
 
+        self.crop = crop
         self.device = "mps" if torch.backends.mps.is_available() else "cpu"
         torch.set_num_threads(min(4, torch.get_num_threads()))
         self.processor = RTDetrImageProcessor.from_pretrained(MODEL, revision=REVISION)
@@ -93,7 +94,7 @@ class Detector:
     def detect(self, image):
         import torch
 
-        left, top, right, bottom = CROP
+        left, top, right, bottom = self.crop
         crop = image[top:bottom, left:right]
         inputs = self.processor(images=crop, return_tensors="pt").to(self.device)
         with torch.inference_mode():

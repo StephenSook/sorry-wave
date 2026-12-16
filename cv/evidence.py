@@ -28,9 +28,10 @@ def caption(image, text, origin, color=WHITE, scale=0.6):
     )
 
 
-def render(image, observation, kind, event, cell_size):
+def render(image, observation, kind, event, cell_size, origin=(440, 140)):
     # Enlarge the same region in both detail frames, without moving the grid.
-    left_px, top_px, zoom = 440, 140, 4
+    left_px, top_px = origin
+    zoom = 4
     if kind != "raw":
         detail = image[top_px : top_px + 180, left_px : left_px + 320]
         image = cv2.resize(
@@ -93,7 +94,7 @@ def write_evidence(out, path, report, observations):
                     raise ValueError("Evidence frame differs from tracked frame")
                 rgb = render(image, observations[tick], kind, event, report["cell_px"])
                 if not cv2.imwrite(str(staged / f"{kind}.png"), rgb[:, :, ::-1]):
-                    raise IOError(f"Failed to save {kind}")
+                    raise OSError(f"Failed to save {kind}")
             if tick >= max(targets.values()):
                 break
         if len(list(staged.glob("*.png"))) != len(targets):
