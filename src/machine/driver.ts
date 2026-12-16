@@ -7,6 +7,8 @@ import { fit } from "./camera";
 import { dateZ, HEIGHT, monthSnap, type Glyph, type Axis } from "./glyphs";
 import { animate, mark, motion } from "./motion";
 import { buildScene, STACK_LIMIT } from "./scene";
+/** Half the date handle's height plus a small gap, in CSS pixels. */
+const HANDLE_CLEAR_PX = 36;
 
 const dateText = new Intl.DateTimeFormat("en-US", {
   month: "long",
@@ -204,8 +206,18 @@ export function driver(
     }
     handle.dataset.time = String(Math.round(clock.time));
     handle.style.top = 100 - (100 * z) / HEIGHT + "%";
+    hideCoveredYears(z);
     range.value = String(Math.round(clock.time));
     repaint();
+  }
+  // A year label the date handle sits on is hidden, so the two never print over each other.
+  let railSpan = 0;
+  function hideCoveredYears(z: number) {
+    for (const el of rail.querySelectorAll<HTMLElement>("[data-year]")) {
+      const yearZ = dateZ(axis, Date.UTC(Number(el.dataset.year), 0));
+      const apartPx = (Math.abs(yearZ - z) / HEIGHT) * railSpan;
+      el.style.visibility = railSpan > 0 && apartPx < HANDLE_CLEAR_PX ? "hidden" : "";
+    }
   }
   function scrub(ms: number, snap: boolean) {
     stopIntro();
@@ -286,6 +298,10 @@ export function driver(
     const gap = ((1 + center.x) * width) / 2 - 40 * camera.zoom;
     handle.style.setProperty("--leader", Math.max(0, gap) + "px");
     rail.style.height = span + "px";
+    if (span !== railSpan) {
+      railSpan = span;
+      hideCoveredYears(dateZ(axis, clock.time));
+    }
     rail.style.visibility = span > 1 ? "visible" : "hidden";
     // Project the last visible mark again after a scrub, resize or record jump.
     const placed: { x: number; y: number }[] = [];

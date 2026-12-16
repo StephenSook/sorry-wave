@@ -213,7 +213,10 @@ function History({ pile, live, ...props }: Props & { pile: HistoryPile; live: Li
                 className="absolute -left-1 h-px w-2 bg-kerb"
               >
                 {label && (
-                  <span className="absolute left-3 -translate-y-1/2 font-display text-sm text-ink-body tabular-nums">
+                  <span
+                    data-year={year}
+                    className="absolute left-3 -translate-y-1/2 font-display text-sm text-ink-body tabular-nums"
+                  >
                     {year}
                   </span>
                 )}
