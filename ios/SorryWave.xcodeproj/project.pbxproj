@@ -8,9 +8,12 @@
 
 /* Begin PBXBuildFile section */
 		0273B8ADCD35173167B32FF0 /* ga-frey-skipspann.json in Resources */ = {isa = PBXBuildFile; fileRef = CDB78D3B4B2ED6ECA7EDAD75 /* ga-frey-skipspann.json */; };
+		02D91A658A0F3686C7F20335 /* ContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E797A71A6E2CF74F17F7514A /* ContractTests.swift */; };
 		325A29020AF9EF199B4F9B2A /* ConvexMobile in Frameworks */ = {isa = PBXBuildFile; productRef = 72F31CB3B920EA937FE36228 /* ConvexMobile */; };
 		733186CC04B6635A89F428A5 /* nyc-atlantic-flatbush.json in Resources */ = {isa = PBXBuildFile; fileRef = D7631E552315E5DDB6E6364C /* nyc-atlantic-flatbush.json */; };
+		7B11E980786014CB44BB88D7 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 966B86F5FF26D42F59E357A5 /* Models.swift */; };
 		7D0274E7335E30C32A521442 /* BundleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD4037652D2DD7F5C98D2CC3 /* BundleTests.swift */; };
+		A2F4499CD67A1892A19D793F /* ConvexStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 857950CE22CDBF2F8E7216CD /* ConvexStore.swift */; };
 		D1EF7674F3D5F18C16B551A5 /* chi-halsted-roosevelt.json in Resources */ = {isa = PBXBuildFile; fileRef = 5253EF8861BDE22D82251F3A /* chi-halsted-roosevelt.json */; };
 		E446A7AE2263862C5D53B2AB /* ga-chastain-frey.json in Resources */ = {isa = PBXBuildFile; fileRef = 8016EF9743CE716E347A3DFA /* ga-chastain-frey.json */; };
 		FD4566C0E4ED1262C8BE4098 /* SorryWaveApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0EF5B645C65B97EB290B3C3C /* SorryWaveApp.swift */; };
@@ -31,10 +34,13 @@
 		5253EF8861BDE22D82251F3A /* chi-halsted-roosevelt.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "chi-halsted-roosevelt.json"; sourceTree = "<group>"; };
 		5940C092866DAE24E828B8E1 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		8016EF9743CE716E347A3DFA /* ga-chastain-frey.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "ga-chastain-frey.json"; sourceTree = "<group>"; };
+		857950CE22CDBF2F8E7216CD /* ConvexStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConvexStore.swift; sourceTree = "<group>"; };
+		966B86F5FF26D42F59E357A5 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		9F2CCE88D6DFB8E15194A3C4 /* SorryWaveTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = SorryWaveTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		CD4037652D2DD7F5C98D2CC3 /* BundleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BundleTests.swift; sourceTree = "<group>"; };
 		CDB78D3B4B2ED6ECA7EDAD75 /* ga-frey-skipspann.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "ga-frey-skipspann.json"; sourceTree = "<group>"; };
 		D7631E552315E5DDB6E6364C /* nyc-atlantic-flatbush.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "nyc-atlantic-flatbush.json"; sourceTree = "<group>"; };
+		E797A71A6E2CF74F17F7514A /* ContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContractTests.swift; sourceTree = "<group>"; };
 		FB6EC86BD967B7B2755CE184 /* SorryWave.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = SorryWave.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -53,7 +59,9 @@
 		0C5B7ABD8F6BE0E3C078B363 /* SorryWave */ = {
 			isa = PBXGroup;
 			children = (
+				857950CE22CDBF2F8E7216CD /* ConvexStore.swift */,
 				5940C092866DAE24E828B8E1 /* Info.plist */,
+				966B86F5FF26D42F59E357A5 /* Models.swift */,
 				0EF5B645C65B97EB290B3C3C /* SorryWaveApp.swift */,
 			);
 			path = SorryWave;
@@ -94,6 +102,7 @@
 			isa = PBXGroup;
 			children = (
 				CD4037652D2DD7F5C98D2CC3 /* BundleTests.swift */,
+				E797A71A6E2CF74F17F7514A /* ContractTests.swift */,
 			);
 			path = Tests;
 			sourceTree = "<group>";
@@ -192,6 +201,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A2F4499CD67A1892A19D793F /* ConvexStore.swift in Sources */,
+				7B11E980786014CB44BB88D7 /* Models.swift in Sources */,
 				FD4566C0E4ED1262C8BE4098 /* SorryWaveApp.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -201,6 +212,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				7D0274E7335E30C32A521442 /* BundleTests.swift in Sources */,
+				02D91A658A0F3686C7F20335 /* ContractTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
