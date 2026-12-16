@@ -76,6 +76,9 @@ describe("known answers", () => {
     expect(k.bearing(0, 0, 0, -1)).toBe(180);
     expect(k.bearing(0, 0, -1, 0)).toBe(270);
     expect(k.bearing(Number.NaN, 0, 0, 1)).toBeNaN();
+    // Equal points are 0 (toBe is Object.is, so -0 or 180 would fail), even with -0.
+    expect(k.bearing(0, 0, 0, -0)).toBe(0);
+    expect(k.bearing(3, 4, 3, 4)).toBe(0);
   });
 
   // Legs 118, 295, 149, 334 (indices 0 to 3). The approach leg is the leg whose outward

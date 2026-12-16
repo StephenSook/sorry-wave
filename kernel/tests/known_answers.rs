@@ -72,6 +72,22 @@ fn bearing_is_compass_degrees() {
     assert!(project::bearing(f64::NAN, 0.0, 0.0, 1.0).is_nan());
 }
 
+/// Equal points return exactly 0, including when a coordinate differs only in the sign of
+/// zero: atan2(+0, -0) is pi, which would read as due south.
+#[test]
+fn bearing_of_equal_points_is_zero_even_with_negative_zero() {
+    for (x0, y0, x1, y1) in [
+        (0.0, 0.0, 0.0, -0.0),
+        (0.0, -0.0, 0.0, 0.0),
+        (-0.0, 0.0, 0.0, -0.0),
+        (0.0, 0.0, -0.0, -0.0),
+        (5.0, -2.5, 5.0, -2.5),
+    ] {
+        let b = project::bearing(x0, y0, x1, y1);
+        assert_eq!(b.to_bits(), 0.0f64.to_bits(), "({x0}, {y0}) to ({x1}, {y1}) gave {b}");
+    }
+}
+
 /// The plan's four known answers on legs 118, 295, 149, 334 (indices 0, 1, 2, 3).
 /// Convention: the approach leg is the leg whose outward bearing is nearest heading + 180.
 #[test]

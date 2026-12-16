@@ -49,6 +49,11 @@ pub fn bearing(x0: f64, y0: f64, x1: f64, y1: f64) -> f64 {
     if !(x0.is_finite() && y0.is_finite() && x1.is_finite() && y1.is_finite()) {
         return f64::NAN;
     }
+    // Equal points (and 0.0 against -0.0, which compare equal) are 0 by definition. Without
+    // this, atan2(+0, -0) is pi and the answer would be 180.
+    if x0 == x1 && y0 == y1 {
+        return 0.0;
+    }
     // atan2(dx, dy) measures from north towards east, which is the compass convention.
     let deg = libm::atan2(x1 - x0, y1 - y0) * (180.0 / PI);
     let deg = if deg < 0.0 { deg + 360.0 } else { deg };
