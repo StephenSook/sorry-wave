@@ -227,3 +227,9 @@ it("says paid voice is off when no daily cap is set", () => {
   expect(screen.getByText("Paid voice is off: no daily cap is set.")).toHaveAttribute("data-live");
   expect(screen.queryByRole("list")).toBeNull();
 });
+
+it("leads with the crash records, then kernel parity, then the real-comment score", () => {
+  render(<ProofPage summary={summary} timings={null} />);
+  const order = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+  expect(order.slice(0, 3)).toEqual(["Crash records", "Kernel parity", "Drawn right"]);
+});
