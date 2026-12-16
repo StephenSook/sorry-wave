@@ -48,3 +48,11 @@ it("workflow guard names a missing workflow folder", () => {
     cpSync("package-lock.json", join(dir, "package-lock.json"));
   });
 });
+
+it("claims guard names a missing partner declaration file", () => {
+  missingInput([resolve("scripts/check-claims.mjs")], "hackathon.md", (dir) => {
+    const git = spawnSync("git", ["init", "-q"], { cwd: dir });
+    expect(git.status).toBe(0);
+    cpSync("src", join(dir, "src"), { recursive: true });
+  });
+});

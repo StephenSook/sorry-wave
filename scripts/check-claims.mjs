@@ -12,6 +12,7 @@
 //    product claim needs an exception naming its file, an exact phrase and a reason.
 //    Without --about-file the run says the About text was not checked.
 // Usage: node scripts/check-claims.mjs [--selftest] [--about-file <path>]
+import { runCheck } from "./check-cli.mjs";
 import { execFileSync } from "node:child_process";
 import { readFileSync, existsSync } from "node:fs";
 
@@ -672,4 +673,4 @@ function vendorSelftest() {
   return failed;
 }
 
-process.exit(process.argv.includes("--selftest") ? selftest() : check());
+runCheck("check-claims", process.argv.includes("--selftest") ? selftest : check);
