@@ -1,7 +1,8 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
 
-// Smoke test for the deployed site. CI runs it after every deploy to main;
-// run it by hand with `npm run e2e:live` (LIVE_URL picks the target).
+// Smoke test for the deployed site. It runs at the end of `npm run deploy`, daily
+// from .github/workflows/live.yml, and by hand with `npm run e2e:live` (LIVE_URL
+// picks the target).
 
 /** The deployment name, read from the live host, e.g. "moonlit-salmon-276". */
 function deploymentName(baseURL: string | undefined): string {
@@ -32,16 +33,20 @@ test("health route answers ok", async ({ request }) => {
   expect(await response.json()).toEqual({ ok: true });
 });
 
-test("entry script targets this deployment and is cached as immutable", async ({
-  request,
-  baseURL,
-}) => {
+test("the page talks to this deployment's backend and nothing else", async ({ page, baseURL }) => {
+  const hosts: string[] = [];
+  page.on("websocket", (ws) => hosts.push(new URL(ws.url()).hostname));
+  await page.goto("/");
+  await expect(page.getByTestId("backend-status")).toHaveAttribute("data-state", "ok");
+  const convexHosts = [...new Set(hosts.filter((h) => h.endsWith(".convex.cloud")))];
+  expect(convexHosts).toEqual([`${deploymentName(baseURL)}.convex.cloud`]);
+});
+
+test("entry script is cached as immutable", async ({ request }) => {
   const path = await entryScriptPath(request);
   const response = await request.get(path);
   expect(response.status()).toBe(200);
   expect(response.headers()["cache-control"]).toContain("immutable");
-  const body = await response.text();
-  expect(body).toContain(`${deploymentName(baseURL)}.convex.cloud`);
 });
 
 test("source maps are not served", async ({ request }) => {
@@ -55,6 +60,7 @@ test("source maps are not served", async ({ request }) => {
 test("deep links serve the app", async ({ page }) => {
   const response = await page.goto("/corner/not-a-real-corner");
   expect(response?.status()).toBe(200);
+  await expect(page).toHaveURL(/\/corner\/not-a-real-corner$/);
   await expect(page.getByRole("heading", { name: "Sorry Wave" })).toBeVisible();
 });
 

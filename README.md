@@ -55,7 +55,7 @@ npm run e2e           # Playwright smoke test against the local Convex backend
 Playwright starts both itself.
 
 CI runs all of the above on every push, plus a gitleaks secret scan, a check that no commit
-carries an AI co-author line, and four guards that each prove they can fail before they run:
+carries an AI co-author line, and five guards that each prove they can fail before they run:
 
 ```sh
 npm run check:public   # nothing private, no real env file, no credential-shaped string
