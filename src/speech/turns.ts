@@ -13,6 +13,8 @@ export type MintRefusal = "PAUSED" | "DEVICE_LIMIT" | "BUSY" | "DAILY_LIMIT" | "
 export type SpeechEvent =
   | { type: "connecting" }
   | { type: "mint_refused"; reason: MintRefusal }
+  /** The browser or the person refused the microphone. No session was opened. */
+  | { type: "mic_blocked" }
   | { type: "begin"; begin: BeginMessage }
   | { type: "turn"; turn: TurnEvent }
   | { type: "termination"; termination: TerminationEvent }
@@ -27,6 +29,8 @@ export type SpeechStatus =
   /** Too many sessions right now: the typed and tap paths take over. */
   | "busy"
   | "paused"
+  /** The microphone was refused: the typed and tap paths take over. */
+  | "mic_blocked"
   | "error";
 
 export interface SpeechState {
@@ -50,7 +54,13 @@ export function initialSpeech(requestedModel: string): SpeechState {
 }
 
 function settled(status: SpeechStatus): boolean {
-  return status === "ended" || status === "busy" || status === "paused" || status === "error";
+  return (
+    status === "ended" ||
+    status === "busy" ||
+    status === "paused" ||
+    status === "mic_blocked" ||
+    status === "error"
+  );
 }
 
 export function speechReducer(state: SpeechState, event: SpeechEvent): SpeechState {
@@ -64,6 +74,9 @@ export function speechReducer(state: SpeechState, event: SpeechEvent): SpeechSta
         return { ...state, status: "error", error: "Voice is unavailable right now." };
       }
       return { ...state, status: "busy" };
+
+    case "mic_blocked":
+      return { ...state, status: "mic_blocked" };
 
     case "begin": {
       const model = event.begin.configuration?.model ?? undefined;

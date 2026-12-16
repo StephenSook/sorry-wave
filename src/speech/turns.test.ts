@@ -111,6 +111,16 @@ describe("speechReducer", () => {
     expect(run([{ type: "mint_refused", reason: "UPSTREAM" }]).status).toBe("error");
   });
 
+  it("says the mic is blocked, and a late close does not hide it", () => {
+    const s = run([
+      { type: "connecting" },
+      { type: "mic_blocked" },
+      { type: "close", code: 1006, reason: "" },
+    ]);
+    expect(s.status).toBe("mic_blocked");
+    expect(s.error).toBeUndefined();
+  });
+
   it("ends cleanly on Termination and records billed seconds", () => {
     const s = run([
       { type: "begin", begin: { type: "Begin", id: "s", expires_at: 0 } },
