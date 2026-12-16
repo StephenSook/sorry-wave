@@ -237,8 +237,16 @@ export async function startSpeech(options: StartSpeech): Promise<SpeechSession |
   const onBlock = (block: Float32Array) => {
     if (ended || !chunker) return;
     for (const chunk of chunker.push(block)) {
-      if (live && link.transcriber) link.transcriber.sendAudio(chunk);
-      else {
+      if (live && link.transcriber) {
+        try {
+          link.transcriber.sendAudio(chunk);
+        } catch {
+          // The socket is closing before its close event arrives. Stop capturing now.
+          void shutDown();
+          dispatch({ type: "error", message: "The voice connection dropped." });
+          return;
+        }
+      } else {
         early.push(chunk);
         if (early.length > earlyLimit) early.shift();
       }
@@ -380,8 +388,17 @@ export async function startSpeech(options: StartSpeech): Promise<SpeechSession |
   });
   session.on("turn", (turn) => dispatch({ type: "turn", turn }));
   session.on("termination", (termination) => dispatch({ type: "termination", termination }));
-  session.on("error", (error) => dispatch({ type: "error", message: error.message }));
-  session.on("close", (code, reason) => dispatch({ type: "close", code, reason }));
+  // A socket that errors or closes without our stop() is gone: release the microphone
+  // now instead of capturing until the session cap. The close that follows our own
+  // stop() finds the session already ended and only reports.
+  session.on("error", (error) => {
+    dispatch({ type: "error", message: error.message });
+    if (!ended) void shutDown();
+  });
+  session.on("close", (code, reason) => {
+    dispatch({ type: "close", code, reason });
+    if (!ended) void shutDown();
+  });
 
   const connecting = outcome(() => session.connect());
   // A handshake that finishes after startup gave up (the SDK retries on its own) has

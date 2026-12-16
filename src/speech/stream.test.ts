@@ -22,6 +22,9 @@ function tone(n: number): Float32Array {
   return Float32Array.from({ length: n }, (_, i) => Math.sin(i / 10) * 0.5);
 }
 
+/** Lets every pending promise step run. */
+const settleAll = () => new Promise((resolve) => setTimeout(resolve, 0));
+
 /** A promise the test settles by hand, to hold a step open. */
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -457,9 +460,6 @@ describe("startSpeech startup deadline", () => {
 });
 
 describe("startSpeech cancel", () => {
-  /** Lets every pending promise step run. */
-  const settleAll = () => new Promise((resolve) => setTimeout(resolve, 0));
-
   function start(f: Fakes, signal: AbortSignal, openMic = openMicWith(f)) {
     return startSpeech({
       dispatch: (e) => f.events.push(e),
@@ -528,5 +528,69 @@ describe("startSpeech cancel", () => {
     expect(openMic).not.toHaveBeenCalled();
     expect(f.mint).not.toHaveBeenCalled();
     expect(f.events.map((e) => e.type)).toEqual(["connecting", "cancelled"]);
+  });
+});
+
+describe("startSpeech after the socket drops", () => {
+  async function live(f: Fakes) {
+    const session = await startSpeech({
+      dispatch: (e) => f.events.push(e),
+      mint: f.mint,
+      keyterms: [],
+      loadSdk: async () => f.sdk,
+      openMic: openMicWith(f),
+    });
+    expect(session).not.toBeNull();
+    return session;
+  }
+
+  it("releases the mic when the socket closes without a stop", async () => {
+    const f = fakes();
+    await live(f);
+    f.transcriber.fire("close", 1006, "");
+    await settleAll();
+    expect(f.mic.closed).toBe(1);
+    expect(f.transcriber.closes).toHaveLength(1);
+    expect(f.events.at(-1)).toEqual({ type: "close", code: 1006, reason: "" });
+    const sent = f.transcriber.sent.length;
+    for (let i = 0; i < 10; i++) f.mic.feed(tone(BLOCK));
+    expect(f.transcriber.sent.length).toBe(sent);
+  });
+
+  it("releases the mic when the socket reports an error", async () => {
+    const f = fakes();
+    await live(f);
+    f.transcriber.fire("error", new Error("network down"));
+    await settleAll();
+    expect(f.mic.closed).toBe(1);
+    expect(f.transcriber.closes).toHaveLength(1);
+    expect(f.events.filter((e) => e.type === "error")).toEqual([
+      { type: "error", message: "network down" },
+    ]);
+  });
+
+  it("dispatches no error and releases nothing twice on the normal close after stop", async () => {
+    const f = fakes();
+    const session = await live(f);
+    await session?.stop();
+    f.transcriber.fire("close", 1000, "Session ended");
+    await settleAll();
+    expect(f.mic.closed).toBe(1);
+    expect(f.transcriber.closes).toHaveLength(1);
+    expect(f.events.map((e) => e.type)).not.toContain("error");
+  });
+
+  it("releases the mic and says so when a send fails mid-session", async () => {
+    const f = fakes();
+    await live(f);
+    f.transcriber.sendAudio = () => {
+      throw new Error("Socket is not open for communication");
+    };
+    // 100 ms of audio completes one message, which the closing socket refuses.
+    for (let i = 0; i < 5; i++) f.mic.feed(tone(BLOCK));
+    await settleAll();
+    expect(f.mic.closed).toBe(1);
+    expect(f.transcriber.closes).toHaveLength(1);
+    expect(f.events.at(-1)).toEqual({ type: "error", message: "The voice connection dropped." });
   });
 });
