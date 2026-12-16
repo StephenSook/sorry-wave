@@ -21,7 +21,7 @@ describe("TableView", () => {
     render(<TableView corner="nyc-atlantic-flatbush" />);
     expect(screen.getByRole("link", { name })).toHaveAttribute(
       "href",
-      "/models/nyc-atlantic-flatbush.usdz",
+      "/api/models/nyc-atlantic-flatbush.usdz",
     );
   });
 
@@ -32,7 +32,7 @@ describe("TableView", () => {
     const link = screen.getByRole("link", { name });
     expect(screen.getAllByRole("link")).toHaveLength(1);
     expect(link).toHaveAttribute("rel", "ar");
-    expect(link).toHaveAttribute("href", "/models/chi-halsted-roosevelt.usdz");
+    expect(link).toHaveAttribute("href", "/api/models/chi-halsted-roosevelt.usdz");
     expect(link.firstChild).toBeInstanceOf(HTMLImageElement);
     expect(link.childNodes).toHaveLength(1);
   });
@@ -49,7 +49,7 @@ describe("TableView", () => {
     expect(link).toHaveAttribute(
       "href",
       "intent://arvr.google.com/scene-viewer/1.2?file=" +
-        encodeURIComponent(`https://${location.host}/models/chi-halsted-roosevelt-ar.glb`) +
+        encodeURIComponent(`https://${location.host}/api/models/chi-halsted-roosevelt-ar.glb`) +
         "&mode=ar_preferred&title=Halsted%20St%20x%20Roosevelt%20Rd" +
         "#Intent;scheme=https;package=com.google.android.googlequicksearchbox;" +
         "action=android.intent.action.VIEW;S.browser_fallback_url=" +

@@ -9,8 +9,10 @@ const cube =
   );
 
 // Google Search package and web fallback: https://developers.google.com/ar/develop/scene-viewer
+// Models come through /api/models (convex/models.ts), which sends the model content types
+// the static site cannot.
 function sceneViewer(corner: CornerSlug) {
-  const file = `https://${location.host}/models/${corner}-ar.glb`;
+  const file = `https://${location.host}/api/models/${corner}-ar.glb`;
   const fallback = new URL(href(paths.corner(corner)), location.origin);
   return (
     `intent://arvr.google.com/scene-viewer/1.2?file=${encodeURIComponent(file)}` +
@@ -45,7 +47,7 @@ export function TableView({ corner }: { corner: string }) {
   return (
     <a
       rel={quickLook ? "ar" : undefined}
-      href={quickLook ? `/models/${corner}.usdz` : sceneViewer(corner)}
+      href={quickLook ? `/api/models/${corner}.usdz` : sceneViewer(corner)}
       aria-label="See it on your table"
       className="inline-flex min-h-11 w-fit items-center gap-3 border border-line bg-panel px-5 font-display text-button text-ink-body uppercase after:content-[attr(aria-label)] hover:border-accent"
     >
