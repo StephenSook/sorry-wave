@@ -1,0 +1,338 @@
+// npm run facts [-- --check]. All inputs are local, including the speech parser.
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { format } from "prettier";
+import ts from "typescript";
+import { runnerImport } from "vite";
+import { isShipped, trackedFiles } from "./check-claims.mjs";
+
+const read = (file) => readFileSync(file, "utf8");
+const json = (file) => JSON.parse(read(file));
+const load = async (file) =>
+  (await runnerImport(file, { configFile: false, envDir: false })).module;
+const measured = (name, value, source) => ({ name, value, tag: "MEASURED", source });
+const sourced = (name, value, source) => ({ name, value, tag: "SOURCED", source });
+
+export function countWithin(rows, radius) {
+  return rows.filter(({ x, y }) => {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) throw Error("Invalid crash coordinates");
+    return Math.hypot(x, y) <= radius;
+  }).length;
+}
+
+function cornerFacts(slug) {
+  const corner = json(`data/corners/${slug}.json`);
+  const dir = `data/snapshots/${slug}`;
+  const file = `${dir}/manifest.json`;
+  const m = json(file);
+  if (
+    corner.slug !== slug ||
+    corner.radius_m !== m.radius_m ||
+    !(m.radius_m > 0) ||
+    !Number.isInteger(m.row_count) ||
+    m.row_count < 0 ||
+    typeof m.records_in_repo !== "boolean" ||
+    !(Date.parse(m.window_start) <= Date.parse(m.window_end))
+  ) {
+    throw Error(`Invalid or mismatched manifest: ${file}`);
+  }
+  const name = `${slug} crash records`;
+  const records = `${dir}/records.json`;
+  const count = m.records_in_repo
+    ? measured(
+        name,
+        countWithin(json(records), m.radius_m),
+        `${records} rows with hypot(x, y) <= ${file} radius_m`,
+      )
+    : sourced(name, m.row_count, `${file} row_count (private rows)`);
+  if (count.value !== m.row_count)
+    throw Error(`${records}: in-radius count differs from ${file} row_count`);
+  return [
+    count,
+    sourced(`${slug} radius (m)`, m.radius_m, `${file} radius_m`),
+    sourced(`${slug} first date`, m.window_start, `${file} window_start`),
+    sourced(`${slug} last date`, m.window_end, `${file} window_end`),
+  ];
+}
+
+export async function speechResults(rows) {
+  const { parseFinal } = await load("./convex/parse/grammar.ts");
+  const { CORNER_LEXICONS } = await load("./convex/parse/corners.ts");
+  const correct = rows.filter(({ heard, corner, expect, voice }) => {
+    if (!voice || !heard || !expect || !CORNER_LEXICONS[corner])
+      throw Error("Invalid speech fixture");
+    const parsed = parseFinal(heard, CORNER_LEXICONS[corner]);
+    return parsed.kind === "movement" && parsed.movement === expect;
+  }).length;
+  return { takes: rows.length, voices: new Set(rows.map((row) => row.voice)).size, correct };
+}
+
+async function speechFacts() {
+  const dir = "fixtures/speech";
+  const rows = readdirSync(dir)
+    .filter((f) => f.endsWith(".json"))
+    .sort()
+    .flatMap((file) => {
+      const fixture = json(`${dir}/${file}`);
+      if (!fixture.about.startsWith("Generated speech, not human.") || !fixture.rows.length) {
+        throw Error(`Missing generated speech label or takes: ${file}`);
+      }
+      return fixture.rows;
+    });
+  if (!rows.length) throw Error("No speech fixtures");
+  const { takes, voices, correct } = await speechResults(rows);
+  const label = "Generated speech, not human recordings";
+  const source = `${dir}/*.json rows`;
+  return [
+    measured(`${label}: takes`, takes, `${source} count`),
+    measured(`${label}: voices`, voices, `${source} distinct voice`),
+    measured(
+      `${label}: right movement`,
+      correct,
+      `${source} where convex/parse/grammar.ts parseFinal(heard, CORNER_LEXICONS[corner]).movement equals expect`,
+    ),
+    measured(
+      `${label}: noisy takes`,
+      rows.filter((r) => r.noise).length,
+      `${source} where noise is true`,
+    ),
+  ];
+}
+
+const partners = {
+  Convex:
+    /^(?:convex(?:\/|$)|@convex-dev\/|(?:\.\.\/|\.\/)*(?:convex\/)?_generated\/(?:api|server)$)/,
+  AssemblyAI: /^assemblyai(?:\/|$)/,
+  Sentry: /^@sentry\//,
+  WorkOS: /^@workos-inc\//,
+};
+
+// Use syntax nodes so a comment, example or prose reference is not an import.
+export function partnerUses(file, source) {
+  const hits = new Set();
+  if (file.endsWith(".sh")) {
+    if (/^\s*(?:npx\s+)?(?:convex|@convex-dev\/static-hosting)\s/m.test(source)) hits.add("Convex");
+    if (/^\s*(?:npx\s+)?sentry-cli\s/m.test(source)) hits.add("Sentry");
+    return [...hits];
+  }
+  const urls = new Map();
+  function visit(node) {
+    if (
+      ts.isImportDeclaration(node) ||
+      ts.isExportDeclaration(node) ||
+      (ts.isCallExpression(node) &&
+        (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+          node.expression.getText() === "require"))
+    ) {
+      const spec = node.moduleSpecifier ?? node.arguments?.[0];
+      if (spec && ts.isStringLiteralLike(spec)) {
+        for (const [partner, pattern] of Object.entries(partners))
+          if (pattern.test(spec.text)) hits.add(partner);
+      }
+    }
+    if (
+      ts.isVariableDeclaration(node) &&
+      node.initializer &&
+      ts.isStringLiteralLike(node.initializer)
+    ) {
+      urls.set(node.name.getText(), node.initializer.text);
+    }
+    if (
+      (ts.isCallExpression(node) || ts.isNewExpression(node)) &&
+      ["fetch", "WebSocket"].includes(node.expression.getText()) &&
+      node.arguments?.length
+    ) {
+      const arg = node.arguments[0];
+      const url = ts.isIdentifier(arg) ? urls.get(arg.text) : (arg.head?.text ?? arg.text);
+      if (/^(?:https|wss):\/\/[\w.-]+\.assemblyai\.com\//.test(url)) hits.add("AssemblyAI");
+      if (/^https:\/\/api\.workos\.com\//.test(url)) hits.add("WorkOS");
+      if (/^https:\/\/[\w.-]+\.convex\.(cloud|site)\//.test(url)) hits.add("Convex");
+      if (/^https:\/\/[\w.-]+\.sentry\.io\//.test(url)) hits.add("Sentry");
+    }
+    if (
+      ts.isCallExpression(node) &&
+      node.expression.getText() === "execFileSync" &&
+      node.arguments[0]?.text === "npx" &&
+      node.arguments[1]?.elements?.[0]?.text === "convex"
+    )
+      hits.add("Convex");
+    ts.forEachChild(node, visit);
+  }
+  visit(ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true));
+  return [...hits];
+}
+
+function partnerFacts() {
+  const files = trackedFiles().filter(isShipped).sort();
+  if (!files.some((f) => f.startsWith("src/")) || !files.some((f) => f.startsWith("convex/"))) {
+    throw Error("Missing app or backend source");
+  }
+  const uses = files.map((f) => [f, partnerUses(f, read(f))]);
+  console.log(`facts: scanned ${files.length} shipped files`);
+  return Object.keys(partners).map((partner) => {
+    const paths = uses.filter(([, hits]) => hits.includes(partner)).map(([path]) => path);
+    return {
+      ...measured(
+        `${partner} files`,
+        paths.length,
+        "npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)",
+      ),
+      files: paths,
+    };
+  });
+}
+
+function otherFacts() {
+  const smoke = "e2e-live/smoke.spec.ts";
+  const guard = "scripts/check-workflows.mjs";
+  const workflow = read(guard);
+  const ci = read(".github/workflows/ci.yml");
+  const scripts = json("package.json").scripts;
+  const checks = [...read("README.md").matchAll(/^npm run (check:\w+)/gm)].filter(
+    ([, name]) => scripts[name] && ci.includes(scripts[name] + " --selftest"),
+  );
+  const digests = ["ci", "live", "deploy"].flatMap(
+    (file) => read(`.github/workflows/${file}.yml`).match(/@sha256:[a-f0-9]{64}/g) ?? [],
+  );
+  const suite = read(smoke);
+  const widths = JSON.parse(read(smoke).match(/for \(const width of (\[[\d, ]+\])\)/)[1]);
+  const browserCases = workflow
+    .split('"a browser job outside the Playwright container fails"')[1]
+    .split("let failed")[0];
+  return [
+    measured(
+      "Documented guards with selftests",
+      checks.length,
+      "README.md check commands matched to package.json scripts and .github/workflows/ci.yml --selftest steps",
+    ),
+    measured(
+      "Self-hosted typefaces",
+      read("src/styles/fonts.css").match(/src: url\("@fontsource-variable\//g).length,
+      "src/styles/fonts.css Fontsource URLs",
+    ),
+    measured(
+      "Health internal actions",
+      read("convex/health.ts").match(/= internalAction\(/g).length,
+      "convex/health.ts internalAction declarations",
+    ),
+    measured(
+      "Browser image digests",
+      new Set(digests).size,
+      ".github/workflows/{ci,live,deploy}.yml distinct image digests",
+    ),
+    measured(
+      "Deploy secrets",
+      new Set(read(".github/workflows/deploy.yml").match(/secrets\.\w+/g)).size,
+      ".github/workflows/deploy.yml distinct secret references",
+    ),
+    measured(
+      "Minimum hashed asset cache (years)",
+      Number(suite.match(/toBeGreaterThanOrEqual\((\d+)\)/)[1]) / (365 * 86400),
+      `${smoke} minimum max-age in seconds divided by seconds in a 365-day year`,
+    ),
+    measured(
+      "Allowed console errors",
+      JSON.parse(suite.match(/expect\(errors\).toEqual\((\[\])\)/)[1]).length,
+      `${smoke} expected errors array length`,
+    ),
+    sourced(
+      "Missing page label",
+      Number(read("src/routes/pages/NotFoundPage.tsx").match(/Error (\d+)/)[1]),
+      "src/routes/pages/NotFoundPage.tsx Eyebrow",
+    ),
+    sourced(
+      "Reported apt mirror status",
+      Number(workflow.match(/apt mirror (\d+)/)[1]),
+      `${guard} apt mirror comment (no run log)`,
+    ),
+    sourced(
+      "Browser runner user",
+      Number(workflow.match(/const RUNNER_UID = "(\d+)"/)[1]),
+      `${guard} RUNNER_UID`,
+    ),
+    measured(
+      "Browser workflow violations in the selftest",
+      browserCases.match(/\bfalse,/g).length,
+      `${guard} selftest browser cases with shouldPass false`,
+    ),
+    ...widths.map((w, i) =>
+      sourced(`Live smoke width (px), case ${i + 1}`, w, `${smoke} width loop`),
+    ),
+  ];
+}
+
+// These are frozen quotations, never a way to learn new allowed values from the copy.
+function unverified() {
+  const items = [
+    ["README.md", "one public query", "The backend now exports additional queries"],
+    ["README.md", "one internal mutation", "The backend now exports additional mutations"],
+    ["hackathon.md", "2 planted in the real files", "No saved mutation run"],
+    ["hackathon.md", "10 planted violations, each caught", "No matching deploy test report"],
+    ["hackathon.md", "passes 3 of 3 on the live URL", "No saved live run"],
+    ["hackathon.md", "fails 2 of 3 against a deployment with no site", "No saved control run"],
+    [
+      "hackathon.md",
+      "one Playwright smoke test",
+      "The starter home spec contains a browser test and an HTTP test",
+    ],
+  ];
+  return items
+    .filter(([file, value]) => read(file).includes(value))
+    .map(([file, value, reason]) => ({
+      name: reason,
+      value,
+      tag: "NOT VERIFIED",
+      source: file,
+    }));
+}
+
+async function generate() {
+  const slugs = readdirSync("data/corners")
+    .filter((f) => f.endsWith(".json"))
+    .sort()
+    .map((f) => f.slice(0, -5));
+  if (!slugs.length) throw Error("No corner files");
+  const { CORNER_SLUGS } = await load("./src/routes/corners.ts");
+  const facts = [
+    measured("Snapshot corners", slugs.length, "data/corners/*.json file count"),
+    measured("Routed corners", CORNER_SLUGS.length, "src/routes/corners.ts CORNER_SLUGS length"),
+    ...slugs.flatMap(cornerFacts),
+    ...(await speechFacts()),
+    ...partnerFacts(),
+    ...otherFacts(),
+    ...unverified(),
+  ];
+  console.log(`facts: ${slugs.length} corners, ${facts.length} facts`);
+  const md = [
+    "# Sorry Wave facts",
+    "Run `npm run facts` to update both files. Run `npm run facts -- --check` and `npm run check:facts` to check them.",
+    "MEASURED values come from a local calculation. SOURCED values come from the named field. NOT VERIFIED entries quote existing copy without supporting results.",
+    "Partner counts include each shipped file once per partner, including type imports and CLI calls. They do not measure live requests.",
+    ...facts.map(
+      ({ name, value, tag, source, files }) =>
+        `- **${name}**: ${value} (${tag}). \`${source}\`` +
+        (files?.length ? "\n" + files.map((f) => `  - \`${f}\``).join("\n") : ""),
+    ),
+  ].join("\n\n");
+  return {
+    "docs/facts.json": await format(JSON.stringify(facts), { parser: "json", printWidth: 100 }),
+    "docs/FACTS.md": await format(md, { parser: "markdown", printWidth: 100 }),
+  };
+}
+
+export function staleFiles(outputs, reader = read) {
+  return Object.keys(outputs).filter((path) => reader(path) !== outputs[path]);
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const outputs = await generate();
+  if (process.argv.includes("--check")) {
+    const stale = staleFiles(outputs, (f) => (existsSync(f) ? read(f) : null));
+    for (const file of stale) console.error(`Stale or missing ${file}. Run npm run facts.`);
+    console.log(`facts: checked ${Object.keys(outputs).join(" and ")}`);
+    process.exitCode = stale.length ? 1 : 0;
+  } else {
+    mkdirSync("docs", { recursive: true });
+    for (const [file, text] of Object.entries(outputs)) writeFileSync(file, text);
+  }
+}
