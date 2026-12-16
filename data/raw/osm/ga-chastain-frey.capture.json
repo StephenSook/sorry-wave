@@ -1,0 +1,6 @@
+{
+  "kind": "OpenStreetMap via Overpass API",
+  "fetched_from": "overpass-api.de",
+  "fetched_at": "2026-12-16T04:40:25Z",
+  "query": "[out:json][timeout:90];way(around:150,34.03299,-84.57977)[\"highway\"];out body geom;"
+}

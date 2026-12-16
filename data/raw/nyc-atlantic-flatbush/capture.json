@@ -1,0 +1,34 @@
+{
+  "slug": "nyc-atlantic-flatbush",
+  "retrieved_at": "2026-12-16T04:35:31Z",
+  "center": {
+    "lat": 40.6840665,
+    "lon": -73.9774813
+  },
+  "crash_query": {
+    "url": "https://data.cityofnewyork.us/resource/h9gi-nx95.json",
+    "params": {
+      "$select": "collision_id,crash_date,crash_time,latitude,longitude,number_of_pedestrians_injured,number_of_pedestrians_killed,number_of_cyclist_injured,number_of_cyclist_killed",
+      "$where": "within_circle(location, 40.6840665, -73.9774813, 60)",
+      "$order": "collision_id"
+    }
+  },
+  "vehicle_query": {
+    "url": "https://data.cityofnewyork.us/resource/bm4k-52h4.json",
+    "select": "collision_id,unique_id,vehicle_type,travel_direction,pre_crash",
+    "where": "collision_id in (<keys of crashes within 40 m>), 100 keys a request",
+    "order": "collision_id,unique_id"
+  },
+  "rows_updated_at": {
+    "h9gi-nx95": 1797348032,
+    "bm4k-52h4": 1797349142
+  },
+  "attribution": {
+    "h9gi-nx95": "Police Department (NYPD)",
+    "bm4k-52h4": "Police Department (NYPD)"
+  },
+  "licence": {
+    "h9gi-nx95": null,
+    "bm4k-52h4": null
+  }
+}

@@ -1,0 +1,16 @@
+# Pins the compiler that builds kernel/ and the committed convex/kernel/sorry_kernel.wasm.
+# A different rustc can emit different bytes, so scripts/wasm-sha.sh only means something
+# with this exact version.
+#
+# Why 1.99.1: the latest patch of the 1.99 release, pinned by exact name so rustup never
+# swaps it for whatever "stable" means on the day.
+#
+# rustup installs the wasm32 target from the targets line below when it first installs this
+# toolchain. A machine that already had 1.99.1 without that target needs it added once:
+#   ~/.cargo/bin/rustup target add wasm32-unknown-unknown --toolchain 1.99.1
+# Build with rustup's ~/.cargo/bin/cargo (kernel/build.sh does). A cargo from another
+# package manager may ignore this file and have no wasm32 target.
+[toolchain]
+channel = "1.99.1"
+targets = ["wasm32-unknown-unknown"]
+profile = "minimal"
