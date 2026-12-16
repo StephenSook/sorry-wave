@@ -72,6 +72,14 @@ Partner counts include each shipped file once per partner, including type import
 
 - **Set B upper bound (%)**: 39.8 (MEASURED). `data/evals/setB/result.json hi as a percent`
 
+- **Set B comments with no movement**: 269 (SOURCED). `data/evals/setB/result.json noneN`
+
+- **Set B arrows drawn on comments with no movement**: 29 (SOURCED). `data/evals/setB/result.json falseDraws`
+
+- **Set B false draw lower bound (%)**: 7.6 (MEASURED). `data/evals/setB/result.json falseLo as a percent`
+
+- **Set B false draw upper bound (%)**: 15.1 (MEASURED). `data/evals/setB/result.json falseHi as a percent`
+
 - **Set B sha256**: 5f62dc9a11c20f37b0645cc1e01ecbdcd7fb2f7484c3baaf3578f01c57c2c7ea (SOURCED). `data/evals/setB/result.json sha256`
 
 - **Convex files**: 29 (MEASURED). `npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)`

@@ -131,6 +131,22 @@ function textFacts() {
       Number((100 * result.hi).toFixed(1)),
       `${file} hi as a percent`,
     ),
+    sourced(`${label} comments with no movement`, result.noneN, `${file} noneN`),
+    sourced(
+      `${label} arrows drawn on comments with no movement`,
+      result.falseDraws,
+      `${file} falseDraws`,
+    ),
+    measured(
+      `${label} false draw lower bound (%)`,
+      Number((100 * result.falseLo).toFixed(1)),
+      `${file} falseLo as a percent`,
+    ),
+    measured(
+      `${label} false draw upper bound (%)`,
+      Number((100 * result.falseHi).toFixed(1)),
+      `${file} falseHi as a percent`,
+    ),
     sourced(`${label} sha256`, result.sha256, `${file} sha256`),
   ];
 }

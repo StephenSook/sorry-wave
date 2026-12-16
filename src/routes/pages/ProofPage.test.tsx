@@ -135,6 +135,9 @@ it("shows the pinned set B score, interval, label status and missing set A", () 
   expect(section).toHaveTextContent(
     `Drawn right ${result.right} of ${result.n} real comments (${result.confidence}% interval ${(result.lo * 100).toFixed(1)}% to ${(result.hi * 100).toFixed(1)}%), set B, ${result.labelStatus}.`,
   );
+  expect(section).toHaveTextContent(
+    `Drew an arrow on ${result.falseDraws} of ${result.noneN} comments that describe no movement (${result.confidence}% interval ${(result.falseLo * 100).toFixed(1)}% to ${(result.falseHi * 100).toFixed(1)}%).`,
+  );
   expect(section).toHaveTextContent(`sha256 ${result.sha256}`);
   expect(within(section).getByRole("link", { name: "set B" })).toHaveAttribute(
     "href",

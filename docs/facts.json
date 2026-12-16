@@ -198,6 +198,30 @@
     "source": "data/evals/setB/result.json hi as a percent"
   },
   {
+    "name": "Set B comments with no movement",
+    "value": 269,
+    "tag": "SOURCED",
+    "source": "data/evals/setB/result.json noneN"
+  },
+  {
+    "name": "Set B arrows drawn on comments with no movement",
+    "value": 29,
+    "tag": "SOURCED",
+    "source": "data/evals/setB/result.json falseDraws"
+  },
+  {
+    "name": "Set B false draw lower bound (%)",
+    "value": 7.6,
+    "tag": "MEASURED",
+    "source": "data/evals/setB/result.json falseLo as a percent"
+  },
+  {
+    "name": "Set B false draw upper bound (%)",
+    "value": 15.1,
+    "tag": "MEASURED",
+    "source": "data/evals/setB/result.json falseHi as a percent"
+  },
+  {
     "name": "Set B sha256",
     "value": "5f62dc9a11c20f37b0645cc1e01ecbdcd7fb2f7484c3baaf3578f01c57c2c7ea",
     "tag": "SOURCED",

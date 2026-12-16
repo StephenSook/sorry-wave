@@ -183,6 +183,14 @@ export function ProofPage({
           </a>
           , {score.labelStatus}.
         </p>
+        <p className="mt-2">
+          Drew an arrow on{" "}
+          <strong className="font-display tabular-nums">
+            {score.falseDraws} of {score.noneN}
+          </strong>{" "}
+          comments that describe no movement ({score.confidence}% interval{" "}
+          {(score.falseLo * 100).toFixed(1)}% to {(score.falseHi * 100).toFixed(1)}%).
+        </p>
         <Digest hash={score.sha256} />
         <p className="mt-2 text-sm text-ink-dim">
           Set A (NHTSA CISS) dropped: its public crash files carry no{" "}

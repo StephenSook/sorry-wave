@@ -51,16 +51,38 @@ export function readItems(bytes: Buffer, sha256: string): Item[] {
     .map((line) => JSON.parse(line));
 }
 
-export function score(items: Item[]) {
+/** What one reader draws for a comment: an arrow from a street, or nothing. */
+export type Drawing = { drawn: false } | { drawn: true; fromStreet?: string; movement: Maneuver };
+export type Reader = (item: Item, corner: CornerLexicon) => Drawing;
+
+/** The grammar alone, as the site reads a typed comment. */
+export const grammarReader: Reader = (item, corner) => {
+  const answer = parseFinal(item.text, corner);
+  if (answer.kind === "refusal") return { drawn: false };
+  return { drawn: true, fromStreet: answer.fromStreet, movement: answer.movement };
+};
+
+/**
+ * Right, refused and wrong among comments labelled with a movement, and false draws: an
+ * arrow drawn on a comment labelled with no movement.
+ */
+export function score(items: Item[], read: Reader = grammarReader) {
   let n = 0,
     right = 0,
     refusals = 0,
-    wrong = 0;
-  for (const { id, text, streets, gold } of items) {
-    if (gold.kind === "none") continue;
+    wrong = 0,
+    noneN = 0,
+    falseDraws = 0;
+  for (const item of items) {
+    const { id, streets, gold } = item;
+    const answer = read(item, buildCorner(id, streets));
+    if (gold.kind === "none") {
+      noneN++;
+      if (answer.drawn) falseDraws++;
+      continue;
+    }
     n++;
-    const answer = parseFinal(text, buildCorner(id, streets));
-    if (answer.kind === "refusal") refusals++;
+    if (!answer.drawn) refusals++;
     else if (
       answer.fromStreet === streetId(gold.fromLeg) &&
       answer.movement === turns[gold.movement]
@@ -69,7 +91,8 @@ export function score(items: Item[]) {
     else wrong++;
   }
   const [lo, hi] = wilson(right, n);
-  return { n, right, refusals, wrong, lo, hi };
+  const [falseLo, falseHi] = wilson(falseDraws, noneN);
+  return { n, right, refusals, wrong, lo, hi, noneN, falseDraws, falseLo, falseHi };
 }
 
 function main(check: boolean) {
@@ -80,7 +103,7 @@ function main(check: boolean) {
   if (
     !metrics.n ||
     metrics.n !== manifest.counts.movement ||
-    items.length - metrics.n !== manifest.counts.none
+    metrics.noneN !== manifest.counts.none
   )
     throw Error(`set B: label counts disagree or no movements in ${items.length} comments`);
   // Importing accounts loads the Convex-only wasm module. Read its numeric export directly.

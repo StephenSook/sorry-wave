@@ -45,6 +45,15 @@ it("counts refusals and missing approaches as misses and excludes none", () => {
     ]),
   ).toMatchObject({ right: 1, refusals: 1, wrong: 1, n: 3 });
 });
+it("counts an arrow drawn on a comment labelled with no movement as a false draw", () => {
+  const none = { kind: "none", why: "Test data" } as const;
+  expect(
+    score([
+      { ...testRow, gold: none },
+      { ...testRow, text: "A bicycle.", gold: none },
+    ]),
+  ).toMatchObject({ noneN: 2, falseDraws: 1, n: 0 });
+});
 it("rejects even one changed byte before scoring", () => {
   const bytes = readFileSync("data/evals/setB/items.jsonl");
   const { sha256 } = JSON.parse(readFileSync("data/evals/setB/manifest.json", "utf8"));
