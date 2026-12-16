@@ -11,6 +11,11 @@ export const ALLOWED = {
     "convex.save_account",
   ],
   fallback: "other",
+  feedback: {
+    drawing: "The drawing is wrong",
+    words: "The words are wrong",
+    other: "Something else",
+  },
   attributes: {
     duration_ms: (v: unknown) => typeof v === "number" && Number.isFinite(v) && v >= 0,
     session_id: (v: unknown) => typeof v === "string" && /^[a-f0-9]{32}$/.test(v),

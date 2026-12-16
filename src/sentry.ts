@@ -1,6 +1,6 @@
 import * as Sentry from "@sentry/react";
 
-import { attributes, cleanSpan, spanName } from "./telemetry";
+import { ALLOWED, attributes, cleanSpan, spanName } from "./telemetry";
 
 type SentryOptions = NonNullable<Parameters<typeof Sentry.init>[0]>;
 
@@ -94,6 +94,28 @@ export function initSentry(
         },
       };
     },
+  });
+  // Feedback bypasses beforeSend. Drop everything the SDK or a scope
+  // attached, including the page URL and any screenshot. The SDK requires
+  // a nonempty message, so only the tag varies.
+  Sentry.getClient()?.on("beforeSendEvent", (event, hint) => {
+    if (event.type !== "feedback") return;
+    if (hint) hint.attachments = [];
+    const choice = event.tags?.feedback;
+    const feedback =
+      typeof choice === "string" && Object.hasOwn(ALLOWED.feedback, choice) ? choice : "other";
+    const { event_id, timestamp } = event;
+    for (const key of Object.keys(event)) Reflect.deleteProperty(event, key);
+    Object.assign(event, {
+      type: "feedback",
+      event_id,
+      timestamp,
+      environment,
+      release,
+      sdk: { settings: { infer_ip: "never" } },
+      contexts: { feedback: { message: "Feedback" } },
+      tags: { feedback },
+    });
   });
   // Envelope headers do not pass through beforeSend.
   Sentry.getClient()?.on("createDsc", (dsc) => {
