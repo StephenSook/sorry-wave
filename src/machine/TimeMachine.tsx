@@ -9,6 +9,7 @@ import { monthYear } from "../components/count";
 import type { CornerSlug } from "../routes/corners";
 import { animate } from "./motion";
 import { OSM_CREDIT, OSM_COPYRIGHT_URL } from "../../data/attribution";
+import { CreditLine } from "../components/CreditLine";
 
 type Props = { corner: CornerSlug; land?: string; fail: () => void };
 type Live = NonNullable<ReturnType<typeof useHistory>["live"]>;
@@ -95,6 +96,8 @@ function History({ pile, live, ...props }: Props & { pile: HistoryPile; live: Li
         ? (props.land ?? live.latestMovement)
         : picked?.key;
   const { radiusM, windowStart, windowEnd, title, attribution, eraNotes } = pile.corner;
+  // The OSM credit has its own link below, so it is not repeated under Sources.
+  const moreSources = attribution.slice(1).filter((a) => a !== OSM_CREDIT);
   const scope =
     "within " + radiusM + " m, " + monthYear(windowStart) + " to " + monthYear(windowEnd);
   const count = pile.rowsHidden
@@ -299,16 +302,26 @@ function History({ pile, live, ...props }: Props & { pile: HistoryPile; live: Li
             ? "Arrows show approaches."
             : "Dots show locations only."}
         </span>
+        {/* The crash source's own credit stays in view wherever its records are drawn. */}
+        {attribution[0] && (
+          <span>
+            <CreditLine text={attribution[0]} />
+          </span>
+        )}
         <a href={OSM_COPYRIGHT_URL} className="underline">
           {OSM_CREDIT}
         </a>
-        <details>
-          <summary>Sources</summary>
-          {eraNotes && <p>{eraNotes}</p>}
-          {attribution.map((a) => (
-            <p key={a}>{a}</p>
-          ))}
-        </details>
+        {(eraNotes || moreSources.length > 0) && (
+          <details>
+            <summary>Sources</summary>
+            {eraNotes && <p>{eraNotes}</p>}
+            {moreSources.map((a) => (
+              <p key={a}>
+                <CreditLine text={a} />
+              </p>
+            ))}
+          </details>
+        )}
       </div>
     </div>
   );
