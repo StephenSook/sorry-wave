@@ -1,6 +1,6 @@
 import { httpRouter } from "convex/server";
 import { httpAction } from "./_generated/server";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import { rateLimiter } from "./limits";
 
 const http = httpRouter();
@@ -58,5 +58,30 @@ const publicApi = httpAction(async (ctx, request): Promise<Response> => {
 http.route({ pathPrefix: "/corners/", method: "GET", handler: publicApi });
 http.route({ path: "/proof", method: "GET", handler: publicApi });
 http.route({ path: "/stats", method: "GET", handler: publicApi });
+
+for (const operation of ["scrub", "publish", "takedown"] as const) {
+  http.route({
+    path: "/clerk/" + operation,
+    method: "POST",
+    handler: httpAction(async (ctx, request): Promise<Response> => {
+      if (!(await rateLimiter.limit(ctx, "clerkApi")).ok)
+        return Response.json({ error: "rate_limited" }, { status: 429 });
+      const bearer = /^Bearer\s+(\S+)$/i.exec(request.headers.get("authorization") ?? "")?.[1];
+      // Check the credential even for a bodyless request. Never forward the
+      // whole request, or use an unverified story string in an audit event.
+      const body: unknown = await request.json().catch(() => null);
+      const story =
+        body && typeof body === "object" && "story" in body && typeof body.story === "string"
+          ? body.story
+          : "";
+      const result = await ctx.runAction(internal.clerk.route, {
+        operation,
+        bearer: bearer ?? "",
+        story,
+      });
+      return Response.json(result.body, { status: result.status });
+    }),
+  });
+}
 
 export default http;

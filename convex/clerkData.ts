@@ -1,5 +1,6 @@
 import { v } from "convex/values";
-import { internalMutation, internalQuery } from "./_generated/server";
+import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
+import type { Doc } from "./_generated/dataModel";
 import { cornerLexicon } from "./parse/corners";
 import { scrub } from "./parse/scrub";
 import { clerkAction, clerkOutcome } from "./schema";
@@ -28,6 +29,14 @@ export const story = internalQuery({
   },
 });
 
+async function scrubWords(ctx: MutationCtx, row: Doc<"accounts">) {
+  if (!row.wordsKept) return;
+  const corner = await ctx.db.get("corners", row.cornerId);
+  if (!corner) throw new Error("Missing corner");
+  const wordsKept = scrub(row.wordsKept, { corner: cornerLexicon(corner.slug) }).kept;
+  await ctx.db.patch("accounts", row._id, { wordsKept });
+}
+
 // No words go to the Node action. Do not mark the scrub complete until the
 // audit event has been accepted.
 export const prepareScrub = internalMutation({
@@ -36,12 +45,7 @@ export const prepareScrub = internalMutation({
   handler: async (ctx, { accountId }) => {
     const row = await ctx.db.get("accounts", accountId);
     if (row?.status !== "pending") return false;
-    if (row.wordsKept) {
-      const corner = await ctx.db.get("corners", row.cornerId);
-      if (!corner) return false;
-      const wordsKept = scrub(row.wordsKept, { corner: cornerLexicon(corner.slug) }).kept;
-      await ctx.db.patch("accounts", accountId, { wordsKept });
-    }
+    await scrubWords(ctx, row);
     return true;
   },
 });
@@ -54,22 +58,29 @@ export const record = internalMutation({
     action: clerkAction,
     idempotencyKey: v.string(),
     outcome: clerkOutcome,
+    viaHttp: v.boolean(),
   },
   returns: v.boolean(),
   handler: async (ctx, args) => {
-    const { accountId, action, outcome } = args;
+    const { viaHttp, ...event } = args;
+    const { accountId, action, outcome } = event;
     let applied = true;
     if (accountId && action !== "story.publish_refused" && outcome !== "pending") {
       const row = await ctx.db.get("accounts", accountId);
-      if (row?.status !== "pending") applied = false;
+      if (action === "story.taken_down") {
+        if (row?.status !== "published") applied = false;
+        else await ctx.db.patch("accounts", accountId, { status: "removed", wordsKept: undefined });
+      } else if (row?.status !== "pending") applied = false;
       else if (action === "story.scrubbed") {
+        // HTTP must leave the story untouched if WorkOS returns 503.
+        if (viaHttp) await scrubWords(ctx, row);
         await ctx.db.patch("accounts", accountId, { clerkScrubbed: true });
       } else if (row.clerkScrubbed) {
         await ctx.db.patch("accounts", accountId, { status: "published" });
       } else applied = false;
     }
     await ctx.db.insert("clerkEvents", {
-      ...args,
+      ...event,
       at: Date.now(),
       outcome: applied ? outcome : "superseded",
     });

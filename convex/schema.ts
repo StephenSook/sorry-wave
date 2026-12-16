@@ -200,6 +200,7 @@ export const clerkAction = v.union(
   v.literal("story.scrubbed"),
   v.literal("story.published"),
   v.literal("story.publish_refused"),
+  v.literal("story.taken_down"),
 );
 export const clerkOutcome = v.union(
   v.literal("sent"),

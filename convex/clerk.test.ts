@@ -205,3 +205,104 @@ it("marks both local steps bypass and leaves private stories alone", async () =>
   expect(validate).not.toHaveBeenCalled();
   expect(send).not.toHaveBeenCalled();
 });
+
+type Saved = Awaited<ReturnType<typeof save>>;
+async function post(s: Saved, op: string, bearer = "test-bearer", story: string = s.accountId) {
+  const response = await s.t.fetch("/clerk/" + op, {
+    method: "POST",
+    headers: bearer ? { Authorization: "Bearer " + bearer } : {},
+    body: story ? JSON.stringify({ story }) : undefined,
+  });
+  return { status: response.status, body: await response.json() };
+}
+
+it.each(["scrub", "publish", "takedown"])("checks each %s credential before acting", async (op) => {
+  const s = await save();
+  const before = await s.row();
+  expect(await post(s, op, "")).toEqual({ status: 401, body: { error: "missing_credential" } });
+  expect(validate).not.toHaveBeenCalled();
+  validate.mockResolvedValueOnce({ apiKey: null });
+  expect(await post(s, op, "not-a-key", "")).toEqual({
+    status: 403,
+    body: { error: "clerk_key_revoked" },
+  });
+  validate.mockResolvedValueOnce(valid([]));
+  expect(await post(s, op)).toEqual({ status: 403, body: { error: "missing story:" + op } });
+  expect(await post(s, op, "test-bearer", "unknown-words")).toMatchObject({ status: 404 });
+  expect(await s.row()).toEqual(before);
+  const events = await s.events();
+  expect(events).toHaveLength(op === "publish" ? 4 : 0);
+  expect(send).toHaveBeenCalledTimes(events.length);
+  for (const [i, e] of events.entries()) {
+    expect(e.action).toBe("story.publish_refused");
+    expect(send.mock.calls[i][2]).toEqual({ idempotencyKey: e.idempotencyKey });
+  }
+  expect(new Set(events.map((e) => e.idempotencyKey)).size).toBe(events.length);
+  expect(JSON.stringify(send.mock.calls)).not.toMatch(/unknown-words|not-a-key|test-bearer|almost/);
+});
+it.each(["scrub", "publish", "takedown"])(
+  "%s leaves all rows alone on validation 503",
+  async (op) => {
+    const s = await save();
+    const before = await s.row();
+    validate.mockRejectedValueOnce(new Error("test outage"));
+    expect(await post(s, op)).toEqual({ status: 503, body: { error: "clerk_unreachable" } });
+    expect(await s.row()).toEqual(before);
+    expect(await s.events()).toEqual([]);
+  },
+);
+it("scrubs, publishes and takes down with separate permissions and audit references", async () => {
+  const s = await save();
+  await s.t.run((ctx) =>
+    ctx.db.patch("accounts", s.accountId, { wordsKept: "moonstone 312-555-0111" }),
+  );
+  for (const op of ["scrub", "publish", "takedown"]) {
+    validate.mockResolvedValueOnce(valid(["story:" + op]));
+    expect(await post(s, op)).toMatchObject({ status: 200 });
+    expect(validate).toHaveBeenLastCalledWith({ value: "test-bearer" });
+    const row = await s.row();
+    expect(row?.status).toBe(
+      op === "scrub" ? "pending" : op === "publish" ? "published" : "removed",
+    );
+    expect(row?.wordsKept).toBe(op === "takedown" ? undefined : "moonstone [phone]");
+  }
+  const events = await s.events();
+  expect(events.map((e) => e.action)).toEqual([
+    "story.scrubbed",
+    "story.published",
+    "story.taken_down",
+  ]);
+  expect(events.map((e) => e.idempotencyKey)).toEqual(
+    send.mock.calls.map((c) => c[2].idempotencyKey),
+  );
+  expect(JSON.stringify(send.mock.calls)).not.toMatch(/moonstone|phone|312-555|test-bearer/);
+  await s.tick();
+  expect((await s.row())?.status).toBe("removed");
+});
+it("will not publish before the scrub or publish a private or held story", async () => {
+  const s = await save();
+  expect((await post(s, "publish")).status).toBe(409);
+  for (const status of ["held", "scrubbed", "removed"] as const) {
+    await s.t.run((ctx) => ctx.db.patch("accounts", s.accountId, { status }));
+    expect((await post(s, "scrub")).status).toBe(409);
+    expect((await post(s, "publish")).status).toBe(409);
+    expect((await s.row())?.status).toBe(status);
+  }
+});
+it("preserves the story on a failed HTTP audit", async () => {
+  const s = await save();
+  await s.t.run((ctx) =>
+    ctx.db.patch("accounts", s.accountId, { wordsKept: "moonstone 312-555-0111" }),
+  );
+  const before = await s.row();
+  send.mockRejectedValueOnce(new Error("test 503"));
+  expect(await post(s, "scrub")).toEqual({ status: 503, body: { error: "clerk_unreachable" } });
+  expect(await s.row()).toEqual(before);
+});
+it("limits even missing credentials to 60 a minute across routes", async () => {
+  const s = await save();
+  for (let i = 0; i < 60; i++) expect((await post(s, "scrub", "")).status).toBe(401);
+  expect((await post(s, "publish", "")).status).toBe(429);
+  vi.setSystemTime(Date.now() + 60001);
+  expect((await post(s, "scrub", "")).status).toBe(401);
+});

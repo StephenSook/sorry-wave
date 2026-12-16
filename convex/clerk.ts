@@ -41,23 +41,24 @@ async function audit(
   ctx: ActionCtx,
   clerk: Clerk | null,
   actorId: string,
-  story: Story,
+  story: Story | null,
   action: Doc<"clerkEvents">["action"],
+  viaHttp = false,
 ): Promise<boolean> {
-  const { accountId } = story.metadata;
-  const idempotencyKey = `${action}:${accountId}`;
-  const event = { accountId, action, idempotencyKey };
+  const accountId = story?.metadata.accountId ?? null;
+  const idempotencyKey = viaHttp ? crypto.randomUUID() : `${action}:${accountId}`;
+  const event = { accountId, action, idempotencyKey, viaHttp };
   if (clerk) {
     try {
       await clerk.workos.auditLogs.createEvent(
         clerk.organizationId,
         {
           action,
-          occurredAt: new Date(story.createdAt),
+          occurredAt: new Date(viaHttp || !story ? Date.now() : story.createdAt),
           actor: { type: "clerk", id: actorId },
-          targets: [{ type: "story", id: accountId }],
+          targets: [{ type: "story", id: accountId ?? "unknown" }],
           context: { location: "convex" },
-          metadata: story.metadata,
+          metadata: story?.metadata,
         },
         { idempotencyKey },
       );
@@ -110,3 +111,61 @@ const runClerk = internalAction({
 });
 
 export { runClerk as process };
+
+const operations = {
+  scrub: "story.scrubbed",
+  publish: "story.published",
+  takedown: "story.taken_down",
+} as const;
+type Operation = keyof typeof operations;
+type Reply = { status: number; body: { error: string } | { ok: true } };
+const failure = (status: number, error: string) => ({ status, body: { error } });
+const unavailable = failure(503, "clerk_unreachable");
+
+function permission(key: Awaited<ReturnType<typeof validate>>, operation: Operation) {
+  if (!key) return failure(403, "clerk_key_revoked");
+  const required = "story:" + operation;
+  if (!key.permissions.includes(required)) return failure(403, "missing " + required);
+  return null;
+}
+
+export const route = internalAction({
+  args: {
+    operation: v.union(v.literal("scrub"), v.literal("publish"), v.literal("takedown")),
+    bearer: v.string(),
+    story: v.string(),
+  },
+  returns: v.object({
+    status: v.number(),
+    body: v.union(v.object({ ok: v.literal(true) }), v.object({ error: v.string() })),
+  }),
+  handler: async (ctx, { operation, bearer, story }): Promise<Reply> => {
+    const missing = failure(401, "missing_credential");
+    // Local bypass applies only to scheduled saves, never to a bearer.
+    if (process.env.SW_CLERK_MODE !== "workos") return bearer ? unavailable : missing;
+    try {
+      const clerk = client();
+      const key = bearer ? await validate(clerk, bearer) : null;
+      const actor = key?.id ?? "unverified";
+      const denied = bearer ? permission(key, operation) : missing;
+      if (denied && operation !== "publish") return denied;
+      const target: Story | null = await ctx.runQuery(internal.clerkData.story, { story });
+      const conflict = failure(409, "story_not_ready");
+      const refuse = async (reply: Reply) => {
+        if (operation === "publish")
+          await audit(ctx, clerk, actor, target, "story.publish_refused", true);
+        return reply;
+      };
+      if (denied) return await refuse(denied);
+      if (!target) return await refuse(failure(404, "story_not_found"));
+      const required = operation === "takedown" ? "published" : "pending";
+      if (target.status !== required || (operation === "publish" && !target.scrubbed))
+        return await refuse(conflict);
+      if (!(await audit(ctx, clerk, actor, target, operations[operation], true)))
+        return await refuse(conflict);
+      return { status: 200, body: { ok: true } };
+    } catch {
+      return unavailable;
+    }
+  },
+});

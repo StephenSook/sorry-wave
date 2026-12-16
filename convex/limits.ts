@@ -24,6 +24,7 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
   timingGlobal: { kind: "token bucket", rate: 60, period: MINUTE, capacity: 30 },
   // All public data routes share one window. The health probe stays independent.
   publicApi: { kind: "fixed window", rate: 600, period: MINUTE },
+  clerkApi: { kind: "fixed window", rate: 60, period: MINUTE },
   // One device may open up to 3 voice sessions in a burst, then 3 a minute.
   mintPerDevice: { kind: "token bucket", rate: 3, period: MINUTE, capacity: 3 },
   // A site-wide brake on new paid sessions. Pay as you go allows far more, but
