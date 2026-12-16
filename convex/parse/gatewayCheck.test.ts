@@ -49,6 +49,25 @@ describe("validateProposal: the model may propose, never invent", () => {
     });
   });
 
+  it("refuses a street named only as the corner, which says nothing about the approach", () => {
+    const corner = "At Frey and Chastain a car made a left and nearly clipped me.";
+    // Both quotes are real words, but "Chastain" here only names the corner.
+    const guess = proposal({
+      fromStreet: "chastain",
+      fromQuote: "Chastain",
+      movement: "LEFT",
+      movementQuote: "made a left",
+    });
+    expect(validateProposal(guess, corner, CHASTAIN_FREY)).toEqual({
+      ok: false,
+      reason: "NO_APPROACH_WORD",
+    });
+    const cued = "A car coming from Chastain made a left and nearly clipped me.";
+    expect(validateProposal({ ...guess, fromQuote: "from Chastain" }, cued, CHASTAIN_FREY)).toEqual(
+      { ok: true, fromStreet: "chastain", movement: "LEFT" },
+    );
+  });
+
   it("refuses a street that is not at this corner", () => {
     const outside = proposal({ fromStreet: "main", fromQuote: "on Frey" });
     expect(validateProposal(outside, SAID, CHASTAIN_FREY)).toEqual({

@@ -3,7 +3,7 @@
 // were said, the street quote names the street it proposes, and the movement quote is a
 // phrase this grammar itself reads as that movement. Pure, no network: the action in
 // convex/speech.ts sends the request and the eval in scripts/evals replays recordings.
-import { maneuversIn, type Maneuver, type ParseResult } from "./grammar";
+import { approachStreetsIn, maneuversIn, type Maneuver, type ParseResult } from "./grammar";
 import { findStreets, lowerSameLength, type CornerLexicon } from "./lexicon";
 
 export const GATEWAY_URL = "https://llm-gateway.assemblyai.com/v1/chat/completions";
@@ -59,6 +59,7 @@ export type Check =
         | "UNKNOWN_STREET"
         | "QUOTE_NOT_SAID"
         | "STREET_NOT_IN_QUOTE"
+        | "NO_APPROACH_WORD"
         | "MOVEMENT_NOT_IN_QUOTE";
     };
 
@@ -71,9 +72,12 @@ const SYSTEM = [
   "Rules:",
   "- Use only the words in the comment. Never guess.",
   "- fromQuote: copy, exactly as written, the shortest part of the comment that names the",
-  "  street they came along. fromStreet: the id of that street.",
+  "  street they came along, with the word before it that says so (for example",
+  '  "coming down on Frey" or "from Chastain"). fromStreet: the id of that street.',
+  '  Naming the corner itself ("at Frey and Chastain") does not say which street.',
   "- movementQuote: copy, exactly as written, the shortest part of the comment that says",
-  "  the movement.",
+  '  the movement, with its verb (for example "made a left", not "a left").',
+  "- Going through the corner without turning, including running a red light, is STRAIGHT.",
   "- If the comment does not say both the street they came along and the movement, answer",
   '  kind "none", movement "NONE" and empty strings.',
 ].join("\n");
@@ -156,6 +160,10 @@ export function validateProposal(raw: unknown, text: string, corner: CornerLexic
   }
   if (!findStreets(raw.fromQuote, corner).some((hit) => hit.streetId === raw.fromStreet)) {
     return { ok: false, reason: "STREET_NOT_IN_QUOTE" };
+  }
+  // Naming the corner ("at Frey and Chastain") does not say which street they came along.
+  if (!approachStreetsIn(raw.fromQuote, corner).includes(raw.fromStreet)) {
+    return { ok: false, reason: "NO_APPROACH_WORD" };
   }
   if (!maneuversIn(raw.movementQuote).includes(movement)) {
     return { ok: false, reason: "MOVEMENT_NOT_IN_QUOTE" };

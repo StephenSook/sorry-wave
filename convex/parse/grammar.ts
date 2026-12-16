@@ -252,6 +252,18 @@ function streetRole(lower: string, hit: StreetHit): StreetRole {
   return "at";
 }
 
+/**
+ * The corner streets this text names right after a word that says the mover came along
+ * them ("from Frey", "on Frey", "down Frey"). A bare mention ("at Frey and Chastain") or a
+ * street turned onto or crossed is not one.
+ */
+export function approachStreetsIn(text: string, corner: CornerLexicon): string[] {
+  const lower = lowerSameLength(text);
+  return findStreets(text, corner)
+    .filter((s) => ["from", "on", "along"].includes(streetRole(lower, s)))
+    .map((s) => s.streetId);
+}
+
 function firstMatch(lower: string, re: RegExp): Hit | undefined {
   const m = allMatches(lower, re)[0];
   return m ? { start: m.index, end: m.index + m[0].length } : undefined;
