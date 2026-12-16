@@ -192,6 +192,24 @@ test.describe("crash data credits", () => {
   }
 });
 
+test.describe("layout", () => {
+  test("the drawing is capped by the window's height at every width", async ({ page }) => {
+    for (const size of [
+      { width: 768, height: 1024 },
+      { width: 1000, height: 700 },
+      { width: 844, height: 390 },
+      { width: 1440, height: 900 },
+    ]) {
+      await page.setViewportSize(size);
+      await page.goto("/c/chi-halsted-roosevelt?nointro");
+      const box = await page.getByTestId("stage").boundingBox();
+      // The cap: the window's height less 19rem, but never under 24rem.
+      const cap = Math.max(24 * 16, size.height - 19 * 16);
+      expect(box?.height, `${size.width}x${size.height}`).toBeLessThanOrEqual(cap + 1);
+    }
+  });
+});
+
 test.describe("Georgia", () => {
   test.describe.configure({ mode: "serial" });
   test.afterAll(() => setGeorgiaRowsPublic(false));

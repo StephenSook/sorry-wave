@@ -210,7 +210,7 @@ export function CornerStage({
           pile && live ? live.recordsTotal : null,
           radiusM,
         )}
-        className="@container reticle relative aspect-square w-full shrink-0 overflow-hidden border border-line bg-bg lg:w-[min(100%,max(24rem,calc(100svh-19rem)))]"
+        className="@container reticle relative aspect-square shrink-0 overflow-hidden border border-line bg-bg w-[min(100%,max(24rem,calc(100svh-19rem)))]"
       >
         {ready && (
           <>
