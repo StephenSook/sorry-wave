@@ -18,6 +18,8 @@
 //    seed:finishRecords, through `npx convex run`. Every call is idempotent, so a second run
 //    changes nothing. A new snapshot moves onto an existing corner, and its new rows show,
 //    only in seed:finishRecords; a run that stops before then leaves the corner as it was.
+//    seed:upsertCorner binds the snapshot to its row count and the sha256 of its sorted
+//    sourceKeys, and seed:finishRecords refuses any other key list.
 // It refuses to run while CONVEX_DEPLOY_KEY is set or when the deployment is not a local one
 // (anonymous: or local:). It prints counts only, never record contents.
 // The shared checks and seed calls live in scripts/seed-core.mjs, which scripts/seed-prod.mjs

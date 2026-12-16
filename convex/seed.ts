@@ -26,6 +26,7 @@ import {
 } from "../data/attribution";
 import {
   cornerProblem,
+  keyListSha256,
   occurredAtOf,
   recordsProblem,
   SOURCE_KINDS,
@@ -204,7 +205,15 @@ function cornerFieldsFor(slug: string, snapshot: Snapshot) {
     windowEnd: snapshot.windowEnd,
     attribution: attributionFor(meta.source, snapshot.retrievedAt),
     judgeDoor: meta.judgeDoor,
+    ...keyListOf(snapshot),
   };
+}
+
+/** A snapshot's bound key list (convex/schema.ts), or nothing when it has none. */
+function keyListOf(snapshot: { rowCount?: number; keysSha256?: string }) {
+  return snapshot.rowCount === undefined || snapshot.keysSha256 === undefined
+    ? {}
+    : { rowCount: snapshot.rowCount, keysSha256: snapshot.keysSha256 };
 }
 
 const change = v.union(
@@ -235,6 +244,13 @@ export const upsertCorner = internalMutation({
     windowEnd: v.string(),
     /** The manifest's retrieved_at; the Georgia credit names the snapshot by its UTC day. */
     retrievedAt: v.string(),
+    /**
+     * The snapshot's record count and the sha256 of its sorted sourceKeys (keyListText in
+     * data/record-checks.mjs). finishRecords refuses any other key list. Required unless
+     * createOnly, which sends no records.
+     */
+    rowCount: v.optional(v.number()),
+    keysSha256: v.optional(v.string()),
     createOnly: v.optional(v.boolean()),
   },
   returns: v.object({ cornerId: v.id("corners"), change }),
@@ -252,6 +268,7 @@ export const upsertCorner = internalMutation({
       windowStart: args.windowStart,
       windowEnd: args.windowEnd,
       retrievedAt: args.retrievedAt,
+      ...keyListOf(args),
     };
     const next = cornerFieldsFor(args.slug, snapshot);
     const existing = await cornerBySlug(ctx, args.slug);
@@ -431,6 +448,21 @@ export const finishRecords = internalMutation({
     const keys = new Set(args.sourceKeys);
     if (keys.size !== args.sourceKeys.length) {
       throw new ConvexError("sourceKeys must be distinct");
+    }
+    // The key list must be the one bound to the snapshot at upsertCorner, so a re-run that
+    // sends fewer keys, or other keys, can never hide records. Checked before any write.
+    const bound = corner.pending ?? corner;
+    const snapshot = `snapshot ${args.snapshotSha256} of "${args.slug}"`;
+    if (bound.rowCount === undefined || bound.keysSha256 === undefined) {
+      throw new ConvexError(`${snapshot} has no key list bound to it: run seed:upsertCorner first`);
+    }
+    if (keys.size !== bound.rowCount) {
+      throw new ConvexError(
+        `sourceKeys hold ${keys.size} key(s), but ${snapshot} has ${bound.rowCount}; nothing was written`,
+      );
+    }
+    if ((await keyListSha256(args.sourceKeys)) !== bound.keysSha256) {
+      throw new ConvexError(`sourceKeys are not the key list of ${snapshot}; nothing was written`);
     }
 
     const records = await ctx.db

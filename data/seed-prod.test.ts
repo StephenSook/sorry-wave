@@ -19,6 +19,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { keyListText } from "./record-checks.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const SEED_PROD = join(ROOT, "scripts", "seed-prod.mjs");
@@ -524,6 +525,14 @@ describe("scripts/seed-prod.mjs real run (fake npx)", () => {
       const corner = calls.find((c) => c.fn === "seed:upsertCorner" && c.args.slug === slug);
       expect(corner?.args.retrievedAt).toBe("2026-12-16T01:12:30Z");
       expect(corner?.args.createOnly).toBeUndefined();
+      // The snapshot is bound to exactly the keys finishRecords is then given.
+      const keys = g.rows[slug].map((r) => (r as { sourceKey: string }).sourceKey);
+      expect(corner?.args.rowCount).toBe(keys.length);
+      expect(corner?.args.keysSha256).toBe(
+        createHash("sha256").update(keyListText(keys)).digest("hex"),
+      );
+      const finish = calls.find((c) => c.fn === "seed:finishRecords" && c.args.slug === slug);
+      expect(finish?.args.sourceKeys).toEqual(keys);
     }
     expect(r.stdout).toContain("ga-chastain-frey: corner inserted; records 3 inserted");
     expectNothingSecret(r.out);

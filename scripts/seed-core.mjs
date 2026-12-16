@@ -7,7 +7,13 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
-import { cornerProblem, recordsProblem, SOURCE_KINDS, SOURCES } from "../data/record-checks.mjs";
+import {
+  cornerProblem,
+  keyListText,
+  recordsProblem,
+  SOURCE_KINDS,
+  SOURCES,
+} from "../data/record-checks.mjs";
 
 export const ROOT = fileURLToPath(new URL("..", import.meta.url));
 /** Matches MAX_RECORDS_PER_CALL in convex/seed.ts. */
@@ -113,9 +119,9 @@ export function loadCorner(slug, opts) {
     // The Georgia credit names the snapshot by this time's UTC day (data/attribution.ts).
     retrievedAt: manifest.retrieved_at,
   };
-  // Every check seed:upsertCorner makes, from the same table (data/record-checks.mjs).
-  const cornerReason = cornerProblem(cornerArgs);
-  if (cornerReason !== undefined) fail(`${slug}: ${cornerReason}; refusing to seed`);
+  // Every check seed:upsertCorner makes, from the same table (data/record-checks.mjs). The key
+  // list needs the records, so it is checked below, on the exact arguments that are sent.
+  checkCorner(slug, { ...cornerArgs, createOnly: true });
 
   const inRepo = manifest.records_in_repo === true;
   const file = inRepo
@@ -123,7 +129,10 @@ export function loadCorner(slug, opts) {
     : join(opts.privateDir, "baked", slug, "records.json");
   if (!existsSync(file)) {
     if (inRepo) fail(`${slug}: records.json is missing at ${file}`);
-    return { slug, manifest, cornerArgs, records: undefined, file };
+    // No rows to send: only create a missing corner, which binds no key list.
+    const createOnly = { ...cornerArgs, createOnly: true };
+    checkCorner(slug, createOnly);
+    return { slug, manifest, cornerArgs: createOnly, records: undefined, file };
   }
 
   const bytes = readFileSync(file);
@@ -148,7 +157,20 @@ export function loadCorner(slug, opts) {
   if (problem !== undefined) {
     fail(`${slug}: row ${problem.index + 1} of records.json ${problem.reason}; refusing to seed`);
   }
-  return { slug, manifest, cornerArgs, records, file };
+  // Binds the snapshot to exactly these keys: seed:finishRecords refuses any other key list.
+  const bound = {
+    ...cornerArgs,
+    rowCount: records.length,
+    keysSha256: sha256(keyListText(records.map((r) => r.sourceKey))),
+  };
+  checkCorner(slug, bound);
+  return { slug, manifest, cornerArgs: bound, records, file };
+}
+
+/** Refuses a corner whose upsertCorner arguments seed:upsertCorner would refuse. */
+function checkCorner(slug, args) {
+  const reason = cornerProblem(args);
+  if (reason !== undefined) fail(`${slug}: ${reason}; refusing to seed`);
 }
 
 /** Batches of at most MAX_RECORDS_PER_CALL rows and about MAX_BATCH_BYTES of JSON. */
@@ -210,7 +232,8 @@ export function convexRunner({
 export function seedCorner(run, c) {
   if (c.records === undefined) {
     // No rows to seed: never stage or change an existing corner, only create a missing one.
-    const created = run("seed:upsertCorner", { ...c.cornerArgs, createOnly: true });
+    // loadCorner set createOnly on these arguments.
+    const created = run("seed:upsertCorner", c.cornerArgs);
     // A corner inserted here stays off the page until a seed with its records finishes.
     const what =
       created.change === "inserted"

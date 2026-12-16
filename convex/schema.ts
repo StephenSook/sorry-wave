@@ -60,6 +60,18 @@ export const accountStatus = v.union(
   v.literal("removed"),
 );
 
+/**
+ * The key list a snapshot is bound to at seed:upsertCorner: its record count and the sha256 of
+ * its sorted sourceKeys (keyListText in data/record-checks.mjs). seed:finishRecords refuses any
+ * other key list, so a re-run that sends fewer keys cannot hide records. Optional only so that
+ * corners stored before the binding existed still validate: finishRecords refuses a snapshot
+ * without one, and the next full seed binds it.
+ */
+const snapshotKeyList = {
+  rowCount: v.optional(v.number()),
+  keysSha256: v.optional(v.string()),
+};
+
 export const cornerFields = {
   slug: v.string(),
   /** Street names, for example "Halsted St x Roosevelt Rd". */
@@ -76,6 +88,7 @@ export const cornerFields = {
   attribution: v.array(v.string()),
   /** True for the one corner the judge door opens on. */
   judgeDoor: v.boolean(),
+  ...snapshotKeyList,
   /**
    * A newer snapshot being seeded. Its records arrive hidden, and seed:finishRecords moves
    * these fields into the ones above only after every batch is written.
@@ -90,6 +103,7 @@ export const cornerFields = {
       windowEnd: v.string(),
       /** The manifest's retrieved_at, which dates the Georgia credit in `attribution`. */
       retrievedAt: v.string(),
+      ...snapshotKeyList,
     }),
   ),
   /**

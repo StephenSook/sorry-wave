@@ -181,6 +181,9 @@ describe("scripts/seed.mjs", () => {
       const calls = fake.calls().filter((c) => c.args.slug === slug);
       expect(calls.map((c) => c.fn)).toEqual(["seed:upsertCorner"]);
       expect(calls[0].args.createOnly).toBe(true);
+      // No records were read, so no key list is bound.
+      expect(calls[0].args).not.toHaveProperty("rowCount");
+      expect(calls[0].args).not.toHaveProperty("keysSha256");
       expect(r.out).toContain(`${slug}: corner left as it is; records skipped (no private file)`);
     }
     // Corners with their records are staged as usual.

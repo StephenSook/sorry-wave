@@ -93,6 +93,35 @@ export function retrievedAtProblem(value) {
 const SHA256 = /^[0-9a-f]{64}$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
+/**
+ * The most records a snapshot may hold: seed:finishRecords takes the whole key list as one
+ * array, and Convex caps an array at 8,192 elements (convex/seed.ts, finishRecords).
+ */
+export const MAX_SNAPSHOT_RECORDS = 8192;
+
+/**
+ * The text a snapshot's key list is hashed as: its sourceKeys sorted, as a JSON array. JSON
+ * quotes each key, so no key can run into the next. seed:upsertCorner binds a snapshot to this
+ * text's sha256 (keysSha256), and seed:finishRecords refuses any other key list.
+ * @param {readonly string[]} keys
+ * @returns {string}
+ */
+export function keyListText(keys) {
+  return JSON.stringify([...keys].sort());
+}
+
+/**
+ * The sha256 of keyListText(keys), as 64 lowercase hex characters. Web Crypto, so the same code
+ * runs in Convex; the seed scripts hash the same text with node:crypto.
+ * @param {readonly string[]} keys
+ * @returns {Promise<string>}
+ */
+export async function keyListSha256(keys) {
+  const bytes = new TextEncoder().encode(keyListText(keys));
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 /** The fields of a leg, in the order of `leg` in convex/schema.ts. */
 export const LEG_FIELDS = Object.freeze(["legId", "name", "bearingDeg"]);
 
@@ -179,6 +208,26 @@ export const CORNER_CHECKS = Object.freeze([
       return ids.includes("") || new Set(ids).size !== ids.length
         ? "legs must have distinct, non-empty legIds"
         : undefined;
+    },
+  },
+  {
+    // The snapshot's key list, bound here and checked by seed:finishRecords. Only a createOnly
+    // call, which sends no records, may leave it out.
+    name: "key list",
+    problem: (c) => {
+      if (c.rowCount === undefined && c.keysSha256 === undefined) {
+        return c.createOnly === true
+          ? undefined
+          : "rowCount and keysSha256 are required unless createOnly";
+      }
+      return typeof c.rowCount === "number" &&
+        Number.isInteger(c.rowCount) &&
+        c.rowCount >= 0 &&
+        c.rowCount <= MAX_SNAPSHOT_RECORDS &&
+        typeof c.keysSha256 === "string" &&
+        SHA256.test(c.keysSha256)
+        ? undefined
+        : `rowCount must be a whole number from 0 to ${MAX_SNAPSHOT_RECORDS} and keysSha256 64 lowercase hex characters`;
     },
   },
 ]);

@@ -31,6 +31,12 @@ export declare function occurredAtOf(date: unknown): number;
 
 export declare const LEG_FIELDS: readonly string[];
 
+export declare const MAX_SNAPSHOT_RECORDS: number;
+
+export declare function keyListText(keys: readonly string[]): string;
+
+export declare function keyListSha256(keys: readonly string[]): Promise<string>;
+
 export declare function retrievedAtProblem(value: unknown): string | undefined;
 
 export declare const CORNER_CHECKS: ReadonlyArray<{
