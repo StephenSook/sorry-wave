@@ -1,4 +1,5 @@
 import { Component, type ReactNode } from "react";
+import { CornerContext } from "../../components/CornerContext";
 import { CornerLoop } from "../../components/CornerLoop";
 import { CornerName } from "../../components/CornerName";
 import { CornerStage } from "../../components/CornerStage";
@@ -56,6 +57,7 @@ export function CornerPage({ corner, connected }: { corner: CornerSlug; connecte
       ) : (
         <CornerStage key={corner} corner={corner} pile={null} live={undefined} />
       )}
+      <CornerContext key={`context:${corner}`} corner={corner} />
       {/* The lazy 3D history: it loads only after the core page is ready (bb:core-ready). */}
       {connected ? <SeeTheYears key={corner} corner={corner} /> : null}
     </Page>
