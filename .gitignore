@@ -48,3 +48,6 @@ Thumbs.db
 .cache/
 .eslintcache
 .prettiercache
+
+# Rust build output of the geometry kernel
+kernel/target/
