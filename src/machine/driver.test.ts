@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { afterEach, expect, it, vi } from "vitest";
+import { gsap } from "gsap";
 import {
   Group,
   InstancedMesh,
@@ -117,6 +118,174 @@ it.each(["attached", "pending"])("disposes the %s scan exactly once", async (sta
   }
 });
 
+function idleScan() {
+  const callbacks = new Map<number, () => void>();
+  let id = 0;
+  const request = vi.fn((callback: () => void) => {
+    callbacks.set(++id, callback);
+    return id;
+  });
+  vi.stubGlobal("requestIdleCallback", request);
+  vi.stubGlobal("cancelIdleCallback", (key: number) => callbacks.delete(key));
+  const runIdle = () => {
+    const ready = [...callbacks.values()];
+    callbacks.clear();
+    for (const callback of ready) callback();
+  };
+  const view = setup();
+  const group = view.scene.children[0];
+  const points = () => group.getObjectByProperty("isPoints", true);
+  view.fetchScan.mockResolvedValue(new Response(new ArrayBuffer(12)));
+  view.frame();
+  view.frame();
+  // Let the fetch and arrayBuffer promises finish without advancing the idle queue.
+  const prepared = new Promise((resolve) => setTimeout(resolve, 0));
+  return { ...view, request, runIdle, points, prepared };
+}
+
+it("holds the scan through the intro and every page pointer until idle after release", async () => {
+  const { api, canvas, runIdle, points, prepared, request } = idleScan();
+  try {
+    await prepared;
+    expect(canvas.dataset.phase).toBe("tilting");
+    runIdle();
+    expect(points()).toBeUndefined();
+    window.dispatchEvent(new KeyboardEvent("keydown"));
+    expect(canvas.dataset.phase).toBe("settled");
+    expect(request).toHaveBeenCalledOnce();
+    const pointer = (type: string, pointerId: number) =>
+      document.body.dispatchEvent(new PointerEvent(type, { pointerId, bubbles: true }));
+    pointer("pointerdown", 1);
+    pointer("pointerdown", 2);
+    runIdle();
+    expect(request).toHaveBeenCalledOnce();
+    pointer("pointercancel", 2);
+    runIdle();
+    expect(points()).toBeUndefined();
+    pointer("pointerup", 1);
+    expect(points()).toBeUndefined();
+    runIdle();
+    expect(points()).toBeInstanceOf(Points);
+  } finally {
+    api.dispose();
+  }
+});
+
+it("keeps the scan off the page when preparation finishes during a drag", async () => {
+  const { api, canvas, points, prepared, runIdle } = idleScan();
+  try {
+    window.dispatchEvent(new PointerEvent("pointerdown"));
+    expect(canvas.dataset.phase).toBe("settled");
+    await prepared;
+    runIdle();
+    expect(points()).toBeUndefined();
+    window.dispatchEvent(new PointerEvent("pointerup"));
+    expect(points()).toBeUndefined();
+    runIdle();
+    expect(points()).toBeInstanceOf(Points);
+  } finally {
+    api.dispose();
+  }
+});
+
+it("waits out a scrub snap and adds the scan once on the next idle callback", async () => {
+  const animate = vi.spyOn(motion, "animate");
+  const { api, gl, runIdle, points, prepared, controls, invalidate, request } = idleScan();
+  try {
+    window.dispatchEvent(new KeyboardEvent("keydown"));
+    await prepared;
+    api.scrub(Date.UTC(2021, 0, 10), true);
+    const snap = animate.mock.results.at(-1)!.value;
+    snap.progress(0.5);
+    runIdle();
+    expect(controls.handle.dataset.snapped).toBe("false");
+    expect(gl.compile).toHaveBeenCalledOnce();
+    expect(points()).toBeUndefined();
+    expect(controls.onLidarLoaded).not.toHaveBeenCalled();
+    expect(request).toHaveBeenCalledOnce();
+    snap.progress(1);
+    expect(controls.handle.dataset.snapped).toBe("true");
+    expect(points()).toBeUndefined();
+    invalidate.mockClear();
+    runIdle();
+    expect(points()).toBeInstanceOf(Points);
+    expect(gl.compile).toHaveBeenCalledTimes(2);
+    expect(gl.compile).toHaveBeenCalledBefore(invalidate);
+    window.dispatchEvent(new Event("pointerup"));
+    runIdle();
+    expect(invalidate).toHaveBeenCalledOnce();
+    expect(invalidate).toHaveBeenCalledBefore(controls.onLidarLoaded);
+    expect(controls.onLidarLoaded).toHaveBeenCalledOnce();
+  } finally {
+    api.dispose();
+  }
+});
+
+it("waits for a jump's pulse and the delayed arrival fade before compiling the scan", async () => {
+  const { api, gl, prepared, points, runIdle } = idleScan();
+  try {
+    window.dispatchEvent(new KeyboardEvent("keydown"));
+    await prepared;
+    const to = vi.spyOn(gsap, "to");
+    api.focus({ id: "a", kind: "dot", x: 0, y: 0, z: 0, occurredAt: Date.UTC(2020, 0) });
+    runIdle();
+    expect(points()).toBeUndefined();
+    const jump = to.mock.results.at(-1)!.value;
+    jump.progress(1);
+    const pulse = to.mock.results.at(-1)!.value;
+    runIdle();
+    expect(points()).toBeUndefined();
+    pulse.progress(1);
+    await api.arrive("halsted-s:STRAIGHT", true, false);
+    const [rise, fade] = to.mock.results.slice(-2);
+    rise.value.progress(1);
+    runIdle();
+    expect(points()).toBeUndefined();
+    fade.value.progress(1);
+    runIdle();
+    expect(points()).toBeInstanceOf(Points);
+    expect(gl.compile).toHaveBeenLastCalledWith(
+      points(),
+      expect.any(OrthographicCamera),
+      expect.any(Scene),
+    );
+  } finally {
+    api.dispose();
+  }
+});
+
+it("waits for idle without moving the reduced-motion camera", async () => {
+  setMotion("reduce");
+  const { api, frame, canvas, camera, prepared, points, runIdle, request } = idleScan();
+  try {
+    const before = camera.matrixWorld.clone();
+    gsap.getTweensOf(canvas)[0].progress(1);
+    await prepared;
+    expect(points()).toBeUndefined();
+    expect(request).toHaveBeenCalledWith(expect.any(Function), { timeout: 2000 });
+    runIdle();
+    frame();
+    expect(points()).toBeInstanceOf(Points);
+    expect(camera.matrixWorld.equals(before)).toBe(true);
+  } finally {
+    api.dispose();
+  }
+});
+
+it("ignores even a late idle callback after the corner is disposed", async () => {
+  const { api, prepared, points, runIdle, request, invalidate, controls } = idleScan();
+  window.dispatchEvent(new KeyboardEvent("keydown"));
+  await prepared;
+  api.dispose();
+  invalidate.mockClear();
+  runIdle();
+  expect(points()).toBeUndefined();
+  request.mock.calls[0][0]();
+  expect(points()).toBeUndefined();
+  expect(invalidate).not.toHaveBeenCalled();
+  expect(controls.onLidarLoaded).not.toHaveBeenCalled();
+});
+
 it("loads one scan after the first draw and disposes its clipped points", async () => {
   setMotion("reduce");
   const { api, frame, scene, gl, camera, fetchScan, invalidate, controls } = setup();
@@ -131,6 +300,8 @@ it("loads one scan after the first draw and disposes its clipped points", async 
   expect(fetchScan).not.toHaveBeenCalled();
   frame();
   expect(gl.render).toHaveBeenCalledBefore(fetchScan);
+  frame();
+  gsap.getTweensOf(gl.domElement)[0].progress(1);
   invalidate.mockClear();
   await vi.waitFor(() => expect(invalidate).toHaveBeenCalledOnce());
   expect(controls.onLidarLoaded).toHaveBeenCalledOnce();
@@ -176,6 +347,8 @@ it.each(scans)("draws only the returns inside the road disc for %s", async (slug
   const { api, frame, scene, fetchScan } = setup([], slug);
   fetchScan.mockResolvedValue(new Response(new Uint8Array(bytes)));
   frame();
+  frame();
+  window.dispatchEvent(new KeyboardEvent("keydown"));
   try {
     await vi.waitFor(() => {
       const points = scene.getObjectByProperty("isPoints", true) as Points;
