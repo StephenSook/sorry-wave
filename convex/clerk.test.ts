@@ -1,0 +1,207 @@
+// TEST DATA only. All credentials, stories and WorkOS replies are invented.
+import rateLimiter from "@convex-dev/rate-limiter/test";
+import { convexTest } from "convex-test";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { api, internal } from "./_generated/api";
+import schema from "./schema";
+import { modules } from "./test.setup";
+
+const { validate, send } = vi.hoisted(() => ({ validate: vi.fn(), send: vi.fn() }));
+vi.mock("@workos-inc/node", () => ({
+  WorkOS: class {
+    apiKeys = { createValidation: validate };
+    auditLogs = { createEvent: send };
+  },
+}));
+const keyHash = "a".repeat(64);
+const slug = "chi-halsted-roosevelt";
+const valid = (
+  permissions = ["story:scrub", "story:publish", "story:takedown"],
+  org = "test-org",
+) => ({
+  apiKey: { id: "test-clerk", owner: { type: "organization", id: org }, permissions },
+});
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.stubEnv("SW_CLERK_MODE", "workos");
+  vi.stubEnv("WORKOS_API_KEY", "test-environment");
+  vi.stubEnv("SW_CLERK_ORG_ID", "test-org");
+  vi.stubEnv("SW_CLERK_KEY", "test-clerk-value");
+  validate.mockReset().mockResolvedValue(valid());
+  send.mockReset().mockResolvedValue(undefined);
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.useRealTimers();
+});
+
+async function save(kind: "public" | "judge" = "public", publicCorner = true) {
+  const t = convexTest(schema, modules);
+  rateLimiter.register(t);
+  const roomId = await t.run(async (ctx) => {
+    const cornerId = await ctx.db.insert("corners", {
+      slug,
+      title: "Test corner",
+      city: "Chicago",
+      radiusM: 40,
+      sourceKind: "arrows",
+      legs: [
+        { legId: "roosevelt-e", name: "West Roosevelt Road", bearingDeg: 89.1 },
+        { legId: "halsted-s", name: "South Halsted Street", bearingDeg: 178.8 },
+        { legId: "roosevelt-w", name: "West Roosevelt Road", bearingDeg: 268.8 },
+        { legId: "halsted-n", name: "South Halsted Street", bearingDeg: 359.1 },
+      ],
+      snapshotSha256: "0".repeat(64),
+      windowStart: "2020-01-01",
+      windowEnd: "2020-02-01",
+      attribution: [],
+      judgeDoor: true,
+    });
+    return ctx.db.insert("rooms", { cornerId, kind, keyHash, expiresAt: Date.now() + 1000000 });
+  });
+  const { accountId } = await t.mutation(api.accounts.add, {
+    roomId,
+    keyHash,
+    fromLeg: "roosevelt-w",
+    engine: "typed",
+    text: "A car on Roosevelt turning left onto Halsted almost hit me while I was walking.",
+    consent: { publicCorner, storeWords: true, trainingDisclosed: true },
+  });
+  return {
+    t,
+    accountId,
+    row: () => t.run((ctx) => ctx.db.get("accounts", accountId)),
+    events: () => t.run((ctx) => ctx.db.query("clerkEvents").collect()),
+    tick: async (ms = 0) => {
+      vi.advanceTimersByTime(ms);
+      await t.finishInProgressScheduledFunctions();
+    },
+  };
+}
+
+it.each(["public", "judge"] as const)(
+  "holds %s until validated and preserves only safe audit fields",
+  async (kind) => {
+    const { t, accountId, row, events, tick } = await save(kind);
+    expect((await row())?.status).toBe("pending");
+    expect(
+      await t.query(api.accounts.matches, {
+        cornerSlug: slug,
+        fromLeg: "roosevelt-w",
+        movement: "LEFT",
+        pile: kind,
+      }),
+    ).toEqual([]);
+    await t.run((ctx) =>
+      ctx.db.patch("accounts", accountId, { wordsKept: "moonstone 312-555-0123" }),
+    );
+    let atScrub;
+    send.mockImplementationOnce(async () => {
+      atScrub = (await row())?.wordsKept;
+    });
+    await tick();
+    expect(atScrub).toBe("moonstone [phone]");
+    expect(validate).toHaveBeenCalledWith({ value: "test-clerk-value" });
+    expect(await row()).toMatchObject({ status: "published", wordsKept: "moonstone [phone]" });
+    const ledger = await events();
+    expect(ledger.map((e) => e.action)).toEqual(["story.scrubbed", "story.published"]);
+    expect(send).toHaveBeenCalledTimes(2);
+    for (const [i, e] of ledger.entries()) {
+      expect(e).toMatchObject({
+        accountId,
+        outcome: "sent",
+        at: expect.any(Number),
+        idempotencyKey: expect.any(String),
+      });
+      expect(send).toHaveBeenNthCalledWith(
+        i + 1,
+        "test-org",
+        {
+          actor: { id: "test-clerk", type: "clerk" },
+          targets: [{ id: accountId, type: "story" }],
+          context: { location: expect.any(String) },
+          action: e.action,
+          occurredAt: expect.any(Date),
+          metadata: { accountId, slug, pile: kind, parseVersion: 1 },
+        },
+        { idempotencyKey: e.idempotencyKey },
+      );
+    }
+    expect(JSON.stringify([send.mock.calls, ledger])).not.toMatch(
+      /moonstone|phone|312-555|test-clerk-value/,
+    );
+    await t.action(internal.clerk.process, { accountId });
+    expect(send).toHaveBeenCalledTimes(2);
+  },
+);
+
+it.each([undefined, "typo"])("fails closed for mode %s", async (mode) => {
+  vi.stubEnv("SW_CLERK_MODE", mode);
+  const { tick, row } = await save();
+  await tick();
+  expect((await row())?.status).toBe("pending");
+  expect(validate).not.toHaveBeenCalled();
+});
+it.each([
+  ["revoked", { apiKey: null }, 0],
+  ["another organization", valid(undefined, "elsewhere"), 0],
+  ["missing scrub", valid(["story:publish"]), 0],
+  ["missing publish", valid(["story:scrub"]), 1],
+] as const)("refuses %s", async (_, response, scrubs) => {
+  validate.mockResolvedValue(response);
+  const { tick, row, events } = await save();
+  await tick();
+  expect((await row())?.status).toBe("pending");
+  expect((await events()).map((e) => e.action)).toEqual([
+    ...(scrubs ? ["story.scrubbed"] : []),
+    "story.publish_refused",
+  ]);
+  expect(send.mock.calls.at(-1)?.[1].action).toBe("story.publish_refused");
+});
+it("stops after four delayed retries on validation outage", async () => {
+  validate.mockRejectedValue(new Error("test outage"));
+  const { tick, row } = await save();
+  await tick();
+  for (const [i, delay] of [5000, 30000, 120000, 600000].entries()) {
+    await tick(delay - 1);
+    expect(validate).toHaveBeenCalledTimes(i + 1);
+    await tick(1);
+  }
+  await tick(3600000);
+  expect(validate).toHaveBeenCalledTimes(5);
+  expect((await row())?.status).toBe("pending");
+});
+it("keeps publication pending on audit failure and reuses the reference", async () => {
+  send.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("test 503"));
+  const { tick, row, events } = await save();
+  await tick();
+  expect((await row())?.status).toBe("pending");
+  expect((await events()).at(-1)?.outcome).toBe("pending");
+  await tick(5000);
+  expect((await row())?.status).toBe("published");
+  expect(send).toHaveBeenCalledTimes(3);
+  expect(send.mock.calls[2]).toEqual(send.mock.calls[1]);
+});
+it("does not resurrect a story removed while publication is in flight", async () => {
+  const { t, tick, row, accountId } = await save();
+  send.mockResolvedValueOnce(undefined).mockImplementationOnce(async () => {
+    await t.mutation(api.accounts.removeMine, { accountId, keyHash });
+  });
+  await tick();
+  expect((await row())?.status).toBe("removed");
+  expect((await row())?.wordsKept).toBeUndefined();
+});
+it("marks both local steps bypass and leaves private stories alone", async () => {
+  vi.stubEnv("SW_CLERK_MODE", "bypass");
+  const s = await save();
+  await s.tick();
+  expect((await s.row())?.status).toBe("published");
+  expect((await s.events()).map((e) => e.outcome)).toEqual(["bypass", "bypass"]);
+  const p = await save("public", false);
+  await p.tick();
+  expect((await p.row())?.status).toBe("scrubbed");
+  expect(await p.events()).toEqual([]);
+  expect(validate).not.toHaveBeenCalled();
+  expect(send).not.toHaveBeenCalled();
+});

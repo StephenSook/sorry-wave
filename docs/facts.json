@@ -133,11 +133,13 @@
   },
   {
     "name": "Convex files",
-    "value": 23,
+    "value": 25,
     "tag": "MEASURED",
     "source": "npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)",
     "files": [
       "convex/accounts.ts",
+      "convex/clerk.ts",
+      "convex/clerkData.ts",
       "convex/convex.config.ts",
       "convex/corners.ts",
       "convex/crons.ts",
@@ -188,10 +190,10 @@
   },
   {
     "name": "WorkOS files",
-    "value": 0,
+    "value": 1,
     "tag": "MEASURED",
     "source": "npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)",
-    "files": []
+    "files": ["convex/clerk.ts"]
   },
   {
     "name": "Documented guards with selftests",

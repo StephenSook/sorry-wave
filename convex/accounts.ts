@@ -17,6 +17,7 @@
 //    whose records carry no movement.
 // The text itself is never stored and never logged. Only the month is kept, never the day.
 import { v } from "convex/values";
+import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { mutation, query, type MutationCtx } from "./_generated/server";
 import { getKernel } from "./kernel";
@@ -227,15 +228,14 @@ export const add = mutation({
     }
     const result: "MATCH" | "FIRST_HERE" = matchCount > 0 ? "MATCH" : "FIRST_HERE";
 
-    // 4. Whether it counts. An account for the public corner is published only while this
-    // corner and the site have room in this pile's shared caps; otherwise it is held.
-    const status: "published" | "held" | "scrubbed" = !args.consent.publicCorner
+    // 4. Reserve a place before scheduling the clerk. Only publication makes it count.
+    const status: "pending" | "held" | "scrubbed" = !args.consent.publicCorner
       ? "scrubbed"
       : (await takeSharedCaps(ctx, pileName, corner.slug))
-        ? "published"
+        ? "pending"
         : "held";
     const held = status === "held";
-    if (status !== "published") {
+    if (status !== "pending") {
       // An uncounted account still costs a row: bounded per pile (see limits.ts).
       const uncounted = await rateLimiter.limit(ctx, "accountHeldDaily", { key: pileName });
       if (!uncounted.ok) refuse("BUSY", { retryAfterMs: Math.ceil(uncounted.retryAfter) });
@@ -260,6 +260,8 @@ export const add = mutation({
       ...(Object.keys(mismatch).length === 0 ? {} : { claimMismatch: mismatch }),
     });
     await ctx.db.insert("consents", { accountId, ...args.consent, version: CONSENT_VERSION });
+    if (status === "pending")
+      await ctx.scheduler.runAfter(0, internal.clerk.process, { accountId });
     await ctx.db.patch("rooms", room._id, {
       live: {
         words: "",

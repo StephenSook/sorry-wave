@@ -119,12 +119,6 @@ const TEST_VOICES_PHRASE = "19 stock voices (macOS, ElevenLabs, Cartesia and Dee
  */
 const VENDOR_EXCEPTIONS = [
   {
-    file: "docs/data-flow.md",
-    name: "WorkOS",
-    phrase: "This build does not send identity to WorkOS.",
-    reason: "The data flow explicitly records the absence of this identity integration.",
-  },
-  {
     file: "README.md",
     name: "Entire",
     phrase: "Coding sessions are recorded with Entire (`.entire/settings.json`)",
@@ -187,14 +181,6 @@ const VENDOR_EXCEPTIONS = [
     name: "Hedra",
     phrase: "- Hedra: nothing in the product is generated media.",
     reason: NOT_USED_REASON,
-  },
-  {
-    file: "docs/FACTS.md",
-    name: "WorkOS",
-    phrase: "**WorkOS files**: 0 (MEASURED)",
-    reason:
-      "the generated fact sheet reports a measured count of 0 shipped files that call WorkOS;" +
-      " it says the code does not use it, and the phrase changes when that count does",
   },
   ...["ElevenLabs", "Cartesia", "Deepgram"].map((name) => ({
     file: "hackathon.md",

@@ -172,7 +172,7 @@ async function add(
     movement?: "LEFT" | "RIGHT" | "STRAIGHT";
   } = {},
 ) {
-  return await t.mutation(api.accounts.add, {
+  const saved = await t.mutation(api.accounts.add, {
     roomId,
     keyHash: extra.keyHash ?? KEY,
     text,
@@ -182,6 +182,10 @@ async function add(
     engine: "typed",
     consent,
   });
+  // These assertions cover counts after the scheduled clerk has run.
+  vi.advanceTimersByTime(1);
+  await t.finishInProgressScheduledFunctions();
+  return saved;
 }
 
 async function accountRows(t: T): Promise<Doc<"accounts">[]> {
@@ -219,6 +223,7 @@ async function refusal(call: Promise<unknown>): Promise<unknown> {
 }
 
 beforeEach(() => {
+  vi.stubEnv("SW_CLERK_MODE", "bypass");
   vi.useFakeTimers();
   vi.setSystemTime(NOW);
   // The rate limiter starts each fixed window at a random point in its period when no start
@@ -227,6 +232,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.useRealTimers();
   vi.restoreAllMocks();
 });

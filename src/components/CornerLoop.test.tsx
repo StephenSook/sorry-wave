@@ -133,6 +133,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   window.removeEventListener("bb:arrow-land", onLand);
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -397,6 +398,7 @@ async function roomDatabase() {
 
 describe("CornerLoop: judge room", () => {
   it("counts only the public save after the judge saves with public consent", async () => {
+    vi.stubEnv("SW_CLERK_MODE", "bypass");
     const db = await roomDatabase();
     const slug = "chi-halsted-roosevelt";
     const refresh = async () => {
@@ -416,6 +418,9 @@ describe("CornerLoop: judge room", () => {
       expect(screen.getByTestId("voice-arrow")).toHaveAttribute("data-look", "landed"),
     );
     expect(handlers["rooms:open"]).toHaveBeenCalledWith(expect.objectContaining({ kind: "judge" }));
+    await waitFor(async () =>
+      expect((await db.run((ctx) => ctx.db.query("accounts").unique()))?.status).toBe("published"),
+    );
     await refresh();
     view.rerender(<CornerLoop corner={slug} kind="judge" />);
     expect(screen.getByTestId("count-line").textContent).toBe(before);
@@ -431,7 +436,10 @@ describe("CornerLoop: judge room", () => {
     await waitFor(() =>
       expect(screen.getByTestId("voice-arrow")).toHaveAttribute("data-look", "landed"),
     );
-    await refresh();
+    await waitFor(async () => {
+      await refresh();
+      expect(queries["corners:live"]).toMatchObject({ neighboursPublic: 1 });
+    });
     main.rerender(<CornerLoop corner={slug} kind="public" />);
     expect(screen.getByTestId("count-line")).toHaveTextContent(/1 neighbou?r saw/);
   });
