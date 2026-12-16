@@ -277,13 +277,16 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
     setStep({ kind: "confirm", told, move, attempt: 0 });
     // Never queue a draft behind a room open. It could outlive Don't save.
     if (screen && checkTab())
-      client.pusher.push({
-        words: told.typedScreen === screen ? told.heard : "",
-        engine: told.engine,
-        movement: told.movement.movement,
-        fromLeg: move.fromLeg,
-        progress: 1,
-      });
+      client.pusher.push(
+        {
+          words: told.typedScreen === screen ? told.heard : "",
+          engine: told.engine,
+          movement: told.movement.movement,
+          fromLeg: move.fromLeg,
+          progress: 1,
+        },
+        checkTab,
+      );
   };
 
   const place = async (told: Told) => {
@@ -332,13 +335,16 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
     setLine(null);
     if (engine === "voice" && sharing.current === screen && checkTab()) {
       const movement = target.draft?.movement ?? target.committed?.movement;
-      client.pusher.push({
-        words: textOf(words),
-        ...(movement === undefined ? {} : { movement }),
-        ...(moves.length === 1 ? { fromLeg: moves[0].fromLeg } : {}),
-        progress: agree ? 0.8 : 0.4,
-        engine,
-      });
+      client.pusher.push(
+        {
+          words: textOf(words),
+          ...(movement === undefined ? {} : { movement }),
+          ...(moves.length === 1 ? { fromLeg: moves[0].fromLeg } : {}),
+          progress: agree ? 0.8 : 0.4,
+          engine,
+        },
+        checkTab,
+      );
     }
   };
 

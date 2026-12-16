@@ -532,6 +532,36 @@ describe("CornerLoop: the second screen", () => {
     },
   );
 
+  it("drops queued words if the screen closes before the next tab check", async () => {
+    const { tab } = stubTab();
+    const voice = fakeVoice();
+    fakeSpeech.voice = voice;
+    handlers["speech:mintToken"].mockResolvedValue(OK_MINT);
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    fireEvent.click(screen.getByRole("button", { name: "Big screen" }));
+    await screen.findByText(SCREEN_LINE);
+    await pressTalk();
+    // Advance only the pusher timer. The tab check still uses the real interval.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      act(() => voice.turn(turnOf(0, "A car", false)));
+      act(() => voice.turn(turnOf(0, "A car on Roosevelt", false)));
+      expect(handlers["rooms:pushPartial"]).toHaveBeenCalledTimes(1);
+      tab.closed = true;
+      act(() => {
+        vi.advanceTimersByTime(PUSH_EVERY_MS);
+      });
+      expect(handlers["rooms:pushPartial"]).toHaveBeenCalledTimes(1);
+      expect(screen.queryByText(SCREEN_LINE)).toBeNull();
+      expect(handlers["rooms:stop"]).toHaveBeenCalledWith(
+        expect.objectContaining({ reason: "CANCELLED" }),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("retires the old screen when a save retry replaces the room", async () => {
     stubTab();
     handlers["rooms:open"].mockResolvedValueOnce({
