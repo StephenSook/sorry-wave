@@ -76,6 +76,12 @@ You need Node.js 22.14 or later (see `.nvmrc`) and npm.
    npm run dev
    ```
 
+Voice and the corner clerk stay off until the local backend has their server settings, set
+with `npx convex env set NAME value`. Voice needs `ASSEMBLYAI_API_KEY` and
+`SW_DAILY_USD_CAP`. The clerk needs `SW_CLERK_MODE=workos` and the WorkOS settings listed in
+`.env.example`; until then a story shared to the corner stays pending. Typing and drawing work
+without them.
+
 Sentry stays off in local development. Production builds read the public DSN from
 `.env.production`.
 
