@@ -107,13 +107,14 @@ function fakes(options: { connect?: () => Promise<void> } = {}): Fakes {
   };
 }
 
-function openMicWith(f: Fakes) {
+function openMicWith(f: Fakes, options: { close?: () => Promise<void> } = {}) {
   return async (onBlock: (block: Float32Array) => void): Promise<MicCapture> => {
     f.mic.feed = onBlock;
     return {
       sampleRate: MIC_RATE,
       close: async () => {
         f.mic.closed += 1;
+        await options.close?.();
       },
     };
   };
@@ -210,6 +211,44 @@ describe("startSpeech", () => {
     const sent = f.transcriber.sent.length;
     for (let i = 0; i < 10; i++) f.mic.feed(tone(BLOCK));
     expect(f.transcriber.sent.length).toBe(sent);
+  });
+
+  it("still sends Terminate when closing the microphone fails, and stop stays safe to repeat", async () => {
+    const f = fakes();
+    const session = await startSpeech({
+      dispatch: (e) => f.events.push(e),
+      mint: f.mint,
+      keyterms: [],
+      loadSdk: async () => f.sdk,
+      openMic: openMicWith(f, {
+        close: async () => {
+          throw new Error("AudioContext.close failed");
+        },
+      }),
+    });
+    await expect(session?.stop()).resolves.toBeUndefined();
+    await expect(session?.stop()).resolves.toBeUndefined();
+    expect(f.mic.closed).toBe(1);
+    expect(f.transcriber.closes).toEqual([[true, TERMINATION_TIMEOUT_MS]]);
+  });
+
+  it("still sends Terminate when sending the tail fails", async () => {
+    const f = fakes();
+    const session = await startSpeech({
+      dispatch: (e) => f.events.push(e),
+      mint: f.mint,
+      keyterms: [],
+      loadSdk: async () => f.sdk,
+      openMic: openMicWith(f),
+    });
+    // 20 ms of audio is held as the tail; the socket then refuses it.
+    f.mic.feed(tone(BLOCK));
+    f.transcriber.sendAudio = () => {
+      throw new Error("Socket is not open for communication");
+    };
+    await expect(session?.stop()).resolves.toBeUndefined();
+    expect(f.mic.closed).toBe(1);
+    expect(f.transcriber.closes).toEqual([[true, TERMINATION_TIMEOUT_MS]]);
   });
 
   it("stops by itself two seconds before the minted session cap", async () => {

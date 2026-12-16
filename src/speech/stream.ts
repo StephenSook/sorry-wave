@@ -103,7 +103,10 @@ export interface StartSpeech {
 }
 
 export interface SpeechSession {
-  /** Stops capture, sends the tail and Terminate, and waits for the session to close. */
+  /**
+   * Stops capture, sends the tail and Terminate, and waits for the session to close.
+   * Safe to call again. It never rejects: a step that fails does not skip the next one.
+   */
   stop(): Promise<void>;
 }
 
@@ -149,6 +152,16 @@ export const openBrowserMic: OpenMic = async (onBlock) => {
   }
 };
 
+/** Runs one teardown step and swallows its failure, so the steps after it still run. */
+async function settle(step: () => unknown): Promise<void> {
+  try {
+    await step();
+  } catch {
+    // The session is ending either way and the caller cannot act on a failed close.
+    // What matters is that the next step (above all, Terminate) still runs.
+  }
+}
+
 function isMicRefusal(error: unknown): boolean {
   return (
     error instanceof Error &&
@@ -171,22 +184,69 @@ export async function startSpeech(options: StartSpeech): Promise<SpeechSession |
 
   let mic: MicCapture | undefined;
   let chunker: PcmChunker | undefined;
-  /** The socket, once it is open. Audio before then waits in `early`. */
-  const link: { transcriber?: Transcriber } = {};
-  let stopped = false;
+  /**
+   * What startup has made so far. The teardown below reads these before startup assigns
+   * them, so they live in one holder from the first line.
+   */
+  const link: {
+    /** Set once it is created. Closing it sends Terminate if its socket is open. */
+    transcriber?: Transcriber;
+    capTimer?: ReturnType<typeof setTimeout>;
+  } = {};
+  /** True once the socket is open and early audio has gone out. Audio before then waits in `early`. */
+  let live = false;
+  /** True once the session is over for any reason. No audio is kept or sent after that. */
+  let ended = false;
   const early: ArrayBuffer[] = [];
   const earlyLimit = Math.ceil(BUFFER_LIMIT_MS / 100);
 
   const onBlock = (block: Float32Array) => {
-    if (stopped || !chunker) return;
+    if (ended || !chunker) return;
     for (const chunk of chunker.push(block)) {
-      if (link.transcriber) link.transcriber.sendAudio(chunk);
+      if (live && link.transcriber) link.transcriber.sendAudio(chunk);
       else {
         early.push(chunk);
         if (early.length > earlyLimit) early.shift();
       }
     }
   };
+
+  let micReleased: Promise<void> | undefined;
+  /** Closes the microphone, once, if it has opened. */
+  const releaseMic = (): Promise<void> => {
+    const held = mic;
+    if (held) micReleased ??= settle(() => held.close());
+    return micReleased ?? Promise.resolve();
+  };
+  let socketReleased: Promise<void> | undefined;
+  /** Closes the socket, once: Terminate if it is open, then a bounded wait for Termination. */
+  const releaseSocket = (): Promise<void> => {
+    const held = link.transcriber;
+    if (held) socketReleased ??= settle(() => held.close(true, TERMINATION_TIMEOUT_MS));
+    return socketReleased ?? Promise.resolve();
+  };
+
+  /**
+   * The one teardown. Ends the session and releases what it holds: the microphone, the
+   * unsent tail, then the socket with Terminate. It is safe from any point and safe to run
+   * again: each resource is released once, and a failing step never skips the ones after it.
+   */
+  const shutDown = async (): Promise<void> => {
+    ended = true;
+    clearTimeout(link.capTimer);
+    const micClosed = releaseMic();
+    if (live) {
+      try {
+        const tail = chunker?.flush();
+        if (tail) link.transcriber?.sendAudio(tail);
+      } catch {
+        // The socket refused the tail. Terminate below still goes out.
+      }
+    }
+    await Promise.all([micClosed, releaseSocket()]);
+  };
+  let stopping: Promise<void> | undefined;
+  const stop = (): Promise<void> => (stopping ??= shutDown());
 
   let sdk: SpeechSdk;
   try {
@@ -210,60 +270,43 @@ export async function startSpeech(options: StartSpeech): Promise<SpeechSession |
     return null;
   }
 
-  const cleanUp = async () => {
-    stopped = true;
-    await mic?.close();
-  };
-
   const minted = await mint().catch(() => null);
   if (minted === null) {
-    await cleanUp();
+    await shutDown();
     dispatch({ type: "mint_refused", reason: "UPSTREAM" });
     return null;
   }
   if (!minted.ok) {
-    await cleanUp();
+    await shutDown();
     dispatch({ type: "mint_refused", reason: minted.reason });
     return null;
   }
 
-  const transcriber = sdk.createTranscriber({
+  const session = sdk.createTranscriber({
     token: minted.token,
     sampleRate: TARGET_RATE,
     encoding: "pcm_s16le",
     speechModel: minted.model as StreamingTranscriberParams["speechModel"],
     keytermsPrompt: keyterms,
   });
-  transcriber.on("open", (begin) => dispatch({ type: "begin", begin: begin as BeginMessage }));
-  transcriber.on("turn", (turn) => dispatch({ type: "turn", turn }));
-  transcriber.on("termination", (termination) => dispatch({ type: "termination", termination }));
-  transcriber.on("error", (error) => dispatch({ type: "error", message: error.message }));
-  transcriber.on("close", (code, reason) => dispatch({ type: "close", code, reason }));
+  link.transcriber = session;
+  session.on("open", (begin) => dispatch({ type: "begin", begin: begin as BeginMessage }));
+  session.on("turn", (turn) => dispatch({ type: "turn", turn }));
+  session.on("termination", (termination) => dispatch({ type: "termination", termination }));
+  session.on("error", (error) => dispatch({ type: "error", message: error.message }));
+  session.on("close", (code, reason) => dispatch({ type: "close", code, reason }));
 
   try {
-    await transcriber.connect();
+    await session.connect();
   } catch {
-    await cleanUp();
+    await shutDown();
     dispatch({ type: "error", message: "Voice could not connect." });
     return null;
   }
-  for (const chunk of early.splice(0)) transcriber.sendAudio(chunk);
-  link.transcriber = transcriber;
+  for (const chunk of early.splice(0)) session.sendAudio(chunk);
+  live = true;
 
-  const session = transcriber;
-  let stopping: Promise<void> | undefined;
-  const stop = () => {
-    stopping ??= (async () => {
-      clearTimeout(cap);
-      await cleanUp();
-      const tail = chunker?.flush();
-      if (tail) session.sendAudio(tail);
-      // close() sends Terminate while the socket is open, then waits for Termination.
-      await session.close(true, TERMINATION_TIMEOUT_MS);
-    })();
-    return stopping;
-  };
   // The server ends the session at the minted cap; stopping first sends a clean Terminate.
-  const cap = setTimeout(() => void stop(), Math.max(1, minted.maxSessionSeconds - 2) * 1000);
+  link.capTimer = setTimeout(() => void stop(), Math.max(1, minted.maxSessionSeconds - 2) * 1000);
   return { stop };
 }
