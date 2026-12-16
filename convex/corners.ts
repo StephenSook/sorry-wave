@@ -3,23 +3,48 @@
 // people tell their stories, so a new account never re-sends hundreds of records.
 //
 // An unknown slug gives null from `pile` and `live` (not an error), so the page can show
-// "no such corner" without an error boundary.
+// "no such corner" without an error boundary. A corner whose first seed has not finished
+// (`staging: true`, convex/seed.ts) counts as unknown everywhere: `list` leaves it out too.
 //
 // Counting: Convex has no count, so `live` reads the index ranges and counts in memory. A
 // corner holds at most a few hundred records (674 at Atlantic x Flatbush), so that is cheap.
 // When corners or accounts grow past a few thousand rows, @convex-dev/aggregate would replace
 // the two loops marked below with O(log n) counts kept in step on every write.
+//
+// Georgia rows (source "gdot") are shown only while the deployment's SW_GDOT_PUBLIC env var is
+// exactly "1". Any other value, or none, keeps them on the server: `pile` leaves them out and
+// sets rowsHidden, and `live` still counts them, so the page can say how many there are.
 import { type Infer, v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { query, type QueryCtx } from "./_generated/server";
 import { cornerFields, roomKind, roomLive, sourceKind, vehicle } from "./schema";
 
+// Convex functions read their deployment's environment variables through process.env.
+// Declared here because the browser typecheck reaches this file through _generated/api.
+declare const process: { env: Record<string, string | undefined> };
+
+/** The Georgia kill switch. Fails closed: only the exact value "1" shows Georgia rows. */
+function gdotRowsPublic(): boolean {
+  return process.env.SW_GDOT_PUBLIC === "1";
+}
+
 /**
  * The corner as the page sees it: its live fields only. `pending` is a snapshot the seed has
- * staged but not finished (convex/seed.ts), so it stays on the server.
+ * staged but not finished, `staging` marks a corner's unfinished first seed, and `rowCount`
+ * with `keysSha256` is the key list the seed binds a snapshot to (convex/seed.ts). All of them
+ * are seed bookkeeping, so they stay on the server.
  */
-const { pending: stagedSnapshot, ...shownCornerFields } = cornerFields;
+const {
+  pending: stagedSnapshot,
+  staging: firstSeed,
+  rowCount: boundCount,
+  keysSha256: boundKeys,
+  ...shownCornerFields
+} = cornerFields;
 void stagedSnapshot;
+void firstSeed;
+void boundCount;
+void boundKeys;
 const cornerView = v.object({
   _id: v.id("corners"),
   _creationTime: v.number(),
@@ -27,13 +52,24 @@ const cornerView = v.object({
 });
 
 function shownCorner(corner: Doc<"corners">): Infer<typeof cornerView> {
-  const { pending, ...shown } = corner;
+  const { pending, staging, rowCount, keysSha256, ...shown } = corner;
   void pending;
+  void staging;
+  void rowCount;
+  void keysSha256;
   return shown;
 }
 
-/** A crash record as the page draws it: no source key, corner id or seed bookkeeping. */
-const recordView = v.object({
+/**
+ * True while a corner's first seed has not finished. Only the exact value true hides a corner:
+ * corners stored before the field existed lack it, and they stay shown.
+ */
+function inFirstSeed(corner: Doc<"corners">): boolean {
+  return corner.staging === true;
+}
+
+/** An NYC or Chicago crash record as the page draws it: no source key, corner id or seed bookkeeping. */
+const arrowsRecordView = v.object({
   _id: v.id("records"),
   occurredAt: v.number(),
   x: v.number(),
@@ -43,6 +79,20 @@ const recordView = v.object({
   movementKey: v.optional(v.string()),
   pedBike: v.union(v.boolean(), v.null()),
 });
+
+/**
+ * A Georgia crash record: its point, its date and GDOT's own collision type, nothing else. No
+ * vehicles, pedestrian flag, movement or source key leaves the server for a Georgia row.
+ */
+const dotsRecordView = v.object({
+  _id: v.id("records"),
+  occurredAt: v.number(),
+  x: v.number(),
+  y: v.number(),
+  collisionType: v.union(v.string(), v.null()),
+});
+
+const recordView = v.union(arrowsRecordView, dotsRecordView);
 
 /** A room as the page sees it. The key hash never leaves the server. */
 const roomView = v.object({
@@ -62,35 +112,46 @@ const cornerSummary = v.object({
   windowEnd: v.string(),
 });
 
+/** The corner the page may see, or null: an unknown slug or a corner still in its first seed. */
 async function cornerBySlug(ctx: QueryCtx, slug: string) {
-  return await ctx.db
+  const corner = await ctx.db
     .query("corners")
     .withIndex("by_slug", (q) => q.eq("slug", slug))
     .unique();
+  return corner === null || inFirstSeed(corner) ? null : corner;
 }
 
-/** Every corner, ordered by slug. */
+/** Every corner the page may see, ordered by slug. */
 export const list = query({
   args: {},
   returns: v.array(cornerSummary),
   handler: async (ctx) => {
     const corners = await ctx.db.query("corners").withIndex("by_slug").collect();
-    return corners.map((c) => ({
-      slug: c.slug,
-      title: c.title,
-      city: c.city,
-      sourceKind: c.sourceKind,
-      judgeDoor: c.judgeDoor,
-      windowStart: c.windowStart,
-      windowEnd: c.windowEnd,
-    }));
+    return corners
+      .filter((c) => !inFirstSeed(c))
+      .map((c) => ({
+        slug: c.slug,
+        title: c.title,
+        city: c.city,
+        sourceKind: c.sourceKind,
+        judgeDoor: c.judgeDoor,
+        windowStart: c.windowStart,
+        windowEnd: c.windowEnd,
+      }));
   },
 });
 
-/** The corner and its crash records, oldest first, removed records left out. Null for an unknown slug. */
+/**
+ * The corner and its crash records, oldest first, removed records left out. Null for an unknown
+ * slug. rowsHidden is true when the corner has Georgia rows that the SW_GDOT_PUBLIC switch keeps
+ * on the server; corners.live still counts them.
+ */
 export const pile = query({
   args: { slug: v.string() },
-  returns: v.union(v.null(), v.object({ corner: cornerView, records: v.array(recordView) })),
+  returns: v.union(
+    v.null(),
+    v.object({ corner: cornerView, records: v.array(recordView), rowsHidden: v.boolean() }),
+  ),
   handler: async (ctx, { slug }) => {
     const corner = await cornerBySlug(ctx, slug);
     if (corner === null) return null;
@@ -98,20 +159,34 @@ export const pile = query({
       .query("records")
       .withIndex("by_corner_date", (q) => q.eq("cornerId", corner._id))
       .collect();
+    const shown = records.filter((r) => !r.removed);
+    const gdotPublic = gdotRowsPublic();
+    const rowsHidden = !gdotPublic && shown.some((r) => r.source === "gdot");
     return {
       corner: shownCorner(corner),
-      records: records
-        .filter((r) => !r.removed)
-        .map((r) => ({
-          _id: r._id,
-          occurredAt: r.occurredAt,
-          x: r.x,
-          y: r.y,
-          collisionType: r.collisionType,
-          vehicles: r.vehicles,
-          ...(r.movementKey === undefined ? {} : { movementKey: r.movementKey }),
-          pedBike: r.pedBike,
-        })),
+      rowsHidden,
+      records: shown
+        .filter((r) => gdotPublic || r.source !== "gdot")
+        .map((r) =>
+          r.source === "gdot"
+            ? {
+                _id: r._id,
+                occurredAt: r.occurredAt,
+                x: r.x,
+                y: r.y,
+                collisionType: r.collisionType,
+              }
+            : {
+                _id: r._id,
+                occurredAt: r.occurredAt,
+                x: r.x,
+                y: r.y,
+                collisionType: r.collisionType,
+                vehicles: r.vehicles,
+                ...(r.movementKey === undefined ? {} : { movementKey: r.movementKey }),
+                pedBike: r.pedBike,
+              },
+        ),
     };
   },
 });
@@ -141,7 +216,9 @@ export const live = query({
     const corner = await cornerBySlug(ctx, slug);
     if (corner === null) return null;
 
-    // Aggregate candidate: records per corner and per movementKey.
+    // Aggregate candidate: records per corner and per movementKey. A Georgia (gdot) row counts
+    // in the total but never under a movement, even if one were stored: the seed refuses a gdot
+    // row with a vehicle or a movementKey (data/record-checks.mjs), and this holds regardless.
     let recordsTotal = 0;
     const byMovement: Record<string, number> = {};
     const records = await ctx.db
@@ -151,7 +228,7 @@ export const live = query({
     for (const r of records) {
       if (r.removed) continue;
       recordsTotal++;
-      if (r.movementKey !== undefined)
+      if (r.source !== "gdot" && r.movementKey !== undefined)
         byMovement[r.movementKey] = (byMovement[r.movementKey] ?? 0) + 1;
     }
 

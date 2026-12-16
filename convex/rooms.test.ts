@@ -10,6 +10,7 @@ import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { modules } from "./test.setup";
 import { ROOM_TTL_MS, WATCHDOG_DELAY_MS } from "./rooms";
+import { keyListSha256 } from "../data/record-checks.mjs";
 
 const SLUG = "chi-halsted-roosevelt";
 const SHA = "7748f1ebc4bdbd3782e37495af9053e2724c7b9542ed4e71374f96e2720c7b3b";
@@ -39,6 +40,9 @@ async function seedCorner(t: T) {
     snapshotSha256: SHA,
     windowStart: "2015-08-29",
     windowEnd: "2026-11-18",
+    retrievedAt: "2026-12-16T04:39:52Z",
+    rowCount: 0,
+    keysSha256: await keyListSha256([]),
   });
   await t.mutation(internal.seed.finishRecords, {
     slug: SLUG,

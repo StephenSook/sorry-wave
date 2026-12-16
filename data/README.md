@@ -31,9 +31,14 @@ All counts use a 40 m radius around the centre.
 Since 2021-01-01 only: NYC has 143 crashes with 243 of 273 vehicles placed (89.0%), and
 Chicago has 208 crashes with 390 of 424 vehicles placed (92.0%).
 
-NYC vehicle rows before mid-2016 have no travel direction and no pre-crash action, so none
-of them can be placed. That is why the NYC full-history share is low. Chicago notes that
-citywide data starts in September 2017 (see `CHICAGO_DATASET_NOTE` in `attribution.ts`).
+NYC vehicle rows before 2016 have no travel direction, so none of them can be placed on a
+leg. That is why the NYC full-history share is low. Many of them do have a pre-crash action:
+of the 538 vehicle rows of the 270 crashes before 2016, 0 have a travel direction and 245
+have a pre-crash action. The first travel direction is on a crash of 2016-03-16; pre-crash
+actions start on a crash of 2014-05-18. Method: `raw/nyc-atlantic-flatbush/vehicles.json`
+joined to the snapshot on `collision_id`, split on the crash's local date, a field counted
+when it is not blank. `nyc-era.test.ts` recounts all of this. Chicago notes that citywide
+data starts in September 2017 (see `CHICAGO_DATASET_NOTE` in `attribution.ts`).
 
 No row at any of the four corners was dated after its retrieval time, so every
 `flagged_count` is 0. The row dated year 3202 that the research found is in the statewide
@@ -53,7 +58,8 @@ the city never reaches the pull. For Georgia it counts rows in the whole saved b
 
 ## Georgia rows stay out of this repo
 
-GDOT has not answered about reuse terms yet. So:
+The GDOT GeoPI crash layer names GDOT and states no licence. So the rows are never committed,
+and the site shows as little of them as it can:
 
 1. `bake_gdot.py` writes Georgia `records.json` outside the repo, to
    `research/data/baked/<slug>/records.json`, and refuses any folder inside the repo.
@@ -71,6 +77,23 @@ GDOT has not answered about reuse terms yet. So:
    time, which a copy or a touch can move. A bake stops if `--retrieved-at` disagrees with
    the record, or if the box changed and no new time is given. NYC and Chicago already keep
    their time in `raw/<slug>/capture.json`.
+6. Production gets the rows from the private copy, never from the repo:
+   `npm run seed:prod -- --deployment NAME`, with that deployment's production deploy key in
+   `CONVEX_DEPLOY_KEY` (set in the shell, never in a file). `scripts/seed-prod.mjs` refuses
+   before any call when a private file is missing, when the number of records files under
+   `<private-dir>/baked` differs from the number of Georgia manifests, or when any sha256,
+   row count or row check fails. It prints counts only. Run it with `--dry-run` first: that
+   checks everything and sends nothing.
+7. Georgia rows leave the server only while the deployment's `SW_GDOT_PUBLIC` env var is
+   exactly `1` (`npx convex env set SW_GDOT_PUBLIC 1`). Any other value, or none, keeps them
+   there: `corners.pile` leaves them out and sets `rowsHidden`, and `corners.live` still
+   counts them. A shown row carries its point, its date and GDOT's own collision type, and
+   nothing else. The page shows the type through `src/corner/collisionLabel.ts`, which picks
+   the words and never changes the stored value.
+8. Every place that shows the dots must show the credit
+   `Source: Georgia DOT GeoPI crash data, snapshot 2026-12-16`. The seed puts it in the
+   corner's `attribution`. Its date is the UTC day of the manifest's `retrieved_at`
+   (`gdotCredit` in `attribution.ts`), never typed by hand.
 
 ## Rebuild
 
@@ -242,7 +265,8 @@ in, as they do in NYC's vehicle table.
 - NYC: NYC Open Data, NYPD. The datasets state no licence; nyc.gov terms of use apply.
 - Chicago: City of Chicago Data Portal. Any app built on it must show the disclaimer in
   `attribution.ts` (`CHICAGO_DISCLAIMER`).
-- Georgia: Georgia Department of Transportation.
+- Georgia: Georgia Department of Transportation, GDOT GeoPI crash data. The layer states no
+  licence. Show `gdotCredit` from `attribution.ts` wherever Georgia dots appear.
 - Corner files are derived from OpenStreetMap data, (c) OpenStreetMap contributors, under
   the Open Database License 1.0 (https://www.openstreetmap.org/copyright). The derived
   corner files are shared under the same licence.

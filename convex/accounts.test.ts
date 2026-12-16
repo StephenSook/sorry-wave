@@ -18,6 +18,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { modules } from "./test.setup";
 import { KERNEL_SHA256 } from "../src/kernel/artifact";
+import { keyListSha256 } from "../data/record-checks.mjs";
 
 const CHI = "chi-halsted-roosevelt";
 const CHI_SHA = "7748f1ebc4bdbd3782e37495af9053e2724c7b9542ed4e71374f96e2720c7b3b";
@@ -69,6 +70,11 @@ function setup() {
 }
 type T = ReturnType<typeof setup>;
 
+/** rowCount and keysSha256 for upsertCorner, bound to the key list finishRecords will get. */
+async function keyList(keys: readonly string[]) {
+  return { rowCount: keys.length, keysSha256: await keyListSha256(keys) };
+}
+
 /** The judge-door corner (data/corners/chi-halsted-roosevelt.json) with the given real rows. */
 async function seedChicago(t: T, rows: SnapshotRow[] = CHI_ROWS) {
   await t.mutation(internal.seed.upsertCorner, {
@@ -84,6 +90,8 @@ async function seedChicago(t: T, rows: SnapshotRow[] = CHI_ROWS) {
     snapshotSha256: CHI_SHA,
     windowStart: "2015-08-29",
     windowEnd: "2026-11-18",
+    retrievedAt: "2026-12-16T04:39:52Z",
+    ...(await keyList(rows.map((r) => r.sourceKey))),
   });
   await t.mutation(internal.seed.upsertRecords, {
     slug: CHI,
@@ -113,6 +121,8 @@ async function seedGeorgia(t: T) {
     snapshotSha256: GA_SHA,
     windowStart: "2023-12-18",
     windowEnd: "2026-11-17",
+    retrievedAt: "2026-12-16T01:12:30Z",
+    ...(await keyList([])),
   });
   await t.mutation(internal.seed.finishRecords, {
     slug: GA,

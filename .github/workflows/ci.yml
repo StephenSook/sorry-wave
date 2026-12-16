@@ -12,13 +12,16 @@ concurrency:
   group: ci-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && github.sha || '' }}
   cancel-in-progress: true
 
+# Every job's timeout-minutes is about 4 times its measured run time (the last 4
+# green runs), rounded up, and at least 3. scripts/check-workflows.mjs requires one.
 jobs:
   checks:
     name: Lint, format, typecheck
     runs-on: ubuntu-24.04
+    timeout-minutes: 3
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -32,9 +35,10 @@ jobs:
   unit:
     name: Unit tests
     runs-on: ubuntu-24.04
+    timeout-minutes: 3
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -44,9 +48,10 @@ jobs:
   build:
     name: Build
     runs-on: ubuntu-24.04
+    timeout-minutes: 3
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -60,6 +65,7 @@ jobs:
     # deployment) and the Vite dev server, then runs e2e/*.spec.ts.
     name: End-to-end (local Convex backend)
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     container:
       # The official image has this exact Playwright's browsers and their system
       # packages baked in, so no apt step runs here. scripts/check-workflows.mjs
@@ -68,14 +74,14 @@ jobs:
       image: mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe
       options: --user 1001
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
       - run: npm run e2e
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: failure()
         with:
           name: playwright-report
@@ -85,8 +91,9 @@ jobs:
   commit-trailers:
     name: No AI co-author lines
     runs-on: ubuntu-24.04
+    timeout-minutes: 3
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
       - name: Fail on any co-authored-by or generated-with line in the pushed commits
@@ -135,28 +142,31 @@ jobs:
   secrets:
     name: Secret scan (gitleaks)
     runs-on: ubuntu-24.04
+    timeout-minutes: 3
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
-      - uses: gitleaks/gitleaks-action@v3
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   public:
     name: Pre-publish guard
     runs-on: ubuntu-24.04
+    timeout-minutes: 3
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - run: bash scripts/check-public.sh --selftest
       - run: bash scripts/check-public.sh
 
   text:
     name: No em or en dashes
     runs-on: ubuntu-24.04
+    timeout-minutes: 3
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: .nvmrc
       - run: node scripts/check-text.mjs --selftest
@@ -165,27 +175,40 @@ jobs:
   claims:
     name: Claims match shipped code
     runs-on: ubuntu-24.04
+    # npm ci for the facts checks adds about 40 s to the 13 s measured run.
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: .nvmrc
       - run: node scripts/check-claims.mjs --selftest
-      - run: node scripts/check-claims.mjs
+      # The About text lives on GitHub, not in the tree, so it is read here and
+      # checked like any other surface. A failed read fails this step.
+      - name: Read the repository's GitHub About text
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh repo view "$GITHUB_REPOSITORY" --json description --jq .description > "$RUNNER_TEMP/about.txt"
+      - run: node scripts/check-claims.mjs --about-file "$RUNNER_TEMP/about.txt"
+      - run: npm ci
+      - run: npm run facts -- --check
+      - run: npm run check:facts
 
   banned:
     name: Banned call paths
     runs-on: ubuntu-24.04
+    timeout-minutes: 3
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - run: bash scripts/check-banned.sh --selftest
       - run: bash scripts/check-banned.sh
 
   kernel:
     name: Geometry kernel (cargo test, wasm bytes)
     runs-on: ubuntu-24.04
+    timeout-minutes: 3
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # With no arguments rustup installs the toolchain and wasm32 target that
       # rust-toolchain.toml pins.
       - run: rustup toolchain install

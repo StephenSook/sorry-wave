@@ -10,6 +10,8 @@
 //     is a whole file of a believable size (at least 20,000 bytes, and as long
 //     as its own header says), Saira and Nunito Sans are both there and are
 //     not the same file twice, and together they are at most 63,964 bytes
+//   - dist/status.json (written by the status-file plugin) holds exactly a sha,
+//     null or a full commit SHA, and an ISO builtAt
 // Usage: node scripts/check-bundle.mjs [--selftest]
 import { createHash } from "node:crypto";
 import { readFileSync, existsSync, readdirSync } from "node:fs";
@@ -131,6 +133,30 @@ function fontFiles() {
     });
 }
 
+/**
+ * Problems with dist/status.json (undefined text means the file is missing): it must
+ * hold exactly a sha (null, or a full 40-character commit SHA) and an ISO builtAt.
+ */
+export function statusProblems(text) {
+  if (text === undefined) return ["dist/status.json is missing; the build writes it"];
+  let status;
+  try {
+    status = JSON.parse(text);
+  } catch {
+    return ["dist/status.json is not JSON"];
+  }
+  const problems = [];
+  const keys = Object.keys(status ?? {}).sort();
+  if (JSON.stringify(keys) !== JSON.stringify(["builtAt", "sha"])) {
+    problems.push(`dist/status.json has fields ${keys.join(", ")}; expected builtAt and sha`);
+  } else if (status.sha !== null && !/^[0-9a-f]{40}$/.test(status.sha)) {
+    problems.push(`dist/status.json sha ${JSON.stringify(status.sha)} is not a full commit SHA`);
+  } else if (Number.isNaN(Date.parse(status.builtAt))) {
+    problems.push(`dist/status.json builtAt ${JSON.stringify(status.builtAt)} is not a time`);
+  }
+  return problems;
+}
+
 function gz(file) {
   return gzipSync(readFileSync(`dist/${file}`)).length;
 }
@@ -180,6 +206,13 @@ function check() {
   console.log(`fonts: ${fontBytes} B in ${fonts.length} file(s), budget ${FONT_BUDGET} B`);
   for (const font of fonts) console.log(`  ${font.bytes} B  ${font.file}`);
   for (const problem of fontProblems(fonts)) {
+    console.error(`FAIL: ${problem}`);
+    bad++;
+  }
+  const statusPath = "dist/status.json";
+  const statusText = existsSync(statusPath) ? readFileSync(statusPath, "utf8") : undefined;
+  if (statusText !== undefined) console.log(`status.json: ${statusText.trim()}`);
+  for (const problem of statusProblems(statusText)) {
     console.error(`FAIL: ${problem}`);
     bad++;
   }
@@ -290,6 +323,18 @@ function selftest() {
     ]),
     [],
   );
+  const sha = "3d3c42e5aac5ba805825da76410c181273ba90b1";
+  const at = "2026-12-16T07:00:00.000Z";
+  const status = (body) => statusProblems(JSON.stringify(body));
+  expect("a status with a release passes", status({ sha, builtAt: at }), []);
+  expect("a local status with no release passes", status({ sha: null, builtAt: at }), []);
+  expect("a missing status.json fails", statusProblems(undefined).length, 1);
+  expect("a status.json that is not JSON fails", statusProblems("{sha").length, 1);
+  expect("a short sha fails", status({ sha: sha.slice(0, 7), builtAt: at }).length, 1);
+  expect("an empty sha fails", status({ sha: "", builtAt: at }).length, 1);
+  expect("a missing sha fails", status({ builtAt: at }).length, 1);
+  expect("a builtAt that is not a time fails", status({ sha, builtAt: "soon" }).length, 1);
+  expect("an extra field fails", status({ sha, builtAt: at, branch: "main" }).length, 1);
   return ok;
 }
 

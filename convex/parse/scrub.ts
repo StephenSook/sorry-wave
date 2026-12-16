@@ -137,6 +137,9 @@ const personFollowers = new Set(
     .split(/\s+/u),
 );
 
+// After "and", these mark the words before it as a subject: "Maria and I waved".
+const subjectPronouns = new Set(["i", "we", "he", "she", "they", "you"]);
+
 // A single word that is a vehicle model ("Camry was speeding") is not a name either.
 const modelWords = new Set(
   Object.values(VEHICLE_MODELS).flatMap((models) => models.filter((m) => !m.includes(" "))),
@@ -164,6 +167,10 @@ const TIME_LEAD = String.raw`(?<=\b(?:at|around|about|by|until|till|before|after
 // punctuation, the end, am or pm, a part of day, or a word that starts the next clause. A
 // removal label ("[time]") is not punctuation here, so scrubbing kept text again finds nothing.
 const CLOCK_END = String.raw`(?=\s*(?:[^\p{L}\p{N}\s[]|$)|\s+(?:${MERIDIEM}|o['’]?\s?clock|${PART_OF_DAY}|(?:and|when|while|i|we|he|she|they|this|so|but|or|then|yesterday|today|tonight)(?![\p{L}\p{N}_])))`;
+// After "at", "about" or "around", a place word also ends the clause: "at ten to seven on Frey
+// Road". After other leads it does not ("like five to six on the sidewalk" is a count).
+const PLACE_TIME_LEAD = String.raw`(?<=\b(?:at|about|around)\s+)`;
+const PLACE_END = String.raw`(?=\s+(?:on|near|at|by|in|crossing)(?![\p{L}\p{N}_]))`;
 
 // Spoken times. A part of day only marks the number before it as a time; it stays.
 const spokenTimes: readonly RegExp[] = [
@@ -180,6 +187,10 @@ const spokenTimes: readonly RegExp[] = [
   // a clause end after it.
   new RegExp(
     `${BEFORE}${TIME_LEAD}${CLOCK_MINUTES}\\s+(?:to|till|til|before)\\s+${HOUR_OR_DIGITS}${AFTER}${CLOCK_END}`,
+    "giu",
+  ),
+  new RegExp(
+    `${BEFORE}${PLACE_TIME_LEAD}${CLOCK_MINUTES}\\s+(?:to|till|til|before)\\s+${HOUR_OR_DIGITS}${AFTER}${PLACE_END}`,
     "giu",
   ),
   new RegExp(`${BEFORE}${HOUR_OR_DIGITS}-?ish${AFTER}`, "giu"),
@@ -452,7 +463,8 @@ export function scrub(
   }
 
   // One group of a plate read after its cue: digits, or letters and digits ("482", "KJH-48"),
-  // or letters said as capitals ("ABC"). A short lowercase run ("abc") counts only first.
+  // or letters said as capitals ("ABC"). A short lowercase run ("abc") counts first, or right
+  // before a group with a digit ("12 xy 34").
   function plateGroup(j: number, first: boolean): boolean {
     const word = words[j];
 
@@ -462,8 +474,12 @@ export function scrub(
     if (plateFillers.has(word.key) || fillerWords.has(word.key) || isContextWord(word)) {
       return false;
     }
+    if (word.raw === word.raw.toUpperCase()) return true;
+    if (word.raw.length > 3) return false;
+    if (first) return true;
 
-    return word.raw === word.raw.toUpperCase() || (first && word.raw.length <= 3);
+    const next = words[j + 1];
+    return next?.spaced === true && /\d/u.test(next.raw) && plateGroup(j + 1, false);
   }
 
   // After a plate cue, the plate is the longest run of groups that fits one: 5 to 8 letters
@@ -541,8 +557,22 @@ export function scrub(
     let end = i + 1;
     while (end - i < 4 && nameFollower(end + 1)) end++;
 
-    const verb = words[end + 1];
-    return !(verb?.spaced && personFollowers.has(verb.key));
+    return !actsNext(end + 1);
+  }
+
+  // A person's verb at j. "and" counts only when a pronoun or a person's verb comes after it
+  // ("Maria and I waved"); in "near Frey Smith and then left", Frey Smith is who was near.
+  function actsNext(j: number): boolean {
+    const word = words[j];
+    if (!word?.spaced || !personFollowers.has(word.key)) return false;
+    if (word.key !== "and") return true;
+
+    const after = words[j + 1];
+    return (
+      after !== undefined &&
+      after.spaced &&
+      (subjectPronouns.has(after.key) || (after.key !== "and" && personFollowers.has(after.key)))
+    );
   }
 
   function nameFollower(i: number): boolean {
@@ -571,18 +601,34 @@ export function scrub(
 
     // "Maria Lopez Garcia": a name of two words, introduced or not, keeps the capitalized words
     // after it, up to four words. It stops at a place and before the corner's own words, so
-    // "Maria Lopez Halsted was packed" keeps Halsted.
+    // "Maria Lopez Halsted was packed" keeps Halsted. After an introduction a lowercase word
+    // counts too ("my name is Maria Lopez garcia").
     while (
       hasSecond &&
       last - i < 3 &&
       words[last + 1]?.spaced &&
       !cornerWords.has(words[last + 1].key) &&
-      nameCandidate(last + 1, false)
+      (nameCandidate(last + 1, false) || (introduced && introducedNamePart(last + 1)))
     ) {
       last++;
     }
 
     remove("name", words[i].start, words[last].end);
+  }
+
+  // A word of any case that can end an introduced name. Not an ordinary word: a context word,
+  // street suffix or make (all refused by nameCandidate), a person's verb, filler, opening
+  // word or vehicle model, so "my name is maria lopez coming home" keeps "coming home".
+  function introducedNamePart(j: number): boolean {
+    const word = words[j];
+
+    return (
+      nameCandidate(j, true) &&
+      !personFollowers.has(word.key) &&
+      !fillerWords.has(word.key) &&
+      !openingWords.has(word.key) &&
+      !modelWords.has(word.key)
+    );
   }
 
   function sentenceStart(i: number): boolean {
