@@ -12,7 +12,7 @@ import {
 import type { RootState } from "@react-three/fiber";
 import { driver } from "./driver";
 import * as motion from "./motion";
-import { STACK_MERGE_M } from "./scene";
+import { buildScene, STACK_MERGE_M } from "./scene";
 import { groupSpots } from "../corner/geometry";
 import { loadKernel } from "../kernel/load";
 import { setMotion } from "../prefs/motion";
@@ -34,15 +34,20 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function setup(rows: Glyph[] = [], slug = "chi-halsted-roosevelt") {
-  const fetchScan = vi.fn<typeof fetch>().mockRejectedValue(new Error("offline"));
-  vi.stubGlobal("fetch", fetchScan);
-  const invalidate = vi.fn();
+function stubCanvas() {
   const fillText = vi.fn();
   const ctx = new Proxy({}, { get: (_, key) => (key === "fillText" ? fillText : () => {}) });
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
     ctx as CanvasRenderingContext2D,
   );
+  return fillText;
+}
+
+function setup(rows: Glyph[] = [], slug = "chi-halsted-roosevelt") {
+  const fetchScan = vi.fn<typeof fetch>().mockRejectedValue(new Error("offline"));
+  vi.stubGlobal("fetch", fetchScan);
+  const invalidate = vi.fn();
+  const fillText = stubCanvas();
   const marks: string[] = [];
   vi.stubGlobal("performance", { now: () => Date.now(), mark: (s: string) => marks.push(s) });
   const canvas = document.createElement("canvas");
@@ -86,6 +91,31 @@ function setup(rows: Glyph[] = [], slug = "chi-halsted-roosevelt") {
     invalidate,
   };
 }
+
+it.each(["attached", "pending"])("disposes the %s scan exactly once", async (state) => {
+  stubCanvas();
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(new ArrayBuffer(12))));
+  const view = buildScene("chi-halsted-roosevelt", [], {
+    start: Date.UTC(2020, 0),
+    end: Date.UTC(2022, 0),
+  });
+  const points = await view.prepareLidar();
+  expect(points).toBeInstanceOf(Points);
+  expect(points!.parent).toBeNull();
+  const geometryDisposed = vi.spyOn(points!.geometry, "dispose");
+  const materialDisposed = vi.spyOn(points!.material as ShaderMaterial, "dispose");
+  if (state === "attached") {
+    view.addLidar(points!);
+    expect(points!.parent).toBe(view.group);
+  }
+  view.dispose();
+  expect(geometryDisposed).toHaveBeenCalledOnce();
+  expect(materialDisposed).toHaveBeenCalledOnce();
+  if (state === "pending") {
+    view.addLidar(points!);
+    expect(points!.parent).toBeNull();
+  }
+});
 
 it("loads one scan after the first draw and disposes its clipped points", async () => {
   setMotion("reduce");

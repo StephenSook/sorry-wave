@@ -362,7 +362,8 @@ export function driver(
     if (frames === 1) {
       mark("machine.warm");
       repaint();
-      void view.loadLidar(() => {
+      void view.prepareLidar().then((points) => {
+        if (!points || !view.addLidar(points)) return;
         repaint();
         controls.onLidarLoaded();
       });

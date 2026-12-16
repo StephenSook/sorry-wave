@@ -324,25 +324,39 @@ export function buildScene(slug: string, rows: Glyph[], axis: Axis) {
   }
 
   const controller = new AbortController();
-  async function loadLidar(onAdded: () => void) {
+  // Until attachment, group.traverse cannot see these resources for disposal.
+  let pending: ReturnType<typeof lidarLayer>;
+  async function prepareLidar(): Promise<Points | undefined> {
     const { signal } = controller;
     try {
       const response = await fetch(scan, { signal });
       if (!response.ok || signal.aborted) return;
       const buf = await response.arrayBuffer();
       if (signal.aborted) return;
-      const points = lidarLayer(buf, radius_m, u);
-      if (!points) return;
-      group.add(points);
+      pending = lidarLayer(buf, radius_m, u);
+      return pending;
     } catch {
       // Decoration only. The road texture is already visible.
       return;
     }
-    onAdded();
+  }
+
+  function addLidar(points: Points) {
+    if (controller.signal.aborted || points !== pending) return false;
+    try {
+      group.add(points);
+      pending = undefined;
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   function dispose() {
     controller.abort();
+    pending?.geometry.dispose();
+    pending?.material.dispose();
+    pending = undefined;
     group.traverse((obj) => {
       if (obj instanceof Mesh || obj instanceof Line || obj instanceof Points) {
         obj.geometry.dispose();
@@ -352,5 +366,19 @@ export function buildScene(slug: string, rows: Glyph[], axis: Axis) {
     for (const mesh of batches) mesh.dispose();
     texture.dispose();
   }
-  return { group, u, slab, stem, arrow, tip, select, trace, dispose, batches, stacks, loadLidar };
+  return {
+    group,
+    u,
+    slab,
+    stem,
+    arrow,
+    tip,
+    select,
+    trace,
+    dispose,
+    batches,
+    stacks,
+    prepareLidar,
+    addLidar,
+  };
 }
