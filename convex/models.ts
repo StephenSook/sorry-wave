@@ -20,6 +20,9 @@ export const MODEL_SLUGS = [
 /** The largest model file the route passes on. The biggest real file is about 1.2 MB. */
 export const MODEL_MAX_BYTES = 8 * 1024 * 1024;
 
+/** How long the route waits for the static site, headers and body together. */
+export const MODEL_FETCH_TIMEOUT_MS = 10_000;
+
 /** The content type for one of the six model files, or null for any other name. */
 export function modelContentType(name: string): string | null {
   for (const slug of MODEL_SLUGS) {
@@ -45,18 +48,30 @@ export const serveModel = httpAction(async (ctx, request): Promise<Response> => 
   const site = process.env.CONVEX_SITE_URL;
   if (!site) return Response.json({ error: "Unavailable" }, { status: 503 });
   const bad = () => Response.json({ error: "Bad gateway" }, { status: 502 });
-  const upstream = await fetch(new URL("/models/" + name, site), { redirect: "error" }).catch(
-    () => null,
-  );
-  if (!upstream || upstream.status !== 200) return bad();
-  // A missing file can come back as the site's HTML page with status 200.
-  const media = (upstream.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
-  if (media === "text/html") return bad();
-  const declared = Number(upstream.headers.get("content-length") ?? "0");
-  if (declared > MODEL_MAX_BYTES) return bad();
-  // Read the whole file so the length sent is the length of the bytes sent, and so a
-  // body larger than any real model is refused rather than passed on.
-  const bytes = await upstream.arrayBuffer().catch(() => null);
+  // A hung read would hold the action until Convex's own limit. Abort it, like speech.ts.
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), MODEL_FETCH_TIMEOUT_MS);
+  const late = () => Response.json({ error: "Gateway timeout" }, { status: 504 });
+  let bytes: ArrayBuffer | null;
+  try {
+    const upstream = await fetch(new URL("/models/" + name, site), {
+      redirect: "error",
+      signal: abort.signal,
+    }).catch(() => null);
+    if (abort.signal.aborted) return late();
+    if (!upstream || upstream.status !== 200) return bad();
+    // A missing file can come back as the site's HTML page with status 200.
+    const media = (upstream.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+    if (media === "text/html") return bad();
+    const declared = Number(upstream.headers.get("content-length") ?? "0");
+    if (declared > MODEL_MAX_BYTES) return bad();
+    // Read the whole file so the length sent is the length of the bytes sent, and so a
+    // body larger than any real model is refused rather than passed on.
+    bytes = await upstream.arrayBuffer().catch(() => null);
+    if (abort.signal.aborted) return late();
+  } finally {
+    clearTimeout(timer);
+  }
   if (!bytes || bytes.byteLength === 0 || bytes.byteLength > MODEL_MAX_BYTES) return bad();
 
   return new Response(bytes, {
