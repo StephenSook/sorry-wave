@@ -238,6 +238,43 @@ async function seed(t: T, slug: Slug, rows: Row[] = ROWS[slug], sha: string = SH
   return { corner, records, finish };
 }
 
+/** A full seed in batches of 500 rows, as scripts/seed.mjs sends them. Returns the finish. */
+async function seedInBatches(t: T, slug: Slug, rows: Row[], sha: string) {
+  await t.mutation(internal.seed.upsertCorner, cornerArgs(slug, sha));
+  for (let at = 0; at < rows.length; at += 500) {
+    await t.mutation(internal.seed.upsertRecords, {
+      slug,
+      snapshotSha256: sha,
+      fileSha256: sha,
+      records: rows.slice(at, at + 500),
+    });
+  }
+  return await t.mutation(internal.seed.finishRecords, {
+    slug,
+    snapshotSha256: sha,
+    sourceKeys: rows.map((r) => r.sourceKey),
+  });
+}
+
+/** A snapshot row as corners.pile shows it, without the _id. */
+function viewOf(row: Row) {
+  const movementKey = movementKeyOf(row.vehicles);
+  return {
+    occurredAt: Date.parse(row.date),
+    x: row.x,
+    y: row.y,
+    collisionType: row.collisionType,
+    vehicles: row.vehicles,
+    ...(movementKey === undefined ? {} : { movementKey }),
+    pedBike: row.pedBike,
+  };
+}
+
+/** Pile records without their _id, for comparing values. */
+function withoutIds<R extends { _id: unknown }>(records: R[] | undefined) {
+  return records?.map(({ _id, ...values }) => (void _id, values));
+}
+
 async function allRecords(t: T) {
   return await t.run(async (ctx) => await ctx.db.query("records").collect());
 }
@@ -669,6 +706,72 @@ describe("seed: a new snapshot is all or nothing", () => {
     const again = await seed(t, slug, CHI_ROWS, NEXT);
     expect(again.corner.change).toBe("unchanged");
     expect(again.finish).toEqual({ removed: 0, revealed: 0, active: 3, corner: "unchanged" });
+  });
+
+  it("keeps every shown record's values until finishRecords, then shows the new ones", async () => {
+    const t = newTest();
+    await seed(t, slug);
+    const pileBefore = await t.query(api.corners.pile, { slug });
+    const liveBefore = await t.query(api.corners.live, { slug });
+
+    // NEXT changes every value a snapshot sets on the first row and adds a row. SYNTHETIC values.
+    const changed: Row = {
+      ...CHI_ROWS[0],
+      date: "2016-01-02T03:04:05Z",
+      x: 20,
+      y: -20,
+      collisionType: "SYNTHETIC",
+      vehicles: [{ leg: "halsted-n", maneuver: "RIGHT", onRed: true }],
+      pedBike: true,
+    };
+    const added: Row = { ...CHI_ROWS[2], sourceKey: "synthetic-added", x: 3, y: 3 };
+    const next = [changed, CHI_ROWS[1], CHI_ROWS[2], added];
+
+    await t.mutation(internal.seed.upsertCorner, cornerArgs(slug, NEXT));
+    const first = await t.mutation(internal.seed.upsertRecords, {
+      slug,
+      snapshotSha256: NEXT,
+      fileSha256: NEXT,
+      records: [changed, added],
+    });
+    expect(first).toEqual({ inserted: 1, updated: 1, unchanged: 0 });
+    // The seed stops here: every shown value, not only every key, is still the old snapshot's.
+    expect((await t.query(api.corners.pile, { slug }))?.records).toEqual(pileBefore?.records);
+    expect(await t.query(api.corners.live, { slug })).toEqual(liveBefore);
+    expect((await cornerRow(t, slug))?.snapshotSha256).toBe(SHA[slug]);
+
+    const rerun = await seed(t, slug, next, NEXT);
+    expect(rerun.records).toEqual({ inserted: 0, updated: 1, unchanged: 3 });
+    expect(rerun.finish).toEqual({ removed: 0, revealed: 1, active: 4, corner: "updated" });
+    const pileAfter = await t.query(api.corners.pile, { slug });
+    expect(pileAfter?.corner.snapshotSha256).toBe(NEXT);
+    expect(withoutIds(pileAfter?.records)).toEqual(
+      next.map(viewOf).sort((a, b) => a.occurredAt - b.occurredAt),
+    );
+    expect((await allRecords(t)).every((r) => r.staged === undefined)).toBe(true);
+  });
+
+  it("finishes the largest corner in one mutation, writing each record at most once", async () => {
+    // As many SYNTHETIC rows as the largest committed snapshot (674 at Atlantic x Flatbush). The
+    // write limit allows each record one write plus the corner's, so a second write fails.
+    const LARGEST = 674;
+    const t = convexTest({
+      schema,
+      modules,
+      transactionLimits: { documentsWritten: LARGEST + 1 },
+    });
+    const rows = (dx: number): Row[] =>
+      Array.from({ length: LARGEST }, (_, i) => ({
+        ...CHI_ROWS[1],
+        sourceKey: `synthetic-size-${i}`,
+        x: i + dx,
+      }));
+    await seedInBatches(t, slug, rows(0), SHA[slug]);
+    // Every value changes, so finishRecords rewrites every record and replaces the corner.
+    const finish = await seedInBatches(t, slug, rows(0.5), NEXT);
+    expect(finish).toEqual({ removed: 0, revealed: 0, active: LARGEST, corner: "updated" });
+    const pile = await t.query(api.corners.pile, { slug });
+    expect(pile?.records.map((r) => r.x).sort((a, b) => a - b)).toEqual(rows(0.5).map((r) => r.x));
   });
 
   it("keeps a new corner's rows off the page until finishRecords", async () => {
