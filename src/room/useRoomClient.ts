@@ -61,8 +61,8 @@ function createRoomClient(
 ) {
   let held: RoomRef | null = null;
   let opening: Promise<RoomRef> | null = null;
-  /** True while something this page pushed (words or an arrow) may still be on the room. */
-  let shared = false;
+  // STOPPED clears words but still leaves an arrow that a decline must remove.
+  let shared: "live" | "stopped" | null = null;
 
   const ensure = (): Promise<RoomRef> => {
     if (held) return Promise.resolve(held);
@@ -94,7 +94,7 @@ function createRoomClient(
 
   const pusher: Pusher = createPusher(async (partial) => {
     if (held === null) return { written: false };
-    shared = true;
+    shared = "live";
     return calls.push({ ...held, ...partial });
   });
 
@@ -105,8 +105,9 @@ function createRoomClient(
    */
   const stop = (reason: StopReason) => {
     pusher.cancel();
-    if (held === null || !shared) return;
-    shared = false;
+    if (held === null || shared === null) return;
+    if (reason === "STOPPED" && shared === "stopped") return;
+    shared = reason === "STOPPED" ? "stopped" : null;
     calls.stop({ ...held, reason }).catch(() => {});
   };
 
@@ -123,7 +124,7 @@ function createRoomClient(
         pusher.cancel();
         const added = await calls.add({ ...ref, ...args });
         // The land replaced whatever was on the room, words cleared.
-        shared = false;
+        shared = null;
         return added;
       } catch (error) {
         const code = refusalCode(error);

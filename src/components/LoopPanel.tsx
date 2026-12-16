@@ -249,12 +249,9 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
       return;
     }
     setStep({ kind: "confirm", told, move, attempt: 0 });
-    // A second screen the person opened sees the arrow; the words wait for the save.
-    if (!screen) return;
-    void client.ensure().then(
-      () => client.pusher.push(claim(told.engine, told.movement.movement, move.fromLeg)),
-      () => {},
-    );
+    // Never queue a draft behind a room open. It could outlive Don't save.
+    if (screen && client.room)
+      client.pusher.push(claim(told.engine, told.movement.movement, move.fromLeg));
   };
 
   const place = async (told: Told) => {
@@ -330,6 +327,14 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
       return;
     }
     toConfirm({ engine: "tap", heard, movement }, move);
+  };
+
+  const replaceDraft = () => {
+    talk.current?.stopVoice();
+    client.stop("CANCELLED");
+    waiting.current = null;
+    if (!kernel) void retry();
+    setLine(null);
   };
 
   const playReplay = async () => {
@@ -554,11 +559,7 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
                 type="button"
                 disabled={saving || !legs?.length}
                 onClick={() => {
-                  // Another way in: the microphone and the paid stream stop first.
-                  talk.current?.stopVoice();
-                  waiting.current = null;
-                  if (!kernel) void retry();
-                  setLine(null);
+                  replaceDraft();
                   setStep({ kind: "tap-leg" });
                 }}
                 className={TEXT_BUTTON}
@@ -570,9 +571,7 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
                   type="button"
                   disabled={saving}
                   onClick={() => {
-                    talk.current?.stopVoice();
-                    waiting.current = null;
-                    if (!kernel) void retry();
+                    replaceDraft();
                     void playReplay();
                   }}
                   className={TEXT_BUTTON}

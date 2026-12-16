@@ -14,6 +14,7 @@ import { CORNER_LEXICONS } from "../../convex/parse/corners";
 import { parseFinal } from "../../convex/parse/grammar";
 import { SorryKernel } from "../kernel/api";
 import { PUSH_EVERY_MS } from "../room/pusher";
+import * as replay from "../speech/replay";
 import type { StartSpeech } from "../speech/stream";
 import { fakeVoice, OK_MINT, turnOf, type FakeVoice } from "../test/speechFakes";
 import { ConnectedApp } from "../App";
@@ -464,6 +465,47 @@ describe("CornerLoop: switching input", () => {
 });
 
 describe("CornerLoop: the second screen", () => {
+  it("drops a declined arrow while the room is still opening", async () => {
+    const { tab } = stubTab();
+    let finish!: () => void;
+    const opening = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    handlers["rooms:open"].mockImplementationOnce(async () => {
+      await opening;
+      return { roomId: "room1", expiresAt: Date.now() + 864e5 };
+    });
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    fireEvent.click(screen.getByRole("button", { name: "Open a second screen" }));
+    await waitFor(() => expect(handlers["rooms:open"]).toHaveBeenCalledOnce());
+    await typeIt(SENTENCE);
+    fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Don't save" }));
+    await act(async () => finish());
+    await waitFor(() => expect(tab.location.href).toContain("/r/room1"));
+    expect(handlers["rooms:pushPartial"]).not.toHaveBeenCalled();
+  });
+
+  it.each(["Tap it", "Play a real account"])(
+    "clears the shared draft when %s replaces it",
+    async (name) => {
+      stubTab();
+      vi.spyOn(replay, "hasReplay").mockReturnValue(true);
+      render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+      await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+      fireEvent.click(screen.getByRole("button", { name: "Open a second screen" }));
+      await screen.findByRole("link", { name: "Open a second screen" });
+      await typeIt(SENTENCE);
+      fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
+      await waitFor(() => expect(handlers["rooms:pushPartial"]).toHaveBeenCalledOnce());
+      await act(async () => fireEvent.click(screen.getByRole("button", { name })));
+      expect(handlers["rooms:stop"]).toHaveBeenCalledWith(
+        expect.objectContaining({ reason: "CANCELLED", roomId: "room1" }),
+      );
+    },
+  );
+
   it("opens a room and mints once but sends no voice words if sharing starts mid session", async () => {
     const voice = fakeVoice();
     fakeSpeech.voice = voice;
