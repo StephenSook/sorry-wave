@@ -1,6 +1,14 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test as setup } from "@playwright/test";
@@ -45,47 +53,51 @@ setup("seed the local backend for e2e", async () => {
   setGeorgiaRowsPublic(false);
 
   const dir = mkdtempSync(join(tmpdir(), "sorry-wave-e2e-"));
-  const data = join(dir, "data");
-  const privateDir = join(dir, "private");
-  mkdirSync(join(data, "corners"), { recursive: true });
-  for (const file of CORNER_FILES) {
-    const slug = file.slice(0, -".json".length);
-    cpSync(join(ROOT, "data/corners", file), join(data, "corners", file));
-    if (slug !== GA) {
-      cpSync(join(ROOT, "data/snapshots", slug), join(data, "snapshots", slug), {
-        recursive: true,
-      });
+  try {
+    const data = join(dir, "data");
+    const privateDir = join(dir, "private");
+    mkdirSync(join(data, "corners"), { recursive: true });
+    for (const file of CORNER_FILES) {
+      const slug = file.slice(0, -".json".length);
+      cpSync(join(ROOT, "data/corners", file), join(data, "corners", file));
+      if (slug !== GA) {
+        cpSync(join(ROOT, "data/snapshots", slug), join(data, "snapshots", slug), {
+          recursive: true,
+        });
+      }
     }
+
+    const rows = Buffer.from(JSON.stringify(syntheticGeorgiaRows()));
+    mkdirSync(join(privateDir, "baked", GA), { recursive: true });
+    writeFileSync(join(privateDir, "baked", GA, "records.json"), rows);
+    const manifest = {
+      source: "SYNTHETIC TEST DATA for the e2e suite. Not real crashes.",
+      center_name: "Chastain Rd x Frey Rd, Kennesaw, GA",
+      radius_m: 40,
+      window_start: "2025-01-01",
+      window_end: "2025-12-28",
+      retrieved_at: "2026-01-02T00:00:00Z",
+      row_count: 24,
+      flagged_count: 0,
+      missing_coords_count: 0,
+      sha256: createHash("sha256").update(rows).digest("hex"),
+      records_in_repo: false,
+    };
+    const realManifest = JSON.parse(
+      readFileSync(join(ROOT, "data/snapshots", GA, "manifest.json"), "utf8"),
+    );
+    mkdirSync(join(data, "snapshots", GA), { recursive: true });
+    writeFileSync(
+      join(data, "snapshots", GA, "manifest.json"),
+      JSON.stringify({ ...realManifest, ...manifest }),
+    );
+
+    execFileSync("node", ["scripts/seed.mjs", "--data-dir", data, "--private-dir", privateDir], {
+      cwd: ROOT,
+      env: localConvexEnv(),
+      stdio: "inherit",
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
-
-  const rows = Buffer.from(JSON.stringify(syntheticGeorgiaRows()));
-  mkdirSync(join(privateDir, "baked", GA), { recursive: true });
-  writeFileSync(join(privateDir, "baked", GA, "records.json"), rows);
-  const manifest = {
-    source: "SYNTHETIC TEST DATA for the e2e suite. Not real crashes.",
-    center_name: "Chastain Rd x Frey Rd, Kennesaw, GA",
-    radius_m: 40,
-    window_start: "2025-01-01",
-    window_end: "2025-12-28",
-    retrieved_at: "2026-01-02T00:00:00Z",
-    row_count: 24,
-    flagged_count: 0,
-    missing_coords_count: 0,
-    sha256: createHash("sha256").update(rows).digest("hex"),
-    records_in_repo: false,
-  };
-  const realManifest = JSON.parse(
-    readFileSync(join(ROOT, "data/snapshots", GA, "manifest.json"), "utf8"),
-  );
-  mkdirSync(join(data, "snapshots", GA), { recursive: true });
-  writeFileSync(
-    join(data, "snapshots", GA, "manifest.json"),
-    JSON.stringify({ ...realManifest, ...manifest }),
-  );
-
-  execFileSync("node", ["scripts/seed.mjs", "--data-dir", data, "--private-dir", privateDir], {
-    cwd: ROOT,
-    env: localConvexEnv(),
-    stdio: "inherit",
-  });
 });
