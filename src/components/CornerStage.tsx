@@ -45,7 +45,7 @@ function useGeometry(corner: CornerSlug): CornerGeometry | "failed" | undefined 
 
 /**
  * The corner drawing: the real streets of the corner (from its static road file) with every
- * crash on file drawn where it happened (from corners.pile), and beside it the count and the
+ * crash on file drawn where the record places it (from corners.pile), and beside it the count and the
  * credit for the data. `pile` and `live` are undefined while their queries load; a null pile
  * means the backend has no records for this corner.
  */
