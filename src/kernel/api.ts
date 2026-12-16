@@ -41,6 +41,26 @@ export interface KernelRecord {
   flags: number;
 }
 
+// The kernel's integer parameters are i32 and u32. JS-to-wasm conversion turns NaN into 0
+// and wraps everything else modulo 2^32, so a bad argument would quietly become a real leg,
+// turn or key. Every integer argument is checked here first, and a refused call returns the
+// method's documented sentinel without calling the kernel.
+
+/** An integer leg index the kernel can hold. */
+function isLeg(i: number): boolean {
+  return Number.isInteger(i) && i >= 0 && i < MAX_LEGS;
+}
+
+/** One of the four `TURN` values. */
+function isTurn(t: number): boolean {
+  return Number.isInteger(t) && t >= 0 && t <= TURN.U_TURN;
+}
+
+/** A movement key `movementKey` can return: `fromLeg << 8 | turn`, fromLeg 0 to 255. */
+function isKey(key: number): boolean {
+  return Number.isInteger(key) && key >= 0 && key <= 0xffff && (key & 0xff) <= TURN.U_TURN;
+}
+
 /** Whether the record's integer fields fit the 12-byte layout without wrapping. */
 function recordFits(r: KernelRecord): boolean {
   return (
@@ -188,23 +208,39 @@ export class SorryKernel {
     return this.#e.sw_leg_for_heading(headingDeg);
   }
 
-  /** A `TURN` value, or `TURN_INVALID`. */
+  /** A `TURN` value, or `TURN_INVALID` for a leg that is not a loaded integer index. */
   classifyTurn(fromLeg: number, toLeg: number): number {
+    if (!isLeg(fromLeg) || !isLeg(toLeg)) return TURN_INVALID;
     return this.#e.sw_classify_turn(fromLeg, toLeg) >>> 0;
   }
 
-  /** Exit leg for a turn from `fromLeg`, or `UNPLACED` when the corner has no such exit. */
+  /**
+   * Exit leg for a turn from `fromLeg`, or `UNPLACED` when the corner has no such exit, or
+   * when `fromLeg` is not an integer leg index or `turn` is not one of the four `TURN` values.
+   */
   snapMovement(fromLeg: number, turn: number): number {
+    if (!isLeg(fromLeg) || !isTurn(turn)) return UNPLACED;
     return this.#e.sw_snap_movement(fromLeg, turn);
   }
 
-  /** `fromLeg << 8 | turn`, or `KEY_INVALID`. */
+  /** `fromLeg << 8 | turn`, or `KEY_INVALID` unless fromLeg is an integer 0 to 255 and
+   * `turn` one of the four `TURN` values. */
   movementKey(fromLeg: number, turn: number): number {
+    if (!Number.isInteger(fromLeg) || fromLeg < 0 || fromLeg > 0xff || !isTurn(turn)) {
+      return KEY_INVALID;
+    }
     return this.#e.sw_movement_key(fromLeg, turn) >>> 0;
   }
 
-  /** Arrow path as interleaved x, y pairs. Empty when the kernel refuses the input. */
+  /**
+   * Arrow path as interleaved x, y pairs. Empty when the kernel refuses the input, and when
+   * a leg is not an integer index or `nPts` is not an integer from 2 to what the buffer holds.
+   */
   arcPath(fromLeg: number, toLeg: number, laneOffsetM: number, nPts: number): Float32Array {
+    const maxPts = Math.floor(this.bufferBytes / 8);
+    if (!isLeg(fromLeg) || !isLeg(toLeg) || !Number.isInteger(nPts) || nPts < 2 || nPts > maxPts) {
+      return new Float32Array(0);
+    }
     return this.#readF32Pairs(this.#e.sw_arc_path(fromLeg, toLeg, laneOffsetM, nPts) >>> 0);
   }
 
@@ -233,17 +269,23 @@ export class SorryKernel {
     return this.#readU32s(this.#e.sw_within_radius(x, y, rM) >>> 0);
   }
 
+  /** Loaded records with this movement key. 0 for a value `movementKey` cannot return. */
   countSameMovement(key: number): number {
+    if (!isKey(key)) return 0;
     return this.#e.sw_count_same_movement(key) >>> 0;
   }
 
-  /** Indices of loaded records with this movement key, in load order. */
+  /** Indices of loaded records with this movement key, in load order. Empty for a value
+   * `movementKey` cannot return. */
   matchSameMovement(key: number): Uint32Array {
+    if (!isKey(key)) return new Uint32Array(0);
     return this.#readU32s(this.#e.sw_match_same_movement(key) >>> 0);
   }
 
-  /** One pile position (x, y pair) per record with this key, in load order. */
+  /** One pile position (x, y pair) per record with this key, in load order. Empty for a
+   * value `movementKey` cannot return. */
   pileLayout(key: number, spacingM: number): Float32Array {
+    if (!isKey(key)) return new Float32Array(0);
     return this.#readF32Pairs(this.#e.sw_pile_layout(key, spacingM) >>> 0);
   }
 }

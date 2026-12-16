@@ -192,6 +192,38 @@ describe("known answers", () => {
     ).toBe(2);
   });
 
+  it("refuses integer arguments that would wrap when passed to the kernel", async () => {
+    const k = await freshKernel();
+    runFixture(k); // loads records for the key checks, then legs are replaced below
+    k.loadLegs([0, 90, 180, 270]);
+    // JS-to-wasm conversion turns NaN into 0 and wraps 2^32 + 3 to 3, so each of these
+    // used to reach a real leg, turn or key.
+    expect(k.classifyTurn(Number.NaN, 0)).toBe(TURN_INVALID);
+    expect(k.classifyTurn(0, 2 ** 32)).toBe(TURN_INVALID);
+    expect(k.classifyTurn(0.5, 1)).toBe(TURN_INVALID);
+    expect(k.snapMovement(Number.NaN, TURN.U_TURN)).toBe(UNPLACED);
+    expect(k.snapMovement(2, 2 ** 32 + TURN.STRAIGHT)).toBe(UNPLACED);
+    expect(k.snapMovement(2, 0.5)).toBe(UNPLACED);
+    expect(k.movementKey(2, Number.NaN)).toBe(KEY_INVALID);
+    expect(k.movementKey(2 ** 32 + 2, TURN.LEFT)).toBe(KEY_INVALID);
+    expect(k.movementKey(2.5, TURN.LEFT)).toBe(KEY_INVALID);
+    expect(k.arcPath(2, 1, 2, 4_294_967_299)).toHaveLength(0);
+    expect(k.arcPath(2, 1, 2, 3.5)).toHaveLength(0);
+    expect(k.arcPath(Number.NaN, 1, 2, 3)).toHaveLength(0);
+    const key = k.movementKey(0, TURN.STRAIGHT);
+    expect(k.countSameMovement(key)).toBeGreaterThan(0);
+    for (const wraps of [key + 2 ** 32, key + 0.5, Number.NaN, -1, 0x1_0000]) {
+      expect(k.countSameMovement(wraps), String(wraps)).toBe(0);
+      expect(k.matchSameMovement(wraps), String(wraps)).toHaveLength(0);
+      expect(k.pileLayout(wraps, 1.5), String(wraps)).toHaveLength(0);
+    }
+    // The same calls with in-range integers still answer.
+    expect(k.classifyTurn(2, 0)).toBe(TURN.STRAIGHT);
+    expect(k.snapMovement(2, TURN.STRAIGHT)).toBe(0);
+    expect(k.arcPath(2, 1, 2, 3)).toHaveLength(6);
+    expect(k.matchSameMovement(key).length).toBe(k.countSameMovement(key));
+  });
+
   it("packs movement keys as fromLeg << 8 | turn", async () => {
     const k = await freshKernel();
     expect(k.movementKey(3, TURN.RIGHT)).toBe(0x302);
