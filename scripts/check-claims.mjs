@@ -181,6 +181,14 @@ const VENDOR_EXCEPTIONS = [
     phrase: "- Hedra: nothing in the product is generated media.",
     reason: NOT_USED_REASON,
   },
+  {
+    file: "docs/FACTS.md",
+    name: "WorkOS",
+    phrase: "**WorkOS files**: 0 (MEASURED)",
+    reason:
+      "the generated fact sheet reports a measured count of 0 shipped files that call WorkOS;" +
+      " it says the code does not use it, and the phrase changes when that count does",
+  },
   ...["ElevenLabs", "Cartesia", "Deepgram"].map((name) => ({
     file: "hackathon.md",
     name,
