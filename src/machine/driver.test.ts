@@ -70,6 +70,7 @@ function setup(rows: Glyph[] = [], slug = "chi-halsted-roosevelt") {
   const axis = { start: Date.UTC(2020, 0), end: Date.UTC(2022, 0) };
   const controls = {
     onLidarLoaded: vi.fn(),
+    onLidarRemoved: vi.fn(),
     handle: document.createElement("div"),
     rail: document.createElement("div"),
     range: document.createElement("input"),
@@ -168,6 +169,77 @@ function idleScan() {
   const prepared = new Promise((resolve) => setTimeout(resolve, 0));
   return { ...view, request, runIdle, points, prepared };
 }
+
+async function timedScan() {
+  const view = idleScan();
+  window.dispatchEvent(new KeyboardEvent("keydown"));
+  await view.prepared;
+  view.runIdle();
+  const layer = view.points() as Points;
+  expect(layer).toBeInstanceOf(Points);
+  const geometryDisposed = vi.spyOn(layer.geometry, "dispose");
+  const materialDisposed = vi.spyOn(layer.material as ShaderMaterial, "dispose");
+  let now = 0;
+  const timer = vi.spyOn(performance, "now").mockImplementation(() => now);
+  function draw(cost: number) {
+    now += 1000; // Idle time between frames is outside gl.render.
+    view.gl.render.mockImplementationOnce(() => {
+      now += cost;
+    });
+    view.frame();
+  }
+  view.invalidate.mockClear();
+  return { ...view, draw, timer, geometryDisposed, materialDisposed };
+}
+
+it("drops a slow scan and hides its credit once after the fourth draw", async () => {
+  const scan = await timedScan();
+  const { api, draw, controls, points, invalidate } = scan;
+  try {
+    for (const ms of [32, 2, 40]) draw(ms);
+    expect(points()).toBeInstanceOf(Points);
+    expect(controls.onLidarLoaded).toHaveBeenCalledOnce();
+    draw(17); // Median (17 + 32) / 2 = 24.5 ms.
+    expect(points()).toBeUndefined();
+    expect(invalidate).toHaveBeenCalledTimes(4); // Includes a clean draw of the road.
+    window.dispatchEvent(new PointerEvent("pointerup"));
+    scan.runIdle();
+    draw(50);
+    expect(scan.fetchScan).toHaveBeenCalledOnce();
+    expect(scan.request).toHaveBeenCalledOnce();
+    expect(controls.onLidarRemoved).toHaveBeenCalledOnce();
+  } finally {
+    api.dispose();
+  }
+  expect(scan.geometryDisposed).toHaveBeenCalledOnce();
+  expect(scan.materialDisposed).toHaveBeenCalledOnce();
+});
+
+it("keeps a fast scan at a 24 ms median and stops timing after four draws", async () => {
+  const { api, draw, timer, controls, points, invalidate } = await timedScan();
+  try {
+    for (const ms of [600, 18, 30, 4, 80, 80, 80, 80]) draw(ms);
+    expect(timer).toHaveBeenCalledTimes(8);
+    expect(invalidate).toHaveBeenCalledTimes(3);
+    expect(points()).toBeInstanceOf(Points);
+    expect(controls.onLidarLoaded).toHaveBeenCalledOnce();
+    expect(controls.onLidarRemoved).not.toHaveBeenCalled();
+  } finally {
+    api.dispose();
+  }
+});
+
+it("ignores queued frames after disposal mid-measurement", async () => {
+  const { api, draw, gl, controls, geometryDisposed, materialDisposed } = await timedScan();
+  draw(50);
+  api.dispose();
+  gl.render.mockClear();
+  for (const ms of [50, 50, 50]) draw(ms);
+  expect(gl.render).not.toHaveBeenCalled();
+  expect(controls.onLidarRemoved).not.toHaveBeenCalled();
+  expect(geometryDisposed).toHaveBeenCalledOnce();
+  expect(materialDisposed).toHaveBeenCalledOnce();
+});
 
 it("holds the scan through the intro and every page pointer until idle after release", async () => {
   const { api, canvas, runIdle, points, prepared, request } = idleScan();

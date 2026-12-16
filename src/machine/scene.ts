@@ -324,8 +324,8 @@ export function buildScene(slug: string, rows: Glyph[], axis: Axis) {
   }
 
   const controller = new AbortController();
-  // Until attachment, group.traverse cannot see these resources for disposal.
-  let pending: ReturnType<typeof lidarLayer>;
+  // Own the scan from preparation through attachment so it can be released early.
+  let layer: ReturnType<typeof lidarLayer>;
   async function prepareLidar(): Promise<Points | undefined> {
     const { signal } = controller;
     try {
@@ -333,8 +333,8 @@ export function buildScene(slug: string, rows: Glyph[], axis: Axis) {
       if (!response.ok || signal.aborted) return;
       const buf = await response.arrayBuffer();
       if (signal.aborted) return;
-      pending = lidarLayer(buf, radius_m, u);
-      return pending;
+      layer = lidarLayer(buf, radius_m, u);
+      return layer;
     } catch {
       // Decoration only. The road texture is already visible.
       return;
@@ -342,21 +342,26 @@ export function buildScene(slug: string, rows: Glyph[], axis: Axis) {
   }
 
   function addLidar(points: Points) {
-    if (controller.signal.aborted || points !== pending) return false;
+    if (controller.signal.aborted || points !== layer || points.parent) return false;
     try {
       group.add(points);
-      pending = undefined;
       return true;
     } catch {
       return false;
     }
   }
 
+  function removeLidar() {
+    if (!layer) return;
+    layer.removeFromParent();
+    layer.geometry.dispose();
+    layer.material.dispose();
+    layer = undefined;
+  }
+
   function dispose() {
     controller.abort();
-    pending?.geometry.dispose();
-    pending?.material.dispose();
-    pending = undefined;
+    removeLidar();
     group.traverse((obj) => {
       if (obj instanceof Mesh || obj instanceof Line || obj instanceof Points) {
         obj.geometry.dispose();
@@ -380,5 +385,6 @@ export function buildScene(slug: string, rows: Glyph[], axis: Axis) {
     stacks,
     prepareLidar,
     addLidar,
+    removeLidar,
   };
 }

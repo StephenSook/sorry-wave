@@ -28,6 +28,7 @@ export type Controls = {
   labels: HTMLDivElement;
   readout: HTMLSpanElement | null;
   onLidarLoaded: () => void;
+  onLidarRemoved: () => void;
 };
 
 export function driver(
@@ -79,6 +80,7 @@ export function driver(
   const tweenTargets = [canvas, story, clock, pose, u.uBlend, u.uPulse];
   const pointers = new Set<number>();
   let lidar: Points | undefined;
+  let lidarDrawTimes: number[] | undefined;
   let cancelIdle: (() => void) | undefined;
   function press(event: PointerEvent) {
     pointers.add(event.pointerId);
@@ -129,8 +131,22 @@ export function driver(
       return;
     }
     if (!view.addLidar(points)) return;
+    lidarDrawTimes = [];
     repaint();
     controls.onLidarLoaded();
+  }
+
+  function recordLidarDraw(times: number[], elapsed: number) {
+    times.push(elapsed);
+    // This view renders on demand. Finish sampling before the next interaction.
+    if (times.length < 4) return repaint();
+    lidarDrawTimes = undefined;
+    times.sort((a, b) => a - b);
+    if ((times[1] + times[2]) / 2 > 24) {
+      view.removeLidar();
+      repaint();
+      controls.onLidarRemoved();
+    }
   }
 
   let skipped = false;
@@ -385,7 +401,7 @@ export function driver(
   });
 
   function frame(width: number, height: number) {
-    if (!(camera instanceof OrthographicCamera)) return;
+    if (disposed || !(camera instanceof OrthographicCamera)) return;
     const span = fit(camera, width, height, pose.tilt, target, pose.pan);
     u.uZoom.value = camera.zoom;
     u.uPixelRatio.value = gl.getPixelRatio();
@@ -432,7 +448,9 @@ export function driver(
     stem.material.opacity = story.lift;
     tip.material.opacity = arrow.material.opacity = story.opacity;
     glyphCalls = 0;
+    const startDraw = lidarDrawTimes ? performance.now() : 0;
     gl.render(scene, camera);
+    if (lidarDrawTimes) recordLidarDraw(lidarDrawTimes, performance.now() - startDraw);
     canvas.dataset.frames = String(++frames);
     canvas.dataset.calls = String(gl.info.render.calls);
     canvas.dataset.glyphCalls = String(glyphCalls);
@@ -459,6 +477,7 @@ export function driver(
     disposed = true;
     cancelIdle?.();
     lidar = undefined;
+    lidarDrawTimes = undefined;
     stopTracking();
     stop();
     window.removeEventListener("pointerdown", stopIntro, true);

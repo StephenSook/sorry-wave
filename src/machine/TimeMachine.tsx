@@ -48,6 +48,7 @@ function Scene({
       readout: container.querySelector("[data-readout]"),
       range: container.querySelector("input")!,
       onLidarLoaded: () => setLidarCorner(corner),
+      onLidarRemoved: () => setLidarCorner(undefined),
     });
     controllerRef.current = api;
     const canvas = get().gl.domElement;
