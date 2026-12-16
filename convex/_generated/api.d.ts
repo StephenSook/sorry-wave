@@ -9,6 +9,8 @@
  */
 
 import type * as accounts from "../accounts.js";
+import type * as clerk from "../clerk.js";
+import type * as clerkData from "../clerkData.js";
 import type * as corners from "../corners.js";
 import type * as crons from "../crons.js";
 import type * as health from "../health.js";
@@ -16,14 +18,17 @@ import type * as http from "../http.js";
 import type * as kernel from "../kernel.js";
 import type * as limits from "../limits.js";
 import type * as localDate from "../localDate.js";
+import type * as models from "../models.js";
 import type * as parse_corners from "../parse/corners.js";
 import type * as parse_grammar from "../parse/grammar.js";
 import type * as parse_keyterms from "../parse/keyterms.js";
 import type * as parse_lexicon from "../parse/lexicon.js";
 import type * as parse_scrub from "../parse/scrub.js";
+import type * as parse_wilson from "../parse/wilson.js";
 import type * as proof from "../proof.js";
 import type * as rooms from "../rooms.js";
 import type * as seed from "../seed.js";
+import type * as sentryCron from "../sentryCron.js";
 import type * as speech from "../speech.js";
 import type * as timings from "../timings.js";
 
@@ -35,6 +40,8 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   accounts: typeof accounts;
+  clerk: typeof clerk;
+  clerkData: typeof clerkData;
   corners: typeof corners;
   crons: typeof crons;
   health: typeof health;
@@ -42,14 +49,17 @@ declare const fullApi: ApiFromModules<{
   kernel: typeof kernel;
   limits: typeof limits;
   localDate: typeof localDate;
+  models: typeof models;
   "parse/corners": typeof parse_corners;
   "parse/grammar": typeof parse_grammar;
   "parse/keyterms": typeof parse_keyterms;
   "parse/lexicon": typeof parse_lexicon;
   "parse/scrub": typeof parse_scrub;
+  "parse/wilson": typeof parse_wilson;
   proof: typeof proof;
   rooms: typeof rooms;
   seed: typeof seed;
+  sentryCron: typeof sentryCron;
   speech: typeof speech;
   timings: typeof timings;
 }>;

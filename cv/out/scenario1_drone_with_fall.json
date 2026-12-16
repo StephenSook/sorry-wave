@@ -1,0 +1,130 @@
+{
+  "clip": {
+    "doi": "10.5281/zenodo.18375218",
+    "url": "https://zenodo.org/records/18375218/files/Dataset_Multi-perspective%20Traffic%20Video%20Recording.zip?download=1",
+    "member": "Dataset_Multi-perspective Traffic Video Recording/Scenario 1/Drone/Drone_1_with_fall.MP4",
+    "bytes": 867674362,
+    "sha256": "a58b8ed2c757497314bc4b75b877e8c9e32819f237dd87690e2fb4ddb548d378",
+    "credit": "Staged crossing, Universidad de Murcia, CC BY 4.0. Not our corner."
+  },
+  "frozen_commit": "f4a4b24f7343775016551802e3692e100431ca0b",
+  "model": "PekingU/rtdetr_r50vd_coco_o365",
+  "revision": "457857cec8ac28ddede40ecee9eed2beca321af8",
+  "sample_hz": 10,
+  "crop_xyxy": [468, 110, 724, 366],
+  "crossing_xy": [
+    [562, 236],
+    [650, 236],
+    [644, 258],
+    [552, 258]
+  ],
+  "cell_px": 20,
+  "metres_per_pixel": "NOT VERIFIED",
+  "device": "cpu",
+  "sample_count": 1153,
+  "track_counts": {
+    "person": 100,
+    "car": 39
+  },
+  "interactions": [
+    {
+      "person_id": 27,
+      "car_id": 12,
+      "cell": [30, 12],
+      "pet_seconds": 8.3,
+      "label": "other",
+      "pedestrian_entry_tick": 582,
+      "pedestrian_entry_frame": 3489,
+      "pedestrian_exit_tick": 598,
+      "pedestrian_exit_frame": 3585,
+      "vehicle_entry_tick": 681,
+      "vehicle_entry_frame": 4082,
+      "vehicle_exit_tick": 688,
+      "vehicle_exit_frame": 4124
+    },
+    {
+      "person_id": 31,
+      "car_id": 12,
+      "cell": [30, 12],
+      "pet_seconds": 2.6,
+      "label": "other",
+      "pedestrian_entry_tick": 641,
+      "pedestrian_entry_frame": 3843,
+      "pedestrian_exit_tick": 655,
+      "pedestrian_exit_frame": 3927,
+      "vehicle_entry_tick": 681,
+      "vehicle_entry_frame": 4082,
+      "vehicle_exit_tick": 688,
+      "vehicle_exit_frame": 4124
+    },
+    {
+      "person_id": 33,
+      "car_id": 12,
+      "cell": [29, 12],
+      "pet_seconds": 12.1,
+      "label": "other",
+      "pedestrian_entry_tick": 548,
+      "pedestrian_entry_frame": 3285,
+      "pedestrian_exit_tick": 567,
+      "pedestrian_exit_frame": 3399,
+      "vehicle_entry_tick": 688,
+      "vehicle_entry_frame": 4124,
+      "vehicle_exit_tick": 698,
+      "vehicle_exit_frame": 4184
+    },
+    {
+      "person_id": 36,
+      "car_id": 12,
+      "cell": [30, 12],
+      "pet_seconds": 12.8,
+      "label": "other",
+      "pedestrian_entry_tick": 534,
+      "pedestrian_entry_frame": 3201,
+      "pedestrian_exit_tick": 553,
+      "pedestrian_exit_frame": 3315,
+      "vehicle_entry_tick": 681,
+      "vehicle_entry_frame": 4082,
+      "vehicle_exit_tick": 688,
+      "vehicle_exit_frame": 4124
+    },
+    {
+      "person_id": 42,
+      "car_id": 12,
+      "cell": [30, 12],
+      "pet_seconds": 5.7,
+      "label": "other",
+      "pedestrian_entry_tick": 610,
+      "pedestrian_entry_frame": 3657,
+      "pedestrian_exit_tick": 624,
+      "pedestrian_exit_frame": 3741,
+      "vehicle_entry_tick": 681,
+      "vehicle_entry_frame": 4082,
+      "vehicle_exit_tick": 688,
+      "vehicle_exit_frame": 4124
+    },
+    {
+      "person_id": 47,
+      "car_id": 12,
+      "cell": [30, 11],
+      "pet_seconds": 5.8,
+      "label": "other",
+      "pedestrian_entry_tick": 610,
+      "pedestrian_entry_frame": 3657,
+      "pedestrian_exit_tick": 618,
+      "pedestrian_exit_frame": 3705,
+      "vehicle_entry_tick": 676,
+      "vehicle_entry_frame": 4052,
+      "vehicle_exit_tick": 681,
+      "vehicle_exit_frame": 4082
+    }
+  ],
+  "excluded": [],
+  "under_2s": {
+    "count": 0,
+    "total": 6,
+    "share": 0.0,
+    "wilson_95": [0.0, 0.3903430336530645]
+  },
+  "wall_seconds": 306.03,
+  "still_frames": {}
+}

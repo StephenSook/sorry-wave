@@ -1,0 +1,5 @@
+<resources>
+    <string name="shortcut_tell_short">Tell it</string>
+    <string name="shortcut_tell_long">Tell what happened</string>
+    <string name="shortcut_corner">Open a corner</string>
+</resources>

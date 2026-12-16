@@ -1,15 +1,16 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { ConnectedApp } from "../../App";
 import { api } from "../../../convex/_generated/api";
 import { getFunctionName, type FunctionReturnType } from "convex/server";
+import result from "../../../data/evals/setB/result.json";
 import manifest from "../../../data/snapshots/chi-halsted-roosevelt/manifest.json";
 import { KERNEL_SHA256 } from "../../kernel/artifact";
 import { ALLOWED } from "../../telemetry";
-import { ProofPage } from "./ProofPage";
+import { ProofPage, VoiceSpend } from "./ProofPage";
 
-const { useQuery } = vi.hoisted(() => ({ useQuery: vi.fn() }));
-vi.mock("convex/react", () => ({ useQuery }));
+const { useQuery, demo } = vi.hoisted(() => ({ useQuery: vi.fn(), demo: vi.fn() }));
+vi.mock("convex/react", () => ({ useQuery, useAction: () => demo }));
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -45,7 +46,13 @@ it("renders the live proof query and copyable API commands at /proof", () => {
   window.history.replaceState(null, "", "/proof");
   useQuery.mockImplementation((ref) => {
     const name = getFunctionName(ref);
-    return name === "proof:summary" ? summary : name === "timings:p50" ? timings : { ok: true };
+    return name === "proof:summary"
+      ? summary
+      : name === "timings:p50"
+        ? timings
+        : name === "clerkData:recent"
+          ? undefined
+          : { ok: true };
   });
   render(<ConnectedApp />);
   const queried = useQuery.mock.calls.map(([ref]) => getFunctionName(ref));
@@ -87,20 +94,27 @@ it("distinguishes a failed parity check from no check and no snapshots", () => {
   expect(screen.getByText("Not checked")).toBeVisible();
 });
 
-it("shows each step's median from visitors' browsers, and says when a step has no samples", () => {
+it("lists only steps with samples, each with its median from visitors' browsers", () => {
   const view = render(<ProofPage summary={summary} timings={timings} />);
   const speed = screen.getByRole("list", { name: "Speed" });
   // Live readings: the proof spec's documented-numbers check leaves this list out.
   expect(speed).toHaveAttribute("data-live");
-  expect(within(speed).getAllByRole("listitem")).toHaveLength(ALLOWED.timings.length);
+  expect(within(speed).getAllByRole("listitem")).toHaveLength(1);
   expect(within(speed).getByText("First words on screen").closest("li")).toHaveTextContent(
     "First words on screen412 msmedian of 37",
   );
-  expect(within(speed).getAllByText("No samples yet")).toHaveLength(ALLOWED.timings.length - 1);
+  expect(screen.queryByText("No tellings measured yet.")).toBeNull();
   expect(screen.getByText(/measured in visitors' own browsers/i)).toHaveTextContent(/Sentry/);
-  // While the query loads, no step claims to have no samples.
+  // While the query loads, nothing claims there are no samples.
   view.rerender(<ProofPage summary={summary} timings={undefined} />);
-  expect(screen.queryByText("No samples yet")).toBeNull();
+  expect(screen.queryByText("No tellings measured yet.")).toBeNull();
+});
+
+it("says in one line when no telling has been measured", () => {
+  const empty = ALLOWED.timings.map((name) => ({ name, n: 0, p50: null }));
+  render(<ProofPage summary={summary} timings={empty} />);
+  expect(screen.getByText("No tellings measured yet.")).toHaveAttribute("data-live");
+  expect(screen.queryByRole("list", { name: "Speed" })).toBeNull();
 });
 
 it("shows a step with one sample as one try, never as a median", () => {
@@ -113,4 +127,109 @@ it("shows a step with one sample as one try, never as a median", () => {
   const row = within(speed).getByText("Whole telling").closest("li");
   expect(row).toHaveTextContent("Whole telling2480 msfrom 1 try");
   expect(speed).not.toHaveTextContent(/median of 1\b/);
+});
+
+it("shows the pinned set B score, interval, label status and missing set A", () => {
+  render(<ProofPage summary={summary} />);
+  const section = screen.getByRole("region", { name: "Drawn right" });
+  expect(section).toHaveTextContent(
+    `Drawn right ${result.right} of ${result.n} real comments (${result.confidence}% interval ${(result.lo * 100).toFixed(1)}% to ${(result.hi * 100).toFixed(1)}%), set B, ${result.labelStatus}.`,
+  );
+  expect(section).toHaveTextContent(`sha256 ${result.sha256}`);
+  expect(within(section).getByRole("link", { name: "set B" })).toHaveAttribute(
+    "href",
+    "https://github.com/StephenSook/sorry-wave/blob/main/data/evals/setB/items.jsonl",
+  );
+  expect(section).toHaveTextContent(
+    "Set A (NHTSA CISS) dropped: its public crash files carry no narratives.",
+  );
+});
+
+it("shows live clerk events and requests fresh answers on each click", async () => {
+  vi.stubEnv("VITE_CONVEX_URL", "http://127.0.0.1:3210");
+  window.history.replaceState(null, "", "/proof");
+  // Test data for the proof view only.
+  const recent = {
+    pending: true,
+    events: [{ action: "story.scrubbed", outcome: "sent" }],
+  };
+  useQuery.mockImplementation((ref) => {
+    const name = getFunctionName(ref);
+    return name === "proof:summary"
+      ? summary
+      : name === "clerkData:recent"
+        ? recent
+        : name === "timings:p50"
+          ? timings
+          : { ok: true };
+  });
+  demo
+    .mockResolvedValueOnce({
+      testBackend: true,
+      revoked: { status: 403, body: { error: "clerk_key_revoked" }, validation: "invalid" },
+      scoped: {
+        status: 403,
+        body: { error: "missing story:publish" },
+        validation: "valid, missing story:publish",
+      },
+    })
+    .mockRejectedValueOnce(new Error("test limit"));
+  render(<ConnectedApp />);
+  const section = screen.getByRole("region", { name: "Corner clerk" });
+  expect(section).toHaveAttribute("data-live");
+  expect(section).toHaveTextContent("API key, not Agent Auth");
+  expect(section).toHaveTextContent("Clerk: pending");
+  expect(section).toHaveTextContent("story.scrubbed");
+  expect(section).toHaveTextContent("sent");
+  expect(section.querySelector("time")).toBeNull();
+  expect(section).toHaveTextContent("checks story:scrub, story:publish or story:takedown");
+  expect(section).toHaveTextContent(
+    'curl -s -X POST http://127.0.0.1:3211/api/clerk/publish -H "Authorization: Bearer not-a-key"',
+  );
+  const button = within(section).getByRole("button", { name: "Try a revoked key" });
+  expect(demo).not.toHaveBeenCalled();
+  fireEvent.click(button);
+  await within(section).findByText(/test backend/);
+  expect(section).toHaveTextContent(/403.*clerk_key_revoked.*invalid/);
+  expect(section).toHaveTextContent(/403.*missing story:publish.*valid, missing story:publish/);
+  fireEvent.click(button);
+  await within(section).findByRole("alert");
+  expect(demo).toHaveBeenCalledTimes(2);
+  expect(section).not.toHaveTextContent("clerk_key_revoked");
+});
+
+it("shows voice sessions and their worst-case charge against the daily cap", () => {
+  const view = render(<VoiceSpend usage={undefined} />);
+  expect(screen.getByRole("status")).toHaveTextContent("Loading...");
+  view.rerender(
+    <VoiceSpend
+      usage={{ sessions: 3, sessionLimit: 300, chargedMicroUsd: 126_000, capMicroUsd: 20_000_000 }}
+    />,
+  );
+  const section = screen.getByRole("region", { name: "Voice spend" });
+  const list = within(section).getByRole("list");
+  // Live readings: the proof spec's documented-numbers check leaves them out.
+  expect(list).toHaveAttribute("data-live");
+  expect(
+    within(list)
+      .getAllByRole("listitem")
+      .map((li) => li.textContent),
+  ).toEqual(["3 of 300 voice sessions", "$0.13 of the $20.00 daily cap"]);
+  expect(section).toHaveTextContent("charged when its token is claimed, at the most it can cost");
+});
+
+it("says paid voice is off when no daily cap is set", () => {
+  render(
+    <VoiceSpend
+      usage={{ sessions: 0, sessionLimit: 300, chargedMicroUsd: null, capMicroUsd: null }}
+    />,
+  );
+  expect(screen.getByText("Paid voice is off: no daily cap is set.")).toHaveAttribute("data-live");
+  expect(screen.queryByRole("list")).toBeNull();
+});
+
+it("leads with the crash records, then kernel parity, then the real-comment score", () => {
+  render(<ProofPage summary={summary} timings={null} />);
+  const order = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+  expect(order.slice(0, 3)).toEqual(["Crash records", "Kernel parity", "Drawn right"]);
 });

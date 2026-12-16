@@ -2,7 +2,8 @@
 // mints a short-lived token that can open Real-time STT and nothing else.
 import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
-import { action, internalMutation } from "./_generated/server";
+import { calculateRateLimit } from "@convex-dev/rate-limiter";
+import { action, internalMutation, query } from "./_generated/server";
 import { dailySpendCapMicroUsd, paused, rateLimiter, SPEND_PERIOD_MS } from "./limits";
 import { scheduleWatchdog, writableRoom } from "./rooms";
 
@@ -179,5 +180,39 @@ export const mintToken = action({
     } finally {
       clearTimeout(timer);
     }
+  },
+});
+
+/**
+ * The /proof meter: voice sessions charged against the day's limits, and their
+ * worst-case charge against SW_DAILY_USD_CAP, in the current one-day window. A
+ * claimed token counts even if AssemblyAI then fails. No words, devices or times.
+ */
+export const usage = query({
+  args: {},
+  returns: v.object({
+    sessions: v.number(),
+    sessionLimit: v.number(),
+    chargedMicroUsd: v.union(v.number(), v.null()),
+    capMicroUsd: v.union(v.number(), v.null()),
+  }),
+  handler: async (ctx) => {
+    // getValue returns the stored state; apply the clock so a past window reads as empty.
+    const now = Date.now();
+    const daily = await rateLimiter.getValue(ctx, "mintDaily");
+    const left = calculateRateLimit(daily, daily.config, now).value;
+    const capMicroUsd = dailySpendCapMicroUsd();
+    let chargedMicroUsd: number | null = null;
+    if (capMicroUsd !== null) {
+      const config = { kind: "fixed window", rate: capMicroUsd, period: SPEND_PERIOD_MS } as const;
+      const spend = await rateLimiter.getValue(ctx, "spendDaily", { config });
+      chargedMicroUsd = capMicroUsd - calculateRateLimit(spend, spend.config, now).value;
+    }
+    return {
+      sessions: daily.config.rate - left,
+      sessionLimit: daily.config.rate,
+      chargedMicroUsd,
+      capMicroUsd,
+    };
   },
 });

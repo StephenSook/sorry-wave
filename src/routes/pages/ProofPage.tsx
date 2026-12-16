@@ -1,7 +1,9 @@
-import { useQuery } from "convex/react";
+import { useState, type ReactNode } from "react";
+import { useQuery, useAction } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
 import { OSM_CREDIT, OSM_COPYRIGHT_URL } from "../../../data/attribution";
+import score from "../../../data/evals/setB/result.json";
 import { Page } from "../../components/Page";
 import { PageHeading } from "../../components/PageHeading";
 import type { TimingName } from "../../telemetry";
@@ -12,7 +14,14 @@ type Timings = FunctionReturnType<typeof api.timings.p50>;
 export function ConnectedProofPage() {
   const summary = useQuery(api.proof.summary);
   const timings = useQuery(api.timings.p50);
-  return <ProofPage summary={summary} timings={timings} />;
+  return (
+    <ProofPage
+      summary={summary}
+      timings={timings}
+      clerk={<CornerClerk />}
+      voice={<ConnectedVoiceSpend />}
+    />
+  );
 }
 
 /** Each measured step, in the order a telling goes through them. */
@@ -26,7 +35,16 @@ const STEP_LABELS: Record<TimingName, string> = {
 
 function Speed({ timings }: { timings: Timings }) {
   const order = Object.keys(STEP_LABELS) as TimingName[];
-  const rows = [...timings].sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name));
+  // Only steps with samples get a row; with none at all, one line says so.
+  const rows = timings
+    .flatMap((row) => (row.p50 === null ? [] : [{ ...row, p50: row.p50 }]))
+    .sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name));
+  if (!rows.length)
+    return (
+      <p data-live className="text-ink-dim">
+        No tellings measured yet.
+      </p>
+    );
   return (
     // data-live: measured in visitors' browsers as they use the page, so no number here is a
     // documented fact; the proof spec leaves this list out of its facts check.
@@ -37,19 +55,13 @@ function Speed({ timings }: { timings: Timings }) {
           className="flex flex-wrap items-baseline gap-x-3 border-t border-line pt-2"
         >
           <span className="text-ink">{STEP_LABELS[row.name]}</span>
-          {row.p50 === null ? (
-            <span className="text-ink-dim">No samples yet</span>
-          ) : (
-            <>
-              <strong className="font-display text-accent tabular-nums">
-                {Math.round(row.p50)} ms
-              </strong>
-              {/* One sample is one try, not a median. */}
-              <span className="text-ink-dim tabular-nums">
-                {row.n === 1 ? "from 1 try" : `median of ${row.n}`}
-              </span>
-            </>
-          )}
+          <strong className="font-display text-accent tabular-nums">
+            {Math.round(row.p50)} ms
+          </strong>
+          {/* One sample is one try, not a median. */}
+          <span className="text-ink-dim tabular-nums">
+            {row.n === 1 ? "from 1 try" : `median of ${row.n}`}
+          </span>
         </li>
       ))}
     </ul>
@@ -82,7 +94,11 @@ const heading = "mb-4 font-display text-lg tracking-[0.15em] text-ink uppercase"
 export function ProofPage({
   summary,
   timings,
+  clerk,
+  voice,
 }: {
+  clerk?: ReactNode;
+  voice?: ReactNode;
   summary: Summary | null | undefined;
   timings?: Timings | null;
 }) {
@@ -148,6 +164,37 @@ export function ProofPage({
         </p>
         <Digest hash={kernelHash} />
       </section>
+      <section aria-labelledby="proof-drawn">
+        <h2 id="proof-drawn" className={heading}>
+          Drawn right
+        </h2>
+        <p>
+          Drawn right{" "}
+          <strong className="font-display text-accent tabular-nums">
+            {score.right} of {score.n}
+          </strong>{" "}
+          real comments ({score.confidence}% interval {(score.lo * 100).toFixed(1)}% to{" "}
+          {(score.hi * 100).toFixed(1)}%),{" "}
+          <a
+            className="underline"
+            href="https://github.com/StephenSook/sorry-wave/blob/main/data/evals/setB/items.jsonl"
+          >
+            set B
+          </a>
+          , {score.labelStatus}.
+        </p>
+        <Digest hash={score.sha256} />
+        <p className="mt-2 text-sm text-ink-dim">
+          Set A (NHTSA CISS) dropped: its public crash files carry no{" "}
+          <a
+            className="underline"
+            href="https://github.com/StephenSook/sorry-wave/blob/main/docs/evals-setA-coverage.md"
+          >
+            narratives
+          </a>
+          .
+        </p>
+      </section>
       <section className="max-w-3xl">
         <h2 className={heading}>Sources</h2>
         {corners.map((c) => (
@@ -190,9 +237,22 @@ export function ProofPage({
                 <td className="py-3">{row.items.join(", ") || "None"}</td>
               </tr>
             ))}
+            {clerk && (
+              <tr className="border-t border-line">
+                <th scope="row" className="py-3 pr-4 font-semibold text-ink">
+                  On demand
+                </th>
+                <td>
+                  <a className="underline" href="#clerk">
+                    WorkOS clerk
+                  </a>
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </section>
+      {clerk}
       <section className="max-w-3xl">
         <h2 id="proof-speed" className={heading}>
           Speed
@@ -203,6 +263,7 @@ export function ProofPage({
         </p>
         {timings ? <Speed timings={timings} /> : <p role="status">Loading...</p>}
       </section>
+      {voice}
       <section>
         <h2 className={heading}>Read-only API</h2>
         <ul className="space-y-3 text-sm">
@@ -214,5 +275,115 @@ export function ProofPage({
         </ul>
       </section>
     </Page>
+  );
+}
+
+type Answers = FunctionReturnType<typeof api.clerk.demoRefusal>;
+
+type Usage = FunctionReturnType<typeof api.speech.usage>;
+
+function dollars(microUsd: number) {
+  return "$" + (microUsd / 1_000_000).toFixed(2);
+}
+
+function ConnectedVoiceSpend() {
+  return <VoiceSpend usage={useQuery(api.speech.usage)} />;
+}
+
+/** Paid speech in the current day window: sessions charged and their worst-case cost. */
+export function VoiceSpend({ usage }: { usage: Usage | undefined }) {
+  return (
+    <section className="max-w-3xl" aria-labelledby="proof-voice">
+      <h2 id="proof-voice" className={heading}>
+        Voice spend
+      </h2>
+      <p className="mb-4 text-ink-dim">
+        AssemblyAI streaming, in the current one-day window. A session is charged when its token is
+        claimed, at the most it can cost.
+      </p>
+      {!usage ? (
+        <p role="status">Loading...</p>
+      ) : usage.capMicroUsd === null || usage.chargedMicroUsd === null ? (
+        <p data-live>Paid voice is off: no daily cap is set.</p>
+      ) : (
+        <ul data-live className="space-y-2 tabular-nums">
+          <li className="border-t border-line pt-2">
+            <strong className="font-display text-accent">{usage.sessions}</strong> of{" "}
+            {usage.sessionLimit} voice sessions
+          </li>
+          <li className="border-t border-line pt-2">
+            <strong className="font-display text-accent">{dollars(usage.chargedMicroUsd)}</strong>{" "}
+            of the {dollars(usage.capMicroUsd)} daily cap
+          </li>
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function CornerClerk() {
+  const recent = useQuery(api.clerkData.recent);
+  const demo = useAction(api.clerk.demoRefusal);
+  const [result, setResult] = useState<Answers | "loading" | "error" | null>(null);
+  async function check() {
+    setResult("loading");
+    try {
+      setResult(await demo({}));
+    } catch {
+      setResult("error");
+    }
+  }
+  return (
+    <section data-live id="clerk" aria-labelledby="proof-clerk" className="max-w-3xl space-y-4">
+      <h2 id="proof-clerk" className={heading}>
+        Corner clerk
+      </h2>
+      <p>
+        <strong className="text-ink">API key, not Agent Auth.</strong> The clerk holds a WorkOS
+        organization API key and checks <code>story:scrub</code>, <code>story:publish</code> or{" "}
+        <code>story:takedown</code> on every call.
+      </p>
+      <button
+        type="button"
+        className="min-h-11 cursor-pointer rounded-full border border-accent px-5 font-semibold text-accent disabled:opacity-60"
+        onClick={() => void check()}
+        disabled={result === "loading"}
+      >
+        {result === "loading" ? "Checking..." : "Try a revoked key"}
+      </button>
+      {result === "error" && <p role="alert">Could not check the keys. Try again in a minute.</p>}
+      {result && typeof result === "object" && (
+        <div role="status" className="space-y-2">
+          {result.testBackend && <p>Simulated answers (test backend)</p>}
+          {(["revoked", "scoped"] as const).map((name) => (
+            <p key={name} className="break-words">
+              <strong className="capitalize">{name}</strong>{" "}
+              <code>
+                {result[name].status} {JSON.stringify(result[name].body)}
+              </code>{" "}
+              <span className="text-ink-dim">{result[name].validation}</span>
+            </p>
+          ))}
+        </div>
+      )}
+      <code className="block break-all text-sm select-all">{`curl -s -X POST ${apiOrigin()}/api/clerk/publish -H "Authorization: Bearer not-a-key"`}</code>
+      {recent?.pending && <p>Clerk: pending</p>}
+      {recent &&
+        (recent.events.length ? (
+          <ol aria-label="Latest clerk events">
+            {recent.events.map(({ action, outcome }, i) => (
+              <li
+                key={i}
+                className="flex flex-wrap items-baseline gap-x-3 border-t border-line py-2 text-sm"
+              >
+                <code className="text-ink">{action}</code>
+                <span>{outcome}</span>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p>No clerk events yet.</p>
+        ))}
+    </section>
   );
 }

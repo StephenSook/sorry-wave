@@ -1,0 +1,62 @@
+[
+  {
+    "take": "scenario1_drone",
+    "pairs": 13,
+    "excluded": 2,
+    "shortest_abs_pet_s": 6.2,
+    "near_misses": 0,
+    "critical": 0,
+    "wilson_95": [0.0, 0.22810184305529163],
+    "wall_seconds": 332.85
+  },
+  {
+    "take": "scenario1_drone_with_fall",
+    "pairs": 6,
+    "excluded": 0,
+    "shortest_abs_pet_s": 2.6,
+    "near_misses": 0,
+    "critical": 0,
+    "wilson_95": [0.0, 0.3903430336530645],
+    "wall_seconds": 306.03
+  },
+  {
+    "take": "scenario2_drone_no_fall",
+    "pairs": 20,
+    "excluded": 0,
+    "shortest_abs_pet_s": 0.0,
+    "near_misses": 0,
+    "critical": 1,
+    "wilson_95": [0.008881219432873119, 0.23613589351256678],
+    "wall_seconds": 390.73
+  },
+  {
+    "take": "scenario2_drone_with_fall",
+    "pairs": 20,
+    "excluded": 0,
+    "shortest_abs_pet_s": 0.0,
+    "near_misses": 0,
+    "critical": 1,
+    "wilson_95": [0.008881219432873119, 0.23613589351256678],
+    "wall_seconds": 330.32
+  },
+  {
+    "take": "scenario3_drone_no_fall",
+    "pairs": 28,
+    "excluded": 0,
+    "shortest_abs_pet_s": 5.4,
+    "near_misses": 0,
+    "critical": 0,
+    "wilson_95": [0.0, 0.12064720365810762],
+    "wall_seconds": 327.81
+  },
+  {
+    "take": "scenario3_drone_with_fall",
+    "pairs": 38,
+    "excluded": 0,
+    "shortest_abs_pet_s": 2.9,
+    "near_misses": 0,
+    "critical": 0,
+    "wilson_95": [0.0, 0.09181293258384],
+    "wall_seconds": 318.13
+  }
+]

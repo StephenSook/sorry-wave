@@ -5,8 +5,8 @@
 //     most 185 KB gzip
 //   - three and @react-three are absent from the core
 //   - no file in dist contains a server key name or the CI speech key marker
-//   - a chunk named "deferred" is at most 60 KB gzip, a chunk named "machine"
-//     at most 280 KB gzip (when they exist)
+//   - a chunk named "deferred" is at most 60 KB gzip, and the lazy time view
+//     with its non-core imports totals at most 280 KB gzip (when they exist)
 //   - the font files in dist are woff2 only (by name and by signature), each
 //     is a whole file of a believable size (at least 20,000 bytes, and as long
 //     as its own header says), Saira and Nunito Sans are both there and are
@@ -41,10 +41,10 @@ const EXPECTED_FONTS = [
 ];
 
 /** File names of the entry chunks plus their static imports, transitively. */
-export function coreChunks(chunks) {
+export function coreChunks(chunks, roots = chunks.filter((c) => c.isEntry)) {
   const byName = new Map(chunks.map((c) => [c.fileName, c]));
   const seen = new Set();
-  const stack = chunks.filter((c) => c.isEntry).map((c) => c.fileName);
+  const stack = roots.map((c) => c.fileName);
   while (stack.length) {
     const name = stack.pop();
     if (seen.has(name)) continue;
@@ -52,6 +52,15 @@ export function coreChunks(chunks) {
     for (const dep of byName.get(name)?.imports ?? []) stack.push(dep);
   }
   return [...seen];
+}
+
+// Follow the module id even when the bundler changes the output name or splits vendors.
+function machineChunks(chunks, core) {
+  const roots = chunks.filter((c) =>
+    c.modules.some((id) => /\/src\/machine\/TimeMachine\.tsx$/.test(id)),
+  );
+  const lazy = coreChunks(chunks, roots).filter((name) => !core.includes(name));
+  return roots.length === 1 && lazy.includes(roots[0].fileName) ? lazy : [];
 }
 
 export function forbiddenModules(chunks, names) {
@@ -206,19 +215,30 @@ function check() {
     console.error(`FAIL: 3D module in the core bundle: ${hit}`);
     bad++;
   }
-  for (const [name, budget] of [
-    ["deferred", BUDGET.deferred],
-    ["machine", BUDGET.machine],
-  ]) {
-    for (const chunk of chunks.filter((c) => c.name === name)) {
-      const bytes = gz(chunk.fileName);
-      console.log(
-        `${name} chunk ${chunk.fileName}: ${(bytes / KB).toFixed(1)} KB gzip, budget ${budget / KB} KB`,
-      );
-      if (bytes > budget) {
-        console.error(`FAIL: ${name} chunk ${chunk.fileName} is over budget.`);
-        bad++;
-      }
+  const machine = machineChunks(chunks, core);
+  const bytes3d = machine.reduce((sum, file) => sum + gz(file), 0);
+  console.log(`scanned ${chunks.length} chunks, core: ${core.join(", ")}`);
+  console.log(
+    `machine: ${(bytes3d / KB).toFixed(1)} KB gzip, budget 280 KB: ${machine.join(", ")}`,
+  );
+  if (!machine.length || !forbiddenModules(chunks, machine).length) {
+    console.error("FAIL: missing lazy time view or its 3D modules.");
+    bad++;
+  }
+  if (bytes3d > BUDGET.machine) {
+    console.error("FAIL: machine JS is over budget.");
+    bad++;
+  }
+  for (const chunk of chunks.filter((c) => c.name === "deferred")) {
+    const name = chunk.name;
+    const budget = BUDGET.deferred;
+    const bytes = gz(chunk.fileName);
+    console.log(
+      `${name} chunk ${chunk.fileName}: ${(bytes / KB).toFixed(1)} KB gzip, budget ${budget / KB} KB`,
+    );
+    if (bytes > budget) {
+      console.error(`FAIL: ${name} chunk ${chunk.fileName} is over budget.`);
+      bad++;
     }
   }
   const fonts = fontFiles();
@@ -259,6 +279,21 @@ function selftest() {
   expect("core follows static imports only", coreChunks(chunks).sort(), ["a.js", "b.js"]);
   expect("three outside core is allowed", forbiddenModules(chunks, ["a.js", "b.js"]), []);
   expect("three inside core fails", forbiddenModules(chunks, ["a.js", "m.js"]).length, 1);
+  const view = {
+    fileName: "view.js",
+    imports: ["m.js", "b.js"],
+    modules: ["/src/machine/TimeMachine.tsx"],
+  };
+  expect(
+    "machine counts split dependencies once and excludes core",
+    machineChunks([...chunks, view], coreChunks(chunks)).sort(),
+    ["m.js", "view.js"],
+  );
+  expect(
+    "missing view cannot pass as a zero byte chunk",
+    machineChunks(chunks, coreChunks(chunks)),
+    [],
+  );
   // TEST DATA only. CI builds with this marker in place of the server key.
   expect(
     "a speech key marker in the browser bundle fails",

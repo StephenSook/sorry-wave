@@ -7,21 +7,35 @@
 - **Repo:** https://github.com/StephenSook/sorry-wave (public)
 - **Frontend:** Convex static hosting (@convex-dev/static-hosting), production deployment
 - **Convex deployment:** production moonlit-salmon-276, development whimsical-owl-605 (project sorry-wave)
-- **Components:** @convex-dev/static-hosting
-- **Partner stack:** convex, sentry, entire
-- **Convex features:** schema, indexes, queries, mutations, actions, HTTP actions, crons (none scheduled yet), realtime queries, registered component
-- **Auth:** none
-- **AI models:** none
+- **Components:** @convex-dev/static-hosting, @convex-dev/rate-limiter
+- **Partner stack:** convex, sentry, assemblyai, workos, entire
+- **Convex features:** schema, indexes, queries, mutations, actions, HTTP actions, a cron (the clerk sweep), scheduled functions, realtime queries, two registered components
+- **Auth:** none for visitors; the corner clerk holds a WorkOS organization API key on the server and checks its permission on every call
+- **AI models:** AssemblyAI streaming speech-to-text, `assemblyai-stt-3-7-realtime`
 - **Started:** 2026-12-15T19:27:23Z
-- **Last updated:** 2026-12-16T07:50:09Z
+- **Last updated:** 2026-12-16T14:32:54Z
 
 ## Partner evidence
 
-- **Convex:** schema, a public query, an internal mutation and action, a `GET /health` HTTP action served under `/api`, an empty crons file; the site itself is served by the static-hosting component on the production deployment (`convex/schema.ts`, `convex/health.ts`, `convex/http.ts`, `convex/crons.ts`, `convex/convex.config.ts`, `src/App.tsx`, `scripts/deploy.sh`)
-- **Sentry:** browser SDK with an error boundary and React 19 error hooks, on in production builds (`src/sentry.ts`, `src/main.tsx`, `.env.production`); release set to the commit SHA, hidden source maps uploaded and then removed before upload to hosting (`scripts/deploy.sh`, `scripts/sentry-sourcemaps.sh`); an uptime monitor checks `/api/health`
+- **Convex:** schema with indexes; public queries for the corner, its live count, the proof page and the clerk feed; mutations and actions for rooms, accounts, speech tokens and the clerk; HTTP actions under `/api` (health, proof, stats, corners, clerk); a cron for the clerk sweep and scheduled functions for room expiry, word clearing and clerk retries; realtime queries keep every open screen's count and the second screen live; the native iOS (SwiftUI) and Android (Compose) apps subscribe to the same queries and call the same mutations and token action through the Convex mobile clients; the static-hosting component serves the site and the rate-limiter component bounds every write (`convex/schema.ts`, `convex/corners.ts`, `convex/rooms.ts`, `convex/accounts.ts`, `convex/clerk.ts`, `convex/http.ts`, `convex/crons.ts`, `convex/limits.ts`, `convex/convex.config.ts`, `src/components/CornerLoop.tsx`, `ios/SorryWave/ConvexStore.swift`, `android/app/src/main/java/com/stephensookra/sorrywave/ConvexRepository.kt`, `scripts/deploy.sh`)
+- **AssemblyAI:** streaming speech-to-text in the browser through the `assemblyai/streaming` SDK; a Convex action mints a short-lived token so the API key stays on the server, and paid sessions are capped per minute, per day and by `SW_DAILY_USD_CAP` dollars a day; /proof shows the day's sessions and their worst-case charge against that cap (`convex/speech.ts`, `convex/limits.ts`, `src/speech/stream.ts`, `src/speech/turns.ts`, `src/routes/pages/ProofPage.tsx`)
+- **WorkOS:** the corner clerk validates its organization API key with `workos.apiKeys.createValidation`, checks `story:scrub`, `story:publish` or `story:takedown`, and records each step with `auditLogs.createEvent`; /proof shows the feed and both refusals on demand (`convex/clerk.ts`, `convex/clerkData.ts`, `src/routes/pages/ProofPage.tsx`)
+- **Sentry:** browser SDK with an error boundary and React 19 error hooks, on in production builds (`src/sentry.ts`, `src/main.tsx`, `.env.production`); release set to the commit SHA, hidden source maps uploaded and then removed before upload to hosting (`scripts/deploy.sh`, `scripts/sentry-sourcemaps.sh`); an uptime monitor checks `/api/health`; the clerk sweep cron reports each run to a `clerk-sweep` cron monitor through HTTP check-ins, and the monitor's schedule is set from code (`convex/sentryCron.ts`, `convex/crons.ts`)
 - **Entire:** coding sessions are recorded as checkpoints in a separate private repository; public commits carry an `Entire-Checkpoint` id (`.entire/settings.json`)
 
 ## Log
+
+### 2026-12-16 - the first screen says what it does
+The home page now has one line under the title: tell how you almost got hit, and watch it land on the real corner, beside every crash on record there. A shared link previews with that line and a card made from a real capture of Halsted and Roosevelt, and `robots.txt` no longer 404s. /proof had listed Sentry traces as not built, while the voice path sends spans; the not-built row now names the part that really is still a frame, the neighbors' stories page, and a test ties the row to that frame. /proof opens with the crash records instead of the real-comment score. The README shows three live captures on its first screen and names the server settings voice and the clerk need locally. A blind agent given only the repo and the live site found these gaps. Also merged today: the lidar street scan under the time view, the four sound cues, shareable corner links, the AR view, the tab icon, native iOS and Android apps on the same Convex functions, and a `cv/` study that measures crossing gaps on staged drone video from the Universidad de Murcia (not one of our corners). A press that landed between a render's commit and its effects reached the previous render's handlers and could drop a second screen's words; the handlers now move in the commit, and a test reproduces the window. The `clerk-sweep` Sentry monitor checked in ok on its first production run once `SENTRY_DSN` was set on the server.
+
+### 2026-12-16 - voice spend on /proof and a watched clerk sweep
+/proof now has a Voice spend section: voice sessions charged today out of 300, and their worst-case cost against the daily cap, read from the same limiter counters the token mint uses. A session counts when its token is claimed, even if AssemblyAI then fails, so the number can only be high, never low. The clerk sweep cron now runs inside Sentry cron check-ins (in_progress, then ok or error) for a `clerk-sweep` monitor whose 10 minute schedule lives in `convex/sentryCron.ts`. A failed check-in never stops the sweep. The two-way claims check caught one drift on the way: a new import moved the AssemblyAI token call down a line, and the README citation was wrong until it was fixed.
+
+### 2026-12-16 - the claims match the code, both ways
+`check-claims` now also fails when shipped code uses a partner that `hackathon.md`'s Partner stack does not list, or that has no row in the README's partner table, and when a table row's call is not on the line it cites. It reads which partners the code uses from `docs/facts.json`, which `npm run facts -- --check` keeps current. It failed on its first real run: AssemblyAI and WorkOS were used and not listed. The README now opens with a quick tour and a partner table (partner, call, file and line, what it does for the user), and the About page has a numbered judge walk-through.
+
+### 2026-12-16 - crash history
+Added a WebGL2 time view below the corner drawing. The floor uses the corner's road lines. Crashes rise to their dates. Records without a placed movement stay dots. The table and month slider use the same dates as the view. The live query now includes the newest published public movement, without story text.
 
 ### 2026-12-16 - rooms, accounts and a second screen
 A phone opens a room for a corner, and only a hash of its device key is stored. The second screen shows the live words scrubbed; they are cleared soon after the last one, at once on stop, cancel or save, and when the room expires, and the public room view carries no exact time. An account is read by the server's own parser, placed by the kernel and kept to the month. It reaches the public corner only with the person's consent, and over a shared cap it is held instead. Its scrubbed words are kept only if the person says so, and their edit may only remove whole words. The kernel gives the same answer in the browser and on the server (`convex/rooms.ts`, `convex/accounts.ts`, `convex/limits.ts`, `convex/proof.test.ts`, `e2e/kernel-parity.spec.ts`, `SECURITY.md`).

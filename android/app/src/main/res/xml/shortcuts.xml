@@ -1,0 +1,23 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="tell"
+        android:shortcutShortLabel="@string/shortcut_tell_short"
+        android:shortcutLongLabel="@string/shortcut_tell_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.stephensookra.sorrywave"
+            android:targetClass="com.stephensookra.sorrywave.MainActivity">
+            <extra android:name="action" android:value="tell" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="corner"
+        android:shortcutShortLabel="@string/shortcut_corner">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.stephensookra.sorrywave"
+            android:targetClass="com.stephensookra.sorrywave.MainActivity">
+            <extra android:name="action" android:value="corner" />
+        </intent>
+    </shortcut>
+</shortcuts>

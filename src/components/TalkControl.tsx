@@ -2,6 +2,7 @@ import {
   useEffect,
   useId,
   useImperativeHandle,
+  useLayoutEffect,
   useState,
   useSyncExternalStore,
   type FormEvent,
@@ -11,6 +12,7 @@ import {
 import type { CornerLexicon } from "../../convex/parse/lexicon";
 import type { MintResult } from "../../convex/speech";
 import type { Segment } from "../corner/arrow";
+import { listenForSpeech } from "../sound/signals";
 import { startSpeech } from "../speech/stream";
 import { LiveWords } from "./LiveWords";
 import { matchLine } from "./matchLine";
@@ -33,6 +35,7 @@ export type ServerStamp =
 
 export interface TalkControlProps {
   disabled?: boolean;
+  checking?: boolean;
   corner: CornerLexicon;
   /** Words to prime the speech model with at this corner (speech.keyterms). */
   keyterms: string[];
@@ -48,6 +51,8 @@ export interface TalkControlProps {
   start?: VoiceStart["start"];
   /** Which part of the arrow each lit word moved, by word index. */
   segments?: ReadonlyMap<number, Segment>;
+  screenButton?: ReactNode;
+  screenNotice?: string;
   /** Other ways in (tap, a recorded example), shown beside the talk and type buttons. */
   actions?: ReactNode;
   /** Lets the caller end voice when the person picks one of those other ways in. */
@@ -77,6 +82,7 @@ const STATE_WORD: Partial<Record<string, string>> = {
  */
 export function TalkControl({
   disabled = false,
+  checking = false,
   corner,
   keyterms,
   mint,
@@ -87,6 +93,8 @@ export function TalkControl({
   stamp,
   start = startSpeech,
   segments,
+  screenButton,
+  screenNotice,
   actions,
   ref,
 }: TalkControlProps) {
@@ -98,11 +106,21 @@ export function TalkControl({
   // A new attempt can report its own error. A later land supplies a fresh stamp.
   const [dismissed, setDismissed] = useState<ServerStamp>();
   const inputId = useId();
+  const noticeId = useId();
+  const describedBy = screenNotice ? noticeId : undefined;
+  const sharingNotice = screenNotice && (
+    <p id={noticeId} className="text-body text-ink-body">
+      {screenNotice}
+    </p>
+  );
 
-  useEffect(() => {
+  // In the commit, not after it: a press can land between a commit and its passive effects,
+  // and it must reach this render's handlers (a Big screen that just opened is shared).
+  useLayoutEffect(() => {
     store.setHandlers({ corner, onMovement, onPartial, onStart, onStop });
   }, [store, corner, onMovement, onPartial, onStart, onStop]);
   useEffect(() => () => store.dispose(), [store]);
+  useEffect(() => listenForSpeech(store), [store]);
   useImperativeHandle(ref, () => ({ stopVoice: () => store.stop() }), [store]);
 
   const status = state.speech.status;
@@ -121,21 +139,26 @@ export function TalkControl({
     <div className="flex flex-col gap-4">
       <LiveWords words={words} segments={segments} />
 
-      <div role="status" className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1">
+      <div
+        role="status"
+        className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1 empty:sr-only"
+      >
         {notice?.stamp && <Stamp kind={notice.stamp} />}
         {notice?.line && <span className="text-body text-ink-body">{notice.line}</span>}
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      {(state.typed === "closed" || checking) && sharingNotice}
+      <div className="flex flex-wrap items-center gap-2">
         {!state.voiceOff && (
           <button
             type="button"
             disabled={disabled}
+            aria-describedby={describedBy}
             onClick={() => {
               setDismissed(stamp);
               store.press({ start, mint, keyterms });
             }}
-            className={`inline-flex min-h-12 cursor-pointer items-center gap-3 rounded-full border-2 border-accent px-5 font-display text-button uppercase transition-colors duration-150 ease-house ${
+            className={`inline-flex min-h-12 cursor-pointer items-center gap-2 rounded-full border-2 border-accent px-3 font-display text-button tracking-wider uppercase transition-colors duration-150 ease-house max-sm:px-2 max-sm:text-[0.8125rem] max-sm:tracking-normal sm:px-5 ${
               listening ? "text-accent hover:bg-accent/10" : "bg-accent text-on-accent"
             }`}
           >
@@ -143,6 +166,7 @@ export function TalkControl({
             {listening ? "Stop" : "Tell what happened"}
           </button>
         )}
+        {screenButton}
         {STATE_WORD[status] && (
           <span className="font-display text-label text-ink-dim uppercase">
             {STATE_WORD[status]}
@@ -162,12 +186,14 @@ export function TalkControl({
       </div>
 
       {state.typed !== "closed" && (
-        <form onSubmit={submit} className="flex flex-col gap-2">
+        <form hidden={checking} onSubmit={submit} className="flex flex-col gap-2">
           <label htmlFor={inputId} className="font-display text-label text-ink-dim uppercase">
             Type what happened
           </label>
+          {!checking && sharingNotice}
           <textarea
             id={inputId}
+            aria-describedby={describedBy}
             disabled={disabled}
             value={text}
             onChange={(event) => setText(event.target.value)}

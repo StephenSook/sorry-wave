@@ -20,6 +20,12 @@ describe("home page", () => {
     expect(screen.getByRole("heading", { name: "Sorry Wave" })).toBeInTheDocument();
   });
 
+  it("says what the app does on the first screen", () => {
+    useQuery.mockReturnValue(undefined);
+    render(<ConnectedApp />);
+    expect(screen.getByText(/^Tell how you almost got hit/)).toBeVisible();
+  });
+
   it("shows connecting while the health query is loading", () => {
     useQuery.mockReturnValue(undefined);
     render(<ConnectedApp />);

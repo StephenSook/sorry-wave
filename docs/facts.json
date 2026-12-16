@@ -132,12 +132,86 @@
     "source": "fixtures/speech/*.json rows where noise is true"
   },
   {
+    "name": "Set B labels",
+    "value": "labelled blind by two AI models, Codex and Claude, which agreed on 282 of 300; a third Claude read settled the other 18",
+    "tag": "SOURCED",
+    "source": "data/evals/setB/result.json labelStatus"
+  },
+  {
+    "name": "Set B sample size",
+    "value": 300,
+    "tag": "SOURCED",
+    "source": "data/evals/setB/result.json sampleSize"
+  },
+  {
+    "name": "Set B labels both passes agreed on",
+    "value": 282,
+    "tag": "SOURCED",
+    "source": "data/evals/setB/manifest.json passes.agreement.kind"
+  },
+  {
+    "name": "Set B labels settled by a third read",
+    "value": 18,
+    "tag": "SOURCED",
+    "source": "data/evals/setB/manifest.json passes.adjudicated"
+  },
+  {
+    "name": "Set B comments with a movement",
+    "value": 31,
+    "tag": "SOURCED",
+    "source": "data/evals/setB/result.json n"
+  },
+  {
+    "name": "Set B drawn right (approach street and movement)",
+    "value": 7,
+    "tag": "SOURCED",
+    "source": "data/evals/setB/result.json right"
+  },
+  {
+    "name": "Set B refusals",
+    "value": 16,
+    "tag": "SOURCED",
+    "source": "data/evals/setB/result.json refusals"
+  },
+  {
+    "name": "Set B wrong answers",
+    "value": 8,
+    "tag": "SOURCED",
+    "source": "data/evals/setB/result.json wrong"
+  },
+  {
+    "name": "Set B Wilson confidence (%)",
+    "value": 95,
+    "tag": "SOURCED",
+    "source": "data/evals/setB/result.json confidence"
+  },
+  {
+    "name": "Set B lower bound (%)",
+    "value": 11.4,
+    "tag": "MEASURED",
+    "source": "data/evals/setB/result.json lo as a percent"
+  },
+  {
+    "name": "Set B upper bound (%)",
+    "value": 39.8,
+    "tag": "MEASURED",
+    "source": "data/evals/setB/result.json hi as a percent"
+  },
+  {
+    "name": "Set B sha256",
+    "value": "5f62dc9a11c20f37b0645cc1e01ecbdcd7fb2f7484c3baaf3578f01c57c2c7ea",
+    "tag": "SOURCED",
+    "source": "data/evals/setB/result.json sha256"
+  },
+  {
     "name": "Convex files",
-    "value": 23,
+    "value": 29,
     "tag": "MEASURED",
     "source": "npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)",
     "files": [
       "convex/accounts.ts",
+      "convex/clerk.ts",
+      "convex/clerkData.ts",
       "convex/convex.config.ts",
       "convex/corners.ts",
       "convex/crons.ts",
@@ -145,10 +219,12 @@
       "convex/http.ts",
       "convex/kernel.ts",
       "convex/limits.ts",
+      "convex/models.ts",
       "convex/proof.ts",
       "convex/rooms.ts",
       "convex/schema.ts",
       "convex/seed.ts",
+      "convex/sentryCron.ts",
       "convex/speech.ts",
       "convex/timings.ts",
       "scripts/deploy.sh",
@@ -156,7 +232,9 @@
       "src/App.tsx",
       "src/components/CornerLoop.tsx",
       "src/components/CornerStage.tsx",
+      "src/components/LoopPanel.tsx",
       "src/components/RoomScreen.tsx",
+      "src/machine/useHistory.ts",
       "src/main.tsx",
       "src/room/useRoomClient.ts",
       "src/routes/pages/ProofPage.tsx"
@@ -188,10 +266,10 @@
   },
   {
     "name": "WorkOS files",
-    "value": 0,
+    "value": 1,
     "tag": "MEASURED",
     "source": "npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)",
-    "files": []
+    "files": ["convex/clerk.ts"]
   },
   {
     "name": "Documented guards with selftests",

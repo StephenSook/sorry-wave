@@ -14,9 +14,10 @@ test("the browser shows only documented numbers on the proof page", async ({ pag
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { level: 1, name: "Proof" })).toBeVisible();
   // The heading shows while the page still says "Checking snapshots...", with no numbers to
-  // check. Wait for the records and the Speed list to load.
+  // check. Wait for the records and for Speed to load: its list, or the line saying no
+  // telling has been measured yet.
   await expect(main.getByTestId("proof-nyc-atlantic-flatbush")).toBeVisible();
-  await expect(main.getByRole("list", { name: "Speed" })).toBeVisible();
+  await expect(main.locator("section:has(#proof-speed) [data-live]")).toBeVisible();
   // Live readings (the Speed list) and test-data corners are hidden before the text is read.
   const scanned = await main.evaluate((root, digests) => {
     for (const el of root.querySelectorAll("[data-live]")) el.style.display = "none";
@@ -32,4 +33,30 @@ test("the browser shows only documented numbers on the proof page", async ({ pag
   const facts = JSON.parse(readFileSync("docs/facts.json", "utf8"));
   const result = scan("/proof", await main.innerText(), facts);
   expect(result.errors).toEqual([]);
+});
+
+test("the proof page links the labeled comments and shows the movement score", async ({ page }) => {
+  const score = JSON.parse(readFileSync("data/evals/setB/result.json", "utf8"));
+  await page.goto("/proof");
+  const section = page.getByRole("region", { name: "Drawn right" });
+  await expect(section).toContainText(`Drawn right ${score.right} of ${score.n} real comments`);
+  await expect(section).toContainText(score.labelStatus);
+  await expect(section).toContainText(score.sha256);
+  await expect(section.getByRole("link", { name: "set B" })).toHaveAttribute(
+    "href",
+    /\/data\/evals\/setB\/items\.jsonl$/,
+  );
+  await expect(section).toContainText(
+    "Set A (NHTSA CISS) dropped: its public crash files carry no narratives.",
+  );
+});
+
+test("the local clerk shows both test refusals on demand", async ({ page }) => {
+  await page.goto("/proof");
+  const clerk = page.getByRole("region", { name: "Corner clerk" });
+  await expect(clerk).toHaveAttribute("data-live");
+  await clerk.getByRole("button", { name: "Try a revoked key" }).click();
+  await expect(clerk).toContainText("test backend");
+  await expect(clerk.getByText('403 {"error":"clerk_key_revoked"}')).toBeVisible();
+  await expect(clerk.getByText('403 {"error":"missing story:publish"}')).toBeVisible();
 });

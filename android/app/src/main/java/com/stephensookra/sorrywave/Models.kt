@@ -1,0 +1,59 @@
+package com.stephensookra.sorrywave
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class CornerSummary(
+    val slug: String, val title: String, val city: String, val sourceKind: String,
+    val judgeDoor: Boolean, val windowStart: String, val windowEnd: String,
+)
+
+@Serializable
+data class Leg(val legId: String, val name: String, val bearingDeg: Double)
+
+@Serializable
+data class Corner(
+    @SerialName("_id") val id: String,
+    @SerialName("_creationTime") val creationTime: Double,
+    val slug: String, val title: String, val city: String, val sourceKind: String,
+    val radiusM: Double, val legs: List<Leg>, val eraNotes: String? = null,
+    val snapshotSha256: String, val retrievedAt: String? = null,
+    val windowStart: String, val windowEnd: String,
+    val attribution: List<String>, val judgeDoor: Boolean,
+)
+
+@Serializable
+data class Vehicle(val leg: String?, val maneuver: String, val onRed: Boolean? = null)
+
+@Serializable
+data class Crash(
+    @SerialName("_id") val id: String,
+    val date: String, val x: Double, val y: Double, val collisionType: String?,
+    // The dots view omits all three fields.
+    val vehicles: List<Vehicle>? = null, val movementKey: String? = null, val pedBike: Boolean? = null,
+)
+
+@Serializable
+data class Pile(val corner: Corner, val records: List<Crash>, val rowsHidden: Boolean)
+
+// With slug alone corners:live omits room. All Convex v.number values are doubles.
+@Serializable
+data class Live(
+    val recordsTotal: Double, val neighboursPublic: Double, val byMovement: Map<String, Double>,
+)
+
+@Serializable
+enum class Turn { STRAIGHT, LEFT, RIGHT, U_TURN }
+
+@Serializable
+data class Saved(
+    val accountId: String, val fromLeg: String, val movement: Turn, val matchCount: Double,
+    val stamp: String, val basis: String, val held: Boolean,
+)
+
+@Serializable
+data class Story(
+    val accountId: String, val seat: String, val otherParty: String? = null,
+    val monthBucket: String, val engine: String, val wordsKept: String? = null,
+)

@@ -1,0 +1,91 @@
+name: SorryWave
+options:
+  deploymentTarget:
+    iOS: "18.0"
+packages:
+  Convex:
+    url: https://github.com/convex/convex-swift
+    exactVersion: 0.9.0
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    # ConvexMobile 0.9.0 ships only an arm64 simulator library.
+    "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
+    TARGETED_DEVICE_FAMILY: "1,2"
+targets:
+  SorryWave:
+    type: application
+    platform: iOS
+    sources:
+      - SorryWave
+      - path: ../data/corners
+        includes:
+          - ga-chastain-frey.json
+          - ga-frey-skipspann.json
+          - chi-halsted-roosevelt.json
+          - nyc-atlantic-flatbush.json
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.stephensookra.sorrywave
+    info:
+      path: SorryWave/Info.plist
+      properties:
+        CFBundleDisplayName: Sorry Wave
+        NSMicrophoneUsageDescription: Sorry Wave sends your voice to AssemblyAI to turn your story into words you can review before saving.
+        UIAppFonts: [Saira-ExtraBold.ttf, NunitoSans-Regular.ttf]
+        ConvexDeploymentURL: https://moonlit-salmon-276.convex.cloud
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+          - UIInterfaceOrientationPortraitUpsideDown
+    dependencies:
+      - package: Convex
+        product: ConvexMobile
+  SorryWaveTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.stephensookra.sorrywave.tests
+    dependencies:
+      - target: SorryWave
+  LocalTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Integration]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.stephensookra.sorrywave.localtests
+    dependencies:
+      - target: SorryWave
+  JudgeFlowTests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.stephensookra.sorrywave.uitests
+    dependencies:
+      - target: SorryWave
+schemes:
+  SorryWaveLocal:
+    build:
+      targets:
+        SorryWave: all
+    test:
+      targets: [SorryWaveTests, LocalTests, JudgeFlowTests]
+  SorryWave:
+    build:
+      targets:
+        SorryWave: all
+    test:
+      targets: [SorryWaveTests]
