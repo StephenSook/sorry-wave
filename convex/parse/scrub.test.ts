@@ -40,8 +40,13 @@ const positiveCases: [RemovedKind, string, string, string][] = [
   ["plate", "my plate is 1 2 3 4 5 6 7", "my [plate]", "plate is 1 2 3 4 5 6 7"],
   ["plate", "the tag was KJH-48 21 and", "the [plate] and", "tag was KJH-48 21"],
   ["plate", "plate 1234 5678 9", "[plate] 9", "plate 1234 5678"],
+  // A short lowercase group counts between groups with digits.
+  ["plate", "The plate was 12 xy 34.", "The [plate].", "plate was 12 xy 34"],
+  ["plate", "plate 12 AB xy 34", "[plate]", "plate 12 AB xy 34"],
+  ["plate", "plate 4 xy 5 zz 6", "[plate]", "plate 4 xy 5 zz 6"],
   // Words after the digits are not groups: lowercase, context words and fillers.
   ["plate", "plate 48291 big dent", "[plate] big dent", "plate 48291"],
+  ["plate", "plate 48291 ab", "[plate] ab", "plate 48291"],
   ["plate", "the plate was 48291 I think", "the [plate] I think", "plate was 48291"],
   ["plate", "plate ABC12 OK", "[plate] OK", "plate ABC12"],
 
@@ -101,6 +106,20 @@ const positiveCases: [RemovedKind, string, string, string][] = [
   ["time", "about ten after six in the morning", "about [time] in the morning", "ten after six"],
   ["time", "around twenty-five to nine", "around [time]", "twenty-five to nine"],
   ["time", "at ten to seven I was walking", "at [time] I was walking", "ten to seven"],
+  // After at, about or around, a place word after the time also ends its clause.
+  [
+    "time",
+    "It happened at twenty to seven on Frey Road.",
+    "It happened at [time] on Frey Road.",
+    "twenty to seven",
+  ],
+  ["time", "about ten to six near the corner", "about [time] near the corner", "ten to six"],
+  [
+    "time",
+    "around five to eight crossing Halsted",
+    "around [time] crossing Halsted",
+    "five to eight",
+  ],
 
   ["name", "my name is Maria Lopez", "my name is [name]", "Maria Lopez"],
   ["name", "I'm Dev", "I'm [name]", "Dev"],
@@ -124,6 +143,9 @@ const positiveCases: [RemovedKind, string, string, string][] = [
   ["name", "My name is Maria Lopez Garcia.", "My name is [name].", "Maria Lopez Garcia"],
   ["name", "I'm Dev Patel Kumar and I bike", "I'm [name] and I bike", "Dev Patel Kumar"],
   ["name", "my friend Jordan Lee Smith waved", "my friend [name] waved", "Jordan Lee Smith"],
+  // After an introduction, a lowercase word joins the name too.
+  ["name", "My name is Maria Lopez garcia.", "My name is [name].", "Maria Lopez garcia"],
+  ["name", "my name is maria lopez garcia", "my name is [name]", "maria lopez garcia"],
   // An ordinary first word of a sentence is not part of the name after it.
   ["name", "Dude Maria Lopez crossed", "Dude [name] crossed", "Maria Lopez"],
   // An ordinary noun ("Rain", "Mom") is skipped only as the lone word opening a sentence.
@@ -181,6 +203,8 @@ const negativeCases: [RemovedKind, string][] = [
   ["plate", "the license plate fell off"],
   ["plate", "bus number 12345"],
   ["plate", "plate 1234"],
+  ["plate", "the plate was 12 and 34"],
+  ["plate", "the plate was 12 or so"],
   ["phone", "404-555"],
   ["phone", "404555018"],
   ["phone", "40455501822"],
@@ -206,6 +230,11 @@ const negativeCases: [RemovedKind, string][] = [
   ["time", "there were two to three, maybe more"],
   ["time", "like five to six cars were there"],
   ["time", "it was one to two blocks away"],
+  // A place word ends the clause only after at, about or around.
+  ["time", "like five to six on the sidewalk"],
+  ["time", "two to three on the corner"],
+  ["time", "it was two to three in the crosswalk"],
+  ["time", "I looked at two to three intersections"],
   ["time", "I drove past seven cars"],
   ["time", "25:99"],
   ["time", "December"],
@@ -274,6 +303,7 @@ const placeCases: [slug: string, input: string][] = [
   ["ga-chastain-frey", "I waited near Frey Construction crews"],
   ["ga-chastain-frey", "I waited near Frey UPS trucks"],
   ["nyc-atlantic-flatbush", "I waited on Atlantic Barclays was packed"],
+  ["ga-chastain-frey", "I waited at Chastain and Frey and then left."],
 ];
 
 // A person's name that shares a word with a street: only the corner's own words used as a
@@ -292,6 +322,12 @@ const nameWithPlaceWordCases: [slug: string | undefined, input: string, expected
   ["ga-chastain-frey", "I yelled at Chastain Lopez.", "I yelled at [name]."],
   // A person's verb after the capitalized words makes them who acted, so the street stays.
   ["ga-chastain-frey", "By Frey Maria Lopez waved", "By Frey [name] waved"],
+  // "and" with no pronoun or person's verb after it does not mark a subject.
+  [
+    "ga-chastain-frey",
+    "I waited near Frey Smith and then left.",
+    "I waited near [name] and then left.",
+  ],
   // Named with the other street, it is a place whatever follows (a heard fixture sentence).
   [
     "ga-chastain-frey",
@@ -445,6 +481,20 @@ describe("scrub", () => {
     });
   });
 
+  it("reads 'and' after a cued street's name as a subject only before a pronoun or verb", () => {
+    const corner = lexiconOf("ga-chastain-frey");
+
+    expect(removedText("I waited near Frey Smith and then left.", { corner })).toEqual({
+      kept: "I waited near [name] and then left.",
+      removed: [["name", "Frey Smith"]],
+    });
+    // "Maria and I waved": Maria is who waved, so Frey ends the place.
+    for (const input of ["By Frey Maria and I waved.", "By Frey Maria and stopped."]) {
+      expect(scrub(input, { corner }).kept).toMatch(/^By Frey /u);
+    }
+    expect(scrub("I waited at Chastain and Frey and then left.", { corner }).removed).toEqual([]);
+  });
+
   it("removes every word of an introduced three-word name, up to a place", () => {
     expect(removedText("My name is Maria Lopez Garcia.")).toEqual({
       kept: "My name is [name].",
@@ -456,6 +506,34 @@ describe("scrub", () => {
       }),
     ).toEqual({
       kept: "my name is [name] Barrett Lakes",
+      removed: [["name", "Maria Lopez"]],
+    });
+  });
+
+  it("adds lowercase words to an introduced name, never an ordinary word or a place", () => {
+    const corner = lexiconOf("ga-chastain-frey");
+    const cases: [input: string, name: string][] = [
+      ["My name is Maria Lopez garcia.", "Maria Lopez garcia"],
+      ["the driver, tom baker garcia ran", "tom baker garcia"],
+      // Up to four words, as with capitals.
+      ["my name is maria lopez garcia perez ruiz", "maria lopez garcia perez"],
+      ["my name is maria lopez and i bike", "maria lopez"],
+      ["my name is maria lopez was walking", "maria lopez"],
+      ["my name is maria lopez the whole time", "maria lopez"],
+      ["my name is maria lopez coming home", "maria lopez"],
+      ["i am dev patel honked twice", "dev patel"],
+      ["my name is maria lopez yeah", "maria lopez"],
+      ["my name is maria lopez camry", "maria lopez"],
+      ["my name is maria lopez frey road", "maria lopez"],
+      ["my name is maria lopez chastain", "maria lopez"],
+    ];
+
+    for (const [input, name] of cases) {
+      expect(removedText(input, { corner }).removed, input).toEqual([["name", name]]);
+    }
+    // Without an introduction, a lowercase word is not part of the name.
+    expect(removedText("I saw Maria Lopez garcia")).toEqual({
+      kept: "I saw [name] garcia",
       removed: [["name", "Maria Lopez"]],
     });
   });
@@ -473,6 +551,23 @@ describe("scrub", () => {
     const once = scrub("around twenty-five to nine 8am");
     expect(once.kept).toBe("around twenty-five to nine [time]");
     expect(scrub(once.kept).removed).toEqual([]);
+  });
+
+  it("removes a spoken time said before a place word, and keeps the street", () => {
+    const corner = lexiconOf("ga-chastain-frey");
+
+    expect(removedText("It happened at twenty to seven on Frey Road.", { corner })).toEqual({
+      kept: "It happened at [time] on Frey Road.",
+      removed: [["time", "twenty to seven"]],
+    });
+    expect(removedText("It happened at twenty to seven near the corner.", { corner })).toEqual({
+      kept: "It happened at [time] near the corner.",
+      removed: [["time", "twenty to seven"]],
+    });
+    for (const place of ["on", "near", "at", "by", "in", "crossing"]) {
+      const input = `It happened at ten to seven ${place} Frey.`;
+      expect(removedText(input, { corner }).removed, input).toEqual([["time", "ten to seven"]]);
+    }
   });
 
   it("removes seven digits run together as a phone, or as a plate after a plate cue", () => {
@@ -499,6 +594,33 @@ describe("scrub", () => {
         ["time", "7:15 pm"],
       ],
     });
+  });
+
+  it("removes a plate with a short lowercase group between its digit groups", () => {
+    expect(removedText("The plate was 12 xy 34.")).toEqual({
+      kept: "The [plate].",
+      removed: [["plate", "plate was 12 xy 34"]],
+    });
+    // Nothing with digits after the lowercase group: it is not part of the plate.
+    expect(removedText("plate 48291 ab")).toEqual({
+      kept: "[plate] ab",
+      removed: [["plate", "plate 48291"]],
+    });
+    expect(removedText("plate 48291 ab, 7")).toEqual({
+      kept: "[plate] ab, 7",
+      removed: [["plate", "plate 48291"]],
+    });
+    expect(removedText("plate 48291 ab 7:15 pm")).toEqual({
+      kept: "[plate] ab [time]",
+      removed: [
+        ["plate", "plate 48291"],
+        ["time", "7:15 pm"],
+      ],
+    });
+    // Letters before it are enough: the digits after it make the plate.
+    for (const input of ["plate ab cd 12", "plate AB xy 12", "plate KJH big 48"]) {
+      expect(removedText(input).removed, input).toEqual([["plate", input]]);
+    }
   });
 
   it("stops a name before the call's own corner word, with and without keepWords", () => {

@@ -19,6 +19,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { keyListText } from "./record-checks.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const SEED_PROD = join(ROOT, "scripts", "seed-prod.mjs");
@@ -246,6 +247,39 @@ describe("scripts/seed-prod.mjs refuses before any call", () => {
     expect(fake.calls()).toEqual([]);
   });
 
+  // A data folder missing a corner file once seeded the other three and exited 0.
+  it.each(["nyc-atlantic-flatbush", "chi-halsted-roosevelt", ...GEORGIA])(
+    "refuses a data folder with no corner file for %s, dry run or not",
+    (slug) => {
+      const g = syntheticGeorgia();
+      rmSync(join(g.data, "corners", `${slug}.json`));
+      const fake = fakeConvex();
+      for (const extra of [[], ["--dry-run"]]) {
+        const r = runSeedProd(["--deployment", DEPLOYMENT, ...extra, ...g.args], {
+          ...fake.env,
+          CONVEX_DEPLOY_KEY: fakeKey("prod", DEPLOYMENT),
+        });
+        expect(r.status, r.out).toBe(1);
+        expect(r.stderr).toContain(`${slug}: no corner file at `);
+        expect(r.stdout).not.toContain("dry run: nothing was sent to Convex");
+      }
+      expect(fake.calls()).toEqual([]);
+    },
+  );
+
+  it("refuses a corner file that is not one of the four corners", () => {
+    const g = syntheticGeorgia();
+    writeFileSync(join(g.data, "corners", "ga-somewhere-else.json"), "{}");
+    const fake = fakeConvex();
+    const r = runSeedProd(["--deployment", DEPLOYMENT, ...g.args], {
+      ...fake.env,
+      CONVEX_DEPLOY_KEY: fakeKey("prod", DEPLOYMENT),
+    });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("ga-somewhere-else: not one of the corners");
+    expect(fake.calls()).toEqual([]);
+  });
+
   it("refuses when the private folder holds more records files than Georgia manifests", () => {
     const g = syntheticGeorgia();
     mkdirSync(join(g.priv, "baked", "ga-somewhere-else"));
@@ -311,6 +345,138 @@ describe("scripts/seed-prod.mjs refuses before any call", () => {
     expect(r.stderr).toContain("ga-chastain-frey: row 2 of records.json has a bad position");
     expect(fake.calls()).toEqual([]);
     expectNothingSecret(r.out);
+  });
+
+  it("refuses two corner files that share a sourceKey of one source, dry run or not", () => {
+    const g = syntheticGeorgia();
+    // SYNTHETIC: Skip Spann's second row reuses a Chastain key. Each file passes on its own.
+    const shared = g.rows["ga-chastain-frey"][0] as { sourceKey: string };
+    const rows = g.rows["ga-frey-skipspann"].map((r, i) =>
+      i === 1 ? { ...r, sourceKey: shared.sourceKey } : r,
+    );
+    const bytes = JSON.stringify(rows);
+    writeFileSync(join(g.priv, "baked", "ga-frey-skipspann", "records.json"), bytes);
+    const file = join(g.data, "snapshots", "ga-frey-skipspann", "manifest.json");
+    const m = JSON.parse(readFileSync(file, "utf8"));
+    writeFileSync(
+      file,
+      JSON.stringify({ ...m, sha256: createHash("sha256").update(bytes).digest("hex") }),
+    );
+    const fake = fakeConvex();
+    for (const extra of [[], ["--dry-run"]]) {
+      const r = runSeedProd(["--deployment", DEPLOYMENT, ...extra, ...g.args], {
+        ...fake.env,
+        CONVEX_DEPLOY_KEY: fakeKey("prod", DEPLOYMENT),
+      });
+      expect(r.status, r.out).toBe(1);
+      expect(r.stderr).toContain(
+        "ga-chastain-frey and ga-frey-skipspann share 1 gdot sourceKey(s); refusing to seed",
+      );
+      expect(r.stdout).not.toContain("dry run: nothing was sent to Convex");
+      expectNothingSecret(r.out);
+    }
+    expect(fake.calls()).toEqual([]);
+  });
+
+  it("refuses a Georgia row that carries a vehicle, dry run or not", () => {
+    const g = syntheticGeorgia();
+    const slug = "ga-chastain-frey";
+    const legId = JSON.parse(readFileSync(join(g.data, "corners", `${slug}.json`), "utf8")).legs[0]
+      .legId;
+    // SYNTHETIC: a vehicle placed on a real leg, which would give the row a movement.
+    const bad = g.rows[slug].map((r, i) =>
+      i === 0 ? { ...r, vehicles: [{ leg: legId, maneuver: "LEFT" }] } : r,
+    );
+    const bytes = JSON.stringify(bad);
+    writeFileSync(join(g.priv, "baked", slug, "records.json"), bytes);
+    const file = join(g.data, "snapshots", slug, "manifest.json");
+    const m = JSON.parse(readFileSync(file, "utf8"));
+    writeFileSync(
+      file,
+      JSON.stringify({ ...m, sha256: createHash("sha256").update(bytes).digest("hex") }),
+    );
+    const fake = fakeConvex();
+    for (const extra of [[], ["--dry-run"]]) {
+      const r = runSeedProd(["--deployment", DEPLOYMENT, ...extra, ...g.args], {
+        ...fake.env,
+        CONVEX_DEPLOY_KEY: fakeKey("prod", DEPLOYMENT),
+      });
+      expect(r.status, r.out).toBe(1);
+      expect(r.stderr).toContain(
+        `${slug}: row 1 of records.json carries a vehicle or a movementKey, but Georgia (gdot) rows never have a movement`,
+      );
+    }
+    expect(fake.calls()).toEqual([]);
+  });
+
+  // Corner metadata seed:upsertCorner refuses, planted in a copy of the data folder (SYNTHETIC
+  // values). The dry run once passed every one of these, and a real run then failed at Convex.
+  type Json = Record<string, unknown>;
+  it.each([
+    [
+      "a window that ends before it starts",
+      "nyc-atlantic-flatbush",
+      "manifest",
+      (m: Json) => ({ ...m, window_end: "2012-07-02" }),
+      "windowStart is after windowEnd",
+    ],
+    [
+      "a window day in words",
+      "chi-halsted-roosevelt",
+      "manifest",
+      (m: Json) => ({ ...m, window_start: "29 Aug 2015" }),
+      "windowStart and windowEnd must be YYYY-MM-DD",
+    ],
+    [
+      "a radius of zero",
+      "ga-chastain-frey",
+      "manifest",
+      (m: Json) => ({ ...m, radius_m: 0 }),
+      "radiusM must be a positive number",
+    ],
+    [
+      "a retrieved_at with no time",
+      "ga-frey-skipspann",
+      "manifest",
+      (m: Json) => ({ ...m, retrieved_at: "2026-12-16" }),
+      "retrievedAt must be a UTC time to the second",
+    ],
+    [
+      "an empty city",
+      "nyc-atlantic-flatbush",
+      "corner",
+      (c: Json) => ({ ...c, city: "" }),
+      "city must be non-empty text",
+    ],
+    [
+      "two legs with one legId",
+      "chi-halsted-roosevelt",
+      "corner",
+      (c: Json) => {
+        const legs = c.legs as Json[];
+        return { ...c, legs: [legs[0], { ...legs[1], legId: legs[0].legId }, ...legs.slice(2)] };
+      },
+      "legs must have distinct, non-empty legIds",
+    ],
+  ])("refuses %s, dry run or not", (_, slug, which, change, reason) => {
+    const g = syntheticGeorgia();
+    const file =
+      which === "manifest"
+        ? join(g.data, "snapshots", slug, "manifest.json")
+        : join(g.data, "corners", `${slug}.json`);
+    writeFileSync(file, JSON.stringify(change(JSON.parse(readFileSync(file, "utf8")))));
+    const fake = fakeConvex();
+    for (const extra of [[], ["--dry-run"]]) {
+      const r = runSeedProd(["--deployment", DEPLOYMENT, ...extra, ...g.args], {
+        ...fake.env,
+        CONVEX_DEPLOY_KEY: fakeKey("prod", DEPLOYMENT),
+      });
+      expect(r.status, r.out).toBe(1);
+      expect(r.stderr).toContain(`${slug}: ${reason}`);
+      expect(r.stderr).toContain("refusing to seed");
+      expect(r.stdout).not.toContain("dry run: nothing was sent to Convex");
+    }
+    expect(fake.calls()).toEqual([]);
   });
 
   it("refuses a Georgia manifest that says its rows are in the repo", () => {
@@ -390,6 +556,14 @@ describe("scripts/seed-prod.mjs real run (fake npx)", () => {
       const corner = calls.find((c) => c.fn === "seed:upsertCorner" && c.args.slug === slug);
       expect(corner?.args.retrievedAt).toBe("2026-12-16T01:12:30Z");
       expect(corner?.args.createOnly).toBeUndefined();
+      // The snapshot is bound to exactly the keys finishRecords is then given.
+      const keys = g.rows[slug].map((r) => (r as { sourceKey: string }).sourceKey);
+      expect(corner?.args.rowCount).toBe(keys.length);
+      expect(corner?.args.keysSha256).toBe(
+        createHash("sha256").update(keyListText(keys)).digest("hex"),
+      );
+      const finish = calls.find((c) => c.fn === "seed:finishRecords" && c.args.slug === slug);
+      expect(finish?.args.sourceKeys).toEqual(keys);
     }
     expect(r.stdout).toContain("ga-chastain-frey: corner inserted; records 3 inserted");
     expectNothingSecret(r.out);

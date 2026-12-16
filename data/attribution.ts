@@ -1,6 +1,6 @@
 // Credit lines and notices for the crash snapshots and corner geometry in data/.
 // Show the matching credit on every corner that uses the data. See data/README.md.
-import { UTC_SECOND } from "./record-checks.mjs";
+import { retrievedAtProblem } from "./record-checks.mjs";
 
 /** NYC: metadata attribution of h9gi-nx95 and bm4k-52h4 is "Police Department (NYPD)". */
 export const NYC_CREDIT =
@@ -38,14 +38,12 @@ export function gdotCredit(retrievedAt: string): string {
 
 /**
  * The UTC day of a manifest's retrieved_at: "2026-12-16T01:12:30Z" gives "2026-12-16". Throws
- * unless the value is a UTC time to the second on a day the calendar has.
+ * unless the value is a UTC time to the second on a day the calendar has, by the same rule the
+ * seed checks corners with (retrievedAtProblem in data/record-checks.mjs).
  */
 export function snapshotDay(retrievedAt: string): string {
-  const ms = UTC_SECOND.test(retrievedAt) ? Date.parse(retrievedAt) : NaN;
-  // The round trip refuses a day the calendar does not have, such as 30 February.
-  if (!Number.isFinite(ms) || new Date(ms).toISOString() !== retrievedAt.replace("Z", ".000Z")) {
-    throw new Error("retrievedAt must be a UTC time to the second, like 2026-12-16T01:12:30Z");
-  }
+  const problem = retrievedAtProblem(retrievedAt);
+  if (problem !== undefined) throw new Error(problem);
   return retrievedAt.slice(0, 10);
 }
 

@@ -7,7 +7,13 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
-import { recordsProblem, SOURCE_KINDS } from "../data/record-checks.mjs";
+import {
+  cornerProblem,
+  keyListText,
+  recordsProblem,
+  SOURCE_KINDS,
+  SOURCES,
+} from "../data/record-checks.mjs";
 
 export const ROOT = fileURLToPath(new URL("..", import.meta.url));
 /** Matches MAX_RECORDS_PER_CALL in convex/seed.ts. */
@@ -63,13 +69,27 @@ function defaultPrivateDir() {
 export const readJson = (file) => JSON.parse(readFileSync(file, "utf8"));
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
-/** The corner slugs in <dataDir>/corners, sorted. Refuses an empty folder. */
+/**
+ * The corner slugs in <dataDir>/corners, sorted. Refuses unless they are exactly the corners in
+ * data/record-checks.mjs (SOURCES): a file for an unknown corner, or no file for a known one,
+ * stops the seed before any call, so a missing file can never give a seed of fewer corners.
+ */
 export function cornerSlugs(dataDir) {
-  const slugs = readdirSync(join(dataDir, "corners"))
+  const folder = join(dataDir, "corners");
+  const slugs = readdirSync(folder)
     .filter((f) => f.endsWith(".json"))
     .map((f) => f.slice(0, -".json".length))
     .sort();
-  if (slugs.length === 0) fail(`no corner files in ${join(dataDir, "corners")}`);
+  for (const slug of slugs) {
+    if (!Object.prototype.hasOwnProperty.call(SOURCES, slug)) {
+      fail(`${slug}: not one of the corners in data/record-checks.mjs`);
+    }
+  }
+  for (const slug of Object.keys(SOURCES).sort()) {
+    if (!slugs.includes(slug)) {
+      fail(`${slug}: no corner file at ${join(folder, `${slug}.json`)}; refusing to seed`);
+    }
+  }
   return slugs;
 }
 
@@ -99,6 +119,9 @@ export function loadCorner(slug, opts) {
     // The Georgia credit names the snapshot by this time's UTC day (data/attribution.ts).
     retrievedAt: manifest.retrieved_at,
   };
+  // Every check seed:upsertCorner makes, from the same table (data/record-checks.mjs). The key
+  // list needs the records, so it is checked below, on the exact arguments that are sent.
+  checkCorner(slug, { ...cornerArgs, createOnly: true });
 
   const inRepo = manifest.records_in_repo === true;
   const file = inRepo
@@ -106,7 +129,10 @@ export function loadCorner(slug, opts) {
     : join(opts.privateDir, "baked", slug, "records.json");
   if (!existsSync(file)) {
     if (inRepo) fail(`${slug}: records.json is missing at ${file}`);
-    return { slug, manifest, cornerArgs, records: undefined, file };
+    // No rows to send: only create a missing corner, which binds no key list.
+    const createOnly = { ...cornerArgs, createOnly: true };
+    checkCorner(slug, createOnly);
+    return { slug, manifest, cornerArgs: createOnly, records: undefined, file };
   }
 
   const bytes = readFileSync(file);
@@ -124,13 +150,64 @@ export function loadCorner(slug, opts) {
     );
   }
   const problem = recordsProblem(records, {
+    source: SOURCES[slug],
     sourceKind: SOURCE_KINDS[slug],
     legIds: new Set(cornerArgs.legs.map((l) => l.legId)),
   });
   if (problem !== undefined) {
     fail(`${slug}: row ${problem.index + 1} of records.json ${problem.reason}; refusing to seed`);
   }
-  return { slug, manifest, cornerArgs, records, file };
+  // Binds the snapshot to exactly these keys: seed:finishRecords refuses any other key list.
+  const bound = {
+    ...cornerArgs,
+    rowCount: records.length,
+    keysSha256: sha256(keyListText(records.map((r) => r.sourceKey))),
+  };
+  checkCorner(slug, bound);
+  return { slug, manifest, cornerArgs: bound, records, file };
+}
+
+/**
+ * Refuses when two corners' records share a (source, sourceKey) pair. Convex keeps each pair on
+ * one corner (seed:upsertRecords), so a shared pair would stop the seed partway, after earlier
+ * corners were written. Each file passes loadCorner on its own, so this looks across all of
+ * them. The message names the two corners and how many keys they share, never the keys.
+ */
+export function checkSharedKeys(corners) {
+  /** @type {Map<string, Map<string, string>>} source, then sourceKey, to the corner holding it */
+  const owners = new Map();
+  /** @type {Map<string, Map<string, number>>} corner, then a later corner, to keys shared */
+  const shared = new Map();
+  for (const c of corners) {
+    if (c.records === undefined) continue;
+    const source = SOURCES[c.slug];
+    if (!owners.has(source)) owners.set(source, new Map());
+    const keys = owners.get(source);
+    for (const { sourceKey } of c.records) {
+      const owner = keys.get(sourceKey);
+      if (owner === undefined) {
+        keys.set(sourceKey, c.slug);
+        continue;
+      }
+      if (!shared.has(owner)) shared.set(owner, new Map());
+      const counts = shared.get(owner);
+      counts.set(c.slug, (counts.get(c.slug) ?? 0) + 1);
+    }
+  }
+  for (const [first, counts] of shared) {
+    for (const [second, n] of counts) {
+      fail(
+        `${first} and ${second} share ${n} ${SOURCES[first]} sourceKey(s); refusing to seed, ` +
+          "since a sourceKey belongs to one corner and the seed would stop partway",
+      );
+    }
+  }
+}
+
+/** Refuses a corner whose upsertCorner arguments seed:upsertCorner would refuse. */
+function checkCorner(slug, args) {
+  const reason = cornerProblem(args);
+  if (reason !== undefined) fail(`${slug}: ${reason}; refusing to seed`);
 }
 
 /** Batches of at most MAX_RECORDS_PER_CALL rows and about MAX_BATCH_BYTES of JSON. */
@@ -192,8 +269,13 @@ export function convexRunner({
 export function seedCorner(run, c) {
   if (c.records === undefined) {
     // No rows to seed: never stage or change an existing corner, only create a missing one.
-    const created = run("seed:upsertCorner", { ...c.cornerArgs, createOnly: true });
-    const what = created.change === "inserted" ? "inserted with no records" : "left as it is";
+    // loadCorner set createOnly on these arguments.
+    const created = run("seed:upsertCorner", c.cornerArgs);
+    // A corner inserted here stays off the page until a seed with its records finishes.
+    const what =
+      created.change === "inserted"
+        ? "inserted with no records, kept off the page"
+        : "left as it is";
     console.log(`${c.slug}: corner ${what}; records skipped (no private file)`);
     return;
   }

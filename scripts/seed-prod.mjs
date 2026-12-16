@@ -5,12 +5,14 @@
 // 1. Refuses unless --deployment names a deployment and, for a real run, CONVEX_DEPLOY_KEY is a
 //    production key ("prod:NAME|...") for exactly that deployment. A dry run needs no key, but
 //    checks one that is set. Nothing of the key is ever printed, logged or written.
-// 2. Reads every corner the way scripts/seed.mjs does (scripts/seed-core.mjs). NYC and Chicago
-//    rows are committed; Georgia rows come only from <private-dir>/baked/<slug>/records.json,
+// 2. Reads every corner the way scripts/seed.mjs does (scripts/seed-core.mjs), and refuses
+//    unless data/corners holds a file for exactly the corners in data/record-checks.mjs (no
+//    unknown one, none missing). NYC and Chicago rows are committed; Georgia rows come only from <private-dir>/baked/<slug>/records.json,
 //    outside the repo. It refuses before any call when a Georgia manifest says its rows are in
 //    the repo, when a private file is missing, when the number of records files under
 //    <private-dir>/baked differs from the number of Georgia manifests, when any file's sha256
-//    or row count differs from its manifest, or when any row fails the shared checks.
+//    or row count differs from its manifest, when any row fails the shared checks, or when two
+//    files share a sourceKey of one source.
 // 3. Prints counts only: per corner its source, rows and batches. Never rows, coordinates or
 //    source keys. With --dry-run it stops there and runs no `npx convex run` at all.
 // 4. Otherwise calls seed:upsertCorner, seed:upsertRecords and seed:finishRecords for each
@@ -29,6 +31,7 @@ import { join } from "node:path";
 import { SOURCES } from "../data/record-checks.mjs";
 import {
   batches,
+  checkSharedKeys,
   convexRunner,
   cornerSlugs,
   fail,
@@ -117,12 +120,8 @@ function main() {
   }
   const key = productionKey(opts.deployment, opts.dryRun);
 
+  // Exactly the corners in SOURCES, or it refuses (scripts/seed-core.mjs).
   const slugs = cornerSlugs(opts.dataDir);
-  for (const slug of slugs) {
-    if (!Object.prototype.hasOwnProperty.call(SOURCES, slug)) {
-      fail(`${slug}: not one of the corners in data/record-checks.mjs`);
-    }
-  }
   const georgia = slugs.filter((slug) => SOURCES[slug] === "gdot");
   for (const slug of georgia) {
     const manifest = readJson(join(opts.dataDir, "snapshots", slug, "manifest.json"));
@@ -145,6 +144,7 @@ function main() {
         `name ${georgia.length}; refusing to seed`,
     );
   }
+  checkSharedKeys(corners);
 
   console.log(`target: ${opts.deployment} (production)`);
   for (const c of corners) {
@@ -161,6 +161,10 @@ function main() {
 
   const run = productionRunner(key, corners);
   console.log(`seeding ${opts.deployment}`);
+  // Accepted: each corner is all or nothing, but the four are not one unit. A failure partway
+  // exits non-zero with the corners before it on the new snapshot and the rest on the old one,
+  // each consistent with its own records. Running the seed again completes it, and the corners
+  // already done write nothing (convex/seed.ts).
   for (const c of corners) seedCorner(run, c);
 }
 
