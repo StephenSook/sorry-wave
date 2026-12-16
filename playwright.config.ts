@@ -13,8 +13,8 @@ export default defineConfig({
     baseURL: APP_URL,
     trace: "retain-on-failure",
   },
-  // The seed project runs scripts/seed.mjs against the local backend once, before any spec.
   projects: [
+    // Seeds the corners first (e2e/seed.setup.ts), once per run.
     { name: "seed", testMatch: /seed\.setup\.ts$/ },
     { name: "chromium", use: { ...devices["Desktop Chrome"] }, dependencies: ["seed"] },
   ],

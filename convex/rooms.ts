@@ -15,7 +15,7 @@ import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { internalMutation, mutation, type MutationCtx, query } from "./_generated/server";
-import { rateLimiter } from "./limits";
+import { paused, rateLimiter } from "./limits";
 import { cornerLexicon } from "./parse/corners";
 import { scrub } from "./parse/scrub";
 import { engine, roomKind, roomLive, turnClass } from "./schema";
@@ -41,6 +41,7 @@ export const MAX_TEXT_CHARS = 4000;
 const KEY_HASH = /^[0-9a-f]{64}$/;
 
 export type RefusalCode =
+  | "PAUSED"
   | "BAD_KEY"
   | "BAD_INPUT"
   | "BAD_LEG"
@@ -68,12 +69,13 @@ export async function ownedRoom(
   return room;
 }
 
-/** The room, when its owner may still write to it. */
+/** Partial pushes and account adds stop together. Cleanup still uses ownedRoom. */
 export async function writableRoom(
   ctx: { db: MutationCtx["db"] },
   roomId: Id<"rooms">,
   keyHash: string,
 ): Promise<Doc<"rooms">> {
+  if (paused()) refuse("PAUSED");
   const room = await ownedRoom(ctx, roomId, keyHash);
   if (Date.now() >= room.expiresAt) refuse("EXPIRED");
   return room;
@@ -84,6 +86,7 @@ export const open = mutation({
   args: { cornerSlug: v.string(), keyHash: v.string(), kind: roomKind },
   returns: v.object({ roomId: v.id("rooms"), expiresAt: v.number() }),
   handler: async (ctx, { cornerSlug, keyHash, kind }) => {
+    if (paused()) refuse("PAUSED");
     if (!KEY_HASH.test(keyHash)) refuse("BAD_KEY");
     const corner = await ctx.db
       .query("corners")

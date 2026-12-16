@@ -1,0 +1,412 @@
+import { describe, expect, it } from "vitest";
+import chicago from "../../data/corners/chi-halsted-roosevelt.json";
+import chastain from "../../data/corners/ga-chastain-frey.json";
+import nyc from "../../data/corners/nyc-atlantic-flatbush.json";
+import chicagoManifest from "../../data/snapshots/chi-halsted-roosevelt/manifest.json";
+import chicagoRecords from "../../data/snapshots/chi-halsted-roosevelt/records.json";
+import nycManifest from "../../data/snapshots/nyc-atlantic-flatbush/manifest.json";
+import nycRecords from "../../data/snapshots/nyc-atlantic-flatbush/records.json";
+import gaFreyManifest from "../../data/snapshots/ga-chastain-frey/manifest.json";
+import gaSkipManifest from "../../data/snapshots/ga-frey-skipspann/manifest.json";
+import facts from "../../docs/facts.json";
+import {
+  clipPolyline,
+  cornerGeometryProblem,
+  extendLooseEnds,
+  groupSpots,
+  spotMergeM,
+  labelLengthM,
+  legLabels,
+  outward,
+  roadPaths,
+  roadWidthM,
+  shortStreet,
+  svgPath,
+  VIEW_HALF_M,
+  viewPercent,
+  type CornerGeometry,
+  type Pt,
+} from "./geometry";
+
+const CORNERS = [nyc, chicago, chastain] as unknown as CornerGeometry[];
+
+describe("clipPolyline", () => {
+  it("keeps a line that lies inside the square as it is", () => {
+    const line: Pt[] = [
+      [0, 0],
+      [10, 5],
+      [-20, 30],
+    ];
+    expect(clipPolyline(line, 50)).toEqual([line]);
+  });
+
+  it("cuts a line where it leaves the square", () => {
+    expect(
+      clipPolyline(
+        [
+          [0, 0],
+          [100, 0],
+        ],
+        50,
+      ),
+    ).toEqual([
+      [
+        [0, 0],
+        [50, 0],
+      ],
+    ]);
+  });
+
+  it("drops a line that lies wholly outside", () => {
+    expect(
+      clipPolyline(
+        [
+          [60, 60],
+          [90, 70],
+        ],
+        50,
+      ),
+    ).toEqual([]);
+  });
+
+  it("splits a line that leaves and comes back into two parts", () => {
+    const parts = clipPolyline(
+      [
+        [0, 40],
+        [0, 80],
+        [20, 80],
+        [20, 40],
+      ],
+      50,
+    );
+    expect(parts).toEqual([
+      [
+        [0, 40],
+        [0, 50],
+      ],
+      [
+        [20, 50],
+        [20, 40],
+      ],
+    ]);
+  });
+
+  it("keeps the part of a segment that crosses the square from outside to outside", () => {
+    expect(
+      clipPolyline(
+        [
+          [-100, 10],
+          [100, 10],
+        ],
+        50,
+      ),
+    ).toEqual([
+      [
+        [-50, 10],
+        [50, 10],
+      ],
+    ]);
+  });
+});
+
+describe("outward", () => {
+  it("turns a line so it starts at the end nearer the centre", () => {
+    expect(
+      outward([
+        [40, 0],
+        [5, 0],
+      ]),
+    ).toEqual([
+      [5, 0],
+      [40, 0],
+    ]);
+    const already: Pt[] = [
+      [1, 1],
+      [30, 30],
+    ];
+    expect(outward(already)).toEqual(already);
+  });
+});
+
+describe("roadWidthM", () => {
+  it("draws a two-way road wider than one carriageway of the same class", () => {
+    expect(roadWidthM("primary", "no")).toBeGreaterThan(roadWidthM("primary", "yes"));
+    expect(roadWidthM("secondary", "no")).toBeGreaterThan(roadWidthM("secondary", "yes"));
+  });
+
+  it("draws a bigger class at least as wide as a smaller one", () => {
+    expect(roadWidthM("primary", "no")).toBeGreaterThanOrEqual(roadWidthM("secondary", "no"));
+    expect(roadWidthM("secondary", "no")).toBeGreaterThanOrEqual(roadWidthM("tertiary", "no"));
+  });
+
+  it("gives an unknown class a positive width", () => {
+    expect(roadWidthM("track", "no")).toBeGreaterThan(0);
+  });
+});
+
+describe("svgPath", () => {
+  it("flips north up and rounds to a tenth of a metre", () => {
+    expect(
+      svgPath([
+        [1.04, 2],
+        [3, -4.26],
+      ]),
+    ).toBe("M1 -2L3 4.3");
+  });
+});
+
+describe("roadPaths", () => {
+  it.each(CORNERS.map((c) => [c.slug, c] as const))(
+    "keeps every point of %s inside the view and starts each road near the centre",
+    (_slug, corner) => {
+      const paths = roadPaths(corner);
+      expect(paths.length).toBeGreaterThan(0);
+      for (const p of paths) {
+        expect(p.d.startsWith("M")).toBe(true);
+        for (const [x, y] of p.points) {
+          expect(Math.abs(x)).toBeLessThanOrEqual(VIEW_HALF_M + 1e-9);
+          expect(Math.abs(y)).toBeLessThanOrEqual(VIEW_HALF_M + 1e-9);
+        }
+        const first = Math.hypot(...p.points[0]);
+        const last = Math.hypot(...p.points[p.points.length - 1]);
+        expect(first).toBeLessThanOrEqual(last);
+        expect(p.widthM).toBeGreaterThan(0);
+      }
+    },
+  );
+
+  it("gives every road a key no other road in the corner has", () => {
+    for (const corner of CORNERS) {
+      const keys = roadPaths(corner).map((p) => p.key);
+      expect(new Set(keys).size).toBe(keys.length);
+    }
+  });
+});
+
+describe("extendLooseEnds", () => {
+  const road = (osmWayId: number, points: Pt[]) => ({
+    osmWayId,
+    name: "Test Road",
+    highway: "secondary",
+    oneway: "no",
+    points,
+  });
+
+  it("carries a road that stops inside the drawing on along its last segment", () => {
+    const [line] = extendLooseEnds([
+      road(1, [
+        [0, 5],
+        [0, 46],
+      ]),
+    ]);
+    expect(line[0]).toEqual([0, 5]);
+    expect(line[line.length - 1][0]).toBeCloseTo(0, 6);
+    expect(line[line.length - 1][1]).toBeGreaterThan(VIEW_HALF_M * Math.SQRT2);
+  });
+
+  it("leaves an end that another road continues", () => {
+    const lines = extendLooseEnds([
+      road(1, [
+        [0, 5],
+        [0, 37],
+      ]),
+      road(2, [
+        [0, 37],
+        [0, 53],
+      ]),
+    ]);
+    expect(lines[0]).toEqual([
+      [0, 5],
+      [0, 37],
+    ]);
+    expect(lines[1][0]).toEqual([0, 37]);
+    expect(lines[1][lines[1].length - 1][1]).toBeGreaterThan(VIEW_HALF_M);
+  });
+
+  it("leaves an end near the centre, where roads meet", () => {
+    const [line] = extendLooseEnds([
+      road(1, [
+        [0, 5],
+        [0, 12],
+      ]),
+    ]);
+    expect(line).toEqual([
+      [0, 5],
+      [0, 12],
+    ]);
+  });
+
+  it("reaches the edge of the drawing on every leg of Halsted St x Roosevelt Rd", () => {
+    const paths = roadPaths(chicago as unknown as CornerGeometry);
+    const halstedNorth = paths.find(
+      (p) => p.name.includes("Halsted") && p.points[p.points.length - 1][1] > 30,
+    );
+    expect(halstedNorth?.points[halstedNorth.points.length - 1][1]).toBeCloseTo(VIEW_HALF_M, 6);
+  });
+});
+
+describe("shortStreet", () => {
+  it.each([
+    ["West Roosevelt Road", "Roosevelt Rd"],
+    ["South Halsted Street", "Halsted St"],
+    ["Atlantic Avenue", "Atlantic Ave"],
+    ["Flatbush Avenue", "Flatbush Ave"],
+    ["Barrett Lakes Boulevard", "Barrett Lakes Blvd"],
+    ["Frey Road Northwest", "Frey Rd"],
+    ["Frey Road", "Frey Rd"],
+    ["Chastain Road", "Chastain Rd"],
+    ["Skip Spann Connector", "Skip Spann Connector"],
+  ])("shortens %s to %s", (name, short) => {
+    expect(shortStreet(name)).toBe(short);
+  });
+});
+
+describe("legLabels", () => {
+  it.each(CORNERS.map((c) => [c.slug, c] as const))(
+    "puts one label per leg of %s, wholly inside the view",
+    (_slug, corner) => {
+      const labels = legLabels(corner);
+      expect(labels.map((l) => l.legId)).toEqual(corner.legs.map((l) => l.legId));
+      for (const l of labels) {
+        const r = Math.hypot(l.x, l.y);
+        const half = labelLengthM(l.text) / 2;
+        // The label runs along its leg, so its outer end is r + half from the centre.
+        expect(r + half).toBeLessThanOrEqual(VIEW_HALF_M - 2);
+        expect(r - half).toBeGreaterThan(5);
+        expect(l.text).toBe(shortStreet(corner.legs.find((g) => g.legId === l.legId)!.name));
+      }
+    },
+  );
+
+  it("estimates a longer label as longer", () => {
+    expect(labelLengthM("Barrett Lakes Blvd")).toBeGreaterThan(labelLengthM("Frey Rd"));
+  });
+});
+
+describe("viewPercent", () => {
+  it("maps the view's corners and centre to percentages of the drawing, north up", () => {
+    expect(viewPercent(0, 0)).toEqual({ left: 50, top: 50 });
+    expect(viewPercent(-VIEW_HALF_M, VIEW_HALF_M)).toEqual({ left: 0, top: 0 });
+    expect(viewPercent(VIEW_HALF_M, -VIEW_HALF_M)).toEqual({ left: 100, top: 100 });
+  });
+});
+
+describe("cornerGeometryProblem", () => {
+  const good = () => JSON.parse(JSON.stringify(chicago)) as Record<string, unknown>;
+  const slug = "chi-halsted-roosevelt";
+
+  it("passes every real corner file", () => {
+    for (const corner of CORNERS)
+      expect(cornerGeometryProblem(corner, corner.slug)).toBeUndefined();
+  });
+
+  it("refuses a file for another corner", () => {
+    expect(cornerGeometryProblem(good(), "nyc-atlantic-flatbush")).toMatch(/slug/);
+  });
+
+  it("refuses no roads or no legs", () => {
+    expect(cornerGeometryProblem({ ...good(), roads: [] }, slug)).toMatch(/roads/);
+    expect(cornerGeometryProblem({ ...good(), legs: [] }, slug)).toMatch(/legs/);
+    expect(cornerGeometryProblem({ ...good(), roads: "x" }, slug)).toMatch(/roads/);
+  });
+
+  it("refuses a road point or a bearing that is not a finite number", () => {
+    const badPoint = good();
+    const roads = badPoint.roads as { points: unknown[] }[];
+    roads[0].points[1] = [Number.NaN, 2];
+    expect(cornerGeometryProblem(badPoint, slug)).toMatch(/point/);
+
+    const shortRoad = good();
+    (shortRoad.roads as { points: unknown[] }[])[0].points = [[1, 2]];
+    expect(cornerGeometryProblem(shortRoad, slug)).toMatch(/point/);
+
+    const badBearing = good();
+    (badBearing.legs as { bearingDeg: unknown }[])[0].bearingDeg = "north";
+    expect(cornerGeometryProblem(badBearing, slug)).toMatch(/bearing/);
+
+    const badRadius = { ...good(), radius_m: Number.POSITIVE_INFINITY };
+    expect(cornerGeometryProblem(badRadius, slug)).toMatch(/radius/);
+  });
+
+  it("refuses something that is not an object", () => {
+    expect(cornerGeometryProblem(null, slug)).toBeDefined();
+    expect(cornerGeometryProblem([], slug)).toBeDefined();
+  });
+});
+
+describe("groupSpots", () => {
+  const pts = (rows: { x: number; y: number }[]): Pt[] => rows.map((r) => [r.x, r.y]);
+
+  it("keeps every record: spot counts sum to the record count and the snapshot's row count", () => {
+    for (const [rows, manifest] of [
+      [nycRecords, nycManifest],
+      [chicagoRecords, chicagoManifest],
+    ] as const) {
+      for (const widthPx of [330, 358, 594, 900]) {
+        const spots = groupSpots(pts(rows), spotMergeM(widthPx));
+        const total = spots.reduce((sum, s) => sum + s.count, 0);
+        expect(total).toBe(rows.length);
+        expect(total).toBe(manifest.row_count);
+      }
+    }
+  });
+
+  it("draws the same total that docs/facts.json states for each corner", () => {
+    const factFor = (slug: string): number => {
+      const fact = facts.find((f) => f.name === `${slug} crash records`);
+      if (fact === undefined || typeof fact.value !== "number")
+        throw new Error(`no fact for ${slug}`);
+      return fact.value;
+    };
+    for (const [slug, rows] of [
+      ["nyc-atlantic-flatbush", nycRecords],
+      ["chi-halsted-roosevelt", chicagoRecords],
+    ] as const) {
+      const total = groupSpots(pts(rows), spotMergeM(358)).reduce((sum, s) => sum + s.count, 0);
+      expect(total).toBe(factFor(slug));
+    }
+    // Georgia rows are private; the seed loads exactly the manifest's row_count.
+    expect(gaFreyManifest.row_count).toBe(factFor("ga-chastain-frey"));
+    expect(gaSkipManifest.row_count).toBe(factFor("ga-frey-skipspann"));
+  });
+
+  it("merges the NYC pile that sits within half a metre into one spot of 655", () => {
+    const spots = groupSpots(pts(nycRecords), spotMergeM(358));
+    expect(spots[0].count).toBe(655);
+    expect(spots.length).toBeLessThan(12);
+  });
+
+  it("places each spot on a real record position, never between records", () => {
+    const real = new Set(pts(chicagoRecords).map(([x, y]) => `${x},${y}`));
+    for (const s of groupSpots(pts(chicagoRecords), spotMergeM(358))) {
+      expect(real.has(`${s.x},${s.y}`)).toBe(true);
+    }
+  });
+
+  it("merges marks that would overlap and keeps apart marks that would not", () => {
+    // TEST DATA: made-up positions.
+    const near: Pt[] = [
+      [0, 0],
+      [0, 0],
+      [1, 0],
+      [10, 10],
+    ];
+    expect(groupSpots(near, 2)).toEqual([
+      { x: 0, y: 0, count: 3 },
+      { x: 10, y: 10, count: 1 },
+    ]);
+    expect(groupSpots(near, 0.5)).toEqual([
+      { x: 0, y: 0, count: 2 },
+      { x: 1, y: 0, count: 1 },
+      { x: 10, y: 10, count: 1 },
+    ]);
+    expect(groupSpots([], 2)).toEqual([]);
+  });
+
+  it("merges at about 2.3 to 2.6 m on a phone and less on a laptop", () => {
+    expect(spotMergeM(358)).toBeGreaterThan(2.2);
+    expect(spotMergeM(358)).toBeLessThan(2.7);
+    expect(spotMergeM(594)).toBeLessThan(spotMergeM(358));
+    expect(Number.isFinite(spotMergeM(0))).toBe(true);
+  });
+});
