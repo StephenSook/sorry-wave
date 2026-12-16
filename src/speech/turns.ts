@@ -8,7 +8,8 @@ export type BeginMessage = BeginEvent & {
   configuration?: { model?: string | null } | null;
 };
 
-export type MintRefusal = "PAUSED" | "DEVICE_LIMIT" | "BUSY" | "DAILY_LIMIT" | "UPSTREAM";
+export type MintRefusal =
+  "PAUSED" | "DEVICE_LIMIT" | "BUSY" | "DAILY_LIMIT" | "SPEND_LIMIT" | "UPSTREAM";
 
 export type SpeechEvent =
   | { type: "connecting" }

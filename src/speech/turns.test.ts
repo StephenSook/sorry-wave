@@ -107,6 +107,8 @@ describe("speechReducer", () => {
   it("goes BUSY when the mint is refused for load, and PAUSED when paused", () => {
     expect(run([{ type: "mint_refused", reason: "BUSY" }]).status).toBe("busy");
     expect(run([{ type: "mint_refused", reason: "DEVICE_LIMIT" }]).status).toBe("busy");
+    expect(run([{ type: "mint_refused", reason: "DAILY_LIMIT" }]).status).toBe("busy");
+    expect(run([{ type: "mint_refused", reason: "SPEND_LIMIT" }]).status).toBe("busy");
     expect(run([{ type: "mint_refused", reason: "PAUSED" }]).status).toBe("paused");
     expect(run([{ type: "mint_refused", reason: "UPSTREAM" }]).status).toBe("error");
   });

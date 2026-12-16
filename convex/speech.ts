@@ -3,7 +3,7 @@
 import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import { action, internalMutation } from "./_generated/server";
-import { paused, rateLimiter } from "./limits";
+import { dailySpendCapMicroUsd, paused, rateLimiter, SPEND_PERIOD_MS } from "./limits";
 
 // The browser typecheck reaches this file through convex/_generated/api and
 // has no Node types, so the one global used here is declared locally.
@@ -14,6 +14,22 @@ export const SPEECH_MODEL = "assemblyai-stt-3-7-realtime";
 const EXPIRES_IN_SECONDS = 60;
 const MAX_SESSION_SECONDS = 180;
 const UPSTREAM_TIMEOUT_MS = 5000;
+
+/**
+ * Streaming list price per hour of audio, in US dollars, from AssemblyAI's
+ * pricing page (read 2026-12-16). A model missing here cannot be minted for.
+ */
+export const PRICE_USD_PER_HOUR: Readonly<Record<string, number>> = {
+  "assemblyai-stt-3-7-realtime": 0.3,
+  "assemblyai-stt-3-7-realtime-agent": 0.45,
+};
+
+/** The most one token can bill: the whole session cap at the model's price, in micro-dollars. */
+export function worstCaseMicroUsd(): number {
+  const price = PRICE_USD_PER_HOUR[SPEECH_MODEL];
+  if (!(price > 0)) throw new Error(`no price for ${SPEECH_MODEL}`);
+  return Math.round((MAX_SESSION_SECONDS * price * 1_000_000) / 3600);
+}
 
 // Products left out of `access` are not restricted, so every product but
 // streaming is named and turned off.
@@ -37,25 +53,35 @@ export type MintResult =
     }
   | {
       ok: false;
-      reason: "PAUSED" | "DEVICE_LIMIT" | "BUSY" | "DAILY_LIMIT" | "UPSTREAM";
+      reason: "PAUSED" | "DEVICE_LIMIT" | "BUSY" | "DAILY_LIMIT" | "SPEND_LIMIT" | "UPSTREAM";
       retryAfterMs?: number;
     };
 
 type Claim =
   | { ok: true }
-  | { ok: false; reason: "DEVICE_LIMIT" | "BUSY" | "DAILY_LIMIT"; retryAfterMs: number };
+  | {
+      ok: false;
+      reason: "DEVICE_LIMIT" | "BUSY" | "DAILY_LIMIT" | "SPEND_LIMIT";
+      retryAfterMs: number;
+    };
 
 /**
  * Takes one mint from each limit, or none: every limit is checked before any
  * is spent, inside one transaction, so a refusal costs nothing.
  */
 export const claimMint = internalMutation({
-  args: { keyHash: v.string() },
-  handler: async (ctx, { keyHash }): Promise<Claim> => {
+  args: { keyHash: v.string(), capMicroUsd: v.number(), costMicroUsd: v.number() },
+  handler: async (ctx, { keyHash, capMicroUsd, costMicroUsd }): Promise<Claim> => {
+    // Every token is charged at its worst case, so the day's real spend stays under the cap.
+    const spend = {
+      count: costMicroUsd,
+      config: { kind: "fixed window", rate: capMicroUsd, period: SPEND_PERIOD_MS },
+    } as const;
     const checks = [
       ["mintPerDevice", "DEVICE_LIMIT", { key: keyHash }],
       ["mintGlobal", "BUSY", {}],
       ["mintDaily", "DAILY_LIMIT", {}],
+      ["spendDaily", "SPEND_LIMIT", spend],
     ] as const;
     for (const [name, reason, opts] of checks) {
       const status = await rateLimiter.check(ctx, name, opts);
@@ -74,13 +100,23 @@ export const mintToken = action({
     }
     if (paused()) return { ok: false, reason: "PAUSED" };
 
+    const capMicroUsd = dailySpendCapMicroUsd();
+    if (capMicroUsd === null) {
+      console.error("speech.mintToken: SW_DAILY_USD_CAP is not a positive number");
+      return { ok: false, reason: "SPEND_LIMIT" };
+    }
+
     const apiKey = process.env.ASSEMBLYAI_API_KEY;
     if (!apiKey) {
       console.error("speech.mintToken: ASSEMBLYAI_API_KEY is not set");
       return { ok: false, reason: "UPSTREAM" };
     }
 
-    const claim = await ctx.runMutation(internal.speech.claimMint, { keyHash });
+    const claim = await ctx.runMutation(internal.speech.claimMint, {
+      keyHash,
+      capMicroUsd,
+      costMicroUsd: worstCaseMicroUsd(),
+    });
     if (!claim.ok) return claim;
 
     const abort = new AbortController();

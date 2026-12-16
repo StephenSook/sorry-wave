@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "./_generated/api";
 import schema from "./schema";
 import { modules } from "./test.setup";
+import { PRICE_USD_PER_HOUR, SPEECH_MODEL, worstCaseMicroUsd } from "./speech";
 
 const KEY = "aai-test-key-not-real";
 const TOKEN = "tok-abc123-secret";
@@ -33,6 +34,7 @@ function stubAssembly(status = 200): Call[] {
 beforeEach(() => {
   vi.stubEnv("ASSEMBLYAI_API_KEY", KEY);
   vi.stubEnv("SW_PAUSE", "");
+  vi.stubEnv("SW_DAILY_USD_CAP", "5");
 });
 
 afterEach(() => {
@@ -107,6 +109,43 @@ describe("speech.mintToken", () => {
     await t.action(api.speech.mintToken, { keyHash: DEVICE });
     const other = await t.action(api.speech.mintToken, { keyHash: "b".repeat(64) });
     expect(other.ok).toBe(true);
+  });
+
+  it("refuses a mint once the day's worst-case spend would pass SW_DAILY_USD_CAP", async () => {
+    const t = setup();
+    const calls = stubAssembly();
+    // A token can bill at most 180 s at $0.30 an hour, $0.015, so $0.03 allows exactly two.
+    vi.stubEnv("SW_DAILY_USD_CAP", "0.03");
+    for (let i = 0; i < 2; i++) {
+      const device = String(i).repeat(64);
+      expect((await t.action(api.speech.mintToken, { keyHash: device })).ok).toBe(true);
+    }
+    const third = await t.action(api.speech.mintToken, { keyHash: "c".repeat(64) });
+    expect(third.ok).toBe(false);
+    if (!third.ok) {
+      expect(third.reason).toBe("SPEND_LIMIT");
+      expect(third.retryAfterMs).toBeGreaterThan(0);
+    }
+    expect(calls).toHaveLength(2);
+  });
+
+  it("refuses every mint when SW_DAILY_USD_CAP is missing or not a positive number", async () => {
+    const t = setup();
+    const calls = stubAssembly();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const bad of ["", "abc", "0", "-1", "NaN", "Infinity"]) {
+      vi.stubEnv("SW_DAILY_USD_CAP", bad);
+      expect(await t.action(api.speech.mintToken, { keyHash: DEVICE })).toEqual({
+        ok: false,
+        reason: "SPEND_LIMIT",
+      });
+    }
+    expect(calls).toHaveLength(0);
+  });
+
+  it("knows the hourly price of the model it mints for", () => {
+    expect(PRICE_USD_PER_HOUR[SPEECH_MODEL]).toBeGreaterThan(0);
+    expect(worstCaseMicroUsd()).toBe(15000);
   });
 
   it("refuses every mint while SW_PAUSE=1, without calling AssemblyAI", async () => {
