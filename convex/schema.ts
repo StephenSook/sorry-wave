@@ -1,6 +1,10 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
+import { ALLOWED } from "../src/telemetry";
+
+export const timingName = v.union(...ALLOWED.timings.map((name) => v.literal(name)));
+
 // Shared validators. The corner functions reuse them for their argument and return types, so
 // a shape changes in one place.
 
@@ -191,6 +195,9 @@ export const roomLive = v.object({
 });
 
 export default defineSchema({
+  timings: defineTable({ name: timingName, samples: v.array(v.number()) }).index("by_name", [
+    "name",
+  ]),
   healthChecks: defineTable({
     checkedAt: v.number(),
     source: v.string(),
