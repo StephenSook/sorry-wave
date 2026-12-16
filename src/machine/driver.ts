@@ -159,8 +159,15 @@ export function driver(
     story.lift = story.opacity = 0;
     repaint();
     if (!key) return;
-    const { kernel } = await (kernelReady ??= loadKernel());
-    if (disposed || ticket !== generation || !view.trace(kernel, key)) return;
+    let loaded;
+    try {
+      loaded = await (kernelReady ??= loadKernel());
+    } catch (error) {
+      kernelReady = undefined;
+      if (disposed || ticket !== generation) return;
+      throw error;
+    }
+    if (disposed || ticket !== generation || !view.trace(loaded.kernel, key)) return;
     if ((initial && !own) || reduced()) {
       story.lift = story.opacity = 1;
       repaint();

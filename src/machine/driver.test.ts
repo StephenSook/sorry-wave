@@ -5,19 +5,20 @@ import { driver } from "./driver";
 import * as motion from "./motion";
 import { STACK_MERGE_M } from "./scene";
 import { groupSpots } from "../corner/geometry";
+import { loadKernel } from "../kernel/load";
 import { setMotion } from "../prefs/motion";
 import { HEIGHT, type Glyph } from "./glyphs";
 import chicago from "../../data/corners/chi-halsted-roosevelt.json";
 
 // Test-only renderer and kernel path. No WebGL or network in the unit suite.
 vi.mock("../kernel/load", () => ({
-  loadKernel: async () => ({
+  loadKernel: vi.fn(async () => ({
     kernel: {
       loadLegs: () => 4,
       snapMovement: () => 1,
       arcPath: () => new Float32Array(48),
     },
-  }),
+  })),
 }));
 
 afterEach(() => {
@@ -281,6 +282,36 @@ it("never shows a present-day story at a past date, including under reduced moti
     expect(stem.visible).toBe(false);
     expect(camera.matrixWorld.equals(initial)).toBe(true);
     expect(marks).not.toContain("machine.tilt:start");
+  } finally {
+    api.dispose();
+  }
+});
+
+it("ignores a kernel failure from a closed view after reopening", async () => {
+  let reject!: (error: Error) => void;
+  vi.mocked(loadKernel).mockReturnValueOnce(new Promise((_, fail) => (reject = fail)));
+  const closed = setup();
+  const pending = closed.api.arrive("halsted-s:STRAIGHT", false, true);
+  closed.api.dispose();
+  const reopened = setup();
+  try {
+    await reopened.api.arrive("halsted-s:STRAIGHT", false, true);
+    reject(new Error("Old request failed"));
+    await expect(pending).resolves.toBeUndefined();
+  } finally {
+    reopened.api.dispose();
+  }
+});
+
+it("ignores a superseded failure but reports the current kernel failure", async () => {
+  const error = new Error("Kernel unavailable");
+  vi.mocked(loadKernel).mockRejectedValueOnce(error);
+  const { api } = setup();
+  try {
+    const stale = api.arrive("halsted-s:STRAIGHT", false, true);
+    const current = api.arrive("halsted-s:LEFT", true, false);
+    await expect(current).rejects.toBe(error);
+    await expect(stale).resolves.toBeUndefined();
   } finally {
     api.dispose();
   }
