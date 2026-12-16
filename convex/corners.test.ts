@@ -634,13 +634,14 @@ describe("seed.finishRecords", () => {
   it("refuses a key list with rows that were never seeded", async () => {
     const t = newTest();
     await seed(t, "chi-halsted-roosevelt", CHI_ROWS.slice(0, 1));
+    // The first row shows from the earlier run but was not staged in this one, so it counts too.
     await expect(
       t.mutation(internal.seed.finishRecords, {
         slug: "chi-halsted-roosevelt",
         snapshotSha256: SHA["chi-halsted-roosevelt"],
         sourceKeys: CHI_ROWS.map((r) => r.sourceKey),
       }),
-    ).rejects.toThrow("2 snapshot record(s) were never seeded");
+    ).rejects.toThrow("3 snapshot record(s) were never seeded");
   });
 });
 
@@ -810,6 +811,81 @@ describe("seed: a new snapshot is all or nothing", () => {
         .map((r) => r.sourceKey)
         .sort(),
     );
+  });
+
+  /** Stages one batch of `sha` on the Chicago corner. */
+  const stage = (t: T, sha: string, records: Row[]) =>
+    t.mutation(internal.seed.upsertRecords, {
+      slug,
+      snapshotSha256: sha,
+      fileSha256: sha,
+      records,
+    });
+  const finish = (t: T, sha: string, rows: Row[]) =>
+    t.mutation(internal.seed.finishRecords, {
+      slug,
+      snapshotSha256: sha,
+      sourceKeys: rows.map((r) => r.sourceKey),
+    });
+
+  it("never finishes a snapshot with a record another snapshot staged", async () => {
+    const t = newTest();
+    const B = "b".repeat(64);
+    const C = "c".repeat(64);
+    await seed(t, slug, CHI_ROWS.slice(0, 2));
+    // SYNTHETIC record K, new in both B and C, with a different value in each.
+    const kB: Row = { ...CHI_ROWS[2], sourceKey: "synthetic-k", x: 10 };
+    const kC: Row = { ...kB, x: 20 };
+    const rowsC = [...CHI_ROWS.slice(0, 2), kC];
+
+    await t.mutation(internal.seed.upsertCorner, cornerArgs(slug, B));
+    await stage(t, B, [kB]);
+    // B is abandoned. Staging C clears B's slot; every row of C but K arrives.
+    await t.mutation(internal.seed.upsertCorner, cornerArgs(slug, C));
+    expect((await allRecords(t)).filter((r) => r.staged !== undefined)).toEqual([]);
+    await stage(t, C, CHI_ROWS.slice(0, 2));
+    const cornerBefore = await cornerRow(t, slug);
+    const pileBefore = await t.query(api.corners.pile, { slug });
+
+    await expect(finish(t, C, rowsC)).rejects.toThrow("1 snapshot record(s) were never seeded");
+    expect(await cornerRow(t, slug)).toEqual(cornerBefore);
+    expect(cornerBefore?.snapshotSha256).toBe(SHA[slug]);
+    expect(await t.query(api.corners.pile, { slug })).toEqual(pileBefore);
+    expect(withoutIds(pileBefore?.records)).toEqual(CHI_ROWS.slice(0, 2).map(viewOf));
+
+    // Once C's own K arrives, C finishes with C's value.
+    await stage(t, C, [kC]);
+    expect(await finish(t, C, rowsC)).toEqual({
+      removed: 0,
+      revealed: 1,
+      active: 3,
+      corner: "updated",
+    });
+    const pileAfter = await t.query(api.corners.pile, { slug });
+    expect(withoutIds(pileAfter?.records)).toEqual(rowsC.map(viewOf));
+  });
+
+  it("drops staged records when the staged snapshot changes under the same sha", async () => {
+    const t = newTest();
+    const B = "b".repeat(64);
+    await seed(t, slug, CHI_ROWS.slice(0, 2));
+    // SYNTHETIC record K on halsted-n, a leg the corner file then drops while the records file,
+    // and so the sha, stays the same.
+    const k: Row = {
+      ...CHI_ROWS[2],
+      sourceKey: "synthetic-k",
+      vehicles: [{ leg: "halsted-n", maneuver: "LEFT" }],
+    };
+    const rowsB = [...CHI_ROWS.slice(0, 2), k];
+    await t.mutation(internal.seed.upsertCorner, cornerArgs(slug, B));
+    await stage(t, B, rowsB);
+
+    const withB = cornerArgs(slug, B);
+    const fewerLegs = { ...withB, legs: withB.legs.filter((l) => l.legId !== "halsted-n") };
+    expect((await t.mutation(internal.seed.upsertCorner, fewerLegs)).change).toBe("staged");
+    await expect(finish(t, B, rowsB)).rejects.toThrow("3 snapshot record(s) were never seeded");
+    await expect(stage(t, B, [k])).rejects.toThrow('unknown leg "halsted-n"');
+    expect((await cornerRow(t, slug))?.snapshotSha256).toBe(SHA[slug]);
   });
 });
 
