@@ -42,3 +42,25 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     testImplementation("junit:junit:4.13.2")
 }
+
+abstract class CopyRoads : DefaultTask() {
+    @get:InputDirectory abstract val roads: DirectoryProperty
+    @get:OutputDirectory abstract val output: DirectoryProperty
+    @get:Inject abstract val files: FileSystemOperations
+
+    @TaskAction fun copyRoads() {
+        val sources = roads.asFileTree.matching { include("*.json") }
+        check(sources.files.size == 4) { "Expected four corner maps" }
+        files.sync {
+            from(sources)
+            into(output.dir("corners"))
+        }
+    }
+}
+
+androidComponents.onVariants { variant ->
+    val copy = tasks.register<CopyRoads>("copy${variant.name.replaceFirstChar { it.uppercase() }}Roads") {
+        roads.set(rootProject.layout.projectDirectory.dir("../data/corners"))
+    }
+    variant.sources.assets?.addGeneratedSourceDirectory(copy, CopyRoads::output)
+}
