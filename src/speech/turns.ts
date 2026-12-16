@@ -22,7 +22,9 @@ export type SpeechEvent =
   | { type: "close"; code: number; reason: string }
   | { type: "error"; message: string }
   /** The person stopped before the session went live. Nothing is left open. */
-  | { type: "cancelled" };
+  | { type: "cancelled" }
+  /** The person stopped a live session and the server never confirmed the end in time. */
+  | { type: "stopped" };
 
 export type SpeechStatus =
   | "idle"
@@ -139,6 +141,9 @@ export function speechReducer(state: SpeechState, event: SpeechEvent): SpeechSta
 
     case "error":
       return { ...state, status: "error", error: event.message };
+
+    case "stopped":
+      return settled(state.status) ? state : { ...state, status: "ended" };
 
     case "cancelled":
       // A reason already on screen (blocked mic, error) stays; otherwise start over.

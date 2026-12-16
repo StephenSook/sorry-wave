@@ -94,11 +94,8 @@ export const cornerFields = {
   ),
 };
 
-export const recordFields = {
-  cornerId: v.id("corners"),
-  source: crashSource,
-  /** The source's own key for the crash, as written in the snapshot. */
-  sourceKey: v.string(),
+/** The values a snapshot sets on a crash record. */
+export const recordValueFields = {
   /** Crash time in milliseconds since the epoch (UTC). */
   occurredAt: v.number(),
   /** Drawing coordinates in local metres from the corner centre. */
@@ -110,8 +107,22 @@ export const recordFields = {
   movementKey: v.optional(v.string()),
   /** Null when the source does not say (Georgia). */
   pedBike: v.union(v.boolean(), v.null()),
+};
+
+export const recordFields = {
+  cornerId: v.id("corners"),
+  source: crashSource,
+  /** The source's own key for the crash, as written in the snapshot. */
+  sourceKey: v.string(),
+  ...recordValueFields,
   /** Soft delete: true once a later snapshot no longer has the record. */
   removed: v.boolean(),
+  /**
+   * The record as a snapshot being seeded has it, tagged with that snapshot's sha256. Written by
+   * seed:upsertRecords; seed:finishRecords copies it into the fields above and clears it. The
+   * page never reads it, so a seed that stops partway shows nothing of the new snapshot.
+   */
+  staged: v.optional(v.object({ snapshotSha256: v.string(), ...recordValueFields })),
 };
 
 export const roomLive = v.object({

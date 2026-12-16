@@ -14,6 +14,7 @@
 // exactly "1". Any other value, or none, keeps them on the server: `pile` leaves them out and
 // sets rowsHidden, and `live` still counts them, so the page can say how many there are.
 import { type Infer, v } from "convex/values";
+import type { Doc } from "./_generated/dataModel";
 import { query, type QueryCtx } from "./_generated/server";
 import { cornerFields, roomKind, roomLive, sourceKind, vehicle } from "./schema";
 
@@ -26,11 +27,23 @@ function gdotRowsPublic(): boolean {
   return process.env.SW_GDOT_PUBLIC === "1";
 }
 
+/**
+ * The corner as the page sees it: its live fields only. `pending` is a snapshot the seed has
+ * staged but not finished (convex/seed.ts), so it stays on the server.
+ */
+const { pending: stagedSnapshot, ...shownCornerFields } = cornerFields;
+void stagedSnapshot;
 const cornerView = v.object({
   _id: v.id("corners"),
   _creationTime: v.number(),
-  ...cornerFields,
+  ...shownCornerFields,
 });
+
+function shownCorner(corner: Doc<"corners">): Infer<typeof cornerView> {
+  const { pending, ...shown } = corner;
+  void pending;
+  return shown;
+}
 
 /** An NYC or Chicago crash record as the page draws it: no source key, corner id or seed bookkeeping. */
 const arrowsRecordView = v.object({
@@ -123,7 +136,7 @@ export const pile = query({
     const gdotPublic = gdotRowsPublic();
     const rowsHidden = !gdotPublic && shown.some((r) => r.source === "gdot");
     return {
-      corner,
+      corner: shownCorner(corner),
       rowsHidden,
       records: shown
         .filter((r) => gdotPublic || r.source !== "gdot")

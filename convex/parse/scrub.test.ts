@@ -33,6 +33,17 @@ const positiveCases: [RemovedKind, string, string, string][] = [
   ["plate", "my license plate is 1234567", "my [plate]", "license plate is 1234567"],
   ["plate", "the tag was 482 9915", "the [plate]", "tag was 482 9915"],
   ["plate", "Tag: 48291", "[plate]", "Tag: 48291"],
+  // After a cue, the longest run of groups that fits a plate (8 letters and digits at most).
+  ["plate", "The plate was 12345 67.", "The [plate].", "plate was 12345 67"],
+  ["plate", "plate ABC 12 34", "[plate]", "plate ABC 12 34"],
+  ["plate", "plate abc 1234", "[plate]", "plate abc 1234"],
+  ["plate", "my plate is 1 2 3 4 5 6 7", "my [plate]", "plate is 1 2 3 4 5 6 7"],
+  ["plate", "the tag was KJH-48 21 and", "the [plate] and", "tag was KJH-48 21"],
+  ["plate", "plate 1234 5678 9", "[plate] 9", "plate 1234 5678"],
+  // Words after the digits are not groups: lowercase, context words and fillers.
+  ["plate", "plate 48291 big dent", "[plate] big dent", "plate 48291"],
+  ["plate", "the plate was 48291 I think", "the [plate] I think", "plate was 48291"],
+  ["plate", "plate ABC12 OK", "[plate] OK", "plate ABC12"],
 
   ["phone", "call 404-555-0182", "call [phone]", "404-555-0182"],
   ["phone", "call (404) 555 0182", "call [phone]", "(404) 555 0182"],
@@ -44,6 +55,10 @@ const positiveCases: [RemovedKind, string, string, string][] = [
   ["phone", "Call 555-0142.", "Call [phone].", "555-0142"],
   ["phone", "call 555 0142", "call [phone]", "555 0142"],
   ["phone", "call 555.0142", "call [phone]", "555.0142"],
+  // Seven digits run together are a phone too, unless a plate cue claims them first.
+  ["phone", "Call 5550142.", "Call [phone].", "5550142"],
+  ["phone", "1234567", "[phone]", "1234567"],
+  ["plate", "my tag is 5550142", "my [plate]", "tag is 5550142"],
 
   ["time", "at 8:42", "at [time]", "8:42"],
   ["time", "at 8:42 pm", "at [time]", "8:42 pm"],
@@ -77,6 +92,15 @@ const positiveCases: [RemovedKind, string, string, string][] = [
   ["time", "at seven-ish", "at [time]", "seven-ish"],
   ["time", "half past seven", "[time]", "half past seven"],
   ["time", "a quarter to eight", "a [time]", "quarter to eight"],
+  ["time", "at quarter past seven", "at [time]", "quarter past seven"],
+  // Minutes past or to an hour, and "zero" said for "oh".
+  ["time", "It happened at twenty past seven.", "It happened at [time].", "twenty past seven"],
+  ["time", "It happened at seven zero five.", "It happened at [time].", "seven zero five"],
+  ["time", "at five past six", "at [time]", "five past six"],
+  ["time", "at 10 past 7", "at [time]", "10 past 7"],
+  ["time", "about ten after six in the morning", "about [time] in the morning", "ten after six"],
+  ["time", "around twenty-five to nine", "around [time]", "twenty-five to nine"],
+  ["time", "at ten to seven I was walking", "at [time] I was walking", "ten to seven"],
 
   ["name", "my name is Maria Lopez", "my name is [name]", "Maria Lopez"],
   ["name", "I'm Dev", "I'm [name]", "Dev"],
@@ -96,12 +120,26 @@ const positiveCases: [RemovedKind, string, string, string][] = [
   // A third capitalized word stays with the name it follows.
   ["name", "I saw Maria Lopez Garcia", "I saw [name]", "Maria Lopez Garcia"],
   ["name", "Maria Lopez Garcia crossed", "[name] crossed", "Maria Lopez Garcia"],
+  // So does it after an introduction.
+  ["name", "My name is Maria Lopez Garcia.", "My name is [name].", "Maria Lopez Garcia"],
+  ["name", "I'm Dev Patel Kumar and I bike", "I'm [name] and I bike", "Dev Patel Kumar"],
+  ["name", "my friend Jordan Lee Smith waved", "my friend [name] waved", "Jordan Lee Smith"],
   // An ordinary first word of a sentence is not part of the name after it.
   ["name", "Dude Maria Lopez crossed", "Dude [name] crossed", "Maria Lopez"],
+  // An ordinary noun ("Rain", "Mom") is skipped only as the lone word opening a sentence.
+  ["name", "I saw Rain Lee crossing.", "I saw [name] crossing.", "Rain Lee"],
+  ["name", "Rain Lee crossed the street.", "[name] crossed the street.", "Rain Lee"],
+  ["name", "I yelled at Grandma Rose", "I yelled at [name]", "Grandma Rose"],
   // One word that starts a sentence is a name when a person's verb follows it.
   ["name", "Jordan crossed the street.", "[name] crossed the street.", "Jordan"],
   ["name", "I yelled. Maria was walking", "I yelled. [name] was walking", "Maria"],
   ["name", "Jordan and I were crossing", "[name] and I were crossing", "Jordan"],
+  // A name that ends in "ing", and ordinary past-tense verbs after a name.
+  ["name", "Ming was walking.", "[name] was walking.", "Ming"],
+  ["name", "Irving crossed first.", "[name] crossed first.", "Irving"],
+  ["name", "Jordan called for help.", "[name] called for help.", "Jordan"],
+  ["name", "Maria honked twice.", "[name] honked twice.", "Maria"],
+  ["name", "Dev drove off.", "[name] drove off.", "Dev"],
 
   ["fault", "a drunk driver turned", "a [fault] turned", "drunk driver"],
   ["fault", "he was drunk", "he was [fault]", "drunk"],
@@ -136,7 +174,8 @@ const negativeCases: [RemovedKind, string][] = [
   ["plate", "AB12"],
   ["plate", "ABC123456"],
   ["plate", "ABCDEF"],
-  ["plate", "1234567"],
+  // Digits alone, with no plate cue, are not a plate (seven of them are a phone, above).
+  ["plate", "123456"],
   ["plate", "a truck on Route 41"],
   ["plate", "the plate was bent"],
   ["plate", "the license plate fell off"],
@@ -147,6 +186,8 @@ const negativeCases: [RemovedKind, string][] = [
   ["phone", "40455501822"],
   ["phone", "1234 5678"],
   ["phone", "555-01423"],
+  ["phone", "55501423"],
+  ["phone", "AB5550142"],
   ["time", "Monday morning"],
   ["time", "Friday night"],
   ["time", "at noon"],
@@ -160,6 +201,12 @@ const negativeCases: [RemovedKind, string][] = [
   ["time", "two thirty-year-olds"],
   ["time", "I saw seven yesterday"],
   ["time", "Route 1 at night"],
+  // Counts that look like "ten to seven".
+  ["time", "two to three cars ran the light"],
+  ["time", "there were two to three, maybe more"],
+  ["time", "like five to six cars were there"],
+  ["time", "it was one to two blocks away"],
+  ["time", "I drove past seven cars"],
   ["time", "25:99"],
   ["time", "December"],
   ["name", "I'm walking"],
@@ -173,8 +220,17 @@ const negativeCases: [RemovedKind, string][] = [
   ["name", "Yeah, I was walking"],
   ["name", "Okay Halsted was packed."],
   ["name", "Traffic was bad. Somebody honked."],
+  ["name", "Rain was coming down. Police said nothing."],
+  ["name", "We crossed. Um Bro Maria waved."],
   ["name", "UIC kids were crossing"],
   ["name", "Walking was scary"],
+  // An "-ing" word or ordinary noun opening a sentence before a person's verb.
+  ["name", "Running was hard."],
+  ["name", "Waiting was the worst part."],
+  ["name", "Merging was a mess. Honking was constant."],
+  ["name", "Anything was better than that."],
+  ["name", "Horns honked. Ambulances drove past."],
+  ["name", "Neighbors called the police."],
   ["name", "Camry was speeding"],
   ["fault", "speeding"],
   ["fault", "a speeding driver"],
@@ -209,6 +265,15 @@ const placeCases: [slug: string, input: string][] = [
   ["nyc-atlantic-flatbush", "Atlantic Flatbush was a mess"],
   ["ga-frey-skipspann", "Skip Spann was backed up at Frey"],
   ["ga-frey-skipspann", "I crossed Skip Spann near KSU"],
+  // A street word after a place cue stays a place when a suffix, landmark or ordinary word
+  // follows it, or when it is named with the other street ("Chastain and Frey").
+  ["ga-chastain-frey", "I waited near Frey Road"],
+  ["ga-chastain-frey", "I waited near Frey KSU was packed"],
+  ["ga-chastain-frey", "I waited near Frey Police were there"],
+  ["ga-chastain-frey", "I waited near Frey Camry drivers"],
+  ["ga-chastain-frey", "I waited near Frey Construction crews"],
+  ["ga-chastain-frey", "I waited near Frey UPS trucks"],
+  ["nyc-atlantic-flatbush", "I waited on Atlantic Barclays was packed"],
 ];
 
 // A person's name that shares a word with a street: only the corner's own words used as a
@@ -222,6 +287,17 @@ const nameWithPlaceWordCases: [slug: string | undefined, input: string, expected
   ["nyc-atlantic-flatbush", "I yelled at Mike Frey", "I yelled at [name]"],
   // "near" marks a place, but Frey is not a street at Chicago, so this is a person.
   ["chi-halsted-roosevelt", "I waited near Frey Smith", "I waited near [name]"],
+  // At its own corner too: a place cue does not protect a street word that starts a name.
+  ["ga-chastain-frey", "I waited near Frey Smith.", "I waited near [name]."],
+  ["ga-chastain-frey", "I yelled at Chastain Lopez.", "I yelled at [name]."],
+  // A person's verb after the capitalized words makes them who acted, so the street stays.
+  ["ga-chastain-frey", "By Frey Maria Lopez waved", "By Frey [name] waved"],
+  // Named with the other street, it is a place whatever follows (a heard fixture sentence).
+  [
+    "ga-chastain-frey",
+    "But the Chastain and Frey Lighter Camry ran the red",
+    "But the Chastain and Frey [name] ran the red",
+  ],
   [undefined, "I saw Mike Frey", "I saw [name]"],
   [undefined, "Barclays Center was packed.", "[name] was packed."],
 ];
@@ -350,6 +426,104 @@ describe("scrub", () => {
     ]);
   });
 
+  // Examples from the second review of the scrub, word for word, as [kind, removed text].
+  function removedText(input: string, opts?: Parameters<typeof scrub>[1]) {
+    const { kept, removed } = scrub(input, opts);
+    return { kept, removed: removed.map(({ kind, span }) => [kind, input.slice(...span)]) };
+  }
+
+  it("removes a name that starts with the corner's street after a place cue", () => {
+    const corner = lexiconOf("ga-chastain-frey");
+
+    expect(removedText("I waited near Frey Smith.", { corner })).toEqual({
+      kept: "I waited near [name].",
+      removed: [["name", "Frey Smith"]],
+    });
+    expect(removedText("I waited near Frey Road", { corner })).toEqual({
+      kept: "I waited near Frey Road",
+      removed: [],
+    });
+  });
+
+  it("removes every word of an introduced three-word name, up to a place", () => {
+    expect(removedText("My name is Maria Lopez Garcia.")).toEqual({
+      kept: "My name is [name].",
+      removed: [["name", "Maria Lopez Garcia"]],
+    });
+    expect(
+      removedText("my name is Maria Lopez Barrett Lakes", {
+        corner: lexiconOf("ga-chastain-frey"),
+      }),
+    ).toEqual({
+      kept: "my name is [name] Barrett Lakes",
+      removed: [["name", "Maria Lopez"]],
+    });
+  });
+
+  it("removes spoken times said as minutes past an hour or with zero for oh", () => {
+    expect(removedText("It happened at twenty past seven.")).toEqual({
+      kept: "It happened at [time].",
+      removed: [["time", "twenty past seven"]],
+    });
+    expect(removedText("It happened at seven zero five.")).toEqual({
+      kept: "It happened at [time].",
+      removed: [["time", "seven zero five"]],
+    });
+    // A label left by the first pass does not end the clause in the second.
+    const once = scrub("around twenty-five to nine 8am");
+    expect(once.kept).toBe("around twenty-five to nine [time]");
+    expect(scrub(once.kept).removed).toEqual([]);
+  });
+
+  it("removes seven digits run together as a phone, or as a plate after a plate cue", () => {
+    expect(removedText("Call 5550142.")).toEqual({
+      kept: "Call [phone].",
+      removed: [["phone", "5550142"]],
+    });
+    expect(removedText("The plate was 5550142.")).toEqual({
+      kept: "The [plate].",
+      removed: [["plate", "plate was 5550142"]],
+    });
+  });
+
+  it("removes every group of a plate read in parts after a plate cue", () => {
+    expect(removedText("The plate was 12345 67.")).toEqual({
+      kept: "The [plate].",
+      removed: [["plate", "plate was 12345 67"]],
+    });
+    // A time after the plate is not one of its groups.
+    expect(removedText("plate 48291 7:15 pm")).toEqual({
+      kept: "[plate] [time]",
+      removed: [
+        ["plate", "plate 48291"],
+        ["time", "7:15 pm"],
+      ],
+    });
+  });
+
+  it("stops a name before the call's own corner word, with and without keepWords", () => {
+    const corner = lexiconOf("chi-halsted-roosevelt");
+    const keepWords = [...corner.streets.flatMap((s) => s.variants), ...corner.landmarks];
+
+    for (const opts of [{ corner }, { corner, keepWords }]) {
+      expect(removedText("I saw Maria Lopez Halsted was packed.", opts)).toEqual({
+        kept: "I saw [name] Halsted was packed.",
+        removed: [["name", "Maria Lopez"]],
+      });
+      expect(removedText("My name is Maria Lopez Roosevelt was busy.", opts)).toEqual({
+        kept: "My name is [name] Roosevelt was busy.",
+        removed: [["name", "Maria Lopez"]],
+      });
+    }
+  });
+
+  it("removes a name whose first word is also an ordinary word", () => {
+    expect(removedText("I saw Rain Lee crossing.")).toEqual({
+      kept: "I saw [name] crossing.",
+      removed: [["name", "Rain Lee"]],
+    });
+  });
+
   // False-positive guard: every speech fixture sentence (said and heard), scrubbed at its own
   // corner, keeps every street and landmark word of that corner, with and without keepWords.
   // The fixtures are generated speech that names no person, plate, phone or time.
@@ -360,6 +534,7 @@ describe("scrub", () => {
       { eager: true, import: "default" },
     );
     const offenders: string[] = [];
+    const removals = { corner: [] as string[], keepWords: [] as string[] };
     let sentences = 0;
     let streetWordsSeen = 0;
 
@@ -384,6 +559,7 @@ describe("scrub", () => {
           for (const opts of [{ corner: lexicon }, { corner: lexicon, keepWords: phrases }]) {
             for (const { kind, span } of scrub(sentence, opts).removed) {
               const text = sentence.slice(...span);
+              removals["keepWords" in opts ? "keepWords" : "corner"].push(`${kind} "${text}"`);
               if (patterns.some((p) => p.test(text))) {
                 offenders.push(`${row.corner} ${kind} "${text}" in: ${sentence}`);
               }
@@ -394,6 +570,11 @@ describe("scrub", () => {
     }
 
     expect(offenders).toEqual([]);
+    // Every removal at all, so a new rule that eats any fixture word fails here. These three are
+    // the speech model's spellings of "the light, a Camry", read as a name.
+    const expectedRemovals = ['name "Lyda Camry"', 'name "Leiter Camry"', 'name "Lighter Camry"'];
+    expect(removals.corner).toEqual(expectedRemovals);
+    expect(removals.keepWords).toEqual(expectedRemovals);
     // 228 rows today, said and heard, at three of the four corners. The fourth (Frey and
     // Skip Spann) has no fixture rows yet; its words have their own lookalike cases.
     expect(sentences).toBeGreaterThanOrEqual(456);
@@ -546,6 +727,9 @@ describe("scrub", () => {
       "[name] [plate] [phone] [time] [fault] [vehicle_model]",
       "my name is [name], a Honda [vehicle_model] turning right",
       "I saw Chastain Frey near Barrett Lakes",
+      // A number glued to a removed one stays glued to its label on the second pass.
+      "The plate was 1234567.1234567 at seven",
+      "The plate was 1234567-555-0142",
     ];
 
     for (const input of inputs) {

@@ -1,0 +1,92 @@
+/*
+  Sorry Wave design tokens: one dark base, one accent, two typefaces.
+
+  Contrast, measured with the WCAG 2.x formula. AA asks for 4.5 for body text
+  and 3 for large text and for the lines that make up a control. Each row is a
+  foreground on the three surfaces. src/styles/tokens.test.ts recomputes every
+  number in this table and fails when one drifts.
+
+                          bg        panel     panel-head
+                          #070912   #10131C   #171B26
+    ink        #FFFFFF    19.87     18.55     17.20
+    ink-body   #C7CAD1    12.11     11.31     10.48
+    ink-dim    #8E93A0    6.46      6.03      5.59
+    accent     #FFD21F    13.71     12.80     11.87
+    info       #8FAAF2    8.71      8.13      7.53
+    pass       #3DDBA4    11.23     10.48     9.72
+    fail       #FF6B57    7.09      6.62      6.14
+    kerb       #7A8091    5.04      4.70      4.36
+    buildings  #262B38    1.41      1.31      1.22
+
+    on-accent #14130E on accent #FFD21F    12.83
+
+  Reading the table:
+  - Every text colour (ink to fail) passes AA for body text on every surface.
+  - kerb is a line colour. It passes 3 as a line everywhere and 4.5 as text on
+    bg only, so kerb text stays on bg.
+  - buildings is a decorative fill. It never carries text or meaning alone.
+  - The focus ring is 2px of accent, 2px away from the control, so it has the
+    accent row's contrast against whatever surface it sits on.
+  - line and grid are white at low alpha, for hairlines and the backdrop. They
+    are decoration, never the only sign of a state.
+*/
+@theme {
+  --color-*: initial;
+
+  --color-bg: #070912;
+  --color-panel: #10131c;
+  --color-panel-head: #171b26;
+
+  --color-ink: #ffffff;
+  --color-ink-body: #c7cad1;
+  --color-ink-dim: #8e93a0;
+
+  --color-accent: #ffd21f;
+  --color-on-accent: #14130e;
+  --color-info: #8faaf2;
+  --color-pass: #3ddba4;
+  --color-fail: #ff6b57;
+
+  --color-kerb: #7a8091;
+  --color-buildings: #262b38;
+
+  --color-line: rgb(255 255 255 / 0.12);
+  --color-grid: rgb(255 255 255 / 0.05);
+
+  --font-sans: "Nunito Sans Variable", "Nunito Sans Fallback", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Saira Variable", "Saira Fallback", ui-sans-serif, system-ui, sans-serif;
+
+  /* Type scale. Display sizes are Saira in capitals; body and micro are Nunito Sans. */
+  --text-hero: clamp(3.25rem, 9vw + 1rem, 9.5rem);
+  --text-hero--line-height: 0.92;
+  --text-hero--letter-spacing: 0.1em;
+  --text-hero--font-weight: 250;
+
+  --text-title: clamp(1.75rem, 1.6vw + 0.875rem, 2.5rem);
+  --text-title--line-height: 1.1;
+  --text-title--letter-spacing: 0.15em;
+  --text-title--font-weight: 250;
+
+  --text-button: 0.875rem;
+  --text-button--line-height: 1;
+  --text-button--letter-spacing: 0.12em;
+  --text-button--font-weight: 600;
+
+  --text-label: 0.75rem;
+  --text-label--line-height: 1.4;
+  --text-label--letter-spacing: 0.18em;
+  --text-label--font-weight: 500;
+
+  --text-body: 1rem;
+  --text-body--line-height: 1.6;
+
+  --text-micro: 0.75rem;
+  --text-micro--line-height: 1.4;
+
+  /* Motion. Nothing moves in the shell yet; later screens share these. */
+  --ease-house: cubic-bezier(0.75, 0, 0.25, 1);
+  --ease-pop: cubic-bezier(0.3, 0, 0.3, 1.65);
+
+  /* The page edge and the backdrop grid share one step, so chrome sits on grid lines. */
+  --spacing-inset: 1.875rem;
+}

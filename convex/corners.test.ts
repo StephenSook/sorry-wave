@@ -9,7 +9,14 @@ import type { Doc, Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { modules } from "./test.setup";
 import { CHICAGO_DISCLAIMER, CHICAGO_CREDIT, NYC_CREDIT, OSM_CREDIT } from "../data/attribution";
-import { movementKeyOf } from "./seed";
+import {
+  MANEUVERS,
+  RECORD_FIELDS,
+  recordsProblem,
+  VEHICLE_FIELDS,
+} from "../data/record-checks.mjs";
+import { maneuver, vehicle } from "./schema";
+import { movementKeyOf, snapshotRecord } from "./seed";
 
 type Row = {
   sourceKey: string;
@@ -237,6 +244,43 @@ async function seed(t: T, slug: Slug, rows: Row[] = ROWS[slug], sha: string = SH
     sourceKeys: rows.map((r) => r.sourceKey),
   });
   return { corner, records, finish };
+}
+
+/** A full seed in batches of 500 rows, as scripts/seed.mjs sends them. Returns the finish. */
+async function seedInBatches(t: T, slug: Slug, rows: Row[], sha: string) {
+  await t.mutation(internal.seed.upsertCorner, cornerArgs(slug, sha));
+  for (let at = 0; at < rows.length; at += 500) {
+    await t.mutation(internal.seed.upsertRecords, {
+      slug,
+      snapshotSha256: sha,
+      fileSha256: sha,
+      records: rows.slice(at, at + 500),
+    });
+  }
+  return await t.mutation(internal.seed.finishRecords, {
+    slug,
+    snapshotSha256: sha,
+    sourceKeys: rows.map((r) => r.sourceKey),
+  });
+}
+
+/** A snapshot row as corners.pile shows it, without the _id. */
+function viewOf(row: Row) {
+  const movementKey = movementKeyOf(row.vehicles);
+  return {
+    occurredAt: Date.parse(row.date),
+    x: row.x,
+    y: row.y,
+    collisionType: row.collisionType,
+    vehicles: row.vehicles,
+    ...(movementKey === undefined ? {} : { movementKey }),
+    pedBike: row.pedBike,
+  };
+}
+
+/** Pile records without their _id, for comparing values. */
+function withoutIds<R extends { _id: unknown }>(records: R[] | undefined) {
+  return records?.map(({ _id, ...values }) => (void _id, values));
 }
 
 async function allRecords(t: T) {
@@ -563,6 +607,61 @@ describe("seed.upsertRecords", () => {
   });
 });
 
+describe("seed: the pre-check refuses every row the mutation refuses", () => {
+  const slug = "chi-halsted-roosevelt";
+  const legIds = new Set(CORNER_FILES[slug].legs.map(([legId]) => legId));
+  const precheck = (row: unknown) => recordsProblem([row], { sourceKind: "arrows", legIds });
+  /** Sends one row to seed:upsertRecords on a fresh corner; resolves with what was written. */
+  async function send(row: unknown) {
+    const t = newTest();
+    await t.mutation(internal.seed.upsertCorner, cornerArgs(slug));
+    const result = await t.mutation(internal.seed.upsertRecords, {
+      slug,
+      snapshotSha256: SHA[slug],
+      fileSha256: SHA[slug],
+      records: [row as Row],
+    });
+    return { result, rows: await allRecords(t) };
+  }
+
+  it("accepts the unbroken row in both", async () => {
+    expect(precheck(CHI_ROWS[1])).toBeUndefined();
+    expect((await send(CHI_ROWS[1])).result.inserted).toBe(1);
+  });
+
+  it("checks the same fields and maneuvers the validators name", () => {
+    // When this fails, a validator changed: change recordsProblem to match, then these lists.
+    expect(Object.keys(snapshotRecord.fields)).toEqual([...RECORD_FIELDS]);
+    expect(Object.keys(vehicle.fields)).toEqual([...VEHICLE_FIELDS]);
+    expect(vehicle.fields.onRed.isOptional).toBe("optional");
+    expect(maneuver.members.map((m) => m.value)).toEqual([...MANEUVERS]);
+  });
+
+  // Each case breaks one field of a committed Chicago row; the broken values are SYNTHETIC.
+  it.each([
+    ["vehicles null", { vehicles: null }],
+    ["vehicles that are an object", { vehicles: {} }],
+    ["a vehicle that is null", { vehicles: [null] }],
+    ["a vehicle missing maneuver", { vehicles: [{ leg: "halsted-s" }] }],
+    ["an unknown maneuver", { vehicles: [{ leg: "halsted-s", maneuver: "DRIFTING" }] }],
+    ["a vehicle missing leg", { vehicles: [{ maneuver: "LEFT" }] }],
+    ["a leg that is a number", { vehicles: [{ leg: 3, maneuver: "LEFT" }] }],
+    ["onRed that is not a boolean", { vehicles: [{ leg: null, maneuver: "LEFT", onRed: "y" }] }],
+    ["a vehicle field the schema lacks", { vehicles: [{ leg: null, maneuver: "LEFT", n: 1 }] }],
+    ["sourceKey that is not a string", { sourceKey: 7 }],
+    ["date that is not a string", { date: 1440877800000 }],
+    ["x that is not a number", { x: "6.86" }],
+    ["collisionType that is a number", { collisionType: 4 }],
+    ["pedBike that is a string", { pedBike: "no" }],
+    ["pedBike missing", { pedBike: undefined }],
+    ["a row field the schema lacks", { note: "synthetic" }],
+  ])("refuses %s in the pre-check and in the mutation", async (_name, change) => {
+    const row = { ...CHI_ROWS[1], ...change };
+    expect(precheck(row)).toBeDefined();
+    await expect(send(row)).rejects.toThrow();
+  });
+});
+
 describe("seed.finishRecords", () => {
   it("soft-deletes rows the snapshot no longer has, and a later seed restores them", async () => {
     const t = newTest();
@@ -582,13 +681,14 @@ describe("seed.finishRecords", () => {
   it("refuses a key list with rows that were never seeded", async () => {
     const t = newTest();
     await seed(t, "chi-halsted-roosevelt", CHI_ROWS.slice(0, 1));
+    // The first row shows from the earlier run but was not staged in this one, so it counts too.
     await expect(
       t.mutation(internal.seed.finishRecords, {
         slug: "chi-halsted-roosevelt",
         snapshotSha256: SHA["chi-halsted-roosevelt"],
         sourceKeys: CHI_ROWS.map((r) => r.sourceKey),
       }),
-    ).rejects.toThrow("2 snapshot record(s) were never seeded");
+    ).rejects.toThrow("3 snapshot record(s) were never seeded");
   });
 });
 
@@ -656,6 +756,88 @@ describe("seed: a new snapshot is all or nothing", () => {
     expect(again.finish).toEqual({ removed: 0, revealed: 0, active: 3, corner: "unchanged" });
   });
 
+  it("keeps every shown record's values until finishRecords, then shows the new ones", async () => {
+    const t = newTest();
+    await seed(t, slug);
+    const pileBefore = await t.query(api.corners.pile, { slug });
+    const liveBefore = await t.query(api.corners.live, { slug });
+
+    // NEXT changes every value a snapshot sets on the first row and adds a row. SYNTHETIC values.
+    const changed: Row = {
+      ...CHI_ROWS[0],
+      date: "2016-01-02T03:04:05Z",
+      x: 20,
+      y: -20,
+      collisionType: "SYNTHETIC",
+      vehicles: [{ leg: "halsted-n", maneuver: "RIGHT", onRed: true }],
+      pedBike: true,
+    };
+    const added: Row = { ...CHI_ROWS[2], sourceKey: "synthetic-added", x: 3, y: 3 };
+    const next = [changed, CHI_ROWS[1], CHI_ROWS[2], added];
+
+    await t.mutation(internal.seed.upsertCorner, cornerArgs(slug, NEXT));
+    const first = await t.mutation(internal.seed.upsertRecords, {
+      slug,
+      snapshotSha256: NEXT,
+      fileSha256: NEXT,
+      records: [changed, added],
+    });
+    expect(first).toEqual({ inserted: 1, updated: 1, unchanged: 0 });
+    // The seed stops here: every shown value, not only every key, is still the old snapshot's.
+    expect((await t.query(api.corners.pile, { slug }))?.records).toEqual(pileBefore?.records);
+    expect(await t.query(api.corners.live, { slug })).toEqual(liveBefore);
+    expect((await cornerRow(t, slug))?.snapshotSha256).toBe(SHA[slug]);
+
+    const rerun = await seed(t, slug, next, NEXT);
+    expect(rerun.records).toEqual({ inserted: 0, updated: 1, unchanged: 3 });
+    expect(rerun.finish).toEqual({ removed: 0, revealed: 1, active: 4, corner: "updated" });
+    const pileAfter = await t.query(api.corners.pile, { slug });
+    expect(pileAfter?.corner.snapshotSha256).toBe(NEXT);
+    expect(withoutIds(pileAfter?.records)).toEqual(
+      next.map(viewOf).sort((a, b) => a.occurredAt - b.occurredAt),
+    );
+    expect((await allRecords(t)).every((r) => r.staged === undefined)).toBe(true);
+  });
+
+  it("sends nothing of a staged snapshot's corner fields before finishRecords", async () => {
+    const t = newTest();
+    await seed(t, slug);
+    const before = await t.query(api.corners.pile, { slug });
+
+    // NEXT also drops a leg, so the staged corner differs in more than its sha256.
+    const withNext = cornerArgs(slug, NEXT);
+    const fewerLegs = { ...withNext, legs: withNext.legs.slice(1) };
+    expect((await t.mutation(internal.seed.upsertCorner, fewerLegs)).change).toBe("staged");
+    expect((await cornerRow(t, slug))?.pending?.snapshotSha256).toBe(NEXT);
+
+    const during = await t.query(api.corners.pile, { slug });
+    expect(during).toEqual(before);
+    expect(during?.corner).not.toHaveProperty("pending");
+  });
+
+  it("finishes the largest corner in one mutation, writing each record at most once", async () => {
+    // As many SYNTHETIC rows as the largest committed snapshot (674 at Atlantic x Flatbush). The
+    // write limit allows each record one write plus the corner's, so a second write fails.
+    const LARGEST = 674;
+    const t = convexTest({
+      schema,
+      modules,
+      transactionLimits: { documentsWritten: LARGEST + 1 },
+    });
+    const rows = (dx: number): Row[] =>
+      Array.from({ length: LARGEST }, (_, i) => ({
+        ...CHI_ROWS[1],
+        sourceKey: `synthetic-size-${i}`,
+        x: i + dx,
+      }));
+    await seedInBatches(t, slug, rows(0), SHA[slug]);
+    // Every value changes, so finishRecords rewrites every record and replaces the corner.
+    const finish = await seedInBatches(t, slug, rows(0.5), NEXT);
+    expect(finish).toEqual({ removed: 0, revealed: 0, active: LARGEST, corner: "updated" });
+    const pile = await t.query(api.corners.pile, { slug });
+    expect(pile?.records.map((r) => r.x).sort((a, b) => a - b)).toEqual(rows(0.5).map((r) => r.x));
+  });
+
   it("keeps a new corner's rows off the page until finishRecords", async () => {
     const t = newTest();
     await t.mutation(internal.seed.upsertCorner, cornerArgs(slug));
@@ -692,6 +874,81 @@ describe("seed: a new snapshot is all or nothing", () => {
         .map((r) => r.sourceKey)
         .sort(),
     );
+  });
+
+  /** Stages one batch of `sha` on the Chicago corner. */
+  const stage = (t: T, sha: string, records: Row[]) =>
+    t.mutation(internal.seed.upsertRecords, {
+      slug,
+      snapshotSha256: sha,
+      fileSha256: sha,
+      records,
+    });
+  const finish = (t: T, sha: string, rows: Row[]) =>
+    t.mutation(internal.seed.finishRecords, {
+      slug,
+      snapshotSha256: sha,
+      sourceKeys: rows.map((r) => r.sourceKey),
+    });
+
+  it("never finishes a snapshot with a record another snapshot staged", async () => {
+    const t = newTest();
+    const B = "b".repeat(64);
+    const C = "c".repeat(64);
+    await seed(t, slug, CHI_ROWS.slice(0, 2));
+    // SYNTHETIC record K, new in both B and C, with a different value in each.
+    const kB: Row = { ...CHI_ROWS[2], sourceKey: "synthetic-k", x: 10 };
+    const kC: Row = { ...kB, x: 20 };
+    const rowsC = [...CHI_ROWS.slice(0, 2), kC];
+
+    await t.mutation(internal.seed.upsertCorner, cornerArgs(slug, B));
+    await stage(t, B, [kB]);
+    // B is abandoned. Staging C clears B's slot; every row of C but K arrives.
+    await t.mutation(internal.seed.upsertCorner, cornerArgs(slug, C));
+    expect((await allRecords(t)).filter((r) => r.staged !== undefined)).toEqual([]);
+    await stage(t, C, CHI_ROWS.slice(0, 2));
+    const cornerBefore = await cornerRow(t, slug);
+    const pileBefore = await t.query(api.corners.pile, { slug });
+
+    await expect(finish(t, C, rowsC)).rejects.toThrow("1 snapshot record(s) were never seeded");
+    expect(await cornerRow(t, slug)).toEqual(cornerBefore);
+    expect(cornerBefore?.snapshotSha256).toBe(SHA[slug]);
+    expect(await t.query(api.corners.pile, { slug })).toEqual(pileBefore);
+    expect(withoutIds(pileBefore?.records)).toEqual(CHI_ROWS.slice(0, 2).map(viewOf));
+
+    // Once C's own K arrives, C finishes with C's value.
+    await stage(t, C, [kC]);
+    expect(await finish(t, C, rowsC)).toEqual({
+      removed: 0,
+      revealed: 1,
+      active: 3,
+      corner: "updated",
+    });
+    const pileAfter = await t.query(api.corners.pile, { slug });
+    expect(withoutIds(pileAfter?.records)).toEqual(rowsC.map(viewOf));
+  });
+
+  it("drops staged records when the staged snapshot changes under the same sha", async () => {
+    const t = newTest();
+    const B = "b".repeat(64);
+    await seed(t, slug, CHI_ROWS.slice(0, 2));
+    // SYNTHETIC record K on halsted-n, a leg the corner file then drops while the records file,
+    // and so the sha, stays the same.
+    const k: Row = {
+      ...CHI_ROWS[2],
+      sourceKey: "synthetic-k",
+      vehicles: [{ leg: "halsted-n", maneuver: "LEFT" }],
+    };
+    const rowsB = [...CHI_ROWS.slice(0, 2), k];
+    await t.mutation(internal.seed.upsertCorner, cornerArgs(slug, B));
+    await stage(t, B, rowsB);
+
+    const withB = cornerArgs(slug, B);
+    const fewerLegs = { ...withB, legs: withB.legs.filter((l) => l.legId !== "halsted-n") };
+    expect((await t.mutation(internal.seed.upsertCorner, fewerLegs)).change).toBe("staged");
+    await expect(finish(t, B, rowsB)).rejects.toThrow("3 snapshot record(s) were never seeded");
+    await expect(stage(t, B, [k])).rejects.toThrow('unknown leg "halsted-n"');
+    expect((await cornerRow(t, slug))?.snapshotSha256).toBe(SHA[slug]);
   });
 });
 

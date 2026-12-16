@@ -19,6 +19,13 @@ jobs:
   live:
     name: Live smoke (deployed site)
     runs-on: ubuntu-24.04
+    container:
+      # The official image has this exact Playwright's browsers and their system
+      # packages baked in, so no apt step runs here. scripts/check-workflows.mjs
+      # keeps the tag equal to the locked @playwright/test version and the digest
+      # pinned (the index digest read from mcr.microsoft.com on 2026-12-16).
+      image: mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe
+      options: --user 1001
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -26,7 +33,6 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
       - name: Run the live suite
         env:
           LIVE_URL: ${{ inputs.live_url || 'https://moonlit-salmon-276.convex.site' }}

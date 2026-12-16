@@ -6,6 +6,7 @@ import {
   MIN_CHUNK_SAMPLES,
   PcmChunker,
   STARTUP_TIMEOUT_MS,
+  TEARDOWN_STEP_TIMEOUT_MS,
   TERMINATION_TIMEOUT_MS,
   openBrowserMic,
   startSpeech,
@@ -13,7 +14,7 @@ import {
   type SpeechSdk,
   type Transcriber,
 } from "./stream";
-import { initialSpeech, speechReducer, type SpeechEvent } from "./turns";
+import { initialSpeech, speechReducer, transcriptWords, type SpeechEvent } from "./turns";
 
 const MIC_RATE = 48_000;
 /** 20 ms of microphone audio, as the worklet posts it. */
@@ -467,6 +468,68 @@ describe("startSpeech startup deadline", () => {
   });
 });
 
+describe("startSpeech when a close never settles", () => {
+  const never = () => new Promise<void>(() => {});
+
+  function start(f: Fakes, closeMic?: () => Promise<void>) {
+    return startSpeech({
+      dispatch: (e) => f.events.push(e),
+      mint: f.mint,
+      keyterms: [],
+      loadSdk: async () => f.sdk,
+      openMic: openMicWith(f, { close: closeMic }),
+    });
+  }
+
+  /** Records when a promise settles, so a test can see one that is still waiting. */
+  function watch<T>(promise: Promise<T>) {
+    const seen: { settled: boolean; value?: T } = { settled: false };
+    void promise.then((value) => {
+      seen.settled = true;
+      seen.value = value;
+    });
+    return seen;
+  }
+
+  it("still reports the startup deadline and resolves null", async () => {
+    vi.useFakeTimers();
+    const f = fakes();
+    f.mint.mockReturnValue(new Promise(() => {}));
+    const started = watch(start(f, never));
+    await vi.advanceTimersByTimeAsync(STARTUP_TIMEOUT_MS);
+    expect(f.mic.closed).toBe(1);
+    await vi.advanceTimersByTimeAsync(TEARDOWN_STEP_TIMEOUT_MS);
+    expect(f.events.at(-1)).toEqual({ type: "error", message: "Voice took too long to start." });
+    expect(started).toEqual({ settled: true, value: null });
+  });
+
+  it("lets stop() resolve within the bound when closing the mic never settles", async () => {
+    vi.useFakeTimers();
+    const f = fakes();
+    const session = await start(f, never);
+    const stopped = watch(session?.stop() ?? Promise.resolve());
+    expect(f.transcriber.closes).toEqual([[true, TERMINATION_TIMEOUT_MS]]);
+    await vi.advanceTimersByTimeAsync(TEARDOWN_STEP_TIMEOUT_MS);
+    expect(stopped.settled).toBe(true);
+  });
+
+  it("lets stop() wait out Termination, then resolve within the bound, when the socket close never settles", async () => {
+    vi.useFakeTimers();
+    const f = fakes();
+    f.transcriber.close = (...args: unknown[]) => {
+      f.transcriber.closes.push(args);
+      return never();
+    };
+    const session = await start(f);
+    const stopped = watch(session?.stop() ?? Promise.resolve());
+    expect(f.mic.closed).toBe(1);
+    await vi.advanceTimersByTimeAsync(TERMINATION_TIMEOUT_MS);
+    expect(stopped.settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(TEARDOWN_STEP_TIMEOUT_MS);
+    expect(stopped.settled).toBe(true);
+  });
+});
+
 describe("startSpeech cancel", () => {
   function start(f: Fakes, signal: AbortSignal, openMic = openMicWith(f)) {
     return startSpeech({
@@ -631,6 +694,154 @@ describe("startSpeech when Begin reports another model", () => {
   });
 });
 
+describe("startSpeech when two sessions share one reducer", () => {
+  /** One reducer that every session dispatches to, as the talk control holds it. */
+  function sharedReducer() {
+    let state = initialSpeech(OK_MINT.ok ? OK_MINT.model : "");
+    return {
+      dispatch: (event: SpeechEvent) => {
+        state = speechReducer(state, event);
+      },
+      state: () => state,
+    };
+  }
+
+  function start(f: Fakes, dispatch: (event: SpeechEvent) => void, signal?: AbortSignal) {
+    return startSpeech({
+      dispatch,
+      mint: f.mint,
+      keyterms: [],
+      loadSdk: async () => f.sdk,
+      openMic: openMicWith(f),
+      signal,
+    });
+  }
+
+  function finalTurn(text: string) {
+    return {
+      type: "Turn",
+      turn_order: 0,
+      turn_is_formatted: true,
+      end_of_turn: true,
+      end_of_turn_confidence: 0.9,
+      transcript: text,
+      words: [{ text, start: 0, end: 250, confidence: 0.9, word_is_final: true }],
+    };
+  }
+
+  /** Session A ends one way, then hands back its fakes so the test can fire on its socket. */
+  const endings: Record<string, (dispatch: (event: SpeechEvent) => void) => Promise<Fakes>> = {
+    "a cancel during the handshake": async (dispatch) => {
+      const a = fakes({ connect: () => new Promise(() => {}) });
+      const controller = new AbortController();
+      const started = start(a, dispatch, controller.signal);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(a.transcriber.params).toBeDefined();
+      controller.abort();
+      await expect(started).resolves.toBeNull();
+      return a;
+    },
+    "the startup deadline during the handshake": async (dispatch) => {
+      const a = fakes({ connect: () => new Promise(() => {}) });
+      const started = start(a, dispatch);
+      await vi.advanceTimersByTimeAsync(STARTUP_TIMEOUT_MS);
+      await expect(started).resolves.toBeNull();
+      return a;
+    },
+    "a handshake that failed": async (dispatch) => {
+      const a = fakes({
+        connect: async () => {
+          throw new Error("handshake failed");
+        },
+      });
+      await expect(start(a, dispatch)).resolves.toBeNull();
+      return a;
+    },
+    "a normal stop()": async (dispatch) => {
+      const a = fakes();
+      const session = await start(a, dispatch);
+      expect(session).not.toBeNull();
+      await session?.stop();
+      return a;
+    },
+    "a stop() whose socket never answered": async (dispatch) => {
+      const a = fakes();
+      a.transcriber.close = async (...args: unknown[]) => {
+        a.transcriber.closes.push(args);
+        await new Promise(() => {});
+      };
+      const session = await start(a, dispatch);
+      const stopped = session?.stop();
+      await vi.advanceTimersByTimeAsync(TERMINATION_TIMEOUT_MS + TEARDOWN_STEP_TIMEOUT_MS);
+      await stopped;
+      return a;
+    },
+    "a socket that dropped while live": async (dispatch) => {
+      const a = fakes();
+      await expect(start(a, dispatch)).resolves.not.toBeNull();
+      a.transcriber.fire("close", 1006, "");
+      await vi.advanceTimersByTimeAsync(0);
+      return a;
+    },
+  };
+
+  it.each(Object.keys(endings))(
+    "ignores the old socket after %s, once the next session is live",
+    async (ending) => {
+      vi.useFakeTimers();
+      const shared = sharedReducer();
+      const a = await endings[ending](shared.dispatch);
+      const b = fakes();
+      await expect(start(b, shared.dispatch)).resolves.not.toBeNull();
+      expect(shared.state().status).toBe("live");
+      // Everything the old socket might still say after its session ended.
+      a.transcriber.fire("turn", finalTurn("stale"));
+      a.transcriber.fire("termination", { type: "Termination", session_duration_seconds: 2 });
+      a.transcriber.fire("error", new Error("late error from the old socket"));
+      a.transcriber.fire("close", 1006, "");
+      expect(shared.state()).toMatchObject({ status: "live", turns: [] });
+      expect(shared.state().error).toBeUndefined();
+      expect(shared.state().sessionSeconds).toBeUndefined();
+    },
+  );
+
+  it("ends the status when stop() gives up waiting on a socket that never answers", async () => {
+    vi.useFakeTimers();
+    const shared = sharedReducer();
+    const a = fakes();
+    a.transcriber.close = async (...args: unknown[]) => {
+      a.transcriber.closes.push(args);
+      await new Promise(() => {});
+    };
+    const session = await start(a, shared.dispatch);
+    expect(shared.state().status).toBe("live");
+    let done = false;
+    void session?.stop().then(() => (done = true));
+    await vi.advanceTimersByTimeAsync(TERMINATION_TIMEOUT_MS + TEARDOWN_STEP_TIMEOUT_MS);
+    expect(done).toBe(true);
+    expect(shared.state().status).toBe("ended");
+  });
+
+  it("still delivers the final turn and Termination that arrive while stop() waits", async () => {
+    const shared = sharedReducer();
+    const a = fakes();
+    const termination = deferred<void>();
+    a.transcriber.close = async (...args: unknown[]) => {
+      a.transcriber.closes.push(args);
+      await termination.promise;
+    };
+    const session = await start(a, shared.dispatch);
+    const stopped = session?.stop();
+    expect(a.transcriber.closes).toEqual([[true, TERMINATION_TIMEOUT_MS]]);
+    a.transcriber.fire("turn", finalTurn("hello"));
+    a.transcriber.fire("termination", { type: "Termination", session_duration_seconds: 2 });
+    termination.resolve();
+    await stopped;
+    expect(transcriptWords(shared.state()).map((w) => w.text)).toEqual(["hello"]);
+    expect(shared.state()).toMatchObject({ status: "ended", sessionSeconds: 2 });
+  });
+});
+
 describe("openBrowserMic", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -644,11 +855,16 @@ describe("openBrowserMic", () => {
       addModule?: () => Promise<void>;
       closeContext?: () => Promise<void>;
       disconnectNode?: () => void;
+      /** Holds the permission prompt open until it settles. */
+      permission?: () => Promise<void>;
+      trackCount?: number;
     } = {},
   ) {
-    const track = { stop: vi.fn() };
+    const tracks = Array.from({ length: options.trackCount ?? 1 }, () => ({ stop: vi.fn() }));
+    const track = tracks[0];
     const source = { connect: vi.fn(), disconnect: vi.fn() };
     const contexts: FakeContext[] = [];
+    const nodes: FakeNode[] = [];
     class FakeContext {
       sampleRate = MIC_RATE;
       state = "running";
@@ -668,15 +884,158 @@ describe("openBrowserMic", () => {
     class FakeNode {
       port: { onmessage: unknown } = { onmessage: null };
       disconnect = vi.fn(options.disconnectNode ?? (() => {}));
+      constructor() {
+        nodes.push(this);
+      }
     }
     vi.stubGlobal("AudioContext", FakeContext);
     vi.stubGlobal("AudioWorkletNode", FakeNode);
     Object.defineProperty(navigator, "mediaDevices", {
       configurable: true,
-      value: { getUserMedia: async () => ({ getTracks: () => [track] }) },
+      value: {
+        getUserMedia: async () => {
+          await options.permission?.();
+          return { getTracks: () => tracks };
+        },
+      },
     });
-    return { track, contexts };
+    return { track, tracks, contexts, nodes };
   }
+
+  it("stops every track before any other close step, even when closing the context hangs", async () => {
+    const audio = browserAudio({ trackCount: 2, closeContext: () => new Promise(() => {}) });
+    const capture = await openBrowserMic(() => {});
+    void capture.close();
+    for (const track of audio.tracks) expect(track.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("still rejects with the worklet failure when closing the context never settles", async () => {
+    vi.useFakeTimers();
+    const audio = browserAudio({
+      addModule: () => Promise.reject(new Error("worklet failed")),
+      closeContext: () => new Promise(() => {}),
+    });
+    let result = "pending";
+    void openBrowserMic(() => {}).then(
+      () => (result = "opened"),
+      (error: Error) => (result = error.message),
+    );
+    await vi.advanceTimersByTimeAsync(TEARDOWN_STEP_TIMEOUT_MS);
+    expect(result).toBe("worklet failed");
+    expect(audio.track.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops the tracks at once when aborted while the worklet is still loading", async () => {
+    const audio = browserAudio({ addModule: () => new Promise(() => {}) });
+    const controller = new AbortController();
+    const opening = openBrowserMic(() => {}, controller.signal);
+    await settleAll();
+    expect(audio.contexts[0]?.audioWorklet.addModule).toHaveBeenCalledTimes(1);
+    expect(audio.track.stop).not.toHaveBeenCalled();
+    controller.abort();
+    expect(audio.track.stop).toHaveBeenCalledTimes(1);
+    await expect(opening).rejects.toMatchObject({ name: "AbortError" });
+    expect(audio.contexts[0]?.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops the tracks and builds nothing when aborted while permission is pending", async () => {
+    const permission = deferred<void>();
+    const audio = browserAudio({ permission: () => permission.promise });
+    const controller = new AbortController();
+    const opening = openBrowserMic(() => {}, controller.signal);
+    controller.abort();
+    permission.resolve();
+    await expect(opening).rejects.toMatchObject({ name: "AbortError" });
+    expect(audio.track.stop).toHaveBeenCalledTimes(1);
+    expect(audio.contexts).toHaveLength(0);
+  });
+
+  it("rejects at once when aborted while permission never answers, and stops tracks granted later", async () => {
+    const permission = deferred<void>();
+    const audio = browserAudio({ permission: () => permission.promise });
+    const controller = new AbortController();
+    let result = "pending";
+    void openBrowserMic(() => {}, controller.signal).then(
+      () => (result = "opened"),
+      (error: Error) => (result = error.name),
+    );
+    controller.abort();
+    await settleAll();
+    expect(result).toBe("AbortError");
+    permission.resolve();
+    await settleAll();
+    expect(audio.track.stop).toHaveBeenCalledTimes(1);
+    expect(audio.contexts).toHaveLength(0);
+  });
+
+  it("rejects at once when aborted while the worklet never loads", async () => {
+    const audio = browserAudio({ addModule: () => new Promise(() => {}) });
+    const controller = new AbortController();
+    let result = "pending";
+    void openBrowserMic(() => {}, controller.signal).then(
+      () => (result = "opened"),
+      (error: Error) => (result = error.name),
+    );
+    await settleAll();
+    controller.abort();
+    await settleAll();
+    expect(result).toBe("AbortError");
+    expect(audio.track.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets close() resolve within the bound when closing the context never settles", async () => {
+    vi.useFakeTimers();
+    const audio = browserAudio({ closeContext: () => new Promise(() => {}) });
+    const capture = await openBrowserMic(() => {});
+    let done = false;
+    void capture.close().then(() => (done = true));
+    await vi.advanceTimersByTimeAsync(TEARDOWN_STEP_TIMEOUT_MS);
+    expect(done).toBe(true);
+    expect(audio.track.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("builds no worklet node when aborted while the worklet loads and it then loads", async () => {
+    const loaded = deferred<void>();
+    const audio = browserAudio({ addModule: () => loaded.promise });
+    const controller = new AbortController();
+    const opening = openBrowserMic(() => {}, controller.signal);
+    await settleAll();
+    controller.abort();
+    loaded.resolve();
+    await expect(opening).rejects.toMatchObject({ name: "AbortError" });
+    expect(audio.nodes).toHaveLength(0);
+    expect(audio.track.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes once when the signal aborts after setup, and close() is still safe", async () => {
+    const audio = browserAudio();
+    const controller = new AbortController();
+    const capture = await openBrowserMic(() => {}, controller.signal);
+    controller.abort();
+    await capture.close();
+    expect(audio.track.stop).toHaveBeenCalledTimes(1);
+    expect(audio.contexts[0]?.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops the tracks when startSpeech is cancelled while the worklet is still loading", async () => {
+    const audio = browserAudio({ addModule: () => new Promise(() => {}) });
+    const f = fakes();
+    const controller = new AbortController();
+    const started = startSpeech({
+      dispatch: (e) => f.events.push(e),
+      mint: f.mint,
+      keyterms: [],
+      loadSdk: async () => f.sdk,
+      signal: controller.signal,
+    });
+    await settleAll();
+    expect(audio.contexts[0]?.audioWorklet.addModule).toHaveBeenCalledTimes(1);
+    controller.abort();
+    expect(audio.track.stop).toHaveBeenCalledTimes(1);
+    await expect(started).resolves.toBeNull();
+    expect(f.events.at(-1)).toEqual({ type: "cancelled" });
+    expect(f.mint).not.toHaveBeenCalled();
+  });
 
   it("stops the tracks when the AudioContext cannot be made", async () => {
     const audio = browserAudio({

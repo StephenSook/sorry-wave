@@ -68,10 +68,19 @@ test("source maps are not served", async ({ request }) => {
 });
 
 test("deep links serve the app", async ({ page }) => {
+  const response = await page.goto("/c/nyc-atlantic-flatbush/stories");
+  expect(response?.status()).toBe(200);
+  await expect(page.getByRole("heading", { level: 1, name: "Stories" })).toBeVisible();
+  await expect(page.getByTestId("corner-label")).toHaveText(
+    "That corner: Atlantic Ave x Flatbush Ave",
+  );
+});
+
+test("an unknown address serves the app's own 404 page", async ({ page }) => {
   const response = await page.goto("/corner/not-a-real-corner");
   expect(response?.status()).toBe(200);
   await expect(page).toHaveURL(/\/corner\/not-a-real-corner$/);
-  await expect(page.getByRole("heading", { name: "Sorry Wave" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Page not found" })).toBeVisible();
 });
 
 for (const width of [390, 1360]) {
