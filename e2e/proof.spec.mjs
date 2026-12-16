@@ -45,5 +45,5 @@ test("the proof page links the labeled comments and shows the movement score", a
     "href",
     /\/data\/evals\/setB\/items\.jsonl$/,
   );
-  await expect(section).toContainText("Set A (CISS crash narratives) is not built yet.");
+  await expect(section).toContainText("Set A (NHTSA CISS) dropped: its public crash files carry no narratives.");
 });

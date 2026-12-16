@@ -127,7 +127,16 @@ export function ProofPage({
           , {score.labelStatus}.
         </p>
         <Digest hash={score.sha256} />
-        <p className="mt-2 text-sm text-ink-dim">Set A (CISS crash narratives) is not built yet.</p>
+        <p className="mt-2 text-sm text-ink-dim">
+          Set A (NHTSA CISS) dropped: its public crash files carry no{" "}
+          <a
+            className="underline"
+            href="https://github.com/StephenSook/sorry-wave/blob/main/docs/evals-setA-coverage.md"
+          >
+            narratives
+          </a>
+          .
+        </p>
       </section>
       <section>
         <h2 className={heading}>Crash records</h2>
