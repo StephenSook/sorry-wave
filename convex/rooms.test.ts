@@ -747,6 +747,26 @@ describe("live words lifetime", () => {
     expect(live?.movement).toBeUndefined();
   });
 
+  it.each(["CANCELLED", "STOPPED"] as const)(
+    "keeps the entire landed result when %s arrives after Save",
+    async (reason) => {
+      const t = setup();
+      const roomId = await openAt(t);
+      await push(t, roomId, LEFT_TEXT, "typed");
+      const { accountId } = await t.mutation(api.accounts.add, {
+        roomId,
+        keyHash: KEY,
+        text: LEFT_TEXT,
+        engine: "typed",
+        consent: { publicCorner: true, storeWords: false, trainingDisclosed: true },
+      });
+      const before = (await roomRow(t, roomId))?.live;
+      expect(before?.landed?.accountId).toBe(accountId);
+      await t.mutation(api.rooms.stop, { roomId, keyHash: KEY, reason });
+      expect((await roomRow(t, roomId))?.live).toEqual(before);
+    },
+  );
+
   it("clears the words when an account lands", async () => {
     const t = setup();
     const roomId = await openAt(t);
