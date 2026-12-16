@@ -41,31 +41,43 @@ See [AssemblyAI documentation](https://www.assemblyai.com/docs).
 
 See [Convex documentation](https://docs.convex.dev/).
 
-## Sentry errors
+## Sentry
 
-The browser starts error reporting only with a DSN, the address for sending
-events (`src/main.tsx:9,16-20,27`, `src/sentry.ts:12-24`). I found no server
-initialization or error forwarding in the backend source. The speech action
-logs configuration errors, response status or error kind locally on the server
-(`convex/speech.ts:117-124,148-167`).
+The browser starts Sentry only when a DSN is set (`src/main.tsx`, `src/sentry.ts`).
+**Replay is off in production pending the browser test.** With Replay enabled,
+Sentry receives ids, timings, error frames and, on error only, a fully masked
+replay. It never receives a person's words or audio.
 
-- The browser drops breadcrumbs and logs, including console text and socket
-  URLs (`src/sentry.ts:25-28`). It removes the transaction name from trace
-  headers (`src/sentry.ts:63-66`).
-- Before sending an error, the browser removes attachments and builds a fresh
-  report. It keeps event metadata, release and environment, a fixed error label
-  and matching entry script locations. It discards error text, request details,
-  arbitrary fields and source context (`src/sentry.ts:5-9,29-61`). This costs
-  diagnostic detail. The app sends neither transcript text nor audio through this hook. The SDK can also send its own envelope metadata.
-- Session Replay is off. There is no recorder to mask text or block media.
-  I could not verify masking or media blocking for an enabled recorder.
-  The test checks that the client has no Replay integration
-  (`src/sentry.test.ts:132-137`).
-- An in-memory transport checks actual serialized reports, including a test
-  audio attachment and unregistered speech. It requires a script location to
-  survive (`src/sentry.test.ts:8-21,91-130`). No live traffic was inspected.
-- The deploy script sends release information and build source maps separately
-  (`scripts/deploy.sh:20-36`, `scripts/sentry-sourcemaps.sh:28-41`).
+- **Errors.** `src/sentry.ts` replaces the message with "Browser error". It keeps
+  only entry script locations, ids and build metadata. It drops breadcrumbs,
+  attachments and request details. Release information and source maps travel
+  separately through `scripts/deploy.sh` and `scripts/sentry-sourcemaps.sh`.
+- **Traces.** `src/telemetry.ts` lists the allowed names and values. In
+  `src/sentry.ts`, both span and transaction filters rebuild the data. Unknown
+  names become `other`. The browser sends no trace headers to other services.
+  `src/speech/stream.ts` and `src/speech/trace.ts` time a voice attempt and the
+  first partial and final turns after connection. The trace can also time parsing
+  and saving when a caller runs those steps.
+- **Timings for /proof.** "computed here, also sent to Sentry" means the browser
+  sends the same durations separately to Convex and to Sentry when configured.
+  `src/main.tsx` sends only a fixed name and milliseconds to `timings.record`.
+  `convex/timings.ts` computes the median (p50) and count (n) for the latest
+  256 accepted samples per name. No samples gives a null median.
+  `convex/schema.ts` restricts names and `convex/limits.ts` caps writes.
+  Anonymous visitors supply these samples. The counts can differ from Sentry's.
+- **Feedback.** `src/components/Feedback.tsx` offers three choices in the home
+  footer. `src/feedback.ts` loads the integration on demand. `src/sentry.ts`
+  keeps a choice tag and the fixed message "Feedback". It removes contact
+  details, screenshots and page URLs.
+- **Logs.** `src/speech/stream.ts` reports token refusals from the browser.
+  `src/sentry.ts` keeps only a fixed log label and a refusal code. The Convex
+  speech action has no Sentry client.
+- **Replay.** `REPLAY_ENABLED` in `src/sentry.ts` selects the test build only.
+  `src/replay.ts` masks text and inputs, blocks media and disables network
+  bodies. The transport strips URLs, styles and DOM attributes. It drops
+  recording segments without error ids. `e2e/sentry-replay.spec.ts` intercepts
+  a fake ingest address and checks for a masked input update and no planted
+  phrase. Run this check before enabling Replay in production.
 
 See [Sentry documentation](https://docs.sentry.io/).
 
