@@ -9,6 +9,8 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "6.0"
+    # ConvexMobile 0.9.0 ships only an arm64 simulator library.
+    "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
     TARGETED_DEVICE_FAMILY: "1,2"
 targets:
   SorryWave:
