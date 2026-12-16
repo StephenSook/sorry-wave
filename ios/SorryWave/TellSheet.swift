@@ -76,6 +76,10 @@ struct TellSheet: View {
                                 } label: {
                                     Label("Talk", systemImage: "mic.fill")
                                 }.buttonStyle(.bordered)
+                                Text(VoiceNotice.line).font(.footnote).foregroundStyle(.secondary)
+                                if let url = VoiceNotice.wordsPage(deployment: Deployment.url) {
+                                    Link("Where it goes", destination: url).font(.footnote)
+                                }
                             }
                             TextField("What happened? Include the street and turn.", text: $text, axis: .vertical)
                                 .accessibilityIdentifier("Story input")

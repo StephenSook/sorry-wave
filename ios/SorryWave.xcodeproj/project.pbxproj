@@ -19,11 +19,13 @@
 		733186CC04B6635A89F428A5 /* nyc-atlantic-flatbush.json in Resources */ = {isa = PBXBuildFile; fileRef = D7631E552315E5DDB6E6364C /* nyc-atlantic-flatbush.json */; };
 		7B11E980786014CB44BB88D7 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 966B86F5FF26D42F59E357A5 /* Models.swift */; };
 		7D0274E7335E30C32A521442 /* BundleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD4037652D2DD7F5C98D2CC3 /* BundleTests.swift */; };
+		828E0F3C80429E2322B5D8AC /* VoiceNotice.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBEB91A53A942040DAE6E2DD /* VoiceNotice.swift */; };
 		83DDC2A6F107BBB234F95FBF /* CornerIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8151EBCB0520183AA13CC754 /* CornerIntents.swift */; };
 		86C85EDF17EA26E3B6FBDDBE /* IntentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 206D46AEF3BFA7401F487FA9 /* IntentTests.swift */; };
 		90C2EDD2A1936B5CB64D659D /* Saira-ExtraBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A393AAB741E106D7A9DB7DE8 /* Saira-ExtraBold.ttf */; };
 		9C01B3BE6B49E6C29DAF9620 /* LocalTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E4D72362176617ADAA0AF85 /* LocalTests.swift */; };
 		A2F4499CD67A1892A19D793F /* ConvexStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 857950CE22CDBF2F8E7216CD /* ConvexStore.swift */; };
+		A4D1063196EAD8298A347BC8 /* VoiceNoticeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 663F4F0F47D41B4F71F936E5 /* VoiceNoticeTests.swift */; };
 		B79A60C22372276417570700 /* VoiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BECBD166194439D6122FEBD /* VoiceTests.swift */; };
 		C8AB17C90AB33E88BB20147B /* NunitoSans-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = BE0ACAF1EA56A9C2FF6961D3 /* NunitoSans-Regular.ttf */; };
 		CBC397D3CCB0A7D553C76D88 /* Room.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DAEFD4F009DBF807F6E6A39 /* Room.swift */; };
@@ -77,6 +79,7 @@
 		5940C092866DAE24E828B8E1 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		5BECBD166194439D6122FEBD /* VoiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceTests.swift; sourceTree = "<group>"; };
 		6028C2FD8244720E651E218B /* Microphone.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Microphone.swift; sourceTree = "<group>"; };
+		663F4F0F47D41B4F71F936E5 /* VoiceNoticeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceNoticeTests.swift; sourceTree = "<group>"; };
 		6E44280C084935447693C227 /* Corners.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Corners.swift; sourceTree = "<group>"; };
 		77D1D07CCB46E616E40D5722 /* nunito-sans-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "nunito-sans-OFL.txt"; sourceTree = "<group>"; };
 		7943858C464B0B35ACA1D216 /* saira-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "saira-OFL.txt"; sourceTree = "<group>"; };
@@ -93,6 +96,7 @@
 		D7631E552315E5DDB6E6364C /* nyc-atlantic-flatbush.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "nyc-atlantic-flatbush.json"; sourceTree = "<group>"; };
 		E5B9BD8CA9F3A70221A92B6B /* Voice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Voice.swift; sourceTree = "<group>"; };
 		E797A71A6E2CF74F17F7514A /* ContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContractTests.swift; sourceTree = "<group>"; };
+		EBEB91A53A942040DAE6E2DD /* VoiceNotice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceNotice.swift; sourceTree = "<group>"; };
 		FB6EC86BD967B7B2755CE184 /* SorryWave.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = SorryWave.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -123,6 +127,7 @@
 				583AB91DDF0D1971A5395B47 /* StoryArrow.swift */,
 				19C1F9DF542D215C4ED0E2AF /* TellSheet.swift */,
 				E5B9BD8CA9F3A70221A92B6B /* Voice.swift */,
+				EBEB91A53A942040DAE6E2DD /* VoiceNotice.swift */,
 				CA6FED97E119D0A7C0F771A4 /* Fonts */,
 			);
 			path = SorryWave;
@@ -198,6 +203,7 @@
 				206D46AEF3BFA7401F487FA9 /* IntentTests.swift */,
 				15BF2105B02AD750790795C7 /* MapTests.swift */,
 				7A99F87BB782500D4ECC7500 /* TellTests.swift */,
+				663F4F0F47D41B4F71F936E5 /* VoiceNoticeTests.swift */,
 				5BECBD166194439D6122FEBD /* VoiceTests.swift */,
 			);
 			path = Tests;
@@ -369,6 +375,7 @@
 				D1B5DECD7A28110A6AA92CBA /* StoryArrow.swift in Sources */,
 				1EDF6EEC96E925BB09559C92 /* TellSheet.swift in Sources */,
 				1B8E758DE42A0F8FE8648589 /* Voice.swift in Sources */,
+				828E0F3C80429E2322B5D8AC /* VoiceNotice.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -381,6 +388,7 @@
 				86C85EDF17EA26E3B6FBDDBE /* IntentTests.swift in Sources */,
 				E438857B47AA0DAE9AD7E543 /* MapTests.swift in Sources */,
 				4713D53395FD4A33CBAFA6EE /* TellTests.swift in Sources */,
+				A4D1063196EAD8298A347BC8 /* VoiceNoticeTests.swift in Sources */,
 				B79A60C22372276417570700 /* VoiceTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
