@@ -1,0 +1,33 @@
+import { spawnSync } from "node:child_process";
+import { cpSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { expect, it } from "vitest";
+
+// Test the actual npm scripts on small fixtures, independent of the checkout's size.
+function check(command: string, files: Record<string, string>, expected: RegExp) {
+  const cwd = mkdtempSync(join(tmpdir(), "wave-count-"));
+  try {
+    symlinkSync(resolve("node_modules"), join(cwd, "node_modules"), "dir");
+    cpSync("package.json", join(cwd, "package.json"));
+    cpSync("scripts", join(cwd, "scripts"), { recursive: true });
+    for (const [name, text] of Object.entries(files)) writeFileSync(join(cwd, name), text);
+    const result = spawnSync("npm", ["run", command], { cwd, encoding: "utf8" });
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toMatch(expected);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+}
+
+it("lint counts the files ESLint actually checked", () => {
+  check(
+    "lint",
+    {
+      "eslint.config.js": 'export default [{ignores:["scripts/**","ignored.js"]}];',
+      "ignored.js": "bad syntax!",
+      "test.js": "export const fixture = 1;",
+    },
+    /lint: 2 files checked/,
+  );
+});
