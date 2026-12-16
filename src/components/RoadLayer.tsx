@@ -1,6 +1,12 @@
 import { useId } from "react";
 import type { LegLabel, RoadPath } from "../corner/geometry";
-import { LABEL_EM_M, VIEW_HALF_M, viewPercent } from "../corner/geometry";
+import {
+  LABEL_EM_M,
+  STREET_LABEL_MAX_PX,
+  STREET_LABEL_MIN_PX,
+  VIEW_HALF_M,
+  viewPercent,
+} from "../corner/geometry";
 
 const H = VIEW_HALF_M;
 const GRID_STEP_M = 10;
@@ -9,8 +15,11 @@ const KERB_M = 0.6;
 const SCALE_BAR_M = 20;
 /** The corner files hold each street out to about this far; past it the roads fade. */
 const DATA_REACH_M = 45;
-/** Street names are sized to the drawing (one em is LABEL_EM_M metres), within readable bounds. */
-const LABEL_FONT_SIZE = `clamp(10px, ${((LABEL_EM_M / (2 * VIEW_HALF_M)) * 100).toFixed(3)}cqi, 13px)`;
+/**
+ * Street names are sized to the drawing (one em is LABEL_EM_M metres), within readable bounds.
+ * streetLabelBox in geometry.ts works out the same box, so spot counts keep clear of the names.
+ */
+const LABEL_FONT_SIZE = `clamp(${STREET_LABEL_MIN_PX}px, ${((LABEL_EM_M / (2 * VIEW_HALF_M)) * 100).toFixed(3)}cqi, ${STREET_LABEL_MAX_PX}px)`;
 
 const gridLines = Array.from(
   { length: (2 * H) / GRID_STEP_M - 1 },

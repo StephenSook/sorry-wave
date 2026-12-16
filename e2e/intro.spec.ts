@@ -228,6 +228,59 @@ test("Chicago on a phone: spot counts never overlap, fit their boxes, and 10 or 
   expect(overlaps).toEqual([]);
 });
 
+for (const slug of ["nyc-atlantic-flatbush", "chi-halsted-roosevelt"]) {
+  test(`${slug} on a phone: no spot count covers a street name`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/c/${slug}?nointro`);
+    const counts = page.locator("[data-spot-count]:not([hidden])");
+    await expect(counts.first()).toBeVisible();
+    const streets = page.locator("[data-leg]");
+    await expect(streets.first()).toBeVisible();
+    // A street name is turned about its centre: its own size, its centre and its turn.
+    const names = await streets.evaluateAll((els) =>
+      els.map((el) => {
+        const r = el.getBoundingClientRect();
+        const m = new DOMMatrix(getComputedStyle(el).transform);
+        return {
+          text: el.textContent ?? "",
+          cx: (r.left + r.right) / 2,
+          cy: (r.top + r.bottom) / 2,
+          hw: (el as HTMLElement).offsetWidth / 2,
+          hh: (el as HTMLElement).offsetHeight / 2,
+          angle: Math.atan2(m.b, m.a),
+        };
+      }),
+    );
+    expect(names.length).toBeGreaterThan(0);
+    const boxes = await counts.evaluateAll((els) =>
+      els.map((el) => {
+        const r = el.getBoundingClientRect();
+        return { count: el.getAttribute("data-spot-count"), r: [r.left, r.top, r.right, r.bottom] };
+      }),
+    );
+    // Separating axis test on the four axes of the two boxes, with half a pixel of slack.
+    const covers = (r: number[], n: (typeof names)[number]) => {
+      const hw = (r[2] - r[0]) / 2;
+      const hh = (r[3] - r[1]) / 2;
+      const dx = n.cx - (r[0] + hw);
+      const dy = n.cy - (r[1] + hh);
+      const c = Math.abs(Math.cos(n.angle));
+      const s = Math.abs(Math.sin(n.angle));
+      const u = [Math.cos(n.angle), Math.sin(n.angle)];
+      return (
+        Math.abs(dx) < hw + n.hw * c + n.hh * s - 0.5 &&
+        Math.abs(dy) < hh + n.hw * s + n.hh * c - 0.5 &&
+        Math.abs(dx * u[0] + dy * u[1]) < n.hw + hw * c + hh * s - 0.5 &&
+        Math.abs(-dx * u[1] + dy * u[0]) < n.hh + hw * s + hh * c - 0.5
+      );
+    };
+    const hits = boxes.flatMap((b) =>
+      names.filter((n) => covers(b.r, n)).map((n) => `${b.count} over ${n.text}`),
+    );
+    expect(hits).toEqual([]);
+  });
+}
+
 test.describe("crash data credits", () => {
   for (const [slug, credit] of [
     ["nyc-atlantic-flatbush", /NYC Open Data/],

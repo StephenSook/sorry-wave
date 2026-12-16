@@ -298,6 +298,41 @@ export function labelLengthM(text: string): number {
   return text.length * LABEL_CHAR_EM * LABEL_EM_M;
 }
 
+/** The street name font's bounds, in CSS pixels; RoadLabels clamps LABEL_EM_M to them. */
+export const STREET_LABEL_MIN_PX = 10;
+export const STREET_LABEL_MAX_PX = 13;
+/** RoadLabels pads a name 0.35 em each side and sets it 1 em tall with 0.25 em above and below. */
+const STREET_LABEL_PAD_EM = 0.35;
+const STREET_LABEL_HEIGHT_EM = 1.5;
+
+/** A box turned about its centre by angleDeg, clockwise on screen, in CSS pixels. */
+export interface TurnedBox {
+  cx: number;
+  cy: number;
+  w: number;
+  h: number;
+  angleDeg: number;
+}
+
+/**
+ * The box a street name takes on a drawing `widthPx` CSS pixels wide, as RoadLabels draws it:
+ * centred on the label's point and turned to run along its road.
+ */
+export function streetLabelBox(label: LegLabel, widthPx: number): TurnedBox {
+  const font = Math.min(
+    STREET_LABEL_MAX_PX,
+    Math.max(STREET_LABEL_MIN_PX, (LABEL_EM_M / (2 * VIEW_HALF_M)) * widthPx),
+  );
+  const scale = widthPx / (2 * VIEW_HALF_M);
+  return {
+    cx: (label.x + VIEW_HALF_M) * scale,
+    cy: (VIEW_HALF_M - label.y) * scale,
+    w: (labelLengthM(label.text) / LABEL_EM_M) * font + 2 * STREET_LABEL_PAD_EM * font,
+    h: STREET_LABEL_HEIGHT_EM * font,
+    angleDeg: label.angleDeg,
+  };
+}
+
 /**
  * One label per leg, on the leg's road, turned to run along it and read left to right. A label
  * sits LABEL_DISTANCE_M out, or nearer the centre when its text would run past the drawing.
@@ -393,6 +428,11 @@ const LABEL_TOLERANCE_PX = 1e-6;
 /** How many half-label steps a count of 10 or more may move out from its mark to find room. */
 const LABEL_RINGS = 8;
 /**
+ * How many half-label steps a smaller count may move out. One, so a count whose mark sits under
+ * a street name (NYC's 2 at 16.99, -31.23 m) can clear the name and still read as its mark's.
+ */
+const SMALL_LABEL_RINGS = 1;
+/**
  * One tabular figure, in em. Measured in Chromium: Nunito Sans's figures are 0.600 em wide and
  * its Arial fallback's 0.563, so the label box holds the digits with either face.
  */
@@ -442,6 +482,35 @@ function crowds(a: Box, b: Box, gap: number): boolean {
 }
 
 /**
+ * Whether a box comes closer than `gap` pixels to a turned box, beyond LABEL_TOLERANCE_PX. The
+ * separating axis test on the four axes of the two boxes: they are clear when, along one axis,
+ * the space between their shadows is at least the gap. A bounding box around the turned one
+ * would block far more than the name covers.
+ */
+function crowdsTurned(a: Box, t: TurnedBox, gap: number): boolean {
+  const g = gap - LABEL_TOLERANCE_PX;
+  const rad = (t.angleDeg * Math.PI) / 180;
+  const ux = Math.cos(rad);
+  const uy = Math.sin(rad);
+  const ahw = a.w / 2;
+  const ahh = a.h / 2;
+  const thw = t.w / 2;
+  const thh = t.h / 2;
+  const dx = t.cx - (a.x + ahw);
+  const dy = t.cy - (a.y + ahh);
+  // The turned box's axes are u = (ux, uy) and v = (-uy, ux).
+  if (Math.abs(dx) >= ahw + thw * Math.abs(ux) + thh * Math.abs(uy) + g) return false;
+  if (Math.abs(dy) >= ahh + thw * Math.abs(uy) + thh * Math.abs(ux) + g) return false;
+  if (Math.abs(dx * ux + dy * uy) >= thw + ahw * Math.abs(ux) + ahh * Math.abs(uy) + g) {
+    return false;
+  }
+  if (Math.abs(-dx * uy + dy * ux) >= thh + ahw * Math.abs(uy) + ahh * Math.abs(ux) + g) {
+    return false;
+  }
+  return true;
+}
+
+/**
  * The places a label may take around its mark, first choice first: up and right, right, down
  * and right, the same three on the left, then above and below. Each sits `out` pixels further
  * from the mark than the nearest place that clears it.
@@ -463,18 +532,19 @@ function aroundMark(w: number, h: number, out: number): { dx: number; dy: number
 const clampTo = (v: number, min: number, max: number) => Math.min(Math.max(v, min), max);
 
 /**
- * Places each spot's count label beside its mark, so that no label covers a mark or another
- * label and every label stays inside the drawing, `viewPx` square. Larger counts go first and
- * win the free space. A label tries eight places around its mark. A count under
- * ALWAYS_SHOWN_COUNT that fits none is hidden. A larger one moves further out, step by step,
- * until it fits; with no room anywhere near, it takes its first place, inside the drawing,
- * so it still shows. Positions and sizes are CSS pixels from the drawing's top left; `marks`
+ * Places each spot's count label beside its mark, so that no label covers a mark, another label
+ * or a street name (`streets`, turned boxes) and every label stays inside the drawing, `viewPx`
+ * square. Larger counts go first and win the free space. A label tries eight places around its
+ * mark, then the same eight half a label further out. A count under ALWAYS_SHOWN_COUNT that fits
+ * none is hidden. A larger one moves further out, step by step, until it fits; with no room
+ * anywhere near, it takes its first place, inside the drawing, so it still shows. Positions and sizes are CSS pixels from the drawing's top left; `marks`
  * holds every mark, labelled or not. The result lines up with `labels`.
  */
 export function placeLabels(
   labels: readonly LabelRequest[],
   marks: readonly Pt[],
   viewPx: number,
+  streets: readonly TurnedBox[] = [],
 ): LabelPlace[] {
   const taken: Box[] = marks.map(([x, y]) => ({
     x: x - MARK_HALF_PX,
@@ -487,7 +557,8 @@ export function placeLabels(
     b.y >= -LABEL_TOLERANCE_PX &&
     b.x + b.w <= viewPx + LABEL_TOLERANCE_PX &&
     b.y + b.h <= viewPx + LABEL_TOLERANCE_PX &&
-    !taken.some((t) => crowds(b, t, LABEL_GAP_PX));
+    !taken.some((t) => crowds(b, t, LABEL_GAP_PX)) &&
+    !streets.some((t) => crowdsTurned(b, t, LABEL_GAP_PX));
   const firstFree = ({ x, y, w, h }: LabelRequest, rings: number) => {
     for (let ring = 0; ring <= rings; ring++) {
       const free = aroundMark(w, h, (ring * h) / 2).find((p) =>
@@ -505,7 +576,7 @@ export function placeLabels(
   for (const i of busiestFirst) {
     const label = labels[i];
     const always = label.count >= ALWAYS_SHOWN_COUNT;
-    let place = firstFree(label, always ? LABEL_RINGS : 0);
+    let place = firstFree(label, always ? LABEL_RINGS : SMALL_LABEL_RINGS);
     if (place === undefined && always) {
       const [first] = aroundMark(label.w, label.h, 0);
       place = {
@@ -529,11 +600,13 @@ export interface SpotCountLabel extends LabelRequest {
 /**
  * The count label of every spot on a drawing `widthPx` CSS pixels wide, lined up with `spots`:
  * null for a spot of one record, which shows no count, else its label, placed by placeLabels
- * against every mark. A hidden count still counts in the drawing's text alternative.
+ * against every mark and every street name in `streets`. A hidden count still counts in the
+ * drawing's text alternative.
  */
 export function spotCountLabels(
   spots: readonly Spot[],
   widthPx: number,
+  streets: readonly LegLabel[] = [],
 ): (SpotCountLabel | null)[] {
   const px = widthPx > 0 ? widthPx : PHONE_DRAWING_PX;
   const scale = px / (2 * VIEW_HALF_M);
@@ -543,7 +616,12 @@ export function spotCountLabels(
       ? [{ spot: i, x: marks[i][0], y: marks[i][1], count: s.count, ...spotLabelSize(s.count, px) }]
       : [],
   );
-  const places = placeLabels(asked, marks, px);
+  const places = placeLabels(
+    asked,
+    marks,
+    px,
+    streets.map((s) => streetLabelBox(s, px)),
+  );
   const fontPx = spotLabelFontPx(px);
   const out: (SpotCountLabel | null)[] = spots.map(() => null);
   asked.forEach(({ spot, ...label }, k) => {

@@ -1,7 +1,13 @@
 import { act, render, screen } from "@testing-library/react";
 import { createRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { groupSpots, spotCountLabels, spotMergeM, type Pt } from "../corner/geometry";
+import {
+  groupSpots,
+  spotCountLabels,
+  spotMergeM,
+  type LegLabel,
+  type Pt,
+} from "../corner/geometry";
 import { RecordLayer, type RecordLayerHandle } from "./RecordLayer";
 
 // TEST DATA: made-up positions, not real crashes.
@@ -96,6 +102,23 @@ describe("RecordLayer spots", () => {
     expect(label.style.width).toBe(`${rule.w}px`);
     expect(label.style.height).toBe(`${rule.h}px`);
     expect(label.style.fontSize).toBe(`${rule.fontPx}px`);
+    expect(label.style.transform).toBe(`translate(${rule.place.dx}px, ${rule.place.dy}px)`);
+  });
+
+  it("places each count clear of the street names it is given", () => {
+    // TEST DATA: a street name laid over the place up and right of the pile at (1, 2) m.
+    const streets: LegLabel[] = [{ legId: "syn", text: "PLANTED", x: 5.3, y: 4, angleDeg: 0 }];
+    const painter = createRef<RecordLayerHandle>();
+    render(<RecordLayer ref={painter} points={STACKED} streets={streets} />);
+    act(() => painter.current!.settle());
+    const spots = groupSpots(STACKED, spotMergeM(0));
+    const rule = spotCountLabels(spots, 0, streets).find((l) => l !== null);
+    const blind = spotCountLabels(spots, 0).find((l) => l !== null);
+    if (!rule || rule.place === "hidden" || !blind || blind.place === "hidden") {
+      throw new Error("the rule shows this count");
+    }
+    expect(rule.place).not.toEqual(blind.place);
+    const label = document.querySelector<HTMLElement>("[data-spot-count]")!;
     expect(label.style.transform).toBe(`translate(${rule.place.dx}px, ${rule.place.dy}px)`);
   });
 

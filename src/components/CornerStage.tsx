@@ -222,7 +222,7 @@ export function CornerStage({
             </div>
           </>
         )}
-        <RecordLayer ref={painter} points={points} />
+        <RecordLayer ref={painter} points={points} streets={labels} />
         {geometry === "failed" && (
           <p className="absolute inset-0 grid place-items-center p-6 text-center text-body text-ink-dim">
             The street drawing did not load. Reload the page to try again.

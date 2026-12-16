@@ -15,6 +15,7 @@ import {
   cornerGeometryProblem,
   extendLooseEnds,
   groupSpots,
+  LABEL_EM_M,
   MARK_HALF_PX,
   placeLabels,
   spotCountLabels,
@@ -31,6 +32,7 @@ import {
   viewPercent,
   type CornerGeometry,
   type LabelRequest,
+  type LegLabel,
   type Pt,
 } from "./geometry";
 
@@ -465,7 +467,89 @@ const markBox = ([x, y]: Pt): Box => ({
   h: 2 * MARK_HALF_PX,
 });
 
+/**
+ * The corners of a street name's box on screen, worked out here apart from the code under test:
+ * RoadLabels centres the name on its point and turns it by angleDeg, clockwise on screen. Its
+ * font is 2.917% of the drawing's width, from 10 px to 13 px; the box is the text
+ * (0.72 em a capital, measured 0.683 to 0.721 in Chromium) plus 0.35 em each side, 1.5 em tall.
+ */
+function streetCorners(label: LegLabel, widthPx: number): Pt[] {
+  const font = Math.min(13, Math.max(10, (LABEL_EM_M / (2 * VIEW_HALF_M)) * widthPx));
+  const w = (labelLengthM(label.text) / LABEL_EM_M) * font + 0.7 * font;
+  const h = 1.5 * font;
+  const scale = widthPx / (2 * VIEW_HALF_M);
+  const cx = (label.x + VIEW_HALF_M) * scale;
+  const cy = (VIEW_HALF_M - label.y) * scale;
+  const t = (label.angleDeg * Math.PI) / 180;
+  const corners: Pt[] = [
+    [-1, -1],
+    [1, -1],
+    [1, 1],
+    [-1, 1],
+  ];
+  return corners.map(([a, b]) => [
+    cx + ((a * w) / 2) * Math.cos(t) - ((b * h) / 2) * Math.sin(t),
+    cy + ((a * w) / 2) * Math.sin(t) + ((b * h) / 2) * Math.cos(t),
+  ]);
+}
+
+/** The area a convex polygon shares with a box: the polygon clipped to each side, then measured. */
+function sharedArea(poly: Pt[], b: Box): number {
+  const sides: [(p: Pt) => boolean, (p: Pt, q: Pt) => Pt][] = [
+    [(p) => p[0] >= b.x, (p, q) => [b.x, p[1] + ((q[1] - p[1]) * (b.x - p[0])) / (q[0] - p[0])]],
+    [
+      (p) => p[0] <= b.x + b.w,
+      (p, q) => [b.x + b.w, p[1] + ((q[1] - p[1]) * (b.x + b.w - p[0])) / (q[0] - p[0])],
+    ],
+    [(p) => p[1] >= b.y, (p, q) => [p[0] + ((q[0] - p[0]) * (b.y - p[1])) / (q[1] - p[1]), b.y]],
+    [
+      (p) => p[1] <= b.y + b.h,
+      (p, q) => [p[0] + ((q[0] - p[0]) * (b.y + b.h - p[1])) / (q[1] - p[1]), b.y + b.h],
+    ],
+  ];
+  let out = poly;
+  for (const [inside, cut] of sides) {
+    const input = out;
+    out = [];
+    input.forEach((cur, i) => {
+      const prev = input[(i + input.length - 1) % input.length];
+      if (inside(cur)) {
+        if (!inside(prev)) out.push(cut(prev, cur));
+        out.push(cur);
+      } else if (inside(prev)) out.push(cut(prev, cur));
+    });
+  }
+  let twice = 0;
+  out.forEach(([x, y], i) => {
+    const [x2, y2] = out[(i + 1) % out.length];
+    twice += x * y2 - x2 * y;
+  });
+  return Math.abs(twice) / 2;
+}
+
 describe("the overlap check the label tests use", () => {
+  it("finds a planted overlap between a label and a turned street name, and none apart", () => {
+    // TEST DATA: a planted label box and a street name turned 45 degrees.
+    const box = { x: 100, y: 100, w: 20, h: 12 };
+    const street = (x: number, y: number): LegLabel => ({
+      legId: "syn",
+      text: "PLANTED ST",
+      x,
+      y,
+      angleDeg: 45,
+    });
+    // At 400 px the drawing is 3.33 px a metre: (110, 106) px is (-27, 28.2) m.
+    const over = streetCorners(street(-27, 28.2), 400);
+    expect(sharedArea(over, box)).toBeGreaterThan(1);
+    expect(sharedArea(streetCorners(street(30, -30), 400), box)).toBe(0);
+    // A box the corner of a turned name only grazes in its bounding box shares nothing.
+    const turned = streetCorners(street(-27, 28.2), 400);
+    const xs = turned.map(([x]) => x);
+    const ys = turned.map(([, y]) => y);
+    const corner = { x: Math.min(...xs), y: Math.min(...ys), w: 4, h: 4 };
+    expect(sharedArea(turned, corner)).toBe(0);
+  });
+
   it("finds a planted overlap between two labels and between a label and a mark", () => {
     // TEST DATA: planted boxes.
     const labels = [
@@ -481,18 +565,23 @@ describe("the overlap check the label tests use", () => {
 
 describe("spotCountLabels", () => {
   const pts = (rows: { x: number; y: number }[]): Pt[] => rows.map((r) => [r.x, r.y]);
+  /** Each shipped corner with its records in the repo, and its street names as drawn. */
+  const STREETS = {
+    "nyc-atlantic-flatbush": legLabels(nyc as unknown as CornerGeometry),
+    "chi-halsted-roosevelt": legLabels(chicago as unknown as CornerGeometry),
+  } as const;
   const cases = (
     [
       ["nyc-atlantic-flatbush", nycRecords],
       ["chi-halsted-roosevelt", chicagoRecords],
     ] as const
-  ).flatMap(([slug, rows]) => [330, 358, 594].map((w) => [slug, w, rows] as const));
+  ).flatMap(([slug, rows]) => [328, 330, 358, 540, 594].map((w) => [slug, w, rows] as const));
 
   it.each(cases)(
     "%s at %i px: no label overlaps another label or any mark, and every count of 10 or more shows",
-    (_slug, widthPx, rows) => {
+    (slug, widthPx, rows) => {
       const spots = groupSpots(pts(rows), spotMergeM(widthPx));
-      const labels = spotCountLabels(spots, widthPx);
+      const labels = spotCountLabels(spots, widthPx, STREETS[slug]);
       expect(labels).toHaveLength(spots.length);
       const scale = widthPx / (2 * VIEW_HALF_M);
       const marks = spots.map((s) =>
@@ -527,18 +616,81 @@ describe("spotCountLabels", () => {
     },
   );
 
+  it.each(
+    (
+      [
+        ["nyc-atlantic-flatbush", nycRecords],
+        ["chi-halsted-roosevelt", chicagoRecords],
+      ] as const
+    ).flatMap(([slug, rows]) => [328, 358, 540, 594].map((w) => [slug, w, rows] as const)),
+  )("%s at %i px: no count overlaps a street name", (slug, widthPx, rows) => {
+    const streets = STREETS[slug];
+    const labels = spotCountLabels(groupSpots(pts(rows), spotMergeM(widthPx)), widthPx, streets);
+    const hits: string[] = [];
+    let shown = 0;
+    for (const label of labels) {
+      if (label === null || label.place === "hidden") continue;
+      shown += 1;
+      const box = {
+        x: label.x + label.place.dx,
+        y: label.y + label.place.dy,
+        w: label.w,
+        h: label.h,
+      };
+      for (const street of streets) {
+        if (sharedArea(streetCorners(street, widthPx), box) > 0) {
+          hits.push(`${label.count} over ${street.text}`);
+        }
+      }
+    }
+    expect(shown).toBeGreaterThan(0);
+    expect(hits).toEqual([]);
+  });
+
+  it("moves NYC's 2-crash count at (16.99, -31.23) off Flatbush Ave on a 328 px drawing", () => {
+    const widthPx = 328;
+    const spots = groupSpots(pts(nycRecords), spotMergeM(widthPx));
+    const at = spots.findIndex((s) => Math.abs(s.x - 16.99) < 0.01 && Math.abs(s.y + 31.23) < 0.01);
+    expect(spots[at]?.count).toBe(2);
+    const streets = legLabels(nyc as unknown as CornerGeometry);
+    const flatbush = streets.filter((s) => s.text === "Flatbush Ave");
+    expect(flatbush).toHaveLength(2);
+    const label = spotCountLabels(spots, widthPx, streets)[at];
+    if (label === null || label.place === "hidden") throw new Error("the 2 shows");
+    const box = {
+      x: label.x + label.place.dx,
+      y: label.y + label.place.dy,
+      w: label.w,
+      h: label.h,
+    };
+    for (const street of flatbush) expect(sharedArea(streetCorners(street, widthPx), box)).toBe(0);
+    // Not vacuous: without the street names, the count sits over Flatbush Ave.
+    const blind = spotCountLabels(spots, widthPx)[at];
+    if (blind === null || blind.place === "hidden") throw new Error("the 2 shows");
+    const blindBox = {
+      x: blind.x + blind.place.dx,
+      y: blind.y + blind.place.dy,
+      w: blind.w,
+      h: blind.h,
+    };
+    expect(
+      Math.max(...flatbush.map((s) => sharedArea(streetCorners(s, widthPx), blindBox))),
+    ).toBeGreaterThan(0);
+  });
+
   it("hides no count at NYC at 540 px, where the 9-crash spot has room beside its mark", () => {
-    const labels = spotCountLabels(groupSpots(pts(nycRecords), spotMergeM(540)), 540);
+    const spots = groupSpots(pts(nycRecords), spotMergeM(540));
+    const labels = spotCountLabels(spots, 540, STREETS["nyc-atlantic-flatbush"]);
     const hidden = labels.flatMap((l) => (l !== null && l.place === "hidden" ? [l.count] : []));
     expect(hidden).toEqual([]);
     expect(labels.some((l) => l?.count === 9)).toBe(true);
   });
 
   // The counts each shipped corner hides, pinned, so a change to the placement rule that hides
-  // more shows up here. Read from spotCountLabels at each width.
+  // more shows up here. Read from spotCountLabels at each width, street names in place.
   const HIDDEN: Record<string, Record<number, number[]>> = {
     "nyc-atlantic-flatbush": { 328: [], 358: [], 540: [], 594: [] },
-    "chi-halsted-roosevelt": { 328: [], 358: [], 540: [3], 594: [3] },
+    "chi-halsted-roosevelt": { 328: [], 358: [], 540: [3], 594: [] },
   };
   it.each(
     (
@@ -548,7 +700,8 @@ describe("spotCountLabels", () => {
       ] as const
     ).flatMap(([slug, rows]) => [328, 358, 540, 594].map((w) => [slug, w, rows] as const)),
   )("%s at %i px hides exactly the pinned counts", (slug, widthPx, rows) => {
-    const labels = spotCountLabels(groupSpots(pts(rows), spotMergeM(widthPx)), widthPx);
+    const spots = groupSpots(pts(rows), spotMergeM(widthPx));
+    const labels = spotCountLabels(spots, widthPx, STREETS[slug]);
     const hidden = labels.flatMap((l) => (l !== null && l.place === "hidden" ? [l.count] : []));
     expect(hidden).toEqual(HIDDEN[slug][widthPx]);
   });
@@ -607,6 +760,27 @@ describe("placeLabels", () => {
     for (const x of [100, 150, 151.3, 333.7]) {
       expect(placeLabels([label(x, 100, 2)], [[x, 100]], 400)[0], String(x)).toEqual(NE);
     }
+  });
+
+  it("moves a label off a street name that covers its first place", () => {
+    // TEST DATA: a street name laid flat right over the up-and-right place of a mark at (100, 100).
+    const street = {
+      cx: 100 + MARK_HALF_PX + 1 + W / 2,
+      cy: 100 - H / 2,
+      w: 30,
+      h: 10,
+      angleDeg: 0,
+    };
+    const [place] = placeLabels([label(100, 100, 2)], [[100, 100]], 400, [street]);
+    expect(place).not.toBe("hidden");
+    expect(place).not.toEqual(NE);
+    // A thin name turned 45 degrees whose bounding box covers that place's top right corner,
+    // while the name itself passes about 16 px away: a bounding-box test would move the label.
+    const turned = { cx: 140, cy: 80, w: 40, h: 6, angleDeg: 45 };
+    const reach = ((turned.w + turned.h) / 2) * Math.SQRT1_2;
+    const ne = { x: 100 + NE.dx, y: 100 + NE.dy, w: W, h: H };
+    expect(overlap(ne, { x: 140 - reach, y: 80 - reach, w: 2 * reach, h: 2 * reach })).toBe(true);
+    expect(placeLabels([label(100, 100, 2)], [[100, 100]], 400, [turned])[0]).toEqual(NE);
   });
 
   it("keeps a label inside the drawing, moving it off the edge side", () => {
