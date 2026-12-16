@@ -51,6 +51,21 @@ describe("ConsentSheet", () => {
     expect(screen.queryByText(/train/i)).toBeNull();
   });
 
+  it("labels each manual removal for screen readers until Undo", () => {
+    renderSheet();
+    const kept = within(keptRegion());
+    for (const word of ["almost", "crosswalk"]) {
+      fireEvent.click(kept.getByRole("button", { name: "Remove " + word }));
+      const strike = kept.getByText(word, { selector: "del" });
+      expect(strike.nextElementSibling).toHaveClass("sr-only");
+      expect(strike.nextElementSibling).toHaveTextContent(/^\(removed\)$/);
+    }
+    expect(kept.getAllByText("(removed)")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Undo: put back crosswalk" }));
+    expect(kept.getAllByText("(removed)")).toHaveLength(1);
+    expect(kept.getByRole("button", { name: "Remove crosswalk" })).toBeEnabled();
+  });
+
   it("removes a tapped word from the text passed to onConfirm", () => {
     const { onConfirm } = renderSheet();
     fireEvent.click(within(keptRegion()).getByRole("button", { name: "Remove crosswalk" }));

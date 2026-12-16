@@ -129,7 +129,10 @@ export function ConsentSheet({
         kept={scrubbed}
         renderWord={(word, index) =>
           draft.gone.includes(index) ? (
-            <del className="text-ink-dim decoration-fail decoration-2">{word}</del>
+            <>
+              <del className="text-ink-dim decoration-fail decoration-2">{word}</del>
+              <span className="sr-only"> (removed)</span>
+            </>
           ) : (
             <button
               type="button"
