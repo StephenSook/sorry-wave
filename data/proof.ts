@@ -26,7 +26,6 @@ export function whatIsReal(cornerCount: number, checkedKernel: boolean) {
     { name: "Crash counts", evidence: cornerCount ? "query" : null },
     { name: "Kernel parity", evidence: checkedKernel ? "query" : null },
     { name: "Generated speech transcripts", evidence: hasSpeechFixture ? "fixture" : null },
-    { name: "WorkOS clerk", evidence: "unbuilt" },
     { name: "Sentry traces", evidence: "unbuilt" },
   ];
   const categories = [
