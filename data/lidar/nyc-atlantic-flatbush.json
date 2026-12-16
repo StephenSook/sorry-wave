@@ -1,0 +1,159 @@
+{
+  "slug": "nyc-atlantic-flatbush",
+  "center": {
+    "lat": 40.6840665,
+    "lon": -73.9774813
+  },
+  "box_m": 60.0,
+  "projection": "local metres around the centre, x east and y north: x = dLon * cos(lat0) * 111320, y = dLat * 110540 (snapshot_lib.local_xy, as the corner files use)",
+  "resource_candidates": [
+    {
+      "name": "NY_NewYorkCity",
+      "name_years": [],
+      "points": 4755025996
+    }
+  ],
+  "resource_rule": "candidates are resources whose footprint in the USGS boundary list contains the centre; the newest is the one whose name carries the latest year",
+  "resources_list_url": "https://raw.githubusercontent.com/hobu/usgs-lidar/master/boundaries/resources.geojson",
+  "resource": "NY_NewYorkCity",
+  "ept_url": "https://s3-us-west-2.amazonaws.com/usgs-lidar-public/NY_NewYorkCity/ept.json",
+  "srs": "EPSG:3857",
+  "ept_span": 256,
+  "box_inside_footprint": true,
+  "search_rect_srs": [-8235177.75, 4965810.14, -8235093.35, 4965895.14],
+  "acquisition": "NOT VERIFIED",
+  "acquisition_evidence": {
+    "ept_json": "ept.json states no acquisition date",
+    "resource_name_years": [],
+    "gps_time": {
+      "status": "INFERRED",
+      "first_day_utc": "2014-04-06",
+      "last_day_utc": "2014-04-19",
+      "note": "GpsTime of the points in the box read as adjusted standard GPS time (GPS seconds minus 1e9), to the day; leap seconds ignored. The EPT LAZ headers leave the global-encoding GPS time flag at 0, so the files do not state the time standard. Values above 604800 cannot be GPS week seconds."
+    }
+  },
+  "source_tiles": {
+    "status": "the resource's ept-sources/list.json is empty",
+    "files": []
+  },
+  "coverage": "COVERED",
+  "coverage_cells": "144 of 144 cells of 5 m hold a point",
+  "points_in_box_raw": 15550,
+  "classes_in_box_raw": {
+    "1": 3665,
+    "2": 3826,
+    "17": 3740,
+    "18": 4319
+  },
+  "noise_dropped": {
+    "classes": [7, 18],
+    "points": 4319
+  },
+  "withheld_flag_kept": 0,
+  "points_after_noise": 11231,
+  "points_written": 11231,
+  "decimation": "none (11231 points, limit 120000)",
+  "has_rgb": false,
+  "rgb_note": "the schema has RGB but every value in the box is 0",
+  "ground_z": 14.17,
+  "ground_points": 3826,
+  "z_note": "z_dm is height above ground_z, the median z of the class 2 points in the box. ground_z is in metres as stored in the EPT; its vertical datum is NOT VERIFIED (ept.json names no vertical system)",
+  "classes": {
+    "1": 3665,
+    "2": 3826,
+    "17": 3740
+  },
+  "record_layout": "little-endian, 12 bytes per point: int16 x_dm, int16 y_dm, int16 z_dm, uint8 class, uint8 r, uint8 g, uint8 b, uint16 intensity",
+  "bin_bytes": 134772,
+  "bin_sha256": "d515ed29ddbdede4a2dac1cd1fa5482b221f139e0785e35a70948f18d0b8328a",
+  "nodes": [
+    {
+      "key": "0-0-0-0",
+      "points": 33699,
+      "sha256": "1b9ea0969ee07ce7b77f18bd406d524d8feff52b70e91a314677247a3ec07cff"
+    },
+    {
+      "key": "1-1-0-0",
+      "points": 36707,
+      "sha256": "a0dbba7519076802fc01cfe2f5b93c943825013c7370af2f7f169f459b4a5741"
+    },
+    {
+      "key": "1-1-0-1",
+      "points": 1752,
+      "sha256": "f52cffb0fadc4782f298372d0760a41f38994ac52e5631e20bceca72cfa017bc"
+    },
+    {
+      "key": "2-2-1-1",
+      "points": 87480,
+      "sha256": "3f4a559d726b6941913404e89b1980ae9d31ebb66e00dc836500c549ee7fb2e9"
+    },
+    {
+      "key": "2-2-1-2",
+      "points": 1676,
+      "sha256": "dd5a55918bb7274de4a4541eb33c5efd96e6fc9ae7770cce1e31514dc2f2fbaf"
+    },
+    {
+      "key": "3-4-3-3",
+      "points": 101695,
+      "sha256": "eb941fee2b1c1d2d1f9564dedfd835b783fb25245012bbb41f0ec38232c199ca"
+    },
+    {
+      "key": "3-4-3-4",
+      "points": 46,
+      "sha256": "525d90b3d12d13a171c71aebfddef0c4952ffb1f13b857be525b06d7d8e57f11"
+    },
+    {
+      "key": "4-8-7-7",
+      "points": 118440,
+      "sha256": "fab1e3736ec0e974a5fcf16db3391e7dac27165280304221a3ad4b504fb87bb1"
+    },
+    {
+      "key": "5-16-14-15",
+      "points": 149633,
+      "sha256": "9d4cee4a1a90a1620afb7a143bc7244df6b1052f67c02ddf970f64b4b13bd932"
+    },
+    {
+      "key": "6-32-28-31",
+      "points": 144374,
+      "sha256": "f7cc3b75e1b6836730545ca075bcb234ac29b52dc4ebbbc139dbb7900234560f"
+    },
+    {
+      "key": "7-64-56-63",
+      "points": 126370,
+      "sha256": "3cef491ef6643d2aa76a3023eed729799514b701b63adf23c85e96b91132d8cd"
+    },
+    {
+      "key": "7-65-56-63",
+      "points": 97939,
+      "sha256": "077ee1956bd39d08158064ea78fdad465b3c0449e74d024d7d7078e956adda28"
+    },
+    {
+      "key": "8-129-113-126",
+      "points": 68726,
+      "sha256": "6c771a652856cf5bb38f08be3e192339e2093b75aea69e17d92e90e421e6a1d4"
+    },
+    {
+      "key": "8-130-113-126",
+      "points": 59068,
+      "sha256": "0c44713729a0d01f54622ae5b49563ca70c04afe669c8ed26a90bb51bf909b1e"
+    },
+    {
+      "key": "8-130-113-127",
+      "points": 533,
+      "sha256": "b82a61102a78da072073b61d61de580c8be71a30197d42918ced3e0bda5928f2"
+    },
+    {
+      "key": "9-259-227-253",
+      "points": 10043,
+      "sha256": "aa7b8874fa780e3014f586528e618b1f4dbf013b349309224305458996c6bbd7"
+    },
+    {
+      "key": "9-260-227-253",
+      "points": 14311,
+      "sha256": "fb627abd041cb5cbf58a7f6f46bf5c73b16c01886a171560dbf1f73377b06a32"
+    }
+  ],
+  "read_at": "2026-12-16T11:22:09Z",
+  "licence": "USGS 3DEP, public domain",
+  "command": "python -I scripts/data/bake_lidar.py --all"
+}

@@ -1,0 +1,201 @@
+{
+  "slug": "chi-halsted-roosevelt",
+  "center": {
+    "lat": 41.8671665,
+    "lon": -87.6469157
+  },
+  "box_m": 60.0,
+  "projection": "local metres around the centre, x east and y north: x = dLon * cos(lat0) * 111320, y = dLat * 110540 (snapshot_lib.local_xy, as the corner files use)",
+  "resource_candidates": [
+    {
+      "name": "USGS_LPC_IL_4County_Cook_2017_LAS_2019",
+      "name_years": [2017, 2019],
+      "points": 93735594873
+    }
+  ],
+  "resource_rule": "candidates are resources whose footprint in the USGS boundary list contains the centre; the newest is the one whose name carries the latest year",
+  "resources_list_url": "https://raw.githubusercontent.com/hobu/usgs-lidar/master/boundaries/resources.geojson",
+  "resource": "USGS_LPC_IL_4County_Cook_2017_LAS_2019",
+  "ept_url": "https://s3-us-west-2.amazonaws.com/usgs-lidar-public/USGS_LPC_IL_4County_Cook_2017_LAS_2019/ept.json",
+  "srs": "EPSG:3857",
+  "ept_span": 128,
+  "box_inside_footprint": true,
+  "search_rect_srs": [-9756853.0, 5141059.08, -9756767.05, 5141145.63],
+  "acquisition": "NOT VERIFIED",
+  "acquisition_evidence": {
+    "ept_json": "ept.json states no acquisition date",
+    "resource_name_years": [2017, 2019],
+    "gps_time": {
+      "status": "INFERRED",
+      "first_day_utc": "2017-04-17",
+      "last_day_utc": "2017-05-26",
+      "note": "GpsTime of the points in the box read as adjusted standard GPS time (GPS seconds minus 1e9), to the day; leap seconds ignored. The EPT LAZ headers leave the global-encoding GPS time flag at 0, so the files do not state the time standard. Values above 604800 cannot be GPS week seconds."
+    }
+  },
+  "source_tiles": {
+    "status": "2 of 5527 source files meet the box",
+    "files": [
+      "USGS_LPC_IL_4County_Cook_2017_LAS_17008925_LAS_2019.laz",
+      "USGS_LPC_IL_4County_Cook_2017_LAS_17008950_LAS_2019.laz"
+    ]
+  },
+  "coverage": "COVERED",
+  "coverage_cells": "144 of 144 cells of 5 m hold a point",
+  "points_in_box_raw": 63787,
+  "classes_in_box_raw": {
+    "1": 573,
+    "2": 29923,
+    "3": 10769,
+    "4": 9180,
+    "5": 13296,
+    "7": 46
+  },
+  "noise_dropped": {
+    "classes": [7, 18],
+    "points": 46
+  },
+  "withheld_flag_kept": 0,
+  "points_after_noise": 63741,
+  "points_written": 63741,
+  "decimation": "none (63741 points, limit 120000)",
+  "has_rgb": false,
+  "rgb_note": "the resource schema has no RGB; r, g, b written as 0",
+  "ground_z": 180.86,
+  "ground_points": 29923,
+  "z_note": "z_dm is height above ground_z, the median z of the class 2 points in the box. ground_z is in metres as stored in the EPT; its vertical datum is NOT VERIFIED (ept.json names no vertical system)",
+  "classes": {
+    "1": 573,
+    "2": 29923,
+    "3": 10769,
+    "4": 9180,
+    "5": 13296
+  },
+  "record_layout": "little-endian, 12 bytes per point: int16 x_dm, int16 y_dm, int16 z_dm, uint8 class, uint8 r, uint8 g, uint8 b, uint16 intensity",
+  "bin_bytes": 764892,
+  "bin_sha256": "a3a108550708c3b2b34160cf1c158bb25e8f54859ffedeacf677cc4ffeb0d058",
+  "nodes": [
+    {
+      "key": "0-0-0-0",
+      "points": 24812,
+      "sha256": "7ef36553efa60fdb07f1fc3c821a344be663c51865fb5cda3908feb2787e8440"
+    },
+    {
+      "key": "1-1-1-0",
+      "points": 7804,
+      "sha256": "132a7aa3c67901da7513de28f569bf26058c4c3a7203a5a3b17afbc3a672cb71"
+    },
+    {
+      "key": "1-1-1-1",
+      "points": 37,
+      "sha256": "0235a7f914ce708004dff05665a9b597b2b23fc79bbe17895e0ba422fce4ff63"
+    },
+    {
+      "key": "2-2-2-1",
+      "points": 16358,
+      "sha256": "df30cbf2c974db78d36307a5cd2ee2e20d06ba016ee5ebc0e504d7cf1e4431e2"
+    },
+    {
+      "key": "2-2-2-2",
+      "points": 24,
+      "sha256": "dd431f9090c2b53e33ab308fa819daf9ee2a403ce86e79cb49132446dacfcd69"
+    },
+    {
+      "key": "3-5-4-3",
+      "points": 16603,
+      "sha256": "a8b38347318dfa20ad15cb2e04a0021ea754104fc77f94965d12931955ff8c5a"
+    },
+    {
+      "key": "3-5-4-4",
+      "points": 54,
+      "sha256": "e8f8f2548ac1228d90f93509b3334ff1a437543e18737cdf3c5fa4f8ab468859"
+    },
+    {
+      "key": "4-11-9-7",
+      "points": 21165,
+      "sha256": "36cae585252165aa7d661eab4dd69522a9619d9d9c0326a5d94adcfc412ac95b"
+    },
+    {
+      "key": "4-11-9-8",
+      "points": 109,
+      "sha256": "c0740478debbfeee19a03d8b3274fdc385801eca0924db8102fd52fa8e032721"
+    },
+    {
+      "key": "5-23-19-15",
+      "points": 25266,
+      "sha256": "2ace34714fce84eecd905a5521483981135ee4b30d6c5b8a65d5e380d515db58"
+    },
+    {
+      "key": "5-23-19-16",
+      "points": 355,
+      "sha256": "1345ff7ea7f75314bb3fd9bcd87e425221c0d770634b7a04ff50da0ce54e72fb"
+    },
+    {
+      "key": "6-46-38-31",
+      "points": 28803,
+      "sha256": "971ca2ab7990017b213ac6b342632a0caedd8f550438abacdce2c65135cb7118"
+    },
+    {
+      "key": "6-47-38-31",
+      "points": 25540,
+      "sha256": "f429a4a32c87f4a004fa2cb7b08012954acdc779fe9192481422138985f079b6"
+    },
+    {
+      "key": "7-93-76-63",
+      "points": 26692,
+      "sha256": "7e2b37c7053550a0c8b2a8a8af8d384bec309cca693f1588e76adc2a2121ec91"
+    },
+    {
+      "key": "7-94-76-63",
+      "points": 23793,
+      "sha256": "907058558f0fb09ac83991bed40cac760ca4740faae6a3f2b0e8e70db2f624b5"
+    },
+    {
+      "key": "8-187-152-127",
+      "points": 28510,
+      "sha256": "afd24b3f070e11878c2121194d9f2686b1ec4059ae135c06c31a1c8082be5c76"
+    },
+    {
+      "key": "8-188-152-127",
+      "points": 29573,
+      "sha256": "f7f85fe3f197b675c5cedfcc053aec1ee622073b74fc6bd8d0052c7dd011fa12"
+    },
+    {
+      "key": "9-375-305-255",
+      "points": 33267,
+      "sha256": "8095cf5466430a688026fb7bcb9417d55e32dc7d5a9f6a9a07405e20105c7992"
+    },
+    {
+      "key": "9-376-305-255",
+      "points": 38800,
+      "sha256": "981e6b426aba971666d26ae917a32f77ec2c39749fea048707d12e07517bf91d"
+    },
+    {
+      "key": "10-751-611-510",
+      "points": 53470,
+      "sha256": "0d056b8ffcc48f20356a2f74330a4ea8a024094189409447c4e2a403528ec116"
+    },
+    {
+      "key": "10-752-611-510",
+      "points": 67435,
+      "sha256": "8ba264a54e1a699de2ce94bc5789674307385e7e45d4ba87fa609ea017552900"
+    },
+    {
+      "key": "11-1502-1222-1020",
+      "points": 27391,
+      "sha256": "36c25176be23458da3f2aa54b2feb05842009b2672439013c077177fa3991d71"
+    },
+    {
+      "key": "11-1502-1223-1020",
+      "points": 30486,
+      "sha256": "f31f2af46a9fe644d680dbd9b51e43dfa2b6a147633e7abd3092452072115853"
+    },
+    {
+      "key": "11-1504-1222-1020",
+      "points": 21765,
+      "sha256": "62f5a681a2602ee5f832f2557f6076e5e8f1b93eb4b84ace2e4943d97487669b"
+    }
+  ],
+  "read_at": "2026-12-16T11:22:21Z",
+  "licence": "USGS 3DEP, public domain",
+  "command": "python -I scripts/data/bake_lidar.py --all"
+}
