@@ -7,7 +7,10 @@ Status: early build. Today the app is a page that shows whether the Convex backe
 
 ## Live app
 
-Not deployed yet.
+https://moonlit-salmon-276.convex.site (health check: `/api/health`)
+
+Deploy with `npm run deploy` (needs `CONVEX_DEPLOY_KEY` and `SENTRY_AUTH_TOKEN` in the
+environment). Smoke test the deployed site with `npm run e2e:live`.
 
 ## How to run locally
 
@@ -33,7 +36,8 @@ You need Node.js 22.14 or later (see `.nvmrc`) and npm.
    npm run dev
    ```
 
-Sentry stays off until `VITE_SENTRY_DSN` is set (see `.env.example`).
+Sentry stays off in local development. Production builds read the public DSN from
+`.env.production`.
 
 ## How to test
 
@@ -64,14 +68,16 @@ What exists today:
 - `convex/convex.config.ts` registers `@convex-dev/static-hosting`. When deployed, the built site
   is served from `/` on the deployment's `.convex.site` host and the app's own HTTP routes move
   under `/api` (so the health route is `/api/health`).
-- Sentry: `@sentry/react` starts only when a DSN is set. `scripts/sentry-sourcemaps.sh` uploads
-  source maps with `sentry-cli`, reading `SENTRY_AUTH_TOKEN` from the environment.
+- Sentry: `@sentry/react` starts only when a DSN is set (production builds). `scripts/deploy.sh`
+  sets the release to the commit SHA and uploads hidden source maps with `sentry-cli`, then
+  deletes them so they are never served. A Sentry uptime monitor checks `/api/health`.
 - Coding sessions are recorded with Entire (`.entire/settings.json`). Checkpoints go to a
   separate private repository, not this one.
 
 ## Partners used
 
-Wired today: Convex, Sentry (off until a DSN is set), Entire (session checkpoints).
+Wired today: Convex (backend and hosting), Sentry (errors, releases, source maps, uptime), Entire
+(session checkpoints).
 
 ## License
 
