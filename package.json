@@ -26,6 +26,7 @@
     "seed": "node scripts/seed.mjs",
     "facts": "node scripts/facts.mjs",
     "check:facts": "node scripts/check-facts.mjs",
+    "seed:prod": "node scripts/seed-prod.mjs",
     "check:public": "bash scripts/check-public.sh",
     "check:text": "node scripts/check-text.mjs",
     "check:claims": "node scripts/check-claims.mjs",

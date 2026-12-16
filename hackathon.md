@@ -13,7 +13,7 @@
 - **Auth:** none
 - **AI models:** none
 - **Started:** 2026-12-15T19:27:23Z
-- **Last updated:** 2026-12-16T07:00:01Z
+- **Last updated:** 2026-12-16T07:29:00Z
 
 ## Partner evidence
 
@@ -22,6 +22,10 @@
 - **Entire:** coding sessions are recorded as checkpoints in a separate private repository; public commits carry an `Entire-Checkpoint` id (`.entire/settings.json`)
 
 ## Log
+
+### 2026-12-16 - Georgia dots behind a switch (M1)
+Georgia crash rows can now be seeded into production without entering the repo. `npm run seed:prod -- --deployment NAME` seeds the four corners from the committed NYC and Chicago snapshots and the private Georgia copy. It needs a production deploy key for exactly that deployment and never prints any part of it, refuses before any call when a private file is missing, when the private file count differs from the Georgia manifests, or when any sha256, row count or row check fails, prints counts only, and with `--dry-run` sends nothing (`scripts/seed-prod.mjs`, `scripts/seed-core.mjs`, `data/seed-prod.test.ts`). The backend hands Georgia rows to the page only while the deployment's `SW_GDOT_PUBLIC` is exactly `1`; with any other value, or none, only their count leaves the server. A row that does leave carries just its point, its date and GDOT's own collision type, and a display label table turns that type into plain words without changing the stored value (`convex/corners.ts`, `src/corner/collisionLabel.ts`). The Georgia credit, "Source: Georgia DOT GeoPI crash data, snapshot" plus a date, takes that date from the manifest's retrieval time (`data/attribution.ts`). Fixed the data README's claim that NYC rows before 2016 have no pre-crash action: 245 of those 538 vehicle rows have one, and none has a travel direction (`data/nyc-era.test.ts`).
+First commit: f2b0270 on 2026-12-15.
 
 ### 2026-12-16 - the live site says which commit it serves
 The build writes `dist/status.json` with `sha` (from `VITE_SENTRY_RELEASE`, the same value the bundle carries as its Sentry release, which `scripts/deploy.sh` sets to `git rev-parse HEAD`) and `builtAt`. A local build has no release, so its sha is null; a release that is not a full 40-character SHA fails the build. Static hosting serves the file with `max-age=0`. After each deploy, `scripts/check-live-status.sh` fails the workflow unless the live `/status.json` names the commit CI tested, retrying 12 times 5 seconds apart. `check-bundle.mjs` checks the file's shape after every CI build, and the daily live suite checks it is served, uncached, with a full SHA. Proven locally on real builds and on a local server (a stale sha, a missing file and a year-long cache each fail; a file that changes on the third retry passes); the deployed site has not served it yet, so the first deploy is its first live run.

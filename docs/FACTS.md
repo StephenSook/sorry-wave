@@ -62,7 +62,7 @@ Partner counts include each shipped file once per partner, including type import
   - `convex/seed.ts`
   - `convex/speech.ts`
   - `scripts/deploy.sh`
-  - `scripts/seed.mjs`
+  - `scripts/seed-core.mjs`
   - `src/App.tsx`
   - `src/main.tsx`
 
