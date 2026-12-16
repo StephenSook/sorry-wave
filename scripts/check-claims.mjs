@@ -118,6 +118,12 @@ const TEST_VOICES_PHRASE = "19 stock voices (macOS, ElevenLabs, Cartesia and Dee
  */
 const VENDOR_EXCEPTIONS = [
   {
+    file: "docs/data-flow.md",
+    name: "WorkOS",
+    phrase: "This build does not send identity to WorkOS.",
+    reason: "The data flow explicitly records the absence of this identity integration.",
+  },
+  {
     file: "README.md",
     name: "Entire",
     phrase: "Coding sessions are recorded with Entire (`.entire/settings.json`)",
