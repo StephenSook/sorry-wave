@@ -38,3 +38,13 @@ it("seed refuses a partial set of corner files", () => {
     },
   );
 });
+
+it("workflow guard names a missing lockfile", () => {
+  missingInput([resolve("scripts/check-workflows.mjs")], "package-lock.json", () => {});
+});
+
+it("workflow guard names a missing workflow folder", () => {
+  missingInput([resolve("scripts/check-workflows.mjs")], ".github/workflows", (dir) => {
+    cpSync("package-lock.json", join(dir, "package-lock.json"));
+  });
+});
