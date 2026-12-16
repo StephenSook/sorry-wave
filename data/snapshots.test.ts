@@ -3,7 +3,14 @@
 // manifest and verification files. Script refusal tests run the bake scripts on temp files.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -107,6 +114,96 @@ const run = (script: string, args: string[]) =>
     encoding: "utf8",
     env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" },
   });
+
+const tmp = () => mkdtempSync(join(tmpdir(), "sorry-wave-data-"));
+
+// Synthetic NYC and Chicago pulls for the bake and recount tests. Every row below is made up
+// and sits at the real corner centre, so it falls inside the 40 m circle. None is a real crash.
+type Row = Record<string, string>;
+const synthCity = {
+  nyc: {
+    slug: "nyc-atlantic-flatbush",
+    script: "bake_nyc.py",
+    crash: (id: string, extra: Row = {}): Row => {
+      const { lat, lon } = corner("nyc-atlantic-flatbush").center;
+      return {
+        collision_id: id,
+        crash_date: "2025-03-01T00:00:00.000",
+        crash_time: "12:00",
+        latitude: String(lat),
+        longitude: String(lon),
+        number_of_pedestrians_injured: "0",
+        number_of_pedestrians_killed: "0",
+        number_of_cyclist_injured: "0",
+        number_of_cyclist_killed: "0",
+        ...extra,
+      };
+    },
+    vehicle: (crashId: string, vehId: string, extra: Row = {}): Row => ({
+      collision_id: crashId,
+      unique_id: vehId,
+      vehicle_type: "Sedan",
+      travel_direction: "North",
+      pre_crash: "Going Straight Ahead",
+      ...extra,
+    }),
+  },
+  chi: {
+    slug: "chi-halsted-roosevelt",
+    script: "bake_chicago.py",
+    crash: (id: string, extra: Row = {}): Row => {
+      const { lat, lon } = corner("chi-halsted-roosevelt").center;
+      return {
+        crash_record_id: id,
+        crash_date: "2025-03-01T12:00:00.000",
+        latitude: String(lat),
+        longitude: String(lon),
+        first_crash_type: "ANGLE",
+        ...extra,
+      };
+    },
+    vehicle: (crashId: string, vehId: string, extra: Row = {}): Row => ({
+      crash_unit_id: vehId,
+      crash_record_id: crashId,
+      unit_no: "1",
+      unit_type: "DRIVER",
+      travel_direction: "N",
+      maneuver: "STRAIGHT AHEAD",
+      ...extra,
+    }),
+  },
+} as const;
+
+/** Writes a synthetic pull under <dir>/raw/<slug>/ with the real capture note (same centre). */
+function synthPull(
+  city: keyof typeof synthCity,
+  crashes: Row[],
+  vehicles: Row[],
+): { dir: string; raw: string; out: string } {
+  const { slug } = synthCity[city];
+  const dir = tmp();
+  const raw = join(dir, "raw");
+  mkdirSync(join(raw, slug), { recursive: true });
+  writeFileSync(join(raw, slug, "crashes.json"), JSON.stringify(crashes));
+  writeFileSync(join(raw, slug, "vehicles.json"), JSON.stringify(vehicles));
+  writeFileSync(
+    join(raw, slug, "capture.json"),
+    readFileSync(join(DATA, "raw", slug, "capture.json")),
+  );
+  return { dir, raw, out: join(dir, "snapshots") };
+}
+
+function bakeSynth(city: keyof typeof synthCity, crashes: Row[], vehicles: Row[]) {
+  const pull = synthPull(city, crashes, vehicles);
+  const res = run(synthCity[city].script, [
+    "--from-raw",
+    "--raw-dir",
+    pull.raw,
+    "--out-dir",
+    pull.out,
+  ]);
+  return { ...pull, res, slug: synthCity[city].slug };
+}
 
 function walkJson(dir: string): string[] {
   const out: string[] = [];
@@ -326,8 +423,6 @@ describe("recount from the raw pulls agrees with the snapshots", () => {
 });
 
 describe("the bake scripts refuse bad input and write nothing", () => {
-  const tmp = () => mkdtempSync(join(tmpdir(), "sorry-wave-data-"));
-
   it("bake_osm refuses an Overpass body without an elements list", () => {
     const dir = tmp();
     const raw = join(dir, "raw.json");
@@ -426,5 +521,44 @@ describe("the bake scripts refuse bad input and write nothing", () => {
     expect(readFileSync(join(priv, "ga-chastain-frey", "records.json"), "utf8")).not.toMatch(
       /PEDESTRIAN/,
     );
+  });
+});
+
+describe("arrow bakes on synthetic pulls (made-up rows, not real crashes)", () => {
+  it("a clean synthetic pull bakes one record with one vehicle", () => {
+    const { res, out, slug } = bakeSynth(
+      "nyc",
+      [synthCity.nyc.crash("A")],
+      [synthCity.nyc.vehicle("A", "17")],
+    );
+    expect(res.stderr).toBe("");
+    expect(res.status).toBe(0);
+    const records = readJson<CrashRecord[]>(join(out, slug, "records.json"));
+    expect(records.map((r) => [r.sourceKey, r.vehicles.length])).toEqual([["A", 1]]);
+  });
+
+  it.each([
+    ["nyc", "unique_id"],
+    ["chi", "crash_unit_id"],
+  ] as const)("%s bake refuses a repeated vehicle %s and writes nothing", (city, field) => {
+    const c = synthCity[city];
+    const { res, out } = bakeSynth(
+      city,
+      [c.crash("A")],
+      [c.vehicle("A", "17"), c.vehicle("A", "17")],
+    );
+    expect(res.status).not.toBe(0);
+    expect(res.stderr).toMatch(new RegExp(`REFUSED.*${field}`));
+    expect(existsSync(out)).toBe(false);
+  });
+
+  it.each(["nyc", "chi"] as const)("%s bake refuses a vehicle row with no id", (city) => {
+    const c = synthCity[city];
+    const vehicle = c.vehicle("A", "17");
+    delete vehicle[city === "nyc" ? "unique_id" : "crash_unit_id"];
+    const { res, out } = bakeSynth(city, [c.crash("A")], [vehicle]);
+    expect(res.status).not.toBe(0);
+    expect(res.stderr).toMatch(/REFUSED/);
+    expect(existsSync(out)).toBe(false);
   });
 });

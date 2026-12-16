@@ -50,6 +50,9 @@ class Adapter:
     crash_meta: str
     veh_meta: str
     key: str
+    # The vehicle table's own row identity (NYC unique_id, Chicago crash_unit_id). Every vehicle
+    # row must carry one and no two rows may share it, so a repeated row cannot count twice.
+    veh_id: str
     crash_select: tuple[str, ...]
     veh_select: tuple[str, ...]
     veh_order: str
@@ -154,9 +157,16 @@ def load_raw(ad: Adapter, payloads: dict[str, bytes]) -> tuple[list, list, dict]
     for row in crashes:
         if not isinstance(row.get(ad.key), str):
             lib.fail(f"{ad.slug} raw crash row lacks a text {ad.key}")
+    veh_ids: set[str] = set()
     for row in vehicles:
         if not isinstance(row.get(ad.key), str):
             lib.fail(f"{ad.slug} raw vehicle row lacks a text {ad.key}")
+        vid = row.get(ad.veh_id)
+        if not isinstance(vid, str) or not vid.strip():
+            lib.fail(f"{ad.slug} raw vehicle row lacks a text {ad.veh_id}")
+        if vid in veh_ids:
+            lib.fail(f"{ad.slug}: vehicle {ad.veh_id} {vid} appears twice in the raw pull")
+        veh_ids.add(vid)
     return crashes, vehicles, capture
 
 

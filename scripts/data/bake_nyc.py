@@ -116,6 +116,7 @@ ADAPTER = arrow_bake.Adapter(
     crash_meta="https://data.cityofnewyork.us/api/views/h9gi-nx95.json",
     veh_meta="https://data.cityofnewyork.us/api/views/bm4k-52h4.json",
     key="collision_id",
+    veh_id="unique_id",
     crash_select=(
         "collision_id",
         "crash_date",

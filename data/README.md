@@ -72,6 +72,8 @@ Every script checks its input before it writes anything. A missing or malformed 
 stops the script with a non-zero exit and leaves the old outputs as they were. Writes go to
 a temp file first and then replace the target. SODA replies must be a JSON list; an
 Overpass reply must be a JSON object with an `elements` list; an HTML page is refused.
+Every vehicle row must carry its own id (NYC `unique_id`, Chicago `crash_unit_id`), and the
+bake stops if an id is missing or appears twice, so one vehicle can never be counted twice.
 
 `recount.py` shares no code with the bake scripts. It measures distance a second way
 (straight-line distance between earth-centred WGS84 points) and parses dates on its own. It

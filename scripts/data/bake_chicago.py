@@ -115,6 +115,7 @@ ADAPTER = arrow_bake.Adapter(
     crash_meta="https://data.cityofchicago.org/api/views/85ca-t3if.json",
     veh_meta="https://data.cityofchicago.org/api/views/68nd-jvt3.json",
     key="crash_record_id",
+    veh_id="crash_unit_id",
     crash_select=("crash_record_id", "crash_date", "latitude", "longitude", "first_crash_type"),
     veh_select=(
         "crash_unit_id",
