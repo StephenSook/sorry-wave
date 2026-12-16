@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
-import { recordsProblem, SOURCE_KINDS } from "../data/record-checks.mjs";
+import { recordsProblem, SOURCE_KINDS, SOURCES } from "../data/record-checks.mjs";
 
 export const ROOT = fileURLToPath(new URL("..", import.meta.url));
 /** Matches MAX_RECORDS_PER_CALL in convex/seed.ts. */
@@ -63,13 +63,27 @@ function defaultPrivateDir() {
 export const readJson = (file) => JSON.parse(readFileSync(file, "utf8"));
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
-/** The corner slugs in <dataDir>/corners, sorted. Refuses an empty folder. */
+/**
+ * The corner slugs in <dataDir>/corners, sorted. Refuses unless they are exactly the corners in
+ * data/record-checks.mjs (SOURCES): a file for an unknown corner, or no file for a known one,
+ * stops the seed before any call, so a missing file can never give a seed of fewer corners.
+ */
 export function cornerSlugs(dataDir) {
-  const slugs = readdirSync(join(dataDir, "corners"))
+  const folder = join(dataDir, "corners");
+  const slugs = readdirSync(folder)
     .filter((f) => f.endsWith(".json"))
     .map((f) => f.slice(0, -".json".length))
     .sort();
-  if (slugs.length === 0) fail(`no corner files in ${join(dataDir, "corners")}`);
+  for (const slug of slugs) {
+    if (!Object.prototype.hasOwnProperty.call(SOURCES, slug)) {
+      fail(`${slug}: not one of the corners in data/record-checks.mjs`);
+    }
+  }
+  for (const slug of Object.keys(SOURCES).sort()) {
+    if (!slugs.includes(slug)) {
+      fail(`${slug}: no corner file at ${join(folder, `${slug}.json`)}; refusing to seed`);
+    }
+  }
   return slugs;
 }
 

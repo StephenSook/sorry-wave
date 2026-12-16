@@ -1,7 +1,9 @@
 // Seeds the four corners and their crash records into the LOCAL Convex deployment.
 // Usage: npm run seed [-- --dry-run] [--data-dir DIR] [--private-dir DIR]
 //
-// 1. Reads data/corners/<slug>.json and data/snapshots/<slug>/manifest.json for each corner.
+// 1. Reads data/corners/<slug>.json and data/snapshots/<slug>/manifest.json for each corner,
+//    and refuses unless data/corners holds a file for exactly the corners in
+//    data/record-checks.mjs (no unknown one, none missing).
 // 2. Reads each corner's records.json. NYC and Chicago are committed in data/snapshots.
 //    Georgia rows stay outside the repo, in <private-dir>/baked/<slug>/records.json, where
 //    <private-dir> is SORRY_WAVE_PRIVATE_DIR or <project>/research/data (the same folder

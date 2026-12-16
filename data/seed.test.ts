@@ -11,6 +11,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -233,6 +234,16 @@ describe("scripts/seed.mjs", () => {
     expect(r.out).toContain(
       "nyc-atlantic-flatbush: records.json holds 674 rows, manifest says 675",
     );
+  });
+
+  it("refuses a data folder missing a corner file before anything is sent", () => {
+    const data = copyOfData();
+    rmSync(join(data, "corners", "nyc-atlantic-flatbush.json"));
+    const fake = fakeConvex();
+    const r = runSeed(["--data-dir", data, "--private-dir", tmp()], fake.env);
+    expect(r.status, r.out).toBe(1);
+    expect(r.out).toContain("nyc-atlantic-flatbush: no corner file at ");
+    expect(fake.calls()).toEqual([]);
   });
 
   it("refuses to run while CONVEX_DEPLOY_KEY is set", () => {

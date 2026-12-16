@@ -246,6 +246,39 @@ describe("scripts/seed-prod.mjs refuses before any call", () => {
     expect(fake.calls()).toEqual([]);
   });
 
+  // A data folder missing a corner file once seeded the other three and exited 0.
+  it.each(["nyc-atlantic-flatbush", "chi-halsted-roosevelt", ...GEORGIA])(
+    "refuses a data folder with no corner file for %s, dry run or not",
+    (slug) => {
+      const g = syntheticGeorgia();
+      rmSync(join(g.data, "corners", `${slug}.json`));
+      const fake = fakeConvex();
+      for (const extra of [[], ["--dry-run"]]) {
+        const r = runSeedProd(["--deployment", DEPLOYMENT, ...extra, ...g.args], {
+          ...fake.env,
+          CONVEX_DEPLOY_KEY: fakeKey("prod", DEPLOYMENT),
+        });
+        expect(r.status, r.out).toBe(1);
+        expect(r.stderr).toContain(`${slug}: no corner file at `);
+        expect(r.stdout).not.toContain("dry run: nothing was sent to Convex");
+      }
+      expect(fake.calls()).toEqual([]);
+    },
+  );
+
+  it("refuses a corner file that is not one of the four corners", () => {
+    const g = syntheticGeorgia();
+    writeFileSync(join(g.data, "corners", "ga-somewhere-else.json"), "{}");
+    const fake = fakeConvex();
+    const r = runSeedProd(["--deployment", DEPLOYMENT, ...g.args], {
+      ...fake.env,
+      CONVEX_DEPLOY_KEY: fakeKey("prod", DEPLOYMENT),
+    });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("ga-somewhere-else: not one of the corners");
+    expect(fake.calls()).toEqual([]);
+  });
+
   it("refuses when the private folder holds more records files than Georgia manifests", () => {
     const g = syntheticGeorgia();
     mkdirSync(join(g.priv, "baked", "ga-somewhere-else"));
