@@ -1,4 +1,5 @@
-import { useQuery } from "convex/react";
+import { useState, type ReactNode } from "react";
+import { useQuery, useAction } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
 import { OSM_CREDIT, OSM_COPYRIGHT_URL } from "../../../data/attribution";
@@ -12,7 +13,7 @@ type Timings = FunctionReturnType<typeof api.timings.p50>;
 export function ConnectedProofPage() {
   const summary = useQuery(api.proof.summary);
   const timings = useQuery(api.timings.p50);
-  return <ProofPage summary={summary} timings={timings} />;
+  return <ProofPage summary={summary} timings={timings} clerk={<CornerClerk />} />;
 }
 
 /** Each measured step, in the order a telling goes through them. */
@@ -82,7 +83,9 @@ const heading = "mb-4 font-display text-lg tracking-[0.15em] text-ink uppercase"
 export function ProofPage({
   summary,
   timings,
+  clerk,
 }: {
+  clerk?: ReactNode;
   summary: Summary | null | undefined;
   timings?: Timings | null;
 }) {
@@ -190,9 +193,22 @@ export function ProofPage({
                 <td className="py-3">{row.items.join(", ") || "None"}</td>
               </tr>
             ))}
+            {clerk && (
+              <tr className="border-t border-line">
+                <th scope="row" className="py-3 pr-4 font-semibold text-ink">
+                  On demand
+                </th>
+                <td>
+                  <a className="underline" href="#clerk">
+                    WorkOS clerk
+                  </a>
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </section>
+      {clerk}
       <section className="max-w-3xl">
         <h2 id="proof-speed" className={heading}>
           Speed
@@ -214,5 +230,76 @@ export function ProofPage({
         </ul>
       </section>
     </Page>
+  );
+}
+
+type Answers = FunctionReturnType<typeof api.clerk.demoRefusal>;
+
+function CornerClerk() {
+  const recent = useQuery(api.clerkData.recent);
+  const demo = useAction(api.clerk.demoRefusal);
+  const [result, setResult] = useState<Answers | "loading" | "error" | null>(null);
+  async function check() {
+    setResult("loading");
+    try {
+      setResult(await demo({}));
+    } catch {
+      setResult("error");
+    }
+  }
+  return (
+    <section data-live id="clerk" aria-labelledby="proof-clerk" className="max-w-3xl space-y-4">
+      <h2 id="proof-clerk" className={heading}>
+        Corner clerk
+      </h2>
+      <p>
+        <strong className="text-ink">API key, not Agent Auth.</strong> The clerk holds a WorkOS
+        organization API key with four permissions.
+      </p>
+      <button
+        type="button"
+        className="min-h-11 cursor-pointer rounded-full border border-accent px-5 font-semibold text-accent disabled:opacity-60"
+        onClick={() => void check()}
+        disabled={result === "loading"}
+      >
+        {result === "loading" ? "Checking..." : "Try a revoked key"}
+      </button>
+      {result === "error" && <p role="alert">Could not check the keys. Try again in a minute.</p>}
+      {result && typeof result === "object" && (
+        <div role="status" className="space-y-2">
+          {result.testBackend && <p>Simulated answers (test backend)</p>}
+          {(["revoked", "scoped"] as const).map((name) => (
+            <p key={name} className="break-words">
+              <strong className="capitalize">{name}</strong>{" "}
+              <code>
+                {result[name].status} {JSON.stringify(result[name].body)}
+              </code>{" "}
+              <span className="text-ink-dim">{result[name].validation}</span>
+            </p>
+          ))}
+        </div>
+      )}
+      <code className="block break-all text-sm select-all">{`curl -s -X POST ${apiOrigin()}/api/clerk/publish -H "Authorization: Bearer not-a-key"`}</code>
+      {recent?.pending && <p>Clerk: pending</p>}
+      {recent &&
+        (recent.events.length ? (
+          <ol aria-label="Latest clerk events">
+            {recent.events.map(({ action, at, outcome }, i) => (
+              <li
+                key={i}
+                className="flex flex-wrap items-baseline gap-x-3 border-t border-line py-2 text-sm"
+              >
+                <code className="text-ink">{action}</code>
+                <time className="text-ink-dim tabular-nums" dateTime={new Date(at).toISOString()}>
+                  {new Date(at).toLocaleString("en-US")}
+                </time>
+                <span>{outcome}</span>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p>No clerk events yet.</p>
+        ))}
+    </section>
   );
 }

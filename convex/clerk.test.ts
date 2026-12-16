@@ -350,3 +350,41 @@ it("labels the local test backend and limits the demo to ten per minute", async 
   expect(send).not.toHaveBeenCalled();
   expect(await s.events()).toEqual([]);
 });
+
+it("limits status to the owner and distinguishes private, pending, scrubbed and published", async () => {
+  const s = await save();
+  const status = (key = keyHash) =>
+    s.t.query(api.clerkData.status, { accountId: s.accountId, keyHash: key });
+  await expect(status("b".repeat(64))).rejects.toThrow(/WRONG_KEY/);
+  expect(await status()).toBe("pending");
+  await post(s, "scrub");
+  expect(await status()).toBe("scrubbed");
+  await post(s, "publish");
+  expect(await status()).toBe("published");
+  const p = await save("public", false);
+  expect(await p.t.query(api.clerkData.status, { accountId: p.accountId, keyHash })).toBeNull();
+});
+
+it("shows pending on a publication outage and projects only the five latest public event fields", async () => {
+  const s = await save();
+  for (let i = 0; i < 4; i++) {
+    await post(s, "publish", "");
+    vi.setSystemTime(Date.now() + 1000);
+  }
+  send.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("test outage"));
+  await s.tick(1);
+  expect(await s.t.query(api.clerkData.status, { accountId: s.accountId, keyHash })).toBe(
+    "pending",
+  );
+  const events = await s.events();
+  expect(events).toHaveLength(6);
+  expect(await s.t.query(api.clerkData.recent, {})).toEqual({
+    pending: true,
+    events: events
+      .slice(-5)
+      .reverse()
+      .map(({ action, at, outcome }) => ({ action, at, outcome })),
+  });
+  await s.tick(5001);
+  expect((await s.t.query(api.clerkData.recent, {})).pending).toBe(false);
+});

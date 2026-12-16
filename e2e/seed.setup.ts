@@ -12,7 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test as setup } from "@playwright/test";
-import { localConvexEnv, ROOT, setGeorgiaRowsPublic } from "./local-convex";
+import { localConvex, localConvexEnv, ROOT, setGeorgiaRowsPublic } from "./local-convex";
 
 // Seeds the local e2e backend before any spec runs.
 //
@@ -51,6 +51,7 @@ setup("seed the local backend for e2e", async () => {
   setup.setTimeout(180_000);
   // Georgia rows start hidden, as in production when the switch is off.
   setGeorgiaRowsPublic(false);
+  localConvex(["env", "set", "SW_CLERK_MODE", "bypass"]);
 
   const dir = mkdtempSync(join(tmpdir(), "sorry-wave-e2e-"));
   try {

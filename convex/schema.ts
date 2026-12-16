@@ -277,6 +277,7 @@ export default defineSchema({
       "fromLeg",
       "movement",
     ])
+    .index("by_status", ["status"])
     .index("by_room", ["roomId"])
     .index("by_corner_room", ["cornerId", "roomId"]),
 

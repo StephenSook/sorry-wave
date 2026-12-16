@@ -111,6 +111,7 @@ beforeEach(() => {
   lands = [];
   window.addEventListener("bb:arrow-land", onLand);
   setQueries();
+  delete queries["clerkData:status"];
   handlers["rooms:open"] = vi.fn(async () => ({ roomId: "room1", expiresAt: Date.now() + 864e5 }));
   handlers["rooms:pushPartial"] = vi.fn(async () => ({ written: true }));
   handlers["rooms:stop"] = vi.fn(async () => null);
@@ -211,6 +212,21 @@ describe("CornerLoop: typed", () => {
     expect(calls[1][0].consent.publicCorner).toBe(true);
   });
 
+  it("shows the clerk's progress on my public landing", async () => {
+    const loop = () => <CornerLoop corner="chi-halsted-roosevelt" kind="public" />;
+    const view = render(loop());
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    await typeIt(SENTENCE);
+    fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
+    await save(true);
+    expect(await screen.findByText("Clerk: pending")).toBeVisible();
+    for (const status of ["scrubbed", "published"]) {
+      queries["clerkData:status"] = status;
+      view.rerender(loop());
+      expect(screen.getByText("Clerk: " + status)).toBeVisible();
+    }
+  });
+
   it("locks every way in until the pending save lands", async () => {
     let finish!: () => void;
     const pending = new Promise<void>((resolve) => {
@@ -235,6 +251,7 @@ describe("CornerLoop: typed", () => {
     expect(screen.getByRole("region", { name: "Check your words" })).toBeVisible();
     await act(async () => finish());
     await screen.findByText("Same way as 2 on file");
+    expect(screen.queryByText(/^Clerk:/)).toBeNull();
     expect(box).toBeEnabled();
     expect(handlers["accounts:add"]).toHaveBeenCalledTimes(1);
   });

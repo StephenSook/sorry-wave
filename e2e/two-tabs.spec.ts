@@ -13,7 +13,7 @@ import {
 } from "./loop-page";
 
 // Two browser contexts on one room: the owner's tab saves an account, and both tabs see it
-// land, with the public count risen, in one subscription update. The first test drives Convex
+// land. The count rises once the clerk publishes it. The first test drives Convex
 // through a client built in the page (e2e/browser/room-client.ts); the second drives the corner
 // page itself, with the second screen on the room page. Both move the public count of one
 // corner, so they run one after the other. The account text is TEST DATA written for these
@@ -51,7 +51,9 @@ function updates(page: Page): Promise<(LiveUpdate | null)[]> {
   return page.evaluate(() => [...(window as unknown as TabWindow).tab.updates]);
 }
 
-test("both tabs on one room see the land and the count rise in one update", async ({ browser }) => {
+test("both tabs on one room see the land before or alongside the count rising", async ({
+  browser,
+}) => {
   const owner = await browser.newContext();
   const second = await browser.newContext();
   try {
@@ -96,24 +98,24 @@ test("both tabs on one room see the land and the count rise in one update", asyn
       engine: "typed",
       consent: { publicCorner: true, storeWords: false, trainingDisclosed: true },
     })) as { accountId: string; matchCount: number; stamp: string; held: boolean };
-    // Counted, not held: held would mean this backend's shared caps were already full.
+    // Queued for publication: held would mean this backend's shared caps were already full.
     expect(added.held).toBe(false);
 
     for (const page of [ownerPage, secondPage]) {
       await expect
-        .poll(async () => (await updates(page)).some((u) => u?.room?.live?.landed !== undefined))
-        .toBe(true);
+        .poll(async () => (await updates(page)).at(-1)?.neighboursPublic)
+        .toBe(before + 1);
       const seen = await updates(page);
       const first = seen.findIndex((u) => u?.room?.live?.landed !== undefined);
-      // The first update that carries the land also carries the risen count: one update,
-      // never a land without its count or a count without its land.
+      // A subscription can combine the save and publication into one update.
+      expect(first).toBeGreaterThan(0);
       expect(seen[first]?.room?.live?.landed).toMatchObject({
         accountId: added.accountId,
         matchCount: added.matchCount,
         stamp: added.stamp,
         held: false,
       });
-      expect(seen[first]?.neighboursPublic).toBe(before + 1);
+      expect(seen.at(-1)?.room?.live?.landed?.accountId).toBe(added.accountId);
       expect(seen.slice(0, first).every((u) => u?.neighboursPublic === before)).toBe(true);
     }
     // Not vacuous: the judge door has crashes on file that moved this way.
@@ -137,7 +139,7 @@ interface ScreenFrame {
   count: string;
 }
 
-test("the page: a typed account lands, lights the pile and counts, and the second screen sees it in one update", async ({
+test("the page: both screens count a published story and only the owner sees the badge", async ({
   browser,
 }) => {
   const owner = await browser.newContext();
@@ -201,7 +203,10 @@ test("the page: a typed account lands, lights the pile and counts, and the secon
     await expect(ownerPage.getByTestId("record-layer")).toHaveAttribute("data-lit", /^[1-9]\d*$/);
     await expect.poll(() => neighbors(ownerPage)).toBe(before + 1);
 
-    // The second screen: the land and the risen count arrive in the same update.
+    await expect(ownerPage.getByText("Clerk: published")).toBeVisible();
+    await expect(secondPage.getByText(/^Clerk:/)).toHaveCount(0);
+
+    // The second screen must never count the story before the arrow lands.
     await expect(secondArrow).toHaveAttribute("data-look", "landed");
     await expect(secondPage.getByText(/^Same way as [1-9]\d* on file$/)).toBeVisible();
     await expect.poll(() => neighbors(secondPage)).toBe(before + 1);
@@ -212,7 +217,7 @@ test("the page: a typed account lands, lights the pile and counts, and the secon
       new RegExp(`\\b${before + 1} neighbou?rs?\\b`).test(f.count);
     const first = frames.findIndex((f) => f.look === "landed");
     expect(first).toBeGreaterThan(0);
-    expect(counted(frames[first]!)).toBe(true);
+    expect(frames.findIndex(counted)).toBeGreaterThanOrEqual(first);
     expect(frames.slice(0, first).some(counted)).toBe(false);
 
     // Clean up: the TEST DATA account stops counting.

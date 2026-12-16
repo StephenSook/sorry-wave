@@ -1,8 +1,9 @@
 import { v } from "convex/values";
-import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
+import { internalMutation, internalQuery, query, type MutationCtx } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
 import { cornerLexicon } from "./parse/corners";
 import { scrub } from "./parse/scrub";
+import { ownedRoom, refuse } from "./rooms";
 import { clerkAction, clerkOutcome } from "./schema";
 
 // Only the fields the clerk needs leave the database runtime. Kept words stay here.
@@ -85,5 +86,45 @@ export const record = internalMutation({
       outcome: applied ? outcome : "superseded",
     });
     return applied;
+  },
+});
+
+export const status = query({
+  args: { accountId: v.id("accounts"), keyHash: v.string() },
+  returns: v.union(v.null(), v.literal("pending"), v.literal("scrubbed"), v.literal("published")),
+  handler: async (ctx, { accountId, keyHash }) => {
+    const row = await ctx.db.get("accounts", accountId);
+    if (!row) refuse("NOT_FOUND");
+    await ownedRoom(ctx, row.roomId, keyHash);
+    if (row.status === "published") return row.status;
+    if (row.status !== "pending") return null;
+    if (!row.clerkScrubbed) return "pending" as const;
+    const latest = await ctx.db
+      .query("clerkEvents")
+      .withIndex("by_account", (q) => q.eq("accountId", accountId))
+      .order("desc")
+      .first();
+    if (latest?.action === "story.scrubbed" && latest.outcome !== "pending")
+      return "scrubbed" as const;
+    return "pending" as const;
+  },
+});
+
+export const recent = query({
+  args: {},
+  returns: v.object({
+    pending: v.boolean(),
+    events: v.array(v.object({ action: clerkAction, at: v.number(), outcome: clerkOutcome })),
+  }),
+  handler: async (ctx) => {
+    const pending = await ctx.db
+      .query("accounts")
+      .withIndex("by_status", (q) => q.eq("status", "pending"))
+      .first();
+    const events = await ctx.db.query("clerkEvents").order("desc").take(5);
+    return {
+      pending: pending !== null,
+      events: events.map(({ action, at, outcome }) => ({ action, at, outcome })),
+    };
   },
 });
