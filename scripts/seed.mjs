@@ -19,7 +19,7 @@
 // (anonymous: or local:). It prints counts only, never record contents.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -47,9 +47,13 @@ function parseArgs(argv) {
     else if (arg === "--private-dir") opts.privateDir = value();
     else fail(`unknown argument "${arg}"`);
   }
-  opts.privateDir ??= process.env.SORRY_WAVE_PRIVATE_DIR
-    ? resolve(process.env.SORRY_WAVE_PRIVATE_DIR)
-    : defaultPrivateDir();
+  if (!opts.privateDir && process.env.SORRY_WAVE_PRIVATE_DIR) {
+    opts.privateDir = resolve(process.env.SORRY_WAVE_PRIVATE_DIR);
+  }
+  if (opts.privateDir && !statSync(opts.privateDir, { throwIfNoEntry: false })?.isDirectory()) {
+    fail(`missing private folder: ${opts.privateDir}`);
+  }
+  opts.privateDir ??= defaultPrivateDir();
   const inRepo = relative(ROOT, opts.privateDir);
   if (inRepo === "" || (!inRepo.startsWith("..") && !isAbsolute(inRepo))) {
     fail(`the private folder ${opts.privateDir} is inside the repo; keep Georgia rows outside it`);

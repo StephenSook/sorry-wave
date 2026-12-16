@@ -72,3 +72,11 @@ it("bundle guard names a missing entry file even when build stats exist", () => 
 it("text guard gives a short error outside a Git repository", () => {
   missingInput([resolve("scripts/check-text.mjs")], "git ls-files", () => {});
 });
+
+it("seed refuses a missing private folder when explicitly requested", () => {
+  missingInput(
+    [resolve("scripts/seed.mjs"), "--dry-run", "--private-dir", "absent"],
+    "absent",
+    () => {},
+  );
+});
