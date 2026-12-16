@@ -50,7 +50,7 @@ export interface TalkControlProps {
   /** Which part of the arrow each lit word moved, by word index. */
   segments?: ReadonlyMap<number, Segment>;
   screenButton?: ReactNode;
-  screenNotice?: ReactNode;
+  screenNotice?: string;
   /** Other ways in (tap, a recorded example), shown beside the talk and type buttons. */
   actions?: ReactNode;
   /** Lets the caller end voice when the person picks one of those other ways in. */
@@ -104,6 +104,13 @@ export function TalkControl({
   // A new attempt can report its own error. A later land supplies a fresh stamp.
   const [dismissed, setDismissed] = useState<ServerStamp>();
   const inputId = useId();
+  const noticeId = useId();
+  const describedBy = screenNotice ? noticeId : undefined;
+  const sharingNotice = screenNotice && (
+    <p id={noticeId} className="text-body text-ink-body">
+      {screenNotice}
+    </p>
+  );
 
   useEffect(() => {
     store.setHandlers({ corner, onMovement, onPartial, onStart, onStop });
@@ -135,12 +142,13 @@ export function TalkControl({
         {notice?.line && <span className="text-body text-ink-body">{notice.line}</span>}
       </div>
 
-      {(state.typed === "closed" || checking) && screenNotice}
+      {(state.typed === "closed" || checking) && sharingNotice}
       <div className="flex flex-wrap items-center gap-2">
         {!state.voiceOff && (
           <button
             type="button"
             disabled={disabled}
+            aria-describedby={describedBy}
             onClick={() => {
               setDismissed(stamp);
               store.press({ start, mint, keyterms });
@@ -177,9 +185,10 @@ export function TalkControl({
           <label htmlFor={inputId} className="font-display text-label text-ink-dim uppercase">
             Type what happened
           </label>
-          {!checking && screenNotice}
+          {!checking && sharingNotice}
           <textarea
             id={inputId}
+            aria-describedby={describedBy}
             disabled={disabled}
             value={text}
             onChange={(event) => setText(event.target.value)}

@@ -117,7 +117,7 @@ const LOOP_LINES = {
   notReady: "The corner is still loading. Try again in a moment.",
   saveFailed: "Could not save. Try again.",
   replayFailed: "The recorded example did not load.",
-  screen: "Your words show on the big screen as you talk.",
+  screen: "Spoken and drawn words appear on the big screen.",
   screenFailed: "The big screen did not open.",
 } as const;
 
@@ -609,7 +609,7 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
             sharing.current = checkTab() ? screen : null;
           }}
           onStop={client.stop}
-          screenNotice={screen && <p className="text-body text-ink-body">{LOOP_LINES.screen}</p>}
+          screenNotice={screen ? LOOP_LINES.screen : undefined}
           screenButton={
             <button
               type="button"

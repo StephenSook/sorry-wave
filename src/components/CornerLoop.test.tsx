@@ -139,7 +139,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const SCREEN_LINE = "Your words show on the big screen as you talk.";
+const SCREEN_LINE = "Spoken and drawn words appear on the big screen.";
 
 /** A stand-in for the tab window.open gives the page. */
 function stubTab() {
@@ -586,6 +586,26 @@ describe("CornerLoop: the second screen", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("describes the mic and typed box with one sharing notice while connected", async () => {
+    const { tab } = stubTab();
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+    const mic = await screen.findByRole("button", { name: "Tell what happened" });
+    expect(mic).not.toHaveAttribute("aria-describedby");
+    fireEvent.click(screen.getByRole("button", { name: "Big screen" }));
+    const notice = await screen.findByText(/big screen/i, { selector: "p" });
+    expect.soft(notice).toHaveTextContent(SCREEN_LINE);
+    expect.soft(mic).toHaveAccessibleDescription(SCREEN_LINE);
+    fireEvent.click(screen.getByRole("button", { name: "Type it" }));
+    const box = screen.getByRole("textbox");
+    expect.soft(box).toHaveAccessibleDescription(SCREEN_LINE);
+    expect.soft(mic).toHaveAccessibleDescription(SCREEN_LINE);
+    expect(screen.getAllByText(/big screen/i, { selector: "p" })).toHaveLength(1);
+    tab.closed = true;
+    fireEvent(window, new Event("focus"));
+    expect(box).not.toHaveAttribute("aria-describedby");
+    expect(mic).not.toHaveAttribute("aria-describedby");
   });
 
   it("retires the old screen when a save retry replaces the room", async () => {

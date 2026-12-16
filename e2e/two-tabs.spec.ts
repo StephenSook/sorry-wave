@@ -153,9 +153,11 @@ test("the page: a typed account lands, lights the pile and counts, and the secon
     await tab.waitForURL(new RegExp(`/c/${SLUG}/r/[A-Za-z0-9]+$`), { timeout: 15_000 });
     const roomPath = new URL(tab.url()).pathname;
     expect(await tab.evaluate(() => window.opener === null)).toBe(true);
+    const notice = "Spoken and drawn words appear on the big screen.";
+    await expect(ownerPage.getByText(notice)).toBeVisible();
     await expect(
-      ownerPage.getByText("Your words show on the big screen as you talk."),
-    ).toBeVisible();
+      ownerPage.getByRole("button", { name: "Tell what happened" }),
+    ).toHaveAccessibleDescription(notice);
 
     const secondPage = await second.newPage();
     await secondPage.addInitScript(() => {
@@ -177,6 +179,9 @@ test("the page: a typed account lands, lights the pile and counts, and the secon
     });
     await secondPage.goto(`${roomPath}?nointro`);
     await typeAndDraw(ownerPage, TEXT);
+    await expect(
+      ownerPage.getByRole("textbox", { name: "Type what happened" }),
+    ).toHaveAccessibleDescription(notice);
     await ownerPage.getByRole("button", { name: WEST_ON_ROOSEVELT }).click();
     // The second screen shows the owner's arrow, before anything is saved.
     const secondArrow = secondPage.getByTestId("voice-arrow");
