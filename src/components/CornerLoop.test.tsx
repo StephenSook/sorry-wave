@@ -282,13 +282,43 @@ describe("CornerLoop: typed", () => {
     ]);
   });
 
-  it("saves nothing when the person chooses not to", async () => {
+  it("clears the shared typed arrow and any waiting change on Don't save", async () => {
+    const db = await roomDatabase();
+    const slug = "chi-halsted-roosevelt";
+    stubTab();
     render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
     await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    fireEvent.click(screen.getByRole("button", { name: "Open a second screen" }));
+    await screen.findByRole("link", { name: "Open a second screen" });
+    const roomId = await db.run(async (ctx) => (await ctx.db.query("rooms").unique())!._id);
+    const live = async () => (await db.query(api.corners.live, { slug, roomId }))?.room?.live;
     await typeIt(SENTENCE);
     fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
+    await waitFor(async () =>
+      expect(await live()).toMatchObject({
+        fromLeg: "roosevelt-w",
+        movement: "LEFT",
+        words: "",
+      }),
+    );
+    // The second approach is still waiting for the pusher's next slot.
+    fireEvent.click(screen.getByRole("button", { name: "Draw it" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "From the east on Roosevelt Rd" }));
+    });
+    expect(handlers["rooms:pushPartial"]).toHaveBeenCalledTimes(1);
     fireEvent.click(await screen.findByRole("button", { name: "Don't save" }));
     expect(screen.queryByRole("region", { name: "Check your words" })).toBeNull();
+    expect(screen.queryByTestId("voice-arrow")).toBeNull();
+    await waitFor(async () =>
+      expect(await live()).toMatchObject({ ended: "CANCELLED", words: "" }),
+    );
+    await act(() => new Promise((resolve) => setTimeout(resolve, PUSH_EVERY_MS + 100)));
+    const cleared = await live();
+    expect(cleared).toMatchObject({ ended: "CANCELLED", words: "" });
+    expect(cleared).not.toHaveProperty("fromLeg");
+    expect(cleared).not.toHaveProperty("movement");
+    expect(handlers["rooms:pushPartial"]).toHaveBeenCalledTimes(1);
     expect(handlers["accounts:add"]).not.toHaveBeenCalled();
   });
 });
@@ -359,6 +389,8 @@ async function roomDatabase() {
     }),
   );
   handlers["rooms:open"] = vi.fn((args) => db.mutation(api.rooms.open, args));
+  handlers["rooms:pushPartial"] = vi.fn((args) => db.mutation(api.rooms.pushPartial, args));
+  handlers["rooms:stop"] = vi.fn((args) => db.mutation(api.rooms.stop, args));
   handlers["accounts:add"] = vi.fn((args) => db.mutation(api.accounts.add, args));
   return db;
 }
