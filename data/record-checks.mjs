@@ -15,6 +15,14 @@ export const SOURCE_KINDS = Object.freeze({
   "ga-frey-skipspann": "dots",
 });
 
+/** Which open dataset each corner's records come from. */
+export const SOURCES = Object.freeze({
+  "nyc-atlantic-flatbush": "nyc",
+  "chi-halsted-roosevelt": "chicago",
+  "ga-chastain-frey": "gdot",
+  "ga-frey-skipspann": "gdot",
+});
+
 /** Every maneuver a vehicle may carry, in the order of `maneuver` in convex/schema.ts. */
 export const MANEUVERS = Object.freeze([
   "STRAIGHT",
@@ -63,6 +71,229 @@ function isObject(value) {
 }
 
 /**
+ * Why `value` is not a manifest retrieved_at, or undefined: it must be a UTC time to the second
+ * on a day the calendar has, like "2026-12-16T01:12:30Z". data/attribution.ts dates the
+ * Georgia credit by it.
+ * @param {unknown} value
+ * @returns {string | undefined}
+ */
+export function retrievedAtProblem(value) {
+  const ms = typeof value === "string" && UTC_SECOND.test(value) ? Date.parse(value) : NaN;
+  // The round trip refuses a day the calendar does not have, such as 30 February.
+  if (
+    typeof value !== "string" ||
+    !Number.isFinite(ms) ||
+    new Date(ms).toISOString() !== value.replace("Z", ".000Z")
+  ) {
+    return "retrievedAt must be a UTC time to the second, like 2026-12-16T01:12:30Z";
+  }
+  return undefined;
+}
+
+const SHA256 = /^[0-9a-f]{64}$/;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Whether `value` is a "YYYY-MM-DD" day the calendar has. The round trip refuses month 13,
+ * day 00, 31 February and 29 February outside a leap year, which Date.parse would roll into
+ * another month: the count line names a window by its months (src/components/count.ts).
+ * @param {unknown} value
+ * @returns {boolean}
+ */
+function isCalendarDay(value) {
+  if (typeof value !== "string" || !DAY.test(value)) return false;
+  const ms = Date.parse(`${value}T00:00:00Z`);
+  return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === value;
+}
+
+/**
+ * The most records a snapshot may hold: seed:finishRecords takes the whole key list as one
+ * array, and Convex caps an array at 8,192 elements (convex/seed.ts, finishRecords).
+ */
+export const MAX_SNAPSHOT_RECORDS = 8192;
+
+/**
+ * The text a snapshot's key list is hashed as: its sourceKeys sorted, as a JSON array. JSON
+ * quotes each key, so no key can run into the next. seed:upsertCorner binds a snapshot to this
+ * text's sha256 (keysSha256), and seed:finishRecords refuses any other key list.
+ * @param {readonly string[]} keys
+ * @returns {string}
+ */
+export function keyListText(keys) {
+  return JSON.stringify([...keys].sort());
+}
+
+/**
+ * The sha256 of keyListText(keys), as 64 lowercase hex characters. Web Crypto, so the same code
+ * runs in Convex; the seed scripts hash the same text with node:crypto.
+ * @param {readonly string[]} keys
+ * @returns {Promise<string>}
+ */
+export async function keyListSha256(keys) {
+  const bytes = new TextEncoder().encode(keyListText(keys));
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** The fields of a leg, in the order of `leg` in convex/schema.ts. */
+export const LEG_FIELDS = Object.freeze(["legId", "name", "bearingDeg"]);
+
+/**
+ * The arguments seed:upsertCorner accepts, in the order of upsertCornerArgs in convex/seed.ts.
+ * convex/corners.test.ts fails when the two drift.
+ */
+export const CORNER_ARG_FIELDS = Object.freeze([
+  "slug",
+  "city",
+  "radiusM",
+  "legs",
+  "snapshotSha256",
+  "windowStart",
+  "windowEnd",
+  "retrievedAt",
+  "rowCount",
+  "keysSha256",
+  "createOnly",
+]);
+
+/**
+ * Every check seed:upsertCorner makes on a corner's metadata, in one table, in the order the
+ * server runs them. convex/seed.ts (upsertCorner) refuses a corner with these rules, and
+ * scripts/seed-core.mjs runs the same table on every corner before it sends anything, dry run
+ * included, so the two cannot drift. The type checks mirror the mutation's argument validator,
+ * which refuses those values before its handler runs. Each `problem` returns the reason, which
+ * holds no corner values, or undefined.
+ * @type {ReadonlyArray<{ name: string, problem: (corner: Record<string, unknown>) => string | undefined }>}
+ */
+export const CORNER_CHECKS = Object.freeze([
+  {
+    // The argument validator refuses any field it does not name, before the handler runs.
+    name: "fields",
+    problem: (c) => {
+      const extra = unknownField(c, CORNER_ARG_FIELDS);
+      return extra === undefined
+        ? undefined
+        : `has a field seed:upsertCorner does not accept: ${JSON.stringify(extra)}`;
+    },
+  },
+  {
+    name: "slug",
+    problem: (c) =>
+      typeof c.slug === "string" &&
+      Object.prototype.hasOwnProperty.call(SOURCES, c.slug) &&
+      Object.prototype.hasOwnProperty.call(SOURCE_KINDS, c.slug)
+        ? undefined
+        : "slug is not one of the corners in data/record-checks.mjs",
+  },
+  {
+    name: "snapshotSha256",
+    problem: (c) =>
+      typeof c.snapshotSha256 === "string" && SHA256.test(c.snapshotSha256)
+        ? undefined
+        : "snapshotSha256 must be 64 lowercase hex characters",
+  },
+  { name: "retrievedAt", problem: (c) => retrievedAtProblem(c.retrievedAt) },
+  {
+    name: "window days",
+    problem: (c) =>
+      isCalendarDay(c.windowStart) && isCalendarDay(c.windowEnd)
+        ? undefined
+        : "windowStart and windowEnd must be YYYY-MM-DD days the calendar has",
+  },
+  {
+    name: "window order",
+    problem: (c) =>
+      /** @type {string} */ (c.windowStart) > /** @type {string} */ (c.windowEnd)
+        ? "windowStart is after windowEnd"
+        : undefined,
+  },
+  {
+    // The count line says "within 40 m" and refuses a radius that is not whole.
+    name: "radiusM",
+    problem: (c) =>
+      typeof c.radiusM === "number" && Number.isInteger(c.radiusM) && c.radiusM > 0
+        ? undefined
+        : "radiusM must be a positive whole number of meters",
+  },
+  {
+    name: "city",
+    problem: (c) =>
+      typeof c.city === "string" && c.city.length > 0 ? undefined : "city must be non-empty text",
+  },
+  {
+    name: "legs list",
+    problem: (c) =>
+      Array.isArray(c.legs) && c.legs.length > 0 ? undefined : "legs must be a non-empty list",
+  },
+  {
+    name: "leg fields",
+    problem: (c) =>
+      /** @type {unknown[]} */ (c.legs).every(
+        (leg) =>
+          isObject(leg) &&
+          unknownField(leg, LEG_FIELDS) === undefined &&
+          typeof leg.legId === "string" &&
+          typeof leg.name === "string" &&
+          typeof leg.bearingDeg === "number" &&
+          Number.isFinite(leg.bearingDeg),
+      )
+        ? undefined
+        : "each leg must have exactly a text legId, a text name and a numeric bearingDeg",
+  },
+  {
+    name: "legIds",
+    problem: (c) => {
+      const ids = /** @type {{ legId: string }[]} */ (c.legs).map((leg) => leg.legId);
+      return ids.includes("") || new Set(ids).size !== ids.length
+        ? "legs must have distinct, non-empty legIds"
+        : undefined;
+    },
+  },
+  {
+    name: "createOnly",
+    problem: (c) =>
+      c.createOnly === undefined || typeof c.createOnly === "boolean"
+        ? undefined
+        : "createOnly must be true or false when given",
+  },
+  {
+    // The snapshot's key list, bound here and checked by seed:finishRecords. Only a createOnly
+    // call, which sends no records, may leave it out.
+    name: "key list",
+    problem: (c) => {
+      if (c.rowCount === undefined && c.keysSha256 === undefined) {
+        return c.createOnly === true
+          ? undefined
+          : "rowCount and keysSha256 are required unless createOnly";
+      }
+      return typeof c.rowCount === "number" &&
+        Number.isInteger(c.rowCount) &&
+        c.rowCount >= 0 &&
+        c.rowCount <= MAX_SNAPSHOT_RECORDS &&
+        typeof c.keysSha256 === "string" &&
+        SHA256.test(c.keysSha256)
+        ? undefined
+        : `rowCount must be a whole number from 0 to ${MAX_SNAPSHOT_RECORDS} and keysSha256 64 lowercase hex characters`;
+    },
+  },
+]);
+
+/**
+ * The first reason seed:upsertCorner would refuse this corner, or undefined. Runs CORNER_CHECKS
+ * in order; each check may assume every check before it passed.
+ * @param {object} corner the upsertCorner arguments
+ * @returns {string | undefined}
+ */
+export function cornerProblem(corner) {
+  const c = /** @type {Record<string, unknown>} */ (corner);
+  for (const check of CORNER_CHECKS) {
+    const reason = check.problem(c);
+    if (reason !== undefined) return reason;
+  }
+  return undefined;
+}
+
+/**
  * A field of `value` that `allowed` does not list, or undefined. Convex refuses an object with
  * a field its validator does not name.
  * @param {Record<string, unknown>} value
@@ -99,9 +330,11 @@ function vehicleProblem(vehicle, legIds) {
 
 /**
  * The first row of a corner's snapshot that seed:upsertRecords would refuse, with the reason,
- * or undefined when every row is fine. The reason holds no record values.
+ * or undefined when every row is fine. The reason holds no record values. A Georgia (gdot) row
+ * is refused when it carries a vehicle or a movementKey, whatever the corner's sourceKind: a
+ * Georgia row never yields a movement (convex/corners.ts `live` relies on it).
  * @param {readonly unknown[]} records
- * @param {{ sourceKind: "arrows" | "dots", legIds: ReadonlySet<string> }} corner
+ * @param {{ source: "nyc" | "chicago" | "gdot", sourceKind: "arrows" | "dots", legIds: ReadonlySet<string> }} corner
  * @returns {{ index: number, reason: string } | undefined}
  */
 export function recordsProblem(records, corner) {
@@ -115,6 +348,16 @@ export function recordsProblem(records, corner) {
       return { index, reason: "has a missing or repeated sourceKey" };
     }
     seen.add(key);
+    if (
+      corner.source === "gdot" &&
+      (Object.prototype.hasOwnProperty.call(row, "movementKey") ||
+        (Array.isArray(row.vehicles) && row.vehicles.length > 0))
+    ) {
+      return {
+        index,
+        reason: "carries a vehicle or a movementKey, but Georgia (gdot) rows never have a movement",
+      };
+    }
     const extra = unknownField(row, RECORD_FIELDS);
     if (extra !== undefined) {
       return { index, reason: `has a field the server does not accept: ${JSON.stringify(extra)}` };

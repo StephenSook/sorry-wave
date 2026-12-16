@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   BINS,
-  GEORGIA_BANNER,
+  HIDDEN_ROWS_LINE,
+  MARK_LEGEND,
+  spotsLabel,
+  stageLabel,
+  NO_TURNS_NOTE,
   ILLUSTRATION_LINE,
   binOf,
   countLine,
@@ -10,7 +14,7 @@ import {
 } from "./count";
 
 describe("countLine", () => {
-  it("states the crashes, the radius, the window and the neighbours", () => {
+  it("states the crashes, the radius, the window and the neighbors", () => {
     expect(
       countLine({
         recordsTotal: 384,
@@ -20,11 +24,11 @@ describe("countLine", () => {
         neighboursPublic: 7,
       }),
     ).toBe(
-      "384 crashes on file within 40 m, Sep 2017 to Dec 2026. 7 neighbours saw what never became a record.",
+      "384 crashes on file within 40 m, Sep 2017 to Dec 2026. 7 neighbors saw what never became a record.",
     );
   });
 
-  it("uses the zero state when no neighbour has spoken", () => {
+  it("uses the zero state when no neighbor has spoken", () => {
     const line = countLine({
       recordsTotal: 113,
       radiusM: 40,
@@ -32,11 +36,11 @@ describe("countLine", () => {
       windowEnd: "2026-11-17",
       neighboursPublic: 0,
     });
-    expect(line).toBe("113 crashes on file within 40 m, Dec 2023 to Nov 2026. 0 neighbours yet.");
+    expect(line).toBe("113 crashes on file within 40 m, Dec 2023 to Nov 2026. 0 neighbors yet.");
     expect(line).toContain("40 m");
   });
 
-  it("uses the singular for one crash and one neighbour", () => {
+  it("uses the singular for one crash and one neighbor", () => {
     expect(
       countLine({
         recordsTotal: 1,
@@ -46,7 +50,7 @@ describe("countLine", () => {
         neighboursPublic: 1,
       }),
     ).toBe(
-      "1 crash on file within 40 m, Jan 2025 to Jan 2025. 1 neighbour saw what never became a record.",
+      "1 crash on file within 40 m, Jan 2025 to Jan 2025. 1 neighbor saw what never became a record.",
     );
   });
 
@@ -61,6 +65,7 @@ describe("countLine", () => {
     expect(() => countLine({ ...base, recordsTotal: -1 })).toThrow();
     expect(() => countLine({ ...base, neighboursPublic: Number.NaN })).toThrow();
     expect(() => countLine({ ...base, radiusM: 0 })).toThrow();
+    expect(() => countLine({ ...base, radiusM: 40.5 })).toThrow();
   });
 });
 
@@ -69,11 +74,19 @@ describe("monthYear", () => {
     expect(monthYear("2026-12-01")).toBe("Dec 2026");
     expect(monthYear("2014-05-30T21:30:00Z")).toBe("May 2014");
     expect(monthYear("2026-01-01T00:00:00Z")).toBe("Jan 2026");
+    expect(monthYear("2024-02-29")).toBe("Feb 2024");
   });
 
   it("refuses text that is not a date", () => {
     expect(() => monthYear("not a date")).toThrow();
   });
+
+  it.each(["2026-02-31", "2026-13-01", "2023-12-00", "2025-02-29"])(
+    "refuses %s, a day the calendar does not have, rather than roll it into another month",
+    (day) => {
+      expect(() => monthYear(day)).toThrow();
+    },
+  );
 });
 
 describe("share", () => {
@@ -114,10 +127,43 @@ describe("bins", () => {
 });
 
 describe("fixed lines", () => {
-  it("says Georgia records no turns, and that a drawing is not a police report", () => {
-    expect(GEORGIA_BANNER).toBe("Type only. Georgia records no turns.");
+  it("keeps one legend for every corner, a no-turns note about the file only, and the report line", () => {
+    expect(MARK_LEGEND).toBe("Each mark is a spot. The number is crashes on file there.");
+    expect(NO_TURNS_NOTE).toBe("This file has no turn data.");
+    expect(HIDDEN_ROWS_LINE).toBe("Counted, not drawn on this map.");
+    expect(NO_TURNS_NOTE).not.toMatch(/Georgia/);
     expect(ILLUSTRATION_LINE).toBe(
       "Illustration only. Not a police report. Call 911 in an emergency.",
+    );
+  });
+});
+
+describe("spotsLabel", () => {
+  it("names the total, the spots and the largest spot, from the data", () => {
+    expect(spotsLabel(674, [655, 10, 9])).toBe(
+      "674 crashes on file at 3 spots, where each record places it. The largest holds 655.",
+    );
+    expect(spotsLabel(2, [1, 1])).toBe(
+      "2 crashes on file at 2 spots, where each record places it. The largest holds 1.",
+    );
+    expect(spotsLabel(5, [5])).toBe("5 crashes on file at one spot, where each record places it.");
+    expect(spotsLabel(1, [1])).toBe("1 crash on file at one spot, where the record places it.");
+  });
+});
+
+describe("stageLabel", () => {
+  it("names the place and, once known, the count from the data, with no direction words", () => {
+    expect(stageLabel(["Halsted St", "Roosevelt Rd"], 384, 40)).toBe(
+      "Halsted St and Roosevelt Rd. 384 crashes on file within 40 m.",
+    );
+    expect(stageLabel(["Chastain Rd", "Frey Rd"], 1, 40)).toBe(
+      "Chastain Rd and Frey Rd. 1 crash on file within 40 m.",
+    );
+    expect(stageLabel(["Atlantic Ave", "Flatbush Ave"], null, 40)).toBe(
+      "Atlantic Ave and Flatbush Ave.",
+    );
+    expect(stageLabel(["Chastain Rd", "Frey Rd"], 113, 40)).not.toMatch(
+      /\b(north|south|east|west|left|right|turn|straight|bound)/i,
     );
   });
 });

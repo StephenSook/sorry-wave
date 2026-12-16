@@ -7,7 +7,23 @@ import { components } from "./_generated/api";
 // has no Node types, so the one global used here is declared locally.
 declare const process: { env: Record<string, string | undefined> };
 
+/**
+ * The most accounts one pile (public, or judge) counts in a day, site-wide: the plan's daily
+ * account cap. Real use is a handful of people a day at any one corner.
+ */
+export const ACCOUNT_DAILY_PER_PILE = 200;
+
+/**
+ * The most accounts one pile saves in a day without counting them (held, or kept off the
+ * public corner), site-wide.
+ */
+export const ACCOUNT_HELD_DAILY_PER_PILE = 1000;
+
 export const rateLimiter = new RateLimiter(components.rateLimiter, {
+  // Anonymous browser timings, site-wide. Drop excess samples without blocking speech.
+  timingGlobal: { kind: "token bucket", rate: 60, period: MINUTE, capacity: 30 },
+  // All public data routes share one window. The health probe stays independent.
+  publicApi: { kind: "fixed window", rate: 600, period: MINUTE },
   // One device may open up to 3 voice sessions in a burst, then 3 a minute.
   mintPerDevice: { kind: "token bucket", rate: 3, period: MINUTE, capacity: 3 },
   // A site-wide brake on new paid sessions. Pay as you go allows far more, but
@@ -15,6 +31,46 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
   mintGlobal: { kind: "fixed window", rate: 4, period: MINUTE },
   // A daily ceiling on paid speech, whatever the per-minute limits allow.
   mintDaily: { kind: "fixed window", rate: 300, period: DAY },
+  // Room opens. The key is the device key hash, which the client chooses: this stops a
+  // runaway loop or casual abuse from one browser, not someone who rotates keys. A page
+  // opens one room a visit, so 10 in 10 minutes is room to spare.
+  roomOpenPerDevice: { kind: "fixed window", rate: 10, period: 10 * MINUTE },
+  // The backstop against rotated keys: new rooms site-wide, keyed on the room kind. Each
+  // room is a row and a scheduled expiry. The judge door is a public path with no login, so
+  // anyone can open a judge room: the separate judge bucket keeps public-room traffic from
+  // using it up, but it does not keep out anonymous callers who open judge rooms. A flood
+  // of judge rooms can make the next judge room wait up to a minute (BUSY). Convex
+  // mutations see no client IP, so there is no IP limit.
+  roomOpenGlobal: { kind: "fixed window", rate: 60, period: MINUTE },
+  // Account adds, checked in this order. A corner's count is self-reported by anonymous
+  // visitors and only rate-limited here, not verified: these caps bound how fast one person
+  // can inflate it, they do not prove any account is real. Convex mutations see no client
+  // IP, so there is no IP limit.
+  // 1. One device may save up to 5 accounts in 10 minutes; the 6th is refused (SLOW_DOWN).
+  //    The key is the device key hash, which the client chooses, so this stops runaway loops
+  //    only.
+  accountAddPerDevice: { kind: "fixed window", rate: 5, period: 10 * MINUTE },
+  // 2 and 3 are shared by everyone in a pile, so they never refuse: one person rotating keys
+  // could fill them and lock out every real person. Over either cap the account is still
+  // saved and its arrow still lands, but it is held (status "held"): never published, never
+  // in the count, never in accounts.matches. Only an account that counts takes a place.
+  // 2. One corner counts 3 accounts a minute per pile, whatever the device keys: real people
+  //    reach one street corner a few times a day, so this only bites a flood, and it caps
+  //    how fast rotated keys can raise that corner's count. Keyed "<pile>:<corner slug>".
+  accountAddPerCorner: { kind: "fixed window", rate: 3, period: MINUTE },
+  // 3. The site counts ACCOUNT_DAILY_PER_PILE accounts a day per pile, the backstop for a
+  //    flood spread over many corners. Keyed on the pile, so public-room traffic never fills
+  //    the judge pile's caps. Anyone can open a judge room (no login), so this does not keep
+  //    anonymous callers out of the judge pile; holding, not refusing, is what keeps a flood
+  //    of judge rooms from refusing a judge.
+  accountDaily: { kind: "fixed window", rate: ACCOUNT_DAILY_PER_PILE, period: DAY },
+  // 4. Accounts saved without counting (held, or kept off the public corner) are written
+  //    whatever the device keys, so rotated keys could grow storage without bound. The site
+  //    saves ACCOUNT_HELD_DAILY_PER_PILE of them a day per pile, keyed on the pile; past it
+  //    the add is refused with BUSY and nothing is written. This keeps storage bounded, at
+  //    the cost of refusing uncounted accounts, a real person's included, during a flood.
+  //    Counted accounts never use this cap.
+  accountHeldDaily: { kind: "fixed window", rate: ACCOUNT_HELD_DAILY_PER_PILE, period: DAY },
 });
 
 /** The spend window: one day. SW_DAILY_USD_CAP is the most paid speech may cost in it. */

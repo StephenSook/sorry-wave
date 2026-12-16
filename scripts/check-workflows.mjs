@@ -11,6 +11,11 @@
 //    runner's user 1001. No step runs `playwright install`:
 //    the image already holds the browsers and their system packages, so no apt mirror is
 //    on the path (an apt mirror 403 once failed a green tree on main).
+// 5. Every `uses:` (a step's action or a job's reusable workflow) is a local
+//    ./ path or owner/repo[/path]@<40 lowercase hex>: a full commit SHA, so a
+//    moved or hijacked tag cannot change what runs. Keep the tag as a comment.
+// 6. Every job sets a positive timeout-minutes, except a job that calls a
+//    reusable workflow (GitHub does not allow the key there).
 // The production environment itself releases its secrets only to main; that
 // rule lives in the repository settings, outside these files.
 // Usage: node scripts/check-workflows.mjs [--selftest]
@@ -18,6 +23,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parse } from "yaml";
+import { runCheck } from "./check-cli.mjs";
 
 const DEPLOY_FILE = "deploy.yml";
 const CI_NAME = "CI";
@@ -33,6 +39,14 @@ const BROWSER_STEP =
   /\bnpm run(?:-script)? e2e(?::live)?\b|\bplaywright test\b|scripts\/deploy\.sh/;
 const INSTALL_STEP = /\bplaywright install\b/;
 const RUNNER_UID = "1001";
+const PINNED_USES = /^(?:\.\/\S+|[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(?:\/[^@\s]+)?@[0-9a-f]{40})$/;
+
+/** Every `uses:` value in a job: the job's own reusable workflow and each step's action. */
+function usesValues(job) {
+  const values = job.uses === undefined ? [] : [job.uses];
+  for (const step of job.steps ?? []) if (step?.uses !== undefined) values.push(step.uses);
+  return values.map(String);
+}
 
 /** The values of every --user / -u flag in a container's docker options. */
 function userFlags(options) {
@@ -102,10 +116,17 @@ function envName(job) {
   return typeof env === "string" ? env : env?.name;
 }
 
-/** Returns a list of problems; empty means the workflows pass. */
-export function checkWorkflows(dir, { playwrightVersion } = {}) {
+/**
+ * Returns a list of problems; empty means the workflows pass. When `stats` is given,
+ * it is filled with how many workflow files, jobs and uses: lines were read.
+ */
+export function checkWorkflows(dir, { playwrightVersion, stats } = {}) {
   const problems = [];
   const files = readdirSync(dir).filter((f) => /\.ya?ml$/.test(f));
+  const counts = stats ?? {};
+  counts.files = files.length;
+  counts.jobs = 0;
+  counts.uses = 0;
   if (files.length < MIN_WORKFLOWS) {
     problems.push(
       `found ${files.length} workflow files in ${dir}, expected at least ${MIN_WORKFLOWS}`,
@@ -115,6 +136,7 @@ export function checkWorkflows(dir, { playwrightVersion } = {}) {
   if (!files.includes(DEPLOY_FILE)) problems.push(`${DEPLOY_FILE} is missing`);
 
   let ciFound = false;
+  let usesChecked = 0;
   const images = new Set();
   for (const file of files) {
     const text = readFileSync(join(dir, file), "utf8");
@@ -136,8 +158,26 @@ export function checkWorkflows(dir, { playwrightVersion } = {}) {
     const secretsRead = [...text.matchAll(/secrets\.([A-Za-z0-9_]+)/g)].map((m) => m[1]);
     const jobs = Object.entries(wf.jobs ?? {});
     if (jobs.length === 0) problems.push(`${file}: has no jobs`);
+    counts.jobs += jobs.length;
     for (const [id, job] of jobs) {
       problems.push(...browserProblems(file, id, job, playwrightVersion, images));
+      // A job that calls a reusable workflow cannot set timeout-minutes; the called jobs do.
+      const timeout = job["timeout-minutes"];
+      if (job.uses === undefined && !(typeof timeout === "number" && timeout > 0)) {
+        problems.push(
+          `${file}: job ${id} needs timeout-minutes (a positive number, about 4 times its` +
+            " measured run time), so a hung job cannot burn the default 6 hours",
+        );
+      }
+      for (const uses of usesValues(job)) {
+        usesChecked += 1;
+        if (!PINNED_USES.test(uses)) {
+          problems.push(
+            `${file}: job ${id} uses ${uses}; pin it as owner/repo@<full 40-character commit SHA>` +
+              " (resolve the tag with gh api) or use a local ./ path",
+          );
+        }
+      }
     }
 
     if (file !== DEPLOY_FILE) {
@@ -187,9 +227,13 @@ export function checkWorkflows(dir, { playwrightVersion } = {}) {
     problems.push(`browser jobs use ${images.size} different Playwright images; pin one digest`);
   }
   if (!ciFound) problems.push(`no workflow is named ${CI_NAME}, so ${DEPLOY_FILE} would never run`);
+  if (usesChecked === 0)
+    problems.push("no uses: found in any workflow, so the pin check proved nothing");
+  counts.uses = usesChecked;
   return problems;
 }
 
+const PINNED_CHECKOUT = `actions/checkout@${"0123456789abcdef".repeat(2)}01234567 # v7`;
 const GOOD_CI = `name: CI
 on:
   push:
@@ -197,7 +241,9 @@ on:
 jobs:
   unit:
     runs-on: ubuntu-24.04
+    timeout-minutes: 3
     steps:
+      - uses: ${PINNED_CHECKOUT}
       - run: npm test
 `;
 const GOOD_LIVE = `name: Live
@@ -207,6 +253,7 @@ on:
 jobs:
   live:
     runs-on: ubuntu-24.04
+    timeout-minutes: 4
     container:
       image: mcr.microsoft.com/playwright:v9.9.9-noble@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
       options: --user 1001
@@ -229,6 +276,7 @@ jobs:
       github.event.workflow_run.head_branch == 'main' &&
       github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-24.04
+    timeout-minutes: 4
     container:
       image: mcr.microsoft.com/playwright:v9.9.9-noble@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
       options: --user 1001
@@ -368,6 +416,61 @@ function selftest() {
       },
       false,
     ],
+    [
+      "a tag-only uses fails",
+      { "ci.yml": GOOD_CI.replace(PINNED_CHECKOUT, "actions/checkout@v7") },
+      false,
+    ],
+    [
+      "a short commit SHA fails",
+      { "ci.yml": GOOD_CI.replace(PINNED_CHECKOUT, "actions/checkout@0123456 # v7") },
+      false,
+    ],
+    [
+      "an uppercase commit SHA fails",
+      { "ci.yml": GOOD_CI.replace(PINNED_CHECKOUT, PINNED_CHECKOUT.toUpperCase()) },
+      false,
+    ],
+    [
+      "a tag-only reusable workflow at job level fails",
+      {
+        "ci.yml": `${GOOD_CI}  shared:\n    uses: octo/flows/.github/workflows/x.yml@main\n`,
+      },
+      false,
+    ],
+    [
+      "a pinned action in a sub-path and a local action pass",
+      {
+        "ci.yml": GOOD_CI.replace(
+          "- run: npm test",
+          `- uses: github/codeql-action/init@${"f".repeat(40)} # v4\n` +
+            "      - uses: ./.github/actions/setup\n      - run: npm test",
+        ),
+      },
+      true,
+    ],
+    [
+      "a set with no uses at all fails the pin floor",
+      { "ci.yml": GOOD_CI.replace(`      - uses: ${PINNED_CHECKOUT}\n`, "") },
+      false,
+    ],
+    [
+      "a job without timeout-minutes fails",
+      { "live.yml": GOOD_LIVE.replace("    timeout-minutes: 4\n", "") },
+      false,
+    ],
+    [
+      "a zero timeout-minutes fails",
+      { "ci.yml": GOOD_CI.replace("timeout-minutes: 3", "timeout-minutes: 0") },
+      false,
+    ],
+    [
+      "a reusable-workflow call job needs no timeout-minutes",
+      {
+        "ci.yml": `${GOOD_CI}  shared:\n    uses: octo/flows/.github/workflows/x.yml@${"e".repeat(40)}\n`,
+      },
+      true,
+    ],
   ];
   let failed = 0;
   for (const [label, overrides, shouldPass] of cases) {
@@ -395,19 +498,49 @@ function selftest() {
       rmSync(dir, { recursive: true, force: true });
     }
   }
+  // The real run prints how much it read, so a walk that read nothing is visible.
+  const dir = mkdtempSync(join(tmpdir(), "check-workflows-"));
+  try {
+    writeFileSync(join(dir, "ci.yml"), GOOD_CI);
+    writeFileSync(join(dir, "live.yml"), GOOD_LIVE);
+    writeFileSync(join(dir, "deploy.yml"), `${GOOD_DEPLOY}      - uses: ${PINNED_CHECKOUT}\n`);
+    const stats = {};
+    checkWorkflows(dir, { playwrightVersion: "9.9.9", stats });
+    const want = { files: 3, jobs: 3, uses: 2 };
+    if (JSON.stringify(stats) === JSON.stringify(want)) {
+      console.log("selftest ok: the scan counts files, jobs and uses: lines");
+    } else {
+      failed += 1;
+      console.error(
+        `selftest FAILED: scan counts ${JSON.stringify(stats)}, want ${JSON.stringify(want)}`,
+      );
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
   return failed === 0;
 }
 
 if (process.argv.includes("--selftest")) {
   process.exit(selftest() ? 0 : 1);
-} else {
-  const problems = checkWorkflows(".github/workflows", {
-    playwrightVersion: lockedPlaywrightVersion(),
+} else
+  runCheck("check-workflows", () => {
+    const stats = {};
+    const problems = checkWorkflows(".github/workflows", {
+      playwrightVersion: lockedPlaywrightVersion(),
+      stats,
+    });
+    console.log(
+      `check-workflows: read ${stats.files} workflow files, ${stats.jobs} jobs, ${stats.uses} uses: lines.`,
+    );
+    if (problems.length > 0) {
+      for (const p of problems) console.error(`check-workflows: ${p}`);
+      return 1;
+    }
+    console.log(
+      "check-workflows: deploy secrets reach only the main-branch deploy after green CI.",
+    );
+    console.log("check-workflows: every browser job runs in the locked Playwright image.");
+    console.log("check-workflows: every action and reusable workflow is pinned by commit SHA.");
+    console.log("check-workflows: every job has a timeout-minutes.");
   });
-  if (problems.length > 0) {
-    for (const p of problems) console.error(`check-workflows: ${p}`);
-    process.exit(1);
-  }
-  console.log("check-workflows: deploy secrets reach only the main-branch deploy after green CI.");
-  console.log("check-workflows: every browser job runs in the locked Playwright image.");
-}

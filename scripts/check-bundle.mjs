@@ -4,13 +4,17 @@
 //   - core JS (the entry chunk plus everything it imports statically) is at
 //     most 185 KB gzip
 //   - three and @react-three are absent from the core
-//   - the lazy time view and its non-core imports total at most 280 KB gzip
-//   - a chunk named "deferred" is at most 60 KB gzip (when present)
+//   - no file in dist contains a server key name or the CI speech key marker
+//   - a chunk named "deferred" is at most 60 KB gzip, and the lazy time view
+//     with its non-core imports totals at most 280 KB gzip (when they exist)
 //   - the font files in dist are woff2 only (by name and by signature), each
 //     is a whole file of a believable size (at least 20,000 bytes, and as long
 //     as its own header says), Saira and Nunito Sans are both there and are
 //     not the same file twice, and together they are at most 63,964 bytes
+//   - dist/status.json (written by the status-file plugin) holds exactly a sha,
+//     null or a full commit SHA, and an ISO builtAt
 // Usage: node scripts/check-bundle.mjs [--selftest]
+import { runCheck } from "./check-cli.mjs";
 import { createHash } from "node:crypto";
 import { readFileSync, existsSync, readdirSync } from "node:fs";
 import { gzipSync } from "node:zlib";
@@ -140,8 +144,38 @@ function fontFiles() {
     });
 }
 
+/**
+ * Problems with dist/status.json (undefined text means the file is missing): it must
+ * hold exactly a sha (null, or a full 40-character commit SHA) and an ISO builtAt.
+ */
+export function statusProblems(text) {
+  if (text === undefined) return ["dist/status.json is missing; the build writes it"];
+  let status;
+  try {
+    status = JSON.parse(text);
+  } catch {
+    return ["dist/status.json is not JSON"];
+  }
+  const problems = [];
+  const keys = Object.keys(status ?? {}).sort();
+  if (JSON.stringify(keys) !== JSON.stringify(["builtAt", "sha"])) {
+    problems.push(`dist/status.json has fields ${keys.join(", ")}; expected builtAt and sha`);
+  } else if (status.sha !== null && !/^[0-9a-f]{40}$/.test(status.sha)) {
+    problems.push(`dist/status.json sha ${JSON.stringify(status.sha)} is not a full commit SHA`);
+  } else if (Number.isNaN(Date.parse(status.builtAt))) {
+    problems.push(`dist/status.json builtAt ${JSON.stringify(status.builtAt)} is not a time`);
+  }
+  return problems;
+}
+
 function gz(file) {
   return gzipSync(readFileSync(`dist/${file}`)).length;
+}
+
+function hasServerKey(text) {
+  return /ASSEMBLYAI_API_KEY|SENTRY_AUTH_TOKEN|CONVEX_DEPLOY_KEY|test-only-speech-key-marker/.test(
+    text,
+  );
 }
 
 function check() {
@@ -158,6 +192,18 @@ function check() {
   let bad = 0;
   const core = coreChunks(chunks);
   const coreBytes = core.reduce((sum, f) => sum + gz(f), 0);
+  const files = readdirSync("dist", { recursive: true, withFileTypes: true }).filter((f) =>
+    f.isFile(),
+  );
+  console.log(`server key scan: ${files.length} files in dist`);
+  if (!files.length) throw new Error("no files in dist");
+  for (const file of files) {
+    const path = `${file.parentPath}/${file.name}`;
+    if (hasServerKey(readFileSync(path, "utf8"))) {
+      console.error(`FAIL: server key name or test marker in ${path}`);
+      bad++;
+    }
+  }
   console.log(
     `core JS: ${(coreBytes / KB).toFixed(1)} KB gzip in ${core.length} chunk(s), budget 185 KB`,
   );
@@ -203,6 +249,13 @@ function check() {
     console.error(`FAIL: ${problem}`);
     bad++;
   }
+  const statusPath = "dist/status.json";
+  const statusText = existsSync(statusPath) ? readFileSync(statusPath, "utf8") : undefined;
+  if (statusText !== undefined) console.log(`status.json: ${statusText.trim()}`);
+  for (const problem of statusProblems(statusText)) {
+    console.error(`FAIL: ${problem}`);
+    bad++;
+  }
   return bad > 0 ? 1 : 0;
 }
 
@@ -241,6 +294,14 @@ function selftest() {
     machineChunks(chunks, coreChunks(chunks)),
     [],
   );
+  // TEST DATA only. CI builds with this marker in place of the server key.
+  expect(
+    "a speech key marker in the browser bundle fails",
+    hasServerKey('const k="test-only-speech-key-marker"'),
+    true,
+  );
+  expect("a server key reference fails", hasServerKey("process.env.ASSEMBLYAI_API_KEY"), true);
+  expect("a public DSN is allowed", hasServerKey("import.meta.env.VITE_SENTRY_DSN"), false);
   // A sound font record: the header length agrees with the size, and the
   // content is its own (the hash here stands in for a real sha256).
   const font = (file, bytes) => ({
@@ -325,7 +386,19 @@ function selftest() {
     ]),
     [],
   );
+  const sha = "3d3c42e5aac5ba805825da76410c181273ba90b1";
+  const at = "2026-12-16T07:00:00.000Z";
+  const status = (body) => statusProblems(JSON.stringify(body));
+  expect("a status with a release passes", status({ sha, builtAt: at }), []);
+  expect("a local status with no release passes", status({ sha: null, builtAt: at }), []);
+  expect("a missing status.json fails", statusProblems(undefined).length, 1);
+  expect("a status.json that is not JSON fails", statusProblems("{sha").length, 1);
+  expect("a short sha fails", status({ sha: sha.slice(0, 7), builtAt: at }).length, 1);
+  expect("an empty sha fails", status({ sha: "", builtAt: at }).length, 1);
+  expect("a missing sha fails", status({ builtAt: at }).length, 1);
+  expect("a builtAt that is not a time fails", status({ sha, builtAt: "soon" }).length, 1);
+  expect("an extra field fails", status({ sha, builtAt: at, branch: "main" }).length, 1);
   return ok;
 }
 
-process.exit(process.argv.includes("--selftest") ? selftest() : check());
+runCheck("check-bundle", process.argv.includes("--selftest") ? selftest : check);

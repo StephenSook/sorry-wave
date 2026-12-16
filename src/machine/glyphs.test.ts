@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { glyphs, timeAxis, monthSnap, dateZ, HEIGHT } from "./glyphs";
+import { glyphs, timeAxis, monthSnap, dateZ, dayStart, HEIGHT } from "./glyphs";
 
 // Synthetic test data in local metres.
 const corner = {
@@ -13,14 +13,14 @@ const record = {
   _id: "test",
   x: 3,
   y: -5,
-  occurredAt: Date.UTC(2020, 6, 2),
+  date: "2020-07-02",
   vehicles: [{ leg: "west", maneuver: "RIGHT" }],
   movementKey: "west:RIGHT",
 };
 
 it("maps elapsed UTC time to z, including leap day, and clamps both ends", () => {
   expect(dateZ(axis, axis.start - 100)).toBe(0);
-  expect(dateZ(axis, record.occurredAt)).toBeCloseTo(HEIGHT / 2);
+  expect(dateZ(axis, Date.UTC(2020, 6, 2))).toBeCloseTo(HEIGHT / 2);
   expect(dateZ(axis, axis.end + 100)).toBe(HEIGHT);
   expect(dateZ(timeAxis(corner, 0), Date.UTC(2020, 11, 31, 23, 59))).toBeCloseTo(HEIGHT);
 });
@@ -32,7 +32,7 @@ it("preserves the spot and uses only a matching placed vehicle", () => {
 });
 
 it.each([
-  ["Georgia", { ...record, source: "gdot" }],
+  ["Georgia (no vehicles, no movement)", { _id: "ga", x: 3, y: -5, date: "2020-07-02" }],
   ["no vehicles", { ...record, vehicles: undefined }],
   ["empty vehicles", { ...record, vehicles: [] }],
   ["no key", { ...record, movementKey: undefined }],
@@ -59,4 +59,17 @@ it("snaps to the nearer UTC month across a year boundary without leaving the axi
   expect(monthSnap(axis, Date.UTC(2020, 11, 30))).toBe(axis.end);
   expect(monthSnap(axis, Date.UTC(2020, 1, 5))).toBe(Date.UTC(2020, 1, 1));
   expect(monthSnap(axis, axis.start - 1)).toBe(axis.start);
+});
+
+it("reads the server's local day and refuses dates that are not real days", () => {
+  expect(dayStart("2020-07-02")).toBe(Date.UTC(2020, 6, 2));
+  expect(dayStart("2021-02-31")).toBeNull();
+  expect(dayStart("2021-2-3")).toBeNull();
+  expect(dayStart("2020-07-02T21:03:00Z")).toBeNull();
+});
+
+it("skips a record whose day cannot be read instead of drawing it at a wrong height", () => {
+  const rows = glyphs({ corner, records: [record, { ...record, _id: "bad", date: "bad" }] }, axis);
+  expect(rows.map((g) => g.id)).toEqual(["test"]);
+  expect(rows[0].occurredAt).toBe(Date.UTC(2020, 6, 2));
 });

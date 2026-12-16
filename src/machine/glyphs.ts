@@ -23,12 +23,22 @@ export function monthSnap(axis: Axis, time: number) {
   return time - lower < upper - time ? lower : upper;
 }
 
+// The server sends each record's local calendar day as "YYYY-MM-DD" and never a time of day.
+// The view places a record at the start of that day (UTC midnight of the same date).
+const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
+export function dayStart(date: string): number | null {
+  const m = DAY.exec(date);
+  if (!m) return null;
+  const ms = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  // Reject dates that roll over (a 31st of February becomes March 3).
+  return new Date(ms).toISOString().slice(0, 10) === date ? ms : null;
+}
+
 type Row = {
   _id: string;
-  source?: string;
   x: number;
   y: number;
-  occurredAt: number;
+  date: string;
   vehicles?: readonly { leg: string | null; maneuver: string }[];
   movementKey?: string;
 };
@@ -37,8 +47,9 @@ type Pile = {
   records: readonly Row[];
   rowsHidden?: boolean;
 };
-export type Glyph = Pick<Row, "x" | "y" | "occurredAt"> & {
+export type Glyph = Pick<Row, "x" | "y"> & {
   id: string;
+  occurredAt: number;
   z: number;
   kind: "dot" | "arrow";
   key?: string;
@@ -47,9 +58,22 @@ export type Glyph = Pick<Row, "x" | "y" | "occurredAt"> & {
 
 export function glyphs({ corner, records, rowsHidden }: Pile, axis: Axis): Glyph[] {
   if (rowsHidden) return [];
-  return records.map(({ _id, x, y, occurredAt, source, vehicles, movementKey: key }) => {
-    const point = { id: _id, x, y, occurredAt, z: dateZ(axis, occurredAt) };
-    if (corner.sourceKind === "arrows" && source !== "gdot" && key) {
+  const out: Glyph[] = [];
+  for (const { _id, x, y, date, vehicles, movementKey: key } of records) {
+    const occurredAt = dayStart(date);
+    // A record without a readable day has no place on the time axis, so it is not drawn.
+    if (occurredAt === null) continue;
+    out.push(glyph({ id: _id, x, y, occurredAt, z: dateZ(axis, occurredAt) }, vehicles, key));
+  }
+  return out;
+
+  function glyph(
+    point: Omit<Glyph, "kind">,
+    vehicles: Row["vehicles"],
+    key: string | undefined,
+  ): Glyph {
+    // Georgia rows carry no vehicles and no movement, so they always stay dots.
+    if (corner.sourceKind === "arrows" && key) {
       const vehicle = vehicles?.find(
         (v) =>
           v.leg &&
@@ -60,5 +84,5 @@ export function glyphs({ corner, records, rowsHidden }: Pile, axis: Axis): Glyph
       if (leg) return { ...point, kind: "arrow", key, bearing: leg.bearingDeg };
     }
     return { ...point, kind: "dot" };
-  });
+  }
 }

@@ -1,6 +1,10 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
+import { ALLOWED } from "../src/telemetry";
+
+export const timingName = v.union(...ALLOWED.timings.map((name) => v.literal(name)));
+
 // Shared validators. The corner functions reuse them for their argument and return types, so
 // a shape changes in one place.
 
@@ -58,7 +62,21 @@ export const accountStatus = v.union(
   v.literal("scrubbed"),
   v.literal("published"),
   v.literal("removed"),
+  /** Saved over a shared flood cap (see convex/limits.ts): never published, never counted. */
+  v.literal("held"),
 );
+
+/**
+ * The key list a snapshot is bound to at seed:upsertCorner: its record count and the sha256 of
+ * its sorted sourceKeys (keyListText in data/record-checks.mjs). seed:finishRecords refuses any
+ * other key list, so a re-run that sends fewer keys cannot hide records. Optional only so that
+ * corners stored before the binding existed still validate: finishRecords refuses a snapshot
+ * without one, and the next full seed binds it.
+ */
+const snapshotKeyList = {
+  rowCount: v.optional(v.number()),
+  keysSha256: v.optional(v.string()),
+};
 
 export const cornerFields = {
   slug: v.string(),
@@ -71,11 +89,14 @@ export const cornerFields = {
   eraNotes: v.optional(v.string()),
   /** The sha256 in the snapshot manifest the records were seeded from. */
   snapshotSha256: v.string(),
+  /** Older seeds kept this only while the snapshot was pending. */
+  retrievedAt: v.optional(v.string()),
   windowStart: v.string(),
   windowEnd: v.string(),
   attribution: v.array(v.string()),
   /** True for the one corner the judge door opens on. */
   judgeDoor: v.boolean(),
+  ...snapshotKeyList,
   /**
    * A newer snapshot being seeded. Its records arrive hidden, and seed:finishRecords moves
    * these fields into the ones above only after every batch is written.
@@ -88,8 +109,18 @@ export const cornerFields = {
       snapshotSha256: v.string(),
       windowStart: v.string(),
       windowEnd: v.string(),
+      /** The manifest's retrieved_at, which dates the Georgia credit in `attribution`. */
+      retrievedAt: v.string(),
+      ...snapshotKeyList,
     }),
   ),
+  /**
+   * True from a corner's first seed:upsertCorner until its first seed:finishRecords. The public
+   * queries (convex/corners.ts) treat such a corner as unknown, so a first seed that stops
+   * partway never shows an empty corner. Only `true` hides a corner: corners stored before this
+   * field existed lack it and stay shown.
+   */
+  staging: v.optional(v.literal(true)),
 };
 
 /** The values a snapshot sets on a crash record. */
@@ -123,6 +154,14 @@ export const recordFields = {
   staged: v.optional(v.object({ snapshotSha256: v.string(), ...recordValueFields })),
 };
 
+/** What an account's arrow landed on: crashes (or neighbours) that moved the same way, or none. */
+export const stamp = v.union(v.literal("MATCH"), v.literal("FIRST_HERE"));
+/**
+ * What a match count counts: crash records on file (a corner drawn with arrows), or earlier
+ * accounts in the same pile (a corner drawn with dots, whose records carry no movement).
+ */
+export const matchBasis = v.union(v.literal("records"), v.literal("neighbours"));
+
 export const roomLive = v.object({
   words: v.string(),
   fromLeg: v.optional(v.string()),
@@ -130,9 +169,37 @@ export const roomLive = v.object({
   progress: v.number(),
   engine,
   updatedAt: v.number(),
+  /**
+   * A counter, raised each time pushPartial arms rooms.clearQuietWords (words going from none
+   * to some) and kept by every other write. A clear job holding an older value ends at once, so
+   * a room has one clear chain however often its sessions stop and start. Never public.
+   */
+  clearGen: v.optional(v.number()),
+  /** Set by accounts.add when an account lands, for every screen on the room. Words are "". */
+  landed: v.optional(
+    v.object({
+      accountId: v.id("accounts"),
+      matchCount: v.number(),
+      stamp,
+      basis: matchBasis,
+      /** Saved but not counted yet: a shared flood cap was full (see convex/limits.ts). */
+      held: v.boolean(),
+    }),
+  ),
+  /** Set by rooms.watchdog when a voice session closed with no final turn. Words are "". */
+  /**
+   * Why the session stopped, words cleared: NO_FINAL_TURN (rooms.watchdog), or STOPPED or
+   * CANCELLED (the person, through rooms.stop).
+   */
+  ended: v.optional(
+    v.union(v.literal("NO_FINAL_TURN"), v.literal("STOPPED"), v.literal("CANCELLED")),
+  ),
 });
 
 export default defineSchema({
+  timings: defineTable({ name: timingName, samples: v.array(v.number()) }).index("by_name", [
+    "name",
+  ]),
   healthChecks: defineTable({
     checkedAt: v.number(),
     source: v.string(),
@@ -171,8 +238,24 @@ export default defineSchema({
     wordsKept: v.optional(v.string()),
     parseVersion: v.number(),
     kernelHash: v.string(),
+    /**
+     * Set only when the leg or turn the client claimed (sent with accounts.add, or else on
+     * the room by rooms.pushPartial) differs from the server's own reading of the text,
+     * which is what the account stores. Never returned.
+     */
+    claimMismatch: v.optional(
+      v.object({ fromLeg: v.optional(v.string()), movement: v.optional(turnClass) }),
+    ),
   })
     .index("by_corner_pile_leg_movement", ["cornerId", "pile", "fromLeg", "movement"])
+    // Counts and lists read published rows only, so held and removed rows are never read.
+    .index("by_corner_pile_status_leg_movement", [
+      "cornerId",
+      "pile",
+      "status",
+      "fromLeg",
+      "movement",
+    ])
     .index("by_room", ["roomId"])
     .index("by_corner_room", ["cornerId", "roomId"]),
 
@@ -182,5 +265,5 @@ export default defineSchema({
     storeWords: v.boolean(),
     trainingDisclosed: v.boolean(),
     version: v.number(),
-  }),
+  }).index("by_account", ["accountId"]),
 });

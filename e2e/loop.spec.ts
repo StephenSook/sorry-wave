@@ -1,0 +1,203 @@
+import { expect, test, type Page } from "@playwright/test";
+import { openCorner, save, TEXT, typeAndDraw, WEST_ON_ROOSEVELT } from "./loop-page";
+
+// The loop on the corner page: a refused microphone, and the timing of a land. These save in
+// a public room off the public corner, or in a judge room, so they never move the public
+// count that e2e/two-tabs.spec.ts watches. The words typed are TEST DATA.
+
+interface Motion {
+  name: string;
+  startedAt: number;
+  endedAt: number | null;
+}
+interface Frame {
+  start: number;
+  duration: number;
+}
+
+const LOOP_MOTIONS = ["arrow.follow", "arrow.land", "pile.light"];
+
+test("Tap it retries a failed geometry download on the same page", async ({ page }) => {
+  let loads = 0;
+  await page.route(/\.wasm(?:\?|$)/, async (route) => {
+    if (route.request().resourceType() === "fetch" && ++loads === 1) {
+      await route.fulfill({ status: 503, body: "" });
+    } else await route.continue();
+  });
+  await page.goto("/c/chi-halsted-roosevelt?nointro");
+  await expect.poll(() => loads).toBe(1);
+  await expect(page.getByTestId("loop")).toHaveAttribute("data-ready", "false");
+  await page.getByRole("button", { name: "Tap it" }).click();
+  await expect(page.getByRole("button", { name: WEST_ON_ROOSEVELT })).toBeVisible();
+  expect(loads).toBe(2);
+});
+
+test("removing a correction blocks Save until Undo", async ({ page }) => {
+  await openCorner(page, "&judge");
+  await typeAndDraw(page, "A car turning left almost hit me, sorry, my right");
+  await page.getByRole("button", { name: WEST_ON_ROOSEVELT }).click();
+  const button = page.getByRole("button", { name: "Save", exact: true });
+  await expect(button).toBeEnabled();
+  await page.getByRole("button", { name: "Remove right" }).click();
+  await expect(button).toBeDisabled();
+  await expect(page.getByText("These words no longer match the arrow.")).toBeVisible();
+  await page.getByRole("button", { name: /Undo/ }).click();
+  await expect(button).toBeEnabled();
+});
+
+async function motions(page: Page): Promise<Motion[]> {
+  return page.evaluate(() => {
+    const probe = (window as unknown as { __corner?: { motion: Motion[] } }).__corner;
+    return probe?.motion.map((m) => ({ ...m })) ?? [];
+  });
+}
+
+/** Lands the test sentence in a judge room, which never touches the public count. */
+async function landInJudgeRoom(page: Page): Promise<void> {
+  await openCorner(page, "&judge");
+  await typeAndDraw(page, TEXT);
+  await page.getByRole("button", { name: WEST_ON_ROOSEVELT }).click();
+  await save(page, true);
+  await expect(page.getByTestId("voice-arrow")).toHaveAttribute("data-look", "landed");
+}
+
+/** Milliseconds from the bb:arrow-land mark to the bb:pile-lit mark (the first changed frame). */
+async function landToLit(page: Page): Promise<number> {
+  await expect
+    .poll(() => page.evaluate(() => performance.getEntriesByName("bb:pile-lit").length))
+    .toBe(1);
+  return page.evaluate(() => {
+    const [land] = performance.getEntriesByName("bb:arrow-land");
+    const [lit] = performance.getEntriesByName("bb:pile-lit");
+    return lit!.startTime - land!.startTime;
+  });
+}
+
+test("mic denied: MIC BLOCKED shows, the typed path still lands, nothing goes to AssemblyAI", async ({
+  page,
+  context,
+}) => {
+  const partner: string[] = [];
+  await context.route(/assemblyai\.com/, async (route) => {
+    partner.push(route.request().url());
+    await route.abort();
+  });
+  page.on("websocket", (ws) => {
+    if (/assemblyai/.test(ws.url())) partner.push(ws.url());
+  });
+  // Refuse the microphone the way a browser does when the person says no.
+  await page.addInitScript(() => {
+    const refuse = () => Promise.reject(new DOMException("Permission denied", "NotAllowedError"));
+    Object.defineProperty(navigator.mediaDevices, "getUserMedia", { value: refuse });
+  });
+
+  await openCorner(page);
+  await page.getByRole("button", { name: "Tell what happened" }).click();
+  await expect(page.getByText("Mic blocked")).toBeVisible();
+
+  await typeAndDraw(page, TEXT);
+  await page.getByRole("button", { name: WEST_ON_ROOSEVELT }).click();
+  await save(page, false);
+  const arrow = page.getByTestId("voice-arrow");
+  await expect(arrow).toHaveAttribute("data-look", "landed");
+  await expect(arrow).toHaveAttribute("data-engine", "typed");
+  await expect(page.getByText("Mic blocked")).toHaveCount(0);
+  await expect(page.getByText(/^Same way as \d+ on file$/)).toBeVisible();
+  expect(partner).toEqual([]);
+
+  await page.getByRole("button", { name: "Tell what happened" }).click();
+  await expect(page.getByText("Mic blocked")).toBeVisible();
+  await page.getByRole("button", { name: "Tap it" }).click();
+  await page.getByRole("button", { name: WEST_ON_ROOSEVELT }).click();
+  await page.getByRole("button", { name: "Left", exact: true }).click();
+  await save(page, false);
+  await expect(arrow).toHaveAttribute("data-look", "landed");
+  await expect(arrow).toHaveAttribute("data-engine", "tap");
+  await expect(page.getByText("Mic blocked")).toHaveCount(0);
+  await expect(page.getByText(/^Same way as \d+ on file$/)).toBeVisible();
+  expect(partner).toEqual([]);
+});
+
+test("the pile lights within 100 ms of the land, with no long frame during the loop motions", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const frames: { start: number; duration: number }[] = [];
+    (window as unknown as { __loaf: typeof frames }).__loaf = frames;
+    if (PerformanceObserver.supportedEntryTypes.includes("long-animation-frame")) {
+      new PerformanceObserver((list) => {
+        for (const e of list.getEntries())
+          frames.push({ start: e.startTime, duration: e.duration });
+      }).observe({ type: "long-animation-frame", buffered: true });
+    }
+  });
+  await landInJudgeRoom(page);
+
+  const gap = await landToLit(page);
+  test.info().annotations.push({ type: "land-to-lit-ms", description: gap.toFixed(1) });
+  expect(gap).toBeGreaterThanOrEqual(0);
+  expect(gap).toBeLessThanOrEqual(100);
+  await expect(page.getByTestId("record-layer")).toHaveAttribute("data-lit", /^[1-9]\d*$/);
+
+  // Every loop motion ran and ended.
+  await expect
+    .poll(async () => {
+      const list = await motions(page);
+      return LOOP_MOTIONS.filter((name) => list.some((m) => m.name === name && m.endedAt !== null))
+        .length;
+    })
+    .toBe(LOOP_MOTIONS.length);
+  const ran = (await motions(page)).filter((m) => LOOP_MOTIONS.includes(m.name));
+
+  const supported = await page.evaluate(() =>
+    PerformanceObserver.supportedEntryTypes.includes("long-animation-frame"),
+  );
+  expect(supported, "this browser reports long animation frames").toBe(true);
+  const frames = await page.evaluate(
+    () => (window as unknown as { __loaf: { start: number; duration: number }[] }).__loaf,
+  );
+  const long = frames.filter(
+    (f: Frame) =>
+      f.duration > 50 &&
+      ran.some((m) => f.start < (m.endedAt ?? Infinity) && f.start + f.duration > m.startedAt),
+  );
+  test.info().annotations.push({
+    type: "long-frames",
+    description: `${frames.length} long animation frames seen, ${long.length} over 50 ms in the loop motions`,
+  });
+  expect(long).toEqual([]);
+
+  // Not vacuous: a frame made long on purpose, after the loop, shows up in the same observer.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => {
+          const end = performance.now() + 80;
+          while (performance.now() < end) {
+            // Busy on purpose.
+          }
+          resolve();
+        }),
+      ),
+  );
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        (window as unknown as { __loaf: Frame[] }).__loaf.some((f) => f.duration > 50),
+      ),
+    )
+    .toBe(true);
+});
+
+test("reduced motion: the arrow lands with a fade and the pile still lights within 100 ms", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await landInJudgeRoom(page);
+  const gap = await landToLit(page);
+  test.info().annotations.push({ type: "land-to-lit-ms", description: gap.toFixed(1) });
+  expect(gap).toBeGreaterThanOrEqual(0);
+  expect(gap).toBeLessThanOrEqual(100);
+  // No ring pulse under reduced motion: the ring stays clear.
+  await expect(page.getByTestId("land-ring")).toHaveCSS("opacity", "0");
+});

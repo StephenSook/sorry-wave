@@ -15,7 +15,7 @@ export function StoriesPage({ corner }: { corner: CornerSlug }) {
         <PageHeading>Stories</PageHeading>
       </div>
       <CornerNav corner={corner} current="stories" />
-      <Pending label="Neighbours' stories" className="min-h-64" />
+      <Pending label="Neighbors' stories" className="min-h-64" />
     </Page>
   );
 }

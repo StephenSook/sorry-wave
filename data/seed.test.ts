@@ -11,6 +11,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -180,6 +181,9 @@ describe("scripts/seed.mjs", () => {
       const calls = fake.calls().filter((c) => c.args.slug === slug);
       expect(calls.map((c) => c.fn)).toEqual(["seed:upsertCorner"]);
       expect(calls[0].args.createOnly).toBe(true);
+      // No records were read, so no key list is bound.
+      expect(calls[0].args).not.toHaveProperty("rowCount");
+      expect(calls[0].args).not.toHaveProperty("keysSha256");
       expect(r.out).toContain(`${slug}: corner left as it is; records skipped (no private file)`);
     }
     // Corners with their records are staged as usual.
@@ -235,6 +239,57 @@ describe("scripts/seed.mjs", () => {
     );
   });
 
+  it("refuses a data folder missing a corner file before anything is sent", () => {
+    const data = copyOfData();
+    rmSync(join(data, "corners", "nyc-atlantic-flatbush.json"));
+    const fake = fakeConvex();
+    const r = runSeed(["--data-dir", data, "--private-dir", tmp()], fake.env);
+    expect(r.status, r.out).toBe(1);
+    expect(r.out).toContain("nyc-atlantic-flatbush: no corner file at ");
+    expect(fake.calls()).toEqual([]);
+  });
+
+  it("refuses two corner files that share a sourceKey of one source, before anything is sent", () => {
+    // SYNTHETIC: both Georgia files hold the rows keyed synthetic-ga-2 and synthetic-ga-3.
+    const { priv, data } = syntheticGeorgia("ga-chastain-frey", [
+      syntheticRow(1),
+      syntheticRow(2),
+      syntheticRow(3),
+    ]);
+    const other = [syntheticRow(2), syntheticRow(3), syntheticRow(4)];
+    const bytes = JSON.stringify(other);
+    mkdirSync(join(priv, "baked", "ga-frey-skipspann"), { recursive: true });
+    writeFileSync(join(priv, "baked", "ga-frey-skipspann", "records.json"), bytes);
+    const file = join(data, "snapshots", "ga-frey-skipspann", "manifest.json");
+    const m = JSON.parse(readFileSync(file, "utf8"));
+    const sha256 = createHash("sha256").update(bytes).digest("hex");
+    writeFileSync(file, JSON.stringify({ ...m, sha256, row_count: other.length }));
+    const fake = fakeConvex();
+    for (const extra of [[], ["--dry-run"]]) {
+      const r = runSeed([...extra, "--data-dir", data, "--private-dir", priv], fake.env);
+      expect(r.status, r.out).toBe(1);
+      expect(r.out).toContain(
+        "ga-chastain-frey and ga-frey-skipspann share 2 gdot sourceKey(s); refusing to seed",
+      );
+      expect(r.out).not.toContain("dry run: nothing was sent to Convex");
+    }
+    expect(fake.calls()).toEqual([]);
+  });
+
+  it("refuses corner metadata seed:upsertCorner would refuse, even in a dry run", () => {
+    const data = copyOfData();
+    const file = join(data, "snapshots", "chi-halsted-roosevelt", "manifest.json");
+    const m = JSON.parse(readFileSync(file, "utf8"));
+    // SYNTHETIC: a window that ends the day before it starts.
+    writeFileSync(file, JSON.stringify({ ...m, window_end: "2015-08-28" }));
+    const r = runSeed(["--dry-run", "--data-dir", data, "--private-dir", tmp()]);
+    expect(r.status, r.out).toBe(1);
+    expect(r.out).toContain(
+      "chi-halsted-roosevelt: windowStart is after windowEnd; refusing to seed",
+    );
+    expect(r.out).not.toContain("dry run: nothing was sent to Convex");
+  });
+
   it("refuses to run while CONVEX_DEPLOY_KEY is set", () => {
     const r = runSeed(["--private-dir", tmp()], { CONVEX_DEPLOY_KEY: "prod:not-a-real-key" });
     expect(r.status).toBe(1);
@@ -272,7 +327,10 @@ describe("scripts/seed.mjs", () => {
   // Every row is checked with the same rules seed:upsertRecords applies, before the first call,
   // so a bad row can no longer stop a seed after earlier batches were written.
   it.each([
-    ["has vehicles, but this is a dots corner", { vehicles: [{ leg: null, maneuver: "LEFT" }] }],
+    [
+      "carries a vehicle or a movementKey, but Georgia (gdot) rows never have a movement",
+      { vehicles: [{ leg: null, maneuver: "LEFT" }] },
+    ],
     ["has a bad date", { date: "15 Jan 2025" }],
     ["has a bad position", { x: null }],
   ])("refuses a row that %s before anything is sent", (reason, change) => {

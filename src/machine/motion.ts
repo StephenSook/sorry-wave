@@ -1,22 +1,18 @@
 import { gsap } from "gsap";
+import { motionEnd, motionStart } from "../motion/probe";
 
 export function mark(name: string) {
   performance.mark(name);
 }
 
+// Every named motion goes into the page's one probe (window.__corner.motion), the same list
+// the 2D corner uses, so the live tests read 2D and 3D motions in one place.
 export function motion(name: string) {
-  const start = performance.now();
+  const entry = motionStart(name);
   mark(name + ":start");
-  const host = window as Window & {
-    __corner?: { motion?: { name: string; start: number; end: number; duration: number }[] };
-  };
-  const registry = ((host.__corner ??= {}).motion ??= []);
-  const entry = { name, start, end: 0, duration: 0 };
-  if (Array.isArray(registry)) registry.push(entry);
   return () => {
-    if (entry.end) return;
-    entry.end = performance.now();
-    entry.duration = entry.end - start;
+    if (entry.endedAt !== null) return;
+    motionEnd(entry);
     mark(name + ":end");
   };
 }

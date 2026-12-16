@@ -64,7 +64,7 @@ describe("routes", () => {
     ["/c/ga-chastain-frey", "Chastain Rd x Frey Rd"],
     ["/c/nyc-atlantic-flatbush", "Atlantic Ave x Flatbush Ave"],
     ["/c/chi-halsted-roosevelt", "Halsted St x Roosevelt Rd"],
-    ["/c/nyc-atlantic-flatbush/r/room-1", "Room"],
+    ["/c/nyc-atlantic-flatbush/r/room-1", "Atlantic Ave x Flatbush Ave"],
     ["/c/chi-halsted-roosevelt/stories", "Stories"],
     ["/proof", "Proof"],
     ["/about", "About"],
@@ -109,10 +109,10 @@ describe("routes", () => {
     }
   });
 
-  it("shows the room code from the address", () => {
+  it("keeps the room code out of the page", () => {
     at("/c/ga-chastain-frey/r/Ab3_x-9");
     render(<UnconfiguredApp />);
-    expect(screen.getByTestId("room-code")).toHaveTextContent("Ab3_x-9");
+    expect(screen.getByRole("main")).not.toHaveTextContent(/Ab3_x-9|room code/i);
   });
 
   it("keeps the backend status on the home page only", () => {
@@ -136,11 +136,10 @@ describe("routes", () => {
   });
 
   it("shows no digits on a placeholder page", () => {
-    // A placeholder never shows a count. The room page is left out: it shows
-    // the room code from the address, which may hold digits.
     for (const path of [
       "/",
       "/c/ga-chastain-frey",
+      "/c/ga-chastain-frey/r/room-1",
       "/c/ga-chastain-frey/stories",
       "/proof",
       "/about",

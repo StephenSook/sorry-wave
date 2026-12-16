@@ -29,17 +29,23 @@ secret_re='sk_(test|live)_[A-Za-z0-9]{16,}|sntry[su]_[A-Za-z0-9_=+/]{20,}|(prod|
 check_repo() {
   local root="$1"
   local failures=0
-  local count=0
+  local count=0 has_src=0
   local files=()
 
   while IFS= read -r -d '' f; do
     [ -f "$root/$f" ] || continue
     files+=("$f")
+    if [[ "$f" == src/* ]]; then has_src=1; fi
   done < <(git -C "$root" ls-files -z --cached --others --exclude-standard -- . ":(exclude)$SELF")
   count=${#files[@]}
 
   if [ "$count" -lt "$MIN_FILES" ]; then
     echo "FAIL: walked $count files, fewer than the floor of $MIN_FILES." >&2
+    return 1
+  fi
+
+  if [ "$has_src" -eq 0 ]; then
+    echo "FAIL: no source files under src/." >&2
     return 1
   fi
 
@@ -97,6 +103,9 @@ selftest() {
   }
 
   expect 0 "clean tree passes"
+  mv "$tmp/src" "$tmp/other"
+  expect 1 "missing src fails above the file floor"
+  mv "$tmp/other" "$tmp/src"
 
   echo "notes" > "$tmp/RIVAL-GATES.md"
   expect 1 "planted RIVAL-GATES.md fails"

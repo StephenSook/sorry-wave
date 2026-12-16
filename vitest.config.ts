@@ -57,7 +57,14 @@ export default defineConfig({
       {
         test: {
           name: "data",
-          include: ["data/**/*.test.ts"],
+          include: ["data/**/*.test.{ts,mjs}"],
+          environment: "node",
+        },
+      },
+      {
+        test: {
+          name: "config",
+          include: ["vite.config.test.ts"],
           environment: "node",
         },
       },

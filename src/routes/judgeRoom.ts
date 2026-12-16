@@ -1,0 +1,65 @@
+import { useLayoutEffect, useSyncExternalStore } from "react";
+import { isCornerSlug, type CornerSlug } from "./corners";
+import { getLocation, navigate } from "./history";
+
+// A tab can enter at any page. Once it visits a corner, keep its return link too.
+const KEY = "sw:judge";
+const listeners = new Set<() => void>();
+let unsaved: string | null | undefined;
+
+function saved() {
+  if (unsaved !== undefined) return unsaved;
+  try {
+    return window.sessionStorage.getItem(KEY);
+  } catch {
+    return null;
+  }
+}
+
+function remember(value: string | null) {
+  try {
+    if (value === null) window.sessionStorage.removeItem(KEY);
+    else window.sessionStorage.setItem(KEY, value);
+    unsaved = undefined;
+  } catch {
+    // The current visit still works when the browser blocks storage.
+    unsaved = value;
+  }
+}
+
+function active() {
+  return new URLSearchParams(window.location.search).has("judge") || saved() !== null;
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+export function useJudgeRoom(corner: CornerSlug | null) {
+  const judge = useSyncExternalStore(subscribe, active);
+  const previous = saved();
+  useLayoutEffect(() => {
+    if (judge && (previous === null || (corner && corner !== previous))) remember(corner ?? "");
+  }, [judge, corner, previous]);
+  return { judge, lastCorner: previous && isCornerSlug(previous) ? previous : null };
+}
+
+/** Paths are built without queries. Put the flag before any section anchor. */
+export function judgePath(path: string) {
+  return active() ? path.replace(/#|$/, "?judge$&") : path;
+}
+
+export function leaveJudgeRoom() {
+  remember(null);
+  const params = new URLSearchParams(window.location.search);
+  if (params.has("judge")) {
+    params.delete("judge");
+    const path = getLocation().split(/[?#]/)[0];
+    navigate(path + (params.size ? "?" + params : "") + window.location.hash, { replace: true });
+  }
+  // On a plain URL the address stays the same, so the router alone cannot notify the page.
+  for (const listener of listeners) listener();
+}

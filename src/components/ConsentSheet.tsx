@@ -1,0 +1,206 @@
+import { useId, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { parseFinal, type Movement } from "../../convex/parse/grammar";
+import type { CornerLexicon } from "../../convex/parse/lexicon";
+import { scrub } from "../../convex/parse/scrub";
+import { CONSENT_VERSION, type Consent } from "./consent";
+import { HeardKept } from "./HeardKept";
+
+export interface ConsentSheetProps {
+  /** The exact text the account was parsed from. */
+  heard: string;
+  corner: CornerLexicon;
+  matchesArrow: (reading: Movement) => boolean;
+  /** Advances only when the server refuses a save of this draft. */
+  attempt?: number;
+  /**
+   * The person pressed Save. `kept` is the exact text to save: the scrub's result less any
+   * word they removed. This is the only way anything leaves the sheet.
+   */
+  onConfirm: (kept: string, consent: Consent) => void;
+  /** The person chose not to save. */
+  onCancel?: () => void;
+}
+
+interface Draft {
+  attempt: number;
+  heard: string;
+  /** Indexes of removed words, in the order they were removed. */
+  gone: number[];
+  publicCorner: boolean;
+  saved: boolean;
+}
+
+function fresh(heard: string, attempt: number): Draft {
+  return { heard, attempt, gone: [], publicCorner: false, saved: false };
+}
+
+/** True when the words read as a movement that gives the confirmed arrow. */
+function agrees(
+  words: string,
+  corner: CornerLexicon,
+  matchesArrow: (reading: Movement) => boolean,
+): boolean {
+  const reading = parseFinal(words, corner);
+  return reading.kind === "movement" && matchesArrow(reading);
+}
+
+/**
+ * Shows the words as they will be saved, after names and other details are scrubbed out,
+ * and lets the person tap any word to remove it before they save. Nothing is stored here:
+ * the sheet calls onConfirm once, when Save is pressed, and nothing else.
+ */
+export function ConsentSheet({
+  heard,
+  corner,
+  matchesArrow,
+  attempt = 0,
+  onConfirm,
+  onCancel,
+}: ConsentSheetProps) {
+  const [draft, setDraft] = useState(() => fresh(heard, attempt));
+  // The draft already confirmed, so a second press before the re-render cannot save twice.
+  const confirmed = useRef<Draft | null>(null);
+  const wordList = useRef<HTMLDivElement>(null);
+  const undo = useRef<HTMLButtonElement>(null);
+  const titleId = useId();
+
+  // New words to check: start over, with nothing removed and nothing saved.
+  if (draft.heard !== heard) setDraft(fresh(heard, attempt));
+  else if (draft.attempt !== attempt) setDraft({ ...draft, attempt, saved: false });
+
+  // The scrub and the parses below run once per telling and per removal, not on every
+  // render: they are the heaviest work on the page while the arrow starts to move.
+  const { kept: scrubbed, removed } = useMemo(() => scrub(heard, { corner }), [heard, corner]);
+  const tokens = scrubbed === "" ? [] : scrubbed.split(" ");
+  const shown = tokens
+    .map((word, index) => ({ word, index }))
+    .filter(({ index }) => !draft.gone.includes(index));
+  const text = shown.map(({ word }) => word).join(" ");
+
+  // The kept words must still give the confirmed arrow. When the scrub alone already took
+  // the words that say it (a verb read as a name), the person removed nothing that could
+  // matter, so Save is not held back.
+  const scrubbedAgrees = useMemo(
+    () => agrees(scrubbed, corner, matchesArrow),
+    [scrubbed, corner, matchesArrow],
+  );
+  const keepsMovement = !scrubbedAgrees || agrees(text, corner, matchesArrow);
+  const canSave = !draft.saved && shown.length > 0 && keepsMovement;
+  const lastGone = draft.gone.length > 0 ? tokens[draft.gone[draft.gone.length - 1]] : undefined;
+
+  const remove = (index: number, position: number) => {
+    flushSync(() => setDraft((d) => (d.saved ? d : { ...d, gone: [...d.gone, index] })));
+    // The pressed word is gone: keep focus in the list, on the word that took its place.
+    const buttons = wordList.current?.querySelectorAll("button");
+    const next =
+      buttons && buttons.length > 0 ? buttons[Math.min(position, buttons.length - 1)] : null;
+    (next ?? undo.current)?.focus();
+  };
+
+  const putBack = () => setDraft((d) => (d.saved ? d : { ...d, gone: d.gone.slice(0, -1) }));
+
+  const save = () => {
+    if (!canSave || confirmed.current === draft) return;
+    confirmed.current = draft;
+    setDraft((d) => ({ ...d, saved: true }));
+    onConfirm(text, {
+      publicCorner: draft.publicCorner,
+      storeWords: true,
+      trainingDisclosed: false,
+      version: CONSENT_VERSION,
+    });
+  };
+
+  return (
+    <section
+      aria-labelledby={titleId}
+      className="flex flex-col gap-5 border border-line bg-panel p-5"
+    >
+      <h2 id={titleId} className="font-display text-title text-ink">
+        Check your words
+      </h2>
+      <p className="text-body text-ink-body">
+        Names are removed automatically, as best we can. You have the final say: tap any word to
+        remove it.
+      </p>
+
+      <HeardKept
+        heard={heard}
+        removed={removed}
+        kept={
+          <div ref={wordList} className="flex flex-wrap items-center text-body text-ink">
+            {shown.map(({ word, index }, position) => (
+              <span key={index} className="contents">
+                {position > 0 && " "}
+                <button
+                  type="button"
+                  aria-label={`Remove ${word}`}
+                  disabled={draft.saved}
+                  onClick={() => remove(index, position)}
+                  className="inline-flex min-h-11 cursor-pointer items-center px-1 decoration-fail decoration-2 hover:line-through disabled:cursor-default disabled:hover:no-underline"
+                >
+                  {word}
+                </button>
+              </span>
+            ))}
+          </div>
+        }
+      />
+
+      <div className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-2">
+        {lastGone !== undefined && !draft.saved && (
+          <button
+            ref={undo}
+            type="button"
+            onClick={putBack}
+            className="inline-flex min-h-11 cursor-pointer items-center font-display text-button text-ink-body uppercase hover:text-ink"
+          >
+            Undo: put back {lastGone}
+          </button>
+        )}
+        {!keepsMovement && (
+          <p role="status" className="text-body text-ink-body">
+            These words no longer match the arrow.
+          </p>
+        )}
+      </div>
+
+      <label className="flex min-h-11 cursor-pointer items-center gap-3 text-body text-ink">
+        <input
+          type="checkbox"
+          checked={draft.publicCorner}
+          disabled={draft.saved}
+          onChange={(event) => {
+            const publicCorner = event.target.checked;
+            setDraft((d) => ({ ...d, publicCorner }));
+          }}
+          className="size-5 accent-accent"
+        />
+        Show it on the public corner
+      </label>
+
+      <p className="text-body text-ink-dim">No raw audio is stored by us.</p>
+
+      <div className="flex flex-wrap items-center gap-4">
+        <button
+          type="button"
+          onClick={save}
+          disabled={!canSave}
+          className="inline-flex min-h-12 cursor-pointer items-center bg-accent px-6 font-display text-button text-on-accent uppercase disabled:cursor-not-allowed disabled:bg-line disabled:text-ink-dim"
+        >
+          Save
+        </button>
+        {onCancel && !draft.saved && (
+          <button
+            type="button"
+            onClick={onCancel}
+            className="inline-flex min-h-11 cursor-pointer items-center px-2 font-display text-button text-ink-body uppercase hover:text-ink"
+          >
+            Don't save
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}

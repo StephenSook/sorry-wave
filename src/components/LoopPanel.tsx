@@ -1,0 +1,611 @@
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { createPortal } from "react-dom";
+import { cornerLexicon } from "../../convex/parse/corners";
+import {
+  parseFinal,
+  parsePartial,
+  type Maneuver,
+  type Movement,
+  type PartialParse,
+} from "../../convex/parse/grammar";
+import { keytermsFor } from "../../convex/parse/keyterms";
+import type { Word } from "../../convex/parse/lexicon";
+import {
+  followPartial,
+  legSide,
+  legStreet,
+  moveFor,
+  movesOf,
+  placeWords,
+  tapSentence,
+  wordSegments,
+  type ArrowEngine,
+  type Segment,
+} from "../corner/arrow";
+import { countSameMovements, type MovementRecord } from "../kernel/movements";
+import type { PlacedMove } from "../kernel/place";
+import { useKernelLoader } from "../kernel/useKernel";
+import { useLandSignal } from "../corner/useLandSignal";
+import type { RoomKind } from "../room/device";
+import type { PartialPush } from "../room/pusher";
+import { refusalCode, useRoomClient } from "../room/useRoomClient";
+import type { CornerSlug } from "../routes/corners";
+import { paths } from "../routes/match";
+import { hasReplay, loadReplay, play } from "../speech/replay";
+import type { Consent } from "./consent";
+import { ConsentSheet } from "./ConsentSheet";
+import type { CornerPile, StageLight } from "./CornerStage";
+import { LegPicker } from "./LegPicker";
+import { textOf } from "./talk";
+import { TalkControl, type ServerStamp, type TalkHandle } from "./TalkControl";
+import { VoiceArrow, type ArrowLook } from "./VoiceArrow";
+
+/** One account as told: how, the exact words, and the grammar's reading of them. */
+interface Told {
+  engine: ArrowEngine;
+  heard: string;
+  movement: Movement;
+}
+
+type Step =
+  | { kind: "idle" }
+  | {
+      kind: "live";
+      engine: "voice" | "replay";
+      moves: PlacedMove[];
+      look: ArrowLook;
+      segments: Map<number, Segment>;
+    }
+  | { kind: "pick"; told: Told; options: PlacedMove[] }
+  | { kind: "tap-leg" }
+  | { kind: "tap-turn"; fromLeg: string }
+  | { kind: "confirm"; told: Told; move: PlacedMove; attempt: number; error?: string }
+  | { kind: "saving"; told: Told; move: PlacedMove; attempt: number }
+  | {
+      kind: "landed";
+      engine: ArrowEngine;
+      move: PlacedMove;
+      movement: Maneuver;
+      stamp?: ServerStamp;
+      id: string;
+      accountId?: string;
+    };
+
+const TURNS: readonly [Maneuver, string][] = [
+  ["LEFT", "Left"],
+  ["STRAIGHT", "Straight"],
+  ["RIGHT", "Right"],
+  ["U_TURN", "U-turn"],
+];
+
+const LOOP_LINES = {
+  pick: "Which way were they coming? Tap a street.",
+  tapLeg: "Tap the street they came along.",
+  tapTurn: "Which way did they go?",
+  judge: "Judge room. Saving here adds 0 to the public count.",
+  noExit: "That turn has no way out at this corner.",
+  notReady: "The corner is still loading. Try again in a moment.",
+  saveFailed: "Could not save. Try again.",
+  replayFailed: "The recorded example did not load.",
+  screen: "Your words show on the big screen as you talk.",
+  screenFailed: "The second screen did not open. Try again.",
+} as const;
+
+const REFUSAL_LINES: Readonly<Record<string, string>> = {
+  SLOW_DOWN: "Too many in a row. Try again in a few minutes.",
+  BUSY: "Busy right now. Try again in a minute.",
+  NO_EXIT: LOOP_LINES.noExit,
+};
+
+const SCREEN_LINK =
+  "self-start text-micro text-ink-body underline underline-offset-4 hover:text-ink";
+
+const TEXT_BUTTON =
+  "inline-flex min-h-11 cursor-pointer items-center px-2 font-display text-button text-ink-body uppercase underline-offset-4 hover:text-ink hover:underline";
+
+/** What the room should hold for an arrow: the turn, and the approach once it is known. */
+function claim(engine: ArrowEngine, movement: Maneuver, fromLeg?: string): PartialPush {
+  return {
+    words: "",
+    movement,
+    ...(fromLeg === undefined ? {} : { fromLeg }),
+    progress: fromLeg === undefined ? 0.5 : 1,
+    engine,
+  };
+}
+
+/** The arrow the current step draws, if any. */
+function arrowOf(step: Step): {
+  moves: PlacedMove[];
+  look: ArrowLook;
+  engine: ArrowEngine;
+  lit?: Set<Segment>;
+} | null {
+  switch (step.kind) {
+    case "live":
+      return {
+        moves: step.moves,
+        look: step.look,
+        engine: step.engine,
+        lit: new Set(step.segments.values()),
+      };
+    case "pick":
+      return { moves: step.options, look: "draft", engine: step.told.engine };
+    case "confirm":
+    case "saving":
+      return { moves: [step.move], look: "solid", engine: step.told.engine };
+    case "landed":
+      return { moves: [step.move], look: "landed", engine: step.engine };
+    default:
+      return null;
+  }
+}
+
+export interface LoopPanelProps {
+  corner: CornerSlug;
+  kind: RoomKind;
+  pile: CornerPile | undefined;
+  /** The element over the drawing that the arrow and the leg buttons are drawn into. */
+  host: HTMLElement | null;
+  /** The landed arrow's movement, for the pile to light; null when nothing has landed. */
+  onLight: (light: StageLight | null) => void;
+}
+
+/**
+ * The full loop on a corner page: a person tells what nearly happened (by voice, by typing, or
+ * by tapping a leg and a turn), the arrow follows their words, they check the exact words that
+ * will be saved, and on Save the arrow lands beside every crash on file that moved the same
+ * way. The room is opened on first use with this browser's device key; nothing is saved before
+ * the confirm. A recorded example, when one ships, lands without saving anything.
+ *
+ * Nothing about a telling goes to the room before the save unless the person opened a second
+ * screen. Then the arrow goes there, and the words of a voice session that started with the
+ * second screen open, under a line that says so before the mic starts. The words leave the
+ * room when the session stops, and the arrow too at Don't save; the save replaces both.
+ *
+ * Loaded after the corner draws (CornerLoop), so the parser, the scrub and the speech client
+ * stay out of the first download.
+ */
+export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPanelProps) {
+  const lexicon = cornerLexicon(corner);
+  const { kernel, retry } = useKernelLoader();
+  const waiting = useRef<Told | null>(null);
+  const client = useRoomClient(corner, kind);
+  const [step, setStep] = useState<Step>({ kind: "idle" });
+  // The sheet mounts one interruptible render after the step that opens it, so the frame that
+  // starts the arrow's motion does not also build the sheet. It still closes at once.
+  const sheetStep = useDeferredValue(step);
+  const [line, setLine] = useState<string | null>(null);
+  const talk = useRef<TalkHandle>(null);
+  /** The person opened a second screen on this room, from this page. */
+  const [screen, setScreen] = useState(false);
+  /** The voice session now running started with a second screen open: its words are shared. */
+  const sharing = useRef(false);
+  const keyterms = useMemo(() => (lexicon ? keytermsFor(lexicon) : []), [lexicon]);
+  const legs = pile?.corner.legs ?? null;
+  const ready = kernel !== null && legs !== null && legs.length > 0 && lexicon !== undefined;
+  const replay = hasReplay(corner);
+  // Whether words read as the arrow the person confirmed. Stable while one telling waits on
+  // the sheet, so the sheet parses its words once rather than on every render.
+  const matchesArrow = useCallback(
+    (reading: Movement) => {
+      if (step.kind !== "confirm" && step.kind !== "saving") return false;
+      if (!kernel || !legs || reading.movement !== step.told.movement.movement) return false;
+      // Where both directions fit, keep the person's explicit approach choice.
+      const placed = placeWords(kernel, legs, reading, step.move.fromLeg);
+      return (
+        placed.status === "placed" &&
+        placed.move.fromLeg === step.move.fromLeg &&
+        placed.move.toLeg === step.move.toLeg
+      );
+    },
+    [kernel, legs, step],
+  );
+
+  // Leaving the page (or the room kind) takes this page's telling off the room.
+  const stopRoom = client.stop;
+  useEffect(
+    () => () => {
+      waiting.current = null;
+      stopRoom("CANCELLED");
+    },
+    [stopRoom],
+  );
+
+  const legLabel = (legId: string) =>
+    `From the ${legSide(legId)} on ${lexicon ? legStreet(lexicon, legId) : legId}`;
+
+  /** Lands an arrow with no save: a recorded example, counted on this page alone. */
+  const landLocal = (told: Told, move: PlacedMove) => {
+    const movement = told.movement.movement;
+    let stamp: ServerStamp | undefined;
+    if (kernel && legs && pile && pile.corner.sourceKind === "arrows") {
+      const records = pile.records as MovementRecord[];
+      const [count] = countSameMovements(kernel, legs, records, [`${move.fromLeg}:${movement}`]);
+      stamp = count > 0 ? { kind: "MATCH", count, basis: "records" } : { kind: "FIRST_HERE" };
+    }
+    setStep({
+      kind: "landed",
+      engine: told.engine,
+      move,
+      movement,
+      stamp,
+      // A new id each time: the step was live (no light) in between, so the pile lights again.
+      id: `replay:${move.fromLeg}:${movement}`,
+    });
+  };
+
+  const toConfirm = (told: Told, move: PlacedMove) => {
+    if (told.engine === "replay") {
+      landLocal(told, move);
+      return;
+    }
+    setStep({ kind: "confirm", told, move, attempt: 0 });
+    // A second screen the person opened sees the arrow; the words wait for the save.
+    if (!screen) return;
+    void client.ensure().then(
+      () => client.pusher.push(claim(told.engine, told.movement.movement, move.fromLeg)),
+      () => {},
+    );
+  };
+
+  const place = async (told: Told) => {
+    setLine(null);
+    waiting.current = told;
+    const geometry = kernel ?? (await retry());
+    if (waiting.current !== told) return;
+    waiting.current = null;
+    if (!geometry || !legs) {
+      setLine(LOOP_LINES.notReady);
+      return;
+    }
+    const placement = placeWords(geometry, legs, told.movement);
+    if (placement.status === "no_exit") {
+      setStep({ kind: "idle" });
+      setLine(LOOP_LINES.noExit);
+    } else if (placement.status === "ambiguous") {
+      setStep({ kind: "pick", told, options: placement.options });
+    } else {
+      toConfirm(told, placement.move);
+    }
+  };
+
+  /** Each new reading of streaming words: the arrow follows, and a shared room hears it. */
+  const follow = (engine: "voice" | "replay", partial: PartialParse, words: Word[]) => {
+    if (!kernel || !legs) return;
+    const target = followPartial(kernel, legs, partial);
+    const draft = target.draft ? movesOf(target.draft.placement) : [];
+    const committed = target.committed ? movesOf(target.committed.placement) : [];
+    const moves = draft.length > 0 ? draft : committed;
+    const agree =
+      moves.length === 1 &&
+      committed.length === 1 &&
+      committed[0].fromLeg === moves[0].fromLeg &&
+      committed[0].toLeg === moves[0].toLeg;
+    const reading =
+      partial.committed ?? (partial.draft?.kind === "movement" ? partial.draft : null);
+    setStep({
+      kind: "live",
+      engine,
+      moves,
+      look: agree ? "solid" : "draft",
+      segments: reading ? wordSegments(reading) : new Map(),
+    });
+    setLine(null);
+    if (engine === "voice" && sharing.current) {
+      const movement = target.draft?.movement ?? target.committed?.movement;
+      client.pusher.push({
+        words: textOf(words),
+        ...(movement === undefined ? {} : { movement }),
+        ...(moves.length === 1 ? { fromLeg: moves[0].fromLeg } : {}),
+        progress: agree ? 0.8 : 0.4,
+        engine,
+      });
+    }
+  };
+
+  const onMovement = (
+    movement: Movement,
+    engine: "voice" | "typed",
+    _words: Word[] | undefined,
+    heard: string,
+  ) => void place({ engine, heard, movement });
+
+  const onTurn = (fromLeg: string, turn: Maneuver) => {
+    if (!kernel || !legs || !lexicon) return;
+    const move = moveFor(kernel, legs, fromLeg, turn);
+    if (move === null) return;
+    const heard = tapSentence(lexicon, move, turn);
+    const movement = parseFinal(heard, lexicon);
+    if (movement.kind !== "movement") {
+      setLine(LOOP_LINES.saveFailed);
+      return;
+    }
+    toConfirm({ engine: "tap", heard, movement }, move);
+  };
+
+  const playReplay = async () => {
+    if (!lexicon) return;
+    const fixture = await loadReplay(corner);
+    if (fixture === null) {
+      setLine(LOOP_LINES.replayFailed);
+      return;
+    }
+    let last: Word[] = [];
+    const done = await play(fixture, (words) => {
+      last = words;
+      follow("replay", parsePartial(words, lexicon), words);
+    });
+    if (!done) return;
+    const movement = parseFinal(textOf(last), lexicon);
+    if (movement.kind === "movement")
+      await place({ engine: "replay", heard: textOf(last), movement });
+  };
+
+  /** Opens the room page in a new tab, as a second screen for this room. */
+  const openScreen = () => {
+    // The tab opens inside the click, so the browser allows it; it gets the room's address
+    // once the room exists.
+    const tab = window.open("", "_blank");
+    setScreen(true);
+    setLine(null);
+    client.ensure().then(
+      (room) => {
+        if (tab === null) return;
+        tab.opener = null;
+        tab.location.href = paths.room(corner, room.roomId);
+      },
+      () => {
+        tab?.close();
+        setScreen(false);
+        setLine(LOOP_LINES.screenFailed);
+      },
+    );
+  };
+
+  const onConfirm = async (kept: string, consent: Consent) => {
+    if (step.kind !== "confirm") return;
+    const { told, move, attempt } = step;
+    if (told.engine === "replay") return;
+    talk.current?.stopVoice();
+    const pending: Step = { kind: "saving", told, move, attempt };
+    setStep(pending);
+    setLine(null);
+    try {
+      // The save carries the arrow the person confirmed: its leg, and the turn read here.
+      const result = await client.save({
+        text: told.heard,
+        words: kept,
+        fromLeg: move.fromLeg,
+        movement: told.movement.movement,
+        engine: told.engine,
+        consent: {
+          publicCorner: consent.publicCorner,
+          storeWords: consent.storeWords,
+          trainingDisclosed: consent.trainingDisclosed,
+        },
+      });
+      // The server's reading wins; it differs from ours only if the words were read apart.
+      const landed =
+        result.fromLeg === move.fromLeg && result.movement === told.movement.movement
+          ? move
+          : ((kernel && legs && moveFor(kernel, legs, result.fromLeg, result.movement)) ?? move);
+      const resultStep: Step = {
+        kind: "landed",
+        engine: told.engine,
+        move: landed,
+        movement: result.movement,
+        stamp:
+          result.stamp === "MATCH"
+            ? { kind: "MATCH", count: result.matchCount, basis: result.basis }
+            : { kind: "FIRST_HERE" },
+        id: result.accountId,
+        accountId: result.accountId,
+      };
+      // Only the telling that started this request can receive its result.
+      setStep((current) => (current === pending ? resultStep : current));
+    } catch (error) {
+      const code = refusalCode(error);
+      const message = (code !== null ? REFUSAL_LINES[code] : undefined) ?? LOOP_LINES.saveFailed;
+      setStep((current) =>
+        current === pending ? { ...step, attempt: attempt + 1, error: message } : current,
+      );
+    }
+  };
+
+  // The land: marked for the latency probe, and announced for any view that listens. The pile
+  // lights in the same frame: onLight runs before the browser paints.
+  const landedId = step.kind === "landed" ? step.id : null;
+  const landedKey = step.kind === "landed" ? `${step.move.fromLeg}:${step.movement}` : null;
+  useLandSignal(corner, landedId, landedKey);
+  useLayoutEffect(() => {
+    onLight(
+      landedId !== null && landedKey !== null ? { id: landedId, movementKey: landedKey } : null,
+    );
+  }, [landedId, landedKey, onLight]);
+
+  const arrow = arrowOf(step);
+  const tappable =
+    step.kind === "tap-leg" && kernel && legs
+      ? legs
+          .filter((leg) => TURNS.some(([turn]) => moveFor(kernel, legs, leg.legId, turn) !== null))
+          .map((leg) => leg.legId)
+      : [];
+  const saving = step.kind === "saving";
+  const prompt =
+    (step.kind === "confirm" ? step.error : undefined) ??
+    (ready && line === LOOP_LINES.notReady ? null : line) ??
+    (step.kind === "pick"
+      ? LOOP_LINES.pick
+      : step.kind === "tap-leg"
+        ? kernel
+          ? LOOP_LINES.tapLeg
+          : LOOP_LINES.notReady
+        : step.kind === "tap-turn"
+          ? LOOP_LINES.tapTurn
+          : null);
+
+  const overlay = (
+    <>
+      {arrow && (
+        <VoiceArrow
+          moves={arrow.moves}
+          look={arrow.look}
+          engine={arrow.engine}
+          litSegments={arrow.lit}
+        />
+      )}
+      {step.kind === "pick" && legs && (
+        <LegPicker
+          legs={legs}
+          choices={step.options.map((o) => o.fromLeg)}
+          label={legLabel}
+          onPick={(legId) => {
+            const move = step.options.find((o) => o.fromLeg === legId);
+            if (move) toConfirm(step.told, move);
+          }}
+        />
+      )}
+      {step.kind === "tap-leg" && legs && (
+        <LegPicker
+          legs={legs}
+          choices={tappable}
+          label={legLabel}
+          onPick={(fromLeg) => setStep({ kind: "tap-turn", fromLeg })}
+        />
+      )}
+    </>
+  );
+
+  const aside = (
+    <div
+      data-testid="loop"
+      data-ready={ready}
+      {...(step.kind === "landed" && step.accountId ? { "data-account": step.accountId } : {})}
+      className="flex flex-col gap-4"
+    >
+      {kind === "judge" && <p className="text-micro text-ink-body">{LOOP_LINES.judge}</p>}
+      {prompt && (
+        <p role="status" className="text-body text-ink">
+          {prompt}
+        </p>
+      )}
+      {step.kind === "tap-turn" && kernel && legs && (
+        <div role="group" aria-label={LOOP_LINES.tapTurn} className="flex flex-wrap gap-2">
+          {TURNS.map(([turn, name]) => (
+            <button
+              key={turn}
+              type="button"
+              disabled={moveFor(kernel, legs, step.fromLeg, turn) === null}
+              onClick={() => onTurn(step.fromLeg, turn)}
+              className="inline-flex min-h-11 cursor-pointer items-center border border-accent px-4 font-display text-button text-accent uppercase disabled:cursor-not-allowed disabled:border-line disabled:text-ink-dim"
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+      )}
+      {(step.kind === "confirm" || step.kind === "saving") &&
+        (sheetStep.kind === "confirm" || sheetStep.kind === "saving") &&
+        lexicon && (
+          <ConsentSheet
+            key={step.told.heard}
+            attempt={step.attempt}
+            heard={step.told.heard}
+            corner={lexicon}
+            matchesArrow={matchesArrow}
+            onConfirm={(kept, consent) => void onConfirm(kept, consent)}
+            onCancel={() => {
+              client.stop("CANCELLED");
+              setStep({ kind: "idle" });
+              setLine(null);
+            }}
+          />
+        )}
+      {screen && <p className="text-body text-ink-body">{LOOP_LINES.screen}</p>}
+      {lexicon && (
+        <TalkControl
+          ref={talk}
+          disabled={saving}
+          corner={lexicon}
+          keyterms={keyterms}
+          mint={client.mint}
+          onMovement={onMovement}
+          onPartial={(partial, words) => follow("voice", partial, words)}
+          onStart={() => {
+            waiting.current = null;
+            if (!kernel) void retry();
+            sharing.current = screen;
+          }}
+          onStop={client.stop}
+          stamp={step.kind === "landed" ? step.stamp : undefined}
+          segments={step.kind === "live" ? step.segments : undefined}
+          actions={
+            <>
+              <button
+                type="button"
+                disabled={saving || !legs?.length}
+                onClick={() => {
+                  // Another way in: the microphone and the paid stream stop first.
+                  talk.current?.stopVoice();
+                  waiting.current = null;
+                  if (!kernel) void retry();
+                  setLine(null);
+                  setStep({ kind: "tap-leg" });
+                }}
+                className={TEXT_BUTTON}
+              >
+                Tap it
+              </button>
+              {replay && (
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => {
+                    talk.current?.stopVoice();
+                    waiting.current = null;
+                    if (!kernel) void retry();
+                    void playReplay();
+                  }}
+                  className={TEXT_BUTTON}
+                >
+                  Play a real account
+                </button>
+              )}
+            </>
+          }
+        />
+      )}
+      {client.room ? (
+        <a
+          href={paths.room(corner, client.room.roomId)}
+          target="_blank"
+          rel="noreferrer"
+          onClick={() => setScreen(true)}
+          className={SCREEN_LINK}
+        >
+          Open a second screen
+        </a>
+      ) : (
+        <button type="button" onClick={openScreen} className={`cursor-pointer ${SCREEN_LINK}`}>
+          Open a second screen
+        </button>
+      )}
+    </div>
+  );
+
+  return (
+    <>
+      {host && createPortal(overlay, host)}
+      {aside}
+    </>
+  );
+}

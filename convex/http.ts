@@ -1,5 +1,7 @@
 import { httpRouter } from "convex/server";
 import { httpAction } from "./_generated/server";
+import { api } from "./_generated/api";
+import { rateLimiter } from "./limits";
 
 const http = httpRouter();
 
@@ -15,5 +17,46 @@ http.route({
     });
   }),
 });
+
+// All projections share one validated, account-free query. Reject bad paths before reading it.
+const publicApi = httpAction(async (ctx, request): Promise<Response> => {
+  const limit = await rateLimiter.limit(ctx, "publicApi");
+  if (!limit.ok) return Response.json({ error: "Too many requests" }, { status: 429 });
+
+  const path = new URL(request.url).pathname.replace(/^\/api\//, "/");
+  const match = /^\/corners\/([a-z0-9]+(?:-[a-z0-9]+)*)(\/counts)?$/.exec(path);
+  const missing = () => Response.json({ error: "Not found" }, { status: 404 });
+  if (!match && path !== "/proof" && path !== "/stats") return missing();
+
+  const proof = await ctx.runQuery(api.proof.summary, {});
+  if (path === "/proof") return Response.json(proof);
+  if (path === "/stats")
+    return Response.json({
+      corners: proof.corners.length,
+      records: proof.corners.reduce((sum, c) => sum + c.recordsTotal, 0),
+    });
+
+  const corner = proof.corners.find((c) => c.slug === match?.[1]);
+  if (!corner) return missing();
+  const snapshot = {
+    radius_m: corner.radiusM,
+    window_start: corner.windowStart,
+    window_end: corner.windowEnd,
+    snapshot_sha256: corner.snapshotSha256,
+  };
+  if (match?.[2]) return Response.json({ ...snapshot, records: corner.recordsTotal });
+  return Response.json({
+    slug: corner.slug,
+    title: corner.title,
+    city: corner.city,
+    ...snapshot,
+    retrieved_at: corner.retrievedAt,
+    attribution: corner.attribution,
+  });
+});
+
+http.route({ pathPrefix: "/corners/", method: "GET", handler: publicApi });
+http.route({ path: "/proof", method: "GET", handler: publicApi });
+http.route({ path: "/stats", method: "GET", handler: publicApi });
 
 export default http;

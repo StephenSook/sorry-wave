@@ -4,6 +4,7 @@ import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import { action, internalMutation } from "./_generated/server";
 import { dailySpendCapMicroUsd, paused, rateLimiter, SPEND_PERIOD_MS } from "./limits";
+import { scheduleWatchdog, writableRoom } from "./rooms";
 
 // The browser typecheck reaches this file through convex/_generated/api and
 // has no Node types, so the one global used here is declared locally.
@@ -79,11 +80,18 @@ type Claim =
 
 /**
  * Takes one mint from each limit, or none: every limit is checked before any
- * is spent, inside one transaction, so a refusal costs nothing.
+ * is spent, inside one transaction, so a refusal costs nothing. With a room, the
+ * device must own it, and the room's watchdog is armed in the same transaction.
  */
 export const claimMint = internalMutation({
-  args: { keyHash: v.string(), capMicroUsd: v.number(), costMicroUsd: v.number() },
-  handler: async (ctx, { keyHash, capMicroUsd, costMicroUsd }): Promise<Claim> => {
+  args: {
+    keyHash: v.string(),
+    capMicroUsd: v.number(),
+    costMicroUsd: v.number(),
+    roomId: v.optional(v.id("rooms")),
+  },
+  handler: async (ctx, { keyHash, capMicroUsd, costMicroUsd, roomId }): Promise<Claim> => {
+    if (roomId !== undefined) await writableRoom(ctx, roomId, keyHash);
     // Every token is charged at its worst case, so the day's real spend stays under the cap.
     const spend = {
       count: costMicroUsd,
@@ -100,13 +108,14 @@ export const claimMint = internalMutation({
       if (!status.ok) return { ok: false, reason, retryAfterMs: Math.ceil(status.retryAfter) };
     }
     for (const [name, , opts] of checks) await rateLimiter.limit(ctx, name, opts);
+    if (roomId !== undefined) await scheduleWatchdog(ctx, roomId, Date.now());
     return { ok: true };
   },
 });
 
 export const mintToken = action({
-  args: { keyHash: v.string() },
-  handler: async (ctx, { keyHash }): Promise<MintResult> => {
+  args: { keyHash: v.string(), roomId: v.optional(v.id("rooms")) },
+  handler: async (ctx, { keyHash, roomId }): Promise<MintResult> => {
     if (!KEY_HASH.test(keyHash)) {
       throw new ConvexError("keyHash must be 32 to 64 lowercase hex characters");
     }
@@ -128,6 +137,7 @@ export const mintToken = action({
       keyHash,
       capMicroUsd,
       costMicroUsd: worstCaseMicroUsd(),
+      ...(roomId === undefined ? {} : { roomId }),
     });
     if (!claim.ok) return claim;
 

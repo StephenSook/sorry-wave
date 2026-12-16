@@ -1,6 +1,6 @@
 import * as Sentry from "@sentry/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { clearSensitive, initSentry, registerSensitive } from "./sentry";
+import { initSentry } from "./sentry";
 
 const SENTENCE = "my plate is ABC1234";
 const PLATE = "ABC1234";
@@ -10,7 +10,6 @@ function startWithCapture(): string[] {
   const bodies: string[] = [];
   const decoder = new TextDecoder();
   initSentry("https://public@example.invalid/1", {
-    tracesSampleRate: 1,
     transport: (options) =>
       Sentry.createTransport(options, async (request) => {
         const body = request.body;
@@ -23,7 +22,6 @@ function startWithCapture(): string[] {
 
 afterEach(async () => {
   vi.unstubAllEnvs();
-  clearSensitive();
   await Sentry.close(2000);
 });
 
@@ -45,7 +43,6 @@ describe("initSentry", () => {
 
   it("keeps a live transcript out of errors, breadcrumbs and extras", async () => {
     const bodies = startWithCapture();
-    registerSensitive(SENTENCE);
     Sentry.addBreadcrumb({ category: "console", message: `heard: ${SENTENCE}` });
     Sentry.setExtra("transcript", SENTENCE);
     Sentry.setExtra("note", `last plate ${PLATE}`);
@@ -53,19 +50,22 @@ describe("initSentry", () => {
     await Sentry.flush(2000);
 
     const all = bodies.join("\n");
-    expect(all).toContain("parse failed for");
+    expect(all).toContain("Browser error");
+    expect(all).not.toContain("parse failed for");
     expect(all).not.toContain(PLATE);
     expect(all).not.toContain(SENTENCE);
   });
 
   it("keeps a live transcript out of spans", async () => {
     const bodies = startWithCapture();
-    registerSensitive(SENTENCE);
-    Sentry.startSpan({ name: `parse ${SENTENCE}`, attributes: { words: SENTENCE } }, () => {});
+    Sentry.startSpan({ name: `parse ${SENTENCE}`, attributes: { words: SENTENCE } }, () => {
+      Sentry.captureException(new Error(SENTENCE));
+    });
     await Sentry.flush(2000);
 
     const all = bodies.join("\n");
-    expect(all).toContain("parse");
+    expect(all).toContain("Browser error");
+    expect(all).not.toContain("parse");
     expect(all).not.toContain(PLATE);
     expect(all).not.toContain(SENTENCE);
   });
@@ -81,8 +81,57 @@ describe("initSentry", () => {
     await Sentry.flush(2000);
 
     const all = bodies.join("\n");
-    expect(all).toContain("kept breadcrumb");
+    expect(all).toContain("Browser error");
+    expect(all).not.toContain("kept breadcrumb");
     expect(all).not.toContain("secret-token-value");
     expect(all).not.toContain("wss://");
   });
+});
+
+it("sends the error location without unregistered speech, audio, or attachments", async () => {
+  const bodies = startWithCapture();
+  // Test data. No registration, so this also covers late and partial turns.
+  Sentry.addBreadcrumb({ category: "console", message: "spoken-fragment" });
+  Sentry.setExtra("payload", { text: "returned-turn", audio: "pcm-samples" });
+  Sentry.withScope((scope) => {
+    scope.addAttachment({
+      filename: "recording.wav",
+      data: new TextEncoder().encode("binary-audio"),
+    });
+    Sentry.captureEvent({
+      message: "spoken-message",
+      request: { url: "https://example.invalid/?q=spoken-query" },
+      exception: {
+        values: [
+          {
+            type: "Error",
+            value: "spoken-failure",
+            stacktrace: {
+              frames: [
+                {
+                  filename: "https://example.invalid/assets/index-AbCd1234-0.js",
+                  lineno: 17,
+                  colno: 42,
+                  function: "spoken-function",
+                },
+              ],
+            },
+          },
+        ],
+      },
+    });
+  });
+  await Sentry.flush(2000);
+  const sent = bodies.join("\n");
+  expect(sent).not.toContain('"type":"attachment"');
+  expect(sent).toContain("index-AbCd1234-0.js");
+  expect(sent).toContain('"lineno":17');
+  expect(sent).not.toMatch(/spoken-|returned-turn|pcm-samples|recording\.wav|binary-audio/);
+});
+
+it("does not install a session recorder", () => {
+  startWithCapture();
+  const client = Sentry.getClient();
+  expect(client).toBeDefined();
+  expect(client?.getIntegrationByName("Replay")).toBeUndefined();
 });

@@ -1,12 +1,43 @@
+import { Component, type ReactNode } from "react";
+import { CornerLoop } from "../../components/CornerLoop";
 import { CornerName } from "../../components/CornerName";
+import { CornerStage } from "../../components/CornerStage";
 import { Page } from "../../components/Page";
 import { Eyebrow, PageHeading } from "../../components/PageHeading";
-import { Pending } from "../../components/Pending";
 import { SeeTheYears } from "../../machine/SeeTheYears";
 import { cornerRegion, type CornerSlug } from "../corners";
+import { useJudgeRoom } from "../judgeRoom";
 import { CornerNav } from "./CornerNav";
 
-export function CornerPage({ corner }: { corner: CornerSlug }) {
+/**
+ * Catches a records query that throws, so the page keeps its streets and says the records did
+ * not load instead of losing the whole page. React still reports the error (main.tsx).
+ */
+class RecordsBoundary extends Component<
+  { corner: CornerSlug; children: ReactNode },
+  { failed: boolean }
+> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <CornerStage corner={this.props.corner} pile={undefined} live={undefined} recordsFailed />
+    );
+  }
+}
+
+/**
+ * A corner's page. `connected` is false when the build has no Convex URL: the streets still
+ * draw, with no records.
+ */
+export function CornerPage({ corner, connected }: { corner: CornerSlug; connected: boolean }) {
+  const { judge } = useJudgeRoom(corner);
+  const kind = judge ? "judge" : "public";
   return (
     <Page className="min-h-full">
       <div className="flex flex-col gap-3">
@@ -16,8 +47,17 @@ export function CornerPage({ corner }: { corner: CornerSlug }) {
         </PageHeading>
       </div>
       <CornerNav corner={corner} current="corner" />
-      <Pending label="Corner drawing" className="min-h-80 flex-1" />
-      <SeeTheYears key={corner} corner={corner} />
+      {connected ? (
+        // Keyed on the kind too: a change of kind starts a fresh loop, so a draft (and its
+        // consent) told for one room can never be saved into the other.
+        <RecordsBoundary key={`${corner}:${kind}`} corner={corner}>
+          <CornerLoop corner={corner} kind={kind} />
+        </RecordsBoundary>
+      ) : (
+        <CornerStage key={corner} corner={corner} pile={null} live={undefined} />
+      )}
+      {/* The lazy 3D history: it loads only after the core page is ready (bb:core-ready). */}
+      {connected ? <SeeTheYears key={corner} corner={corner} /> : null}
     </Page>
   );
 }

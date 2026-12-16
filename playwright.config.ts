@@ -13,7 +13,11 @@ export default defineConfig({
     baseURL: APP_URL,
     trace: "retain-on-failure",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: [
+    // Seeds the corners first (e2e/seed.setup.ts), once per run.
+    { name: "seed", testMatch: /seed\.setup\.ts$/ },
+    { name: "chromium", use: { ...devices["Desktop Chrome"] }, dependencies: ["seed"] },
+  ],
   webServer: [
     {
       command: "npm run dev:backend",
