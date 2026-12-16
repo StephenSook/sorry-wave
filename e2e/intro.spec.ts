@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
+import { VIEW_HALF_M } from "../src/corner/geometry";
 import { setGeorgiaRowsPublic } from "./local-convex";
-import { bigCounts, missingCounts, spotCountsAt } from "./spot-counts";
+import { bigCounts, missingCounts, spotCountsAt, spotsAt } from "./spot-counts";
 
 // The corner drawing: its two intro motions, the bb:core-ready mark, ?nointro, reduced motion,
 // and the credit for the crash data on every corner.
@@ -243,13 +244,23 @@ test("Chicago on a phone: spot counts never overlap, fit their boxes, and 10 or 
 });
 
 for (const slug of ["nyc-atlantic-flatbush", "chi-halsted-roosevelt"]) {
-  test(`${slug} on a phone: no spot count covers a street name`, async ({ page }) => {
+  test(`${slug} on a phone: counts stay nearest their own marks and clear of street names`, async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`/c/${slug}?nointro`);
     const counts = page.locator("[data-spot-count]:not([hidden])");
     await expect(counts.first()).toBeVisible();
     const streets = page.locator("[data-leg]");
     await expect(streets.first()).toBeVisible();
+    const layer = page.getByTestId("record-layer");
+    const stage = await layer.evaluate((el) => {
+      const { left, top, width, height } = el.getBoundingClientRect();
+      return { left, top, width, height, widthPx: el.clientWidth };
+    });
+    const spots = spotsAt(slug, stage.widthPx);
+    await expect(layer).toHaveAttribute("data-spots", String(spots.length));
+    await expect(counts).toHaveCount(spots.filter((s) => s.count > 1).length);
     // A street name is turned about its centre: its own size, its centre and its turn.
     const names = await streets.evaluateAll((els) =>
       els.map((el) => {
@@ -272,6 +283,26 @@ for (const slug of ["nyc-atlantic-flatbush", "chi-halsted-roosevelt"]) {
         return { count: el.getAttribute("data-spot-count"), r: [r.left, r.top, r.right, r.bottom] };
       }),
     );
+    // RecordLayer renders counts in spot order. Include single crashes as competing marks.
+    const marks = spots.map((s) => ({
+      count: s.count,
+      x: stage.left + ((s.x + VIEW_HALF_M) / (2 * VIEW_HALF_M)) * stage.width,
+      y: stage.top + ((VIEW_HALF_M - s.y) / (2 * VIEW_HALF_M)) * stage.height,
+    }));
+    const owners = marks.filter((m) => m.count > 1);
+    console.info(
+      `${slug}: checking ${boxes.length} counts against ${marks.length} marks at ${stage.widthPx} px`,
+    );
+    expect(boxes.length).toBeGreaterThan(0);
+    expect(boxes).toHaveLength(owners.length);
+    boxes.forEach(({ count, r: [left, top, right, bottom] }, i) => {
+      const owner = owners[i];
+      expect(Number(count)).toBe(owner.count);
+      const distance = ({ x, y }: (typeof marks)[number]) =>
+        Math.hypot(Math.max(left - x, x - right, 0), Math.max(top - y, y - bottom, 0));
+      const nearestOther = Math.min(...marks.filter((m) => m !== owner).map(distance));
+      expect(distance(owner), `${slug} count ${count} at spot ${i}`).toBeLessThan(nearestOther);
+    });
     // Separating axis test on the four axes of the two boxes, with half a pixel of slack.
     const covers = (r: number[], n: (typeof names)[number]) => {
       const hw = (r[2] - r[0]) / 2;
