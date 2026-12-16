@@ -7,7 +7,7 @@ import result from "../../../data/evals/setB/result.json";
 import manifest from "../../../data/snapshots/chi-halsted-roosevelt/manifest.json";
 import { KERNEL_SHA256 } from "../../kernel/artifact";
 import { ALLOWED } from "../../telemetry";
-import { ProofPage } from "./ProofPage";
+import { ProofPage, VoiceSpend } from "./ProofPage";
 
 const { useQuery, demo } = vi.hoisted(() => ({ useQuery: vi.fn(), demo: vi.fn() }));
 vi.mock("convex/react", () => ({ useQuery, useAction: () => demo }));
@@ -94,20 +94,27 @@ it("distinguishes a failed parity check from no check and no snapshots", () => {
   expect(screen.getByText("Not checked")).toBeVisible();
 });
 
-it("shows each step's median from visitors' browsers, and says when a step has no samples", () => {
+it("lists only steps with samples, each with its median from visitors' browsers", () => {
   const view = render(<ProofPage summary={summary} timings={timings} />);
   const speed = screen.getByRole("list", { name: "Speed" });
   // Live readings: the proof spec's documented-numbers check leaves this list out.
   expect(speed).toHaveAttribute("data-live");
-  expect(within(speed).getAllByRole("listitem")).toHaveLength(ALLOWED.timings.length);
+  expect(within(speed).getAllByRole("listitem")).toHaveLength(1);
   expect(within(speed).getByText("First words on screen").closest("li")).toHaveTextContent(
     "First words on screen412 msmedian of 37",
   );
-  expect(within(speed).getAllByText("No samples yet")).toHaveLength(ALLOWED.timings.length - 1);
+  expect(screen.queryByText("No tellings measured yet.")).toBeNull();
   expect(screen.getByText(/measured in visitors' own browsers/i)).toHaveTextContent(/Sentry/);
-  // While the query loads, no step claims to have no samples.
+  // While the query loads, nothing claims there are no samples.
   view.rerender(<ProofPage summary={summary} timings={undefined} />);
-  expect(screen.queryByText("No samples yet")).toBeNull();
+  expect(screen.queryByText("No tellings measured yet.")).toBeNull();
+});
+
+it("says in one line when no telling has been measured", () => {
+  const empty = ALLOWED.timings.map((name) => ({ name, n: 0, p50: null }));
+  render(<ProofPage summary={summary} timings={empty} />);
+  expect(screen.getByText("No tellings measured yet.")).toHaveAttribute("data-live");
+  expect(screen.queryByRole("list", { name: "Speed" })).toBeNull();
 });
 
 it("shows a step with one sample as one try, never as a median", () => {
@@ -189,4 +196,34 @@ it("shows live clerk events and requests fresh answers on each click", async () 
   await within(section).findByRole("alert");
   expect(demo).toHaveBeenCalledTimes(2);
   expect(section).not.toHaveTextContent("clerk_key_revoked");
+});
+
+it("shows voice sessions and their worst-case charge against the daily cap", () => {
+  const view = render(<VoiceSpend usage={undefined} />);
+  expect(screen.getByRole("status")).toHaveTextContent("Loading...");
+  view.rerender(
+    <VoiceSpend
+      usage={{ sessions: 3, sessionLimit: 300, chargedMicroUsd: 126_000, capMicroUsd: 20_000_000 }}
+    />,
+  );
+  const section = screen.getByRole("region", { name: "Voice spend" });
+  const list = within(section).getByRole("list");
+  // Live readings: the proof spec's documented-numbers check leaves them out.
+  expect(list).toHaveAttribute("data-live");
+  expect(
+    within(list)
+      .getAllByRole("listitem")
+      .map((li) => li.textContent),
+  ).toEqual(["3 of 300 voice sessions", "$0.13 of the $20.00 daily cap"]);
+  expect(section).toHaveTextContent("charged when its token is claimed, at the most it can cost");
+});
+
+it("says paid voice is off when no daily cap is set", () => {
+  render(
+    <VoiceSpend
+      usage={{ sessions: 0, sessionLimit: 300, chargedMicroUsd: null, capMicroUsd: null }}
+    />,
+  );
+  expect(screen.getByText("Paid voice is off: no daily cap is set.")).toHaveAttribute("data-live");
+  expect(screen.queryByRole("list")).toBeNull();
 });

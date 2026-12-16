@@ -3,12 +3,27 @@
 A student who nearly got hit crossing to class says what happened out loud. The story lands on
 the real corner, beside every crash already on record there and every neighbor's story.
 
-Status: early build. Open a seeded corner and select "See the years" to explore crashes by date.
+Status: working build. At a seeded corner you can type or say what happened, draw the arrow
+and save it; the story lands beside the crashes on record. The neighbors' stories page is still
+a frame.
 
 ## Live app
 
 https://moonlit-salmon-276.convex.site (health check: `/api/health`; the commit it serves:
 `/status.json`)
+
+## Quick tour
+
+No login. Saving in the judge room adds 0 to the public count.
+
+| Open                                                                                       | What you see                                                                                                                                             |
+| ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [About, for judges](https://moonlit-salmon-276.convex.site/about#judges)                   | Numbered steps, with a sample sentence to paste                                                                                                          |
+| [Chicago judge room](https://moonlit-salmon-276.convex.site/c/chi-halsted-roosevelt?judge) | Type it, Draw it, pick the street, Save: the arrow lands and Match shows how many crashes on file went the same way                                      |
+| Tell what happened                                                                         | The same by voice; your words appear as you speak (uses your microphone)                                                                                 |
+| Big screen                                                                                 | Opens this room in a second tab; its words, arrow and count update live                                                                                  |
+| See the years                                                                              | The 3D view of every crash on file, by date                                                                                                              |
+| [Proof](https://moonlit-salmon-276.convex.site/proof)                                      | Crash counts and sha256 per corner, kernel parity, the movement score on real comments, the corner clerk's two refusals on demand, and the read-only API |
 
 Deploy with `npm run deploy` (needs `CONVEX_DEPLOY_KEY` and `SENTRY_AUTH_TOKEN` in the
 environment). Smoke test the deployed site with `npm run e2e:live`.
@@ -92,9 +107,9 @@ What exists today:
 - `src/`: React 19 app (Vite, TypeScript, Tailwind CSS v4). The home page subscribes to the
   `health.status` Convex query.
 - `src/routes/`: a small router on the History API, with no added dependency. It serves the home
-  page, a page for each of three corners with a room view and a stories view, a proof page, an
-  about page and a 404. A corner page draws that corner (below); the room, stories, proof and
-  about pages are still frames that say what will go there.
+  page, a page for each corner with a room view and a stories view, a proof page, an about page
+  and a 404. A corner page draws that corner (below). The stories page is still a frame that
+  says what will go there.
 - `src/machine/`: the optional WebGL2 view. Drag the date or use the month slider. Open Records
   for a table of dates and movements. The view listens for `bb:arrow-land` on `window` with
   `detail: { slug, movementKey }` when a story lands.
@@ -109,8 +124,10 @@ What exists today:
 - `convex/`: the schema and the backend functions. `health.ts` holds the `health.status` query,
   plus an internal mutation and an internal action that record a health check. `kernel.ts`
   holds the `kernel.selfTest` query. `speech.ts` holds the `speech.mintToken` action and the
-  internal mutation that applies its rate limits. `crons.ts` schedules no job yet. `http.ts`
-  serves `GET /health`.
+  internal mutation that applies its rate limits. `clerk.ts` and `clerkData.ts` are the corner
+  clerk, and `crons.ts` schedules its sweep. `http.ts` serves `GET /health`,
+  `/proof`, `/stats` and `/corners/...`, and the clerk's `POST /clerk/scrub`, `/publish` and
+  `/takedown`.
 - `convex/corners.ts`: public queries `corners.list`, `corners.pile` (a corner and its crash
   records, which change only when the seed runs) and `corners.live` (the counts that move).
   `convex/seed.ts`: the internal mutations `npm run seed` calls.
@@ -125,11 +142,25 @@ What exists today:
 
 ## Partners used
 
-Wired today: Convex (backend and hosting), Sentry (errors, releases, source maps, uptime), Entire
-(session checkpoints). `scripts/check-claims.mjs` fails CI when a listed partner has no call in the
-shipped code, and when this README, `hackathon.md`, `docs/`, `index.html`, the app's own copy, the
-`package.json` description or the repository's GitHub About text names a vendor that no shipped
-code calls, unless a written exception says why the mention is not a product claim.
+| Partner    | Call                                           | Where                              | What it does for you                                                                                              |
+| ---------- | ---------------------------------------------- | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Convex     | `useQuery(api.corners.live, { slug: corner })` | `src/components/CornerLoop.tsx:18` | Every open screen's count moves the moment a story is saved                                                       |
+| Convex     | `app.use(staticHosting, { httpPrefix: "/" })`  | `convex/convex.config.ts:9`        | Serves this site                                                                                                  |
+| AssemblyAI | `new sdk.StreamingTranscriber(params)`         | `src/speech/stream.ts:153`         | Turns what you say into words as you speak                                                                        |
+| AssemblyAI | `fetch(TOKEN_URL, {`                           | `convex/speech.ts:148`             | Mints a short-lived token, so the browser never holds the API key                                                 |
+| WorkOS     | `workos.apiKeys.createValidation({ value })`   | `convex/clerk.ts:33`               | The corner clerk checks its organization API key and permission before it scrubs, publishes or takes down a story |
+| WorkOS     | `clerk.workos.auditLogs.createEvent(`          | `convex/clerk.ts:53`               | Records each clerk step as an audit event                                                                         |
+| Sentry     | `Sentry.init({`                                | `src/sentry.ts:25`                 | Reports errors from visitors' browsers                                                                            |
+| Sentry     | `npx sentry-cli sourcemaps upload`             | `scripts/sentry-sourcemaps.sh:34`  | Maps those errors to source lines                                                                                 |
+
+Also used while building: Entire (session checkpoints), sent to a separate private repository.
+
+`scripts/check-claims.mjs` fails CI in both directions. A partner listed in `hackathon.md` must
+have a call in the shipped code; a partner the shipped code calls must be listed there and have
+a row above, and each row's call must be on the line it cites. It also fails when this README,
+`hackathon.md`, `docs/`, `index.html`, the app's own copy, the `package.json` description or
+the repository's GitHub About text names a vendor that no shipped code calls, unless a written
+exception says why the mention is not a product claim.
 
 Considered and not used:
 

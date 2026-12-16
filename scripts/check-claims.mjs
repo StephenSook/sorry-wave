@@ -11,6 +11,9 @@
 //    only: a vendor the code calls need not be named. A mention that is not a
 //    product claim needs an exception naming its file, an exact phrase and a reason.
 //    Without --about-file the run says the About text was not checked.
+// 4. The reverse of 1: every partner shipped code uses (docs/facts.json's measured
+//    "<Partner> files" counts) must be listed in hackathon.md's Partner stack and have a
+//    row in README.md's partner table, and each row's call must be on the line it cites.
 // Usage: node scripts/check-claims.mjs [--selftest] [--about-file <path>]
 import { runCheck } from "./check-cli.mjs";
 import { execFileSync } from "node:child_process";
@@ -133,7 +136,7 @@ const VENDOR_EXCEPTIONS = [
   {
     file: "hackathon.md",
     name: "Entire",
-    phrase: "**Partner stack:** convex, sentry, entire",
+    phrase: "**Partner stack:** convex, sentry, assemblyai, workos, entire",
     reason: ENTIRE_REASON,
   },
   {
@@ -393,6 +396,65 @@ export function partnerIds(hackathonMd) {
   return ids;
 }
 
+/** Partners shipped code uses: docs/facts.json's measured "<Partner> files" counts above 0. */
+export function usedPartners(factsJson) {
+  const rows = JSON.parse(factsJson).filter(
+    (f) => f.tag === "MEASURED" && / files$/.test(f.name) && /partnerUses/.test(f.source),
+  );
+  if (rows.length === 0) throw new Error("docs/facts.json has no partner file counts");
+  return rows.filter((f) => f.value > 0).map((f) => f.name.replace(/ files$/, ""));
+}
+
+/** The README's "Partners used" section, up to the next level-2 heading. */
+export function partnersSection(readme) {
+  const start = readme.indexOf("\n## Partners used\n");
+  if (start < 0) throw new Error('README.md has no "## Partners used" section');
+  const end = readme.indexOf("\n## ", start + 1);
+  return readme.slice(start, end < 0 ? undefined : end);
+}
+
+/** Rows of the partner table: | Partner | `call` | `file:line` | what it does | */
+export function partnerRows(section) {
+  const rows = [];
+  for (const line of section.split("\n")) {
+    const m = /^\|\s*([A-Za-z]+)\s*\|\s*`([^`]+)`\s*\|\s*`([^`:\s]+):(\d+)`\s*\|/.exec(line);
+    if (m) rows.push({ partner: m[1], call: m[2], file: m[3], line: Number(m[4]) });
+  }
+  return rows;
+}
+
+/**
+ * The reverse of rule 1: a partner shipped code uses must be claimed, in hackathon.md's
+ * Partner stack and in a README partner table row. Every row's call must also appear on
+ * the line it cites, so the table cannot drift from the code.
+ */
+export function claimProblems(used, stackIds, rows, readLine) {
+  const problems = [];
+  for (const name of used) {
+    if (!stackIds.includes(name.toLowerCase()))
+      problems.push(
+        `shipped code uses ${name}, but hackathon.md's Partner stack does not list ${name.toLowerCase()}`,
+      );
+    if (!rows.some((r) => r.partner === name))
+      problems.push(`shipped code uses ${name}, but README.md's partner table has no ${name} row`);
+  }
+  for (const { partner, call, file, line } of rows) {
+    const text = readLine(file, line);
+    if (text === undefined)
+      problems.push(`README.md cites ${file}:${line} for ${partner}, which does not exist`);
+    else if (!text.includes(call))
+      problems.push(
+        `README.md cites ${file}:${line} for ${partner}, but that line does not contain ${call}`,
+      );
+  }
+  return problems;
+}
+
+function readLineOf(file, line) {
+  if (!existsSync(file)) return undefined;
+  return readFileSync(file, "utf8").split("\n")[line - 1];
+}
+
 export function envNamesInExample(text) {
   return text
     .split("\n")
@@ -435,7 +497,15 @@ function check() {
   const sources = shipped.map((f) => [f, readFileSync(f, "utf8")]);
   let bad = 0;
 
-  for (const id of partnerIds(readFileSync("hackathon.md", "utf8"))) {
+  const stackIds = partnerIds(readFileSync("hackathon.md", "utf8"));
+  const used = usedPartners(readFileSync("docs/facts.json", "utf8"));
+  const rows = partnerRows(partnersSection(readFileSync("README.md", "utf8")));
+  console.log(`partners shipped code uses (docs/facts.json): ${used.join(", ")}`);
+  for (const problem of claimProblems(used, stackIds, rows, readLineOf)) {
+    console.error(`FAIL: ${problem}`);
+    bad++;
+  }
+  for (const id of stackIds) {
     const rule = PARTNER_EVIDENCE[id];
     if (!rule) {
       console.error(`FAIL: partner "${id}" has no evidence rule in scripts/check-claims.mjs`);
@@ -592,6 +662,69 @@ function selftest() {
     "--about-file followed by a flag is an error",
     "error" in (aboutFileArg(["--about-file", "--selftest"]) ?? {}),
     true,
+  );
+  const facts = JSON.stringify([
+    { name: "Convex files", value: 3, tag: "MEASURED", source: "x partnerUses" },
+    { name: "WorkOS files", value: 1, tag: "MEASURED", source: "x partnerUses" },
+    { name: "Sentry files", value: 0, tag: "MEASURED", source: "x partnerUses" },
+    { name: "Corner files", value: 4, tag: "MEASURED", source: "seed" },
+  ]);
+  expect("used partners are the counts above 0", usedPartners(facts), ["Convex", "WorkOS"]);
+  let noCounts = false;
+  try {
+    usedPartners("[]");
+  } catch {
+    noCounts = true;
+  }
+  expect("facts with no partner counts fail", noCounts, true);
+  const section = partnersSection(
+    "# X\n\n## Partners used\n\n| Partner | Call | Where | Does |\n|---|---|---|---|\n" +
+      "| Convex | `useQuery(api.a)` | `src/a.tsx:2` | live counts |\n" +
+      "| WorkOS | `workos.apiKeys` | `convex/b.ts:1` | checks the key |\n\n## License\n\n| Sentry | `x` | `y.ts:1` | z |\n",
+  );
+  const rows = partnerRows(section);
+  expect(
+    "table rows parse, and only inside the section",
+    rows.map((r) => `${r.partner} ${r.file}:${r.line}`),
+    ["Convex src/a.tsx:2", "WorkOS convex/b.ts:1"],
+  );
+  const lines = {
+    "src/a.tsx": ["x", "const p = useQuery(api.a);"],
+    "convex/b.ts": ["await workos.apiKeys.createValidation()"],
+  };
+  const readLine = (file, n) => lines[file]?.[n - 1];
+  expect(
+    "claimed and cited partners pass",
+    claimProblems(["Convex", "WorkOS"], ["convex", "workos"], rows, readLine),
+    [],
+  );
+  expect(
+    "a used partner missing from the Partner stack fails",
+    claimProblems(["Convex", "WorkOS"], ["convex"], rows, readLine).length,
+    1,
+  );
+  expect(
+    "a used partner with no table row fails",
+    claimProblems(
+      ["Convex", "WorkOS", "AssemblyAI"],
+      ["convex", "workos", "assemblyai"],
+      rows,
+      readLine,
+    ).length,
+    1,
+  );
+  expect(
+    "a row whose line no longer holds the call fails",
+    claimProblems(["Convex"], ["convex"], rows, (f, n) =>
+      f === "src/a.tsx" ? "moved" : readLine(f, n),
+    ).length,
+    1,
+  );
+  expect(
+    "a row citing a missing line fails",
+    claimProblems([], [], [{ partner: "Convex", call: "a", file: "src/a.tsx", line: 9 }], readLine)
+      .length,
+    1,
   );
   return ok | vendorSelftest();
 }

@@ -200,3 +200,62 @@ describe("speech.mintToken", () => {
     );
   });
 });
+
+describe("speech.usage", () => {
+  it("starts empty, with the session limit and the cap", async () => {
+    const t = setup();
+    expect(await t.query(api.speech.usage, {})).toEqual({
+      sessions: 0,
+      sessionLimit: 300,
+      chargedMicroUsd: 0,
+      capMicroUsd: 5_000_000,
+    });
+  });
+
+  it("counts each charged session at its worst case, a failed upstream included", async () => {
+    const t = setup();
+    stubAssembly();
+    await t.action(api.speech.mintToken, { keyHash: DEVICE });
+    await t.action(api.speech.mintToken, { keyHash: "b".repeat(64) });
+    vi.unstubAllGlobals();
+    stubAssembly(500);
+    expect(await t.action(api.speech.mintToken, { keyHash: "c".repeat(64) })).toEqual({
+      ok: false,
+      reason: "UPSTREAM",
+    });
+    expect(await t.query(api.speech.usage, {})).toEqual({
+      sessions: 3,
+      sessionLimit: 300,
+      chargedMicroUsd: 3 * worstCaseMicroUsd(),
+      capMicroUsd: 5_000_000,
+    });
+  });
+
+  it("reads empty once the day window has passed", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const t = setup();
+      stubAssembly();
+      await t.action(api.speech.mintToken, { keyHash: DEVICE });
+      expect((await t.query(api.speech.usage, {})).sessions).toBe(1);
+      vi.setSystemTime(Date.now() + 24 * 60 * 60 * 1000 + 1);
+      expect(await t.query(api.speech.usage, {})).toMatchObject({
+        sessions: 0,
+        chargedMicroUsd: 0,
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("reports no charge and no cap when SW_DAILY_USD_CAP is unset", async () => {
+    vi.stubEnv("SW_DAILY_USD_CAP", "");
+    const t = setup();
+    expect(await t.query(api.speech.usage, {})).toEqual({
+      sessions: 0,
+      sessionLimit: 300,
+      chargedMicroUsd: null,
+      capMicroUsd: null,
+    });
+  });
+});
