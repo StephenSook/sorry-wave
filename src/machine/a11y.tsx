@@ -79,7 +79,7 @@ export function Records({
       <caption className="sr-only">Crash dates, approach and movement</caption>
       <thead className="sticky top-0 bg-panel-head text-ink">
         <tr>
-          <th className="p-2">Date (UTC)</th>
+          <th className="p-2">Local date</th>
           <th>Movement</th>
         </tr>
       </thead>

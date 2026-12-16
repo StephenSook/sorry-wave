@@ -67,6 +67,14 @@ it.each([
   expect(slider.valueAsNumber).toBe(Date.parse(expected));
 });
 
+it("labels the preserved Chicago calendar day as a local date", () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  render(<TimeMachine corner="chi-halsted-roosevelt" fail={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Records" }));
+  expect(screen.getByRole("button", { name: "2015-09-23" })).toBeVisible();
+  expect(screen.getAllByRole("columnheader")[0]).toHaveTextContent(/^Local date$/);
+});
+
 it("relights the same movement after Clear without a new public record", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
   vi.stubGlobal("WebGL2RenderingContext", class {});
