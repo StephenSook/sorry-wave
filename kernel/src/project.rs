@@ -17,27 +17,46 @@ pub struct Origin {
     lon0: f64,
     cos_lat0: f64,
     set: bool,
+    /// True when either origin coordinate is not finite. Stored as "bad" rather than
+    /// "valid" so the all-zero value stays the valid unset origin.
+    bad: bool,
 }
 
 impl Origin {
-    pub const UNSET: Origin = Origin { lat0: 0.0, lon0: 0.0, cos_lat0: 0.0, set: false };
+    pub const UNSET: Origin =
+        Origin { lat0: 0.0, lon0: 0.0, cos_lat0: 0.0, set: false, bad: false };
 
-    /// Sets the origin. Non-finite input is kept, and every later projection returns NaN.
+    /// Sets the origin. Non-finite input is kept, and every later projection, x and y
+    /// alike, returns NaN.
     pub fn new(lat0: f64, lon0: f64) -> Origin {
-        Origin { lat0, lon0, cos_lat0: libm::cos(lat0 * (PI / 180.0)), set: true }
+        Origin {
+            lat0,
+            lon0,
+            cos_lat0: libm::cos(lat0 * (PI / 180.0)),
+            set: true,
+            bad: !(lat0.is_finite() && lon0.is_finite()),
+        }
     }
 
     fn cos_lat0(&self) -> f64 {
         if self.set { self.cos_lat0 } else { 1.0 }
     }
 
-    /// Longitude to local x in metres (east positive).
+    /// Longitude to local x in metres (east positive). NaN when the origin or `lon` is not
+    /// finite.
     pub fn to_local_x(&self, lon: f64) -> f64 {
+        if self.bad || !lon.is_finite() {
+            return f64::NAN;
+        }
         (lon - self.lon0) * self.cos_lat0() * M_PER_DEG_LON_EQUATOR
     }
 
-    /// Latitude to local y in metres (north positive).
+    /// Latitude to local y in metres (north positive). NaN when the origin or `lat` is not
+    /// finite.
     pub fn to_local_y(&self, lat: f64) -> f64 {
+        if self.bad || !lat.is_finite() {
+            return f64::NAN;
+        }
         (lat - self.lat0) * M_PER_DEG_LAT
     }
 }

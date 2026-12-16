@@ -72,6 +72,26 @@ fn bearing_is_compass_degrees() {
     assert!(project::bearing(f64::NAN, 0.0, 0.0, 1.0).is_nan());
 }
 
+/// A non-finite origin makes both projections NaN, and so does a non-finite coordinate.
+/// Before, origin (0, inf) gave x = -inf and y = 110540, a partly valid answer.
+#[test]
+fn non_finite_origin_or_destination_projects_to_nan() {
+    for (lat0, lon0) in [(0.0, f64::INFINITY), (f64::NAN, 0.0), (f64::NEG_INFINITY, -84.0)] {
+        let origin = project::Origin::new(lat0, lon0);
+        assert!(origin.to_local_x(1.0).is_nan(), "origin ({lat0}, {lon0}) x");
+        assert!(origin.to_local_y(1.0).is_nan(), "origin ({lat0}, {lon0}) y");
+        let mut k = Kernel::new();
+        k.set_origin(lat0, lon0);
+        assert!(k.to_local_x(1.0).is_nan() && k.to_local_y(1.0).is_nan());
+    }
+    let origin = project::Origin::new(33.9, -84.5);
+    for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert!(origin.to_local_x(bad).is_nan(), "lon {bad}");
+        assert!(origin.to_local_y(bad).is_nan(), "lat {bad}");
+    }
+    assert!(origin.to_local_x(-84.4).is_finite() && origin.to_local_y(34.0).is_finite());
+}
+
 /// Equal points return exactly 0, including when a coordinate differs only in the sign of
 /// zero: atan2(+0, -0) is pi, which would read as due south.
 #[test]

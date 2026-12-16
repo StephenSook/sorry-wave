@@ -134,9 +134,16 @@ export class SorryKernel {
     this.#e.sw_set_origin(lat0, lon0);
   }
 
-  /** Local metres around the origin: x east, y north. */
+  /**
+   * Local metres around the origin: x east, y north. Both NaN when the origin or either
+   * coordinate is not finite: a point is projected whole or not at all. (Each kernel export
+   * sees only its own coordinate, so this wrapper adds the "either coordinate" half.)
+   */
   toLocal(lat: number, lon: number): { x: number; y: number } {
-    return { x: this.#e.sw_to_local_x(lon), y: this.#e.sw_to_local_y(lat) };
+    const x = this.#e.sw_to_local_x(lon);
+    const y = this.#e.sw_to_local_y(lat);
+    if (Number.isNaN(x) || Number.isNaN(y)) return { x: Number.NaN, y: Number.NaN };
+    return { x, y };
   }
 
   /** Compass bearing in degrees, 0 north, clockwise, in [0, 360). NaN for non-finite input. */

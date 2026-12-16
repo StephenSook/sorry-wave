@@ -212,13 +212,14 @@ pub extern "C" fn sw_set_origin(lat0: f64, lon0: f64) {
     kernel().set_origin(lat0, lon0);
 }
 
-/// `(lon - lon0) * cos(lat0) * 111320`, in metres.
+/// `(lon - lon0) * cos(lat0) * 111320`, in metres. NaN when the origin or `lon` is not
+/// finite.
 #[unsafe(no_mangle)]
 pub extern "C" fn sw_to_local_x(lon: f64) -> f64 {
     kernel().to_local_x(lon)
 }
 
-/// `(lat - lat0) * 110540`, in metres.
+/// `(lat - lat0) * 110540`, in metres. NaN when the origin or `lat` is not finite.
 #[unsafe(no_mangle)]
 pub extern "C" fn sw_to_local_y(lat: f64) -> f64 {
     kernel().to_local_y(lat)

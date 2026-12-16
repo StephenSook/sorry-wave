@@ -69,6 +69,17 @@ describe("known answers", () => {
     expect(Math.abs(y - 110_540) / 110_540).toBeLessThanOrEqual(1e-6);
   });
 
+  it("projects to NaN, x and y alike, for a non-finite origin or point", async () => {
+    const k = await freshKernel();
+    k.setOrigin(0, Infinity);
+    expect(k.toLocal(1, 1)).toEqual({ x: Number.NaN, y: Number.NaN });
+    k.setOrigin(33.9, -84.5);
+    expect(k.toLocal(Number.NaN, -84.4)).toEqual({ x: Number.NaN, y: Number.NaN });
+    expect(k.toLocal(34, -Infinity)).toEqual({ x: Number.NaN, y: Number.NaN });
+    const ok = k.toLocal(34, -84.4);
+    expect(Number.isFinite(ok.x) && Number.isFinite(ok.y)).toBe(true);
+  });
+
   it("measures compass bearings, 0 north and clockwise", async () => {
     const k = await freshKernel();
     expect(k.bearing(0, 0, 0, 1)).toBe(0);
