@@ -1,0 +1,259 @@
+// Calls the committed kernel .wasm file from Node: the same bytes the browser and Convex
+// load. Checks the artifact itself (no imports, the exports, the recorded hash), the known
+// answers, the synthetic fixture against a plain TypeScript count, a no-trap fuzz, and both
+// paths of the browser loader.
+
+import { readFile } from "node:fs/promises";
+import { beforeAll, describe, expect, it } from "vitest";
+import {
+  EXPORT_NAMES,
+  KEY_INVALID,
+  SorryKernel,
+  TURN,
+  TURN_INVALID,
+  UNPLACED,
+  sha256Hex,
+} from "../src/kernel/api";
+import { KERNEL_BYTES, KERNEL_SHA256 } from "../src/kernel/artifact";
+import {
+  FIXTURE_LEGS,
+  FIXTURE_RADIUS_M,
+  fixtureKeys,
+  fixtureRecords,
+  runFixture,
+} from "../src/kernel/fixture";
+import { loadKernel } from "../src/kernel/load";
+
+const wasmUrl = new URL("../convex/kernel/sorry_kernel.wasm", import.meta.url);
+const shaUrl = new URL("../convex/kernel/sorry_kernel.wasm.sha256", import.meta.url);
+
+let bytes: ArrayBuffer;
+let module: WebAssembly.Module;
+
+async function freshKernel(): Promise<SorryKernel> {
+  return new SorryKernel(await WebAssembly.instantiate(module, {}));
+}
+
+beforeAll(async () => {
+  const file = await readFile(wasmUrl);
+  bytes = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer;
+  module = await WebAssembly.compile(bytes);
+});
+
+describe("the artifact", () => {
+  it("imports nothing and exports exactly the kernel API", () => {
+    expect(WebAssembly.Module.imports(module)).toEqual([]);
+    const names = WebAssembly.Module.exports(module).map((e) => e.name);
+    expect([...names].sort()).toEqual([...EXPORT_NAMES].sort());
+  });
+
+  it("matches the hash in the .sha256 file and in src/kernel/artifact.ts", async () => {
+    const recorded = (await readFile(shaUrl, "utf8")).split(/\s+/)[0];
+    const actual = await sha256Hex(bytes);
+    expect(actual).toBe(recorded);
+    expect(actual).toBe(KERNEL_SHA256);
+    expect(bytes.byteLength).toBe(KERNEL_BYTES);
+  });
+
+  it("stays under the 64 KB budget", () => {
+    expect(bytes.byteLength).toBeLessThan(64 * 1024);
+  });
+});
+
+describe("known answers", () => {
+  it("projects one degree to the plan's metre constants at lat0 = 0", async () => {
+    const k = await freshKernel();
+    k.setOrigin(0, 0);
+    const { x, y } = k.toLocal(1, 1);
+    expect(Math.abs(x - 111_320) / 111_320).toBeLessThanOrEqual(1e-6);
+    expect(Math.abs(y - 110_540) / 110_540).toBeLessThanOrEqual(1e-6);
+  });
+
+  it("measures compass bearings, 0 north and clockwise", async () => {
+    const k = await freshKernel();
+    expect(k.bearing(0, 0, 0, 1)).toBe(0);
+    expect(k.bearing(0, 0, 1, 0)).toBe(90);
+    expect(k.bearing(0, 0, 0, -1)).toBe(180);
+    expect(k.bearing(0, 0, -1, 0)).toBe(270);
+    expect(k.bearing(Number.NaN, 0, 0, 1)).toBeNaN();
+  });
+
+  // Legs 118, 295, 149, 334 (indices 0 to 3). The approach leg is the leg whose outward
+  // bearing is nearest heading + 180; unplaced when more than 45 degrees off, or ahead of
+  // the runner-up by less than 15.
+  it("places headings on the plan's skewed corner", async () => {
+    const k = await freshKernel();
+    expect(k.loadLegs([118, 295, 149, 334])).toBe(4);
+    // 298 + 180 = 478 = 118 (mod 360). 118 is 0 off, 149 is 31 off: margin 31.
+    expect(k.legForHeading(298)).toBe(0);
+    // 329 + 180 = 149. 149 is 0 off, 118 is 31 off: margin 31.
+    expect(k.legForHeading(329)).toBe(2);
+    // 40 + 180 = 220. Nearest is 149 at 71 off: more than 45.
+    expect(k.legForHeading(40)).toBe(UNPLACED);
+    // 134.5 + 180 = 314.5. 295 and 334 are both 19.5 off: margin 0.
+    expect(k.legForHeading(134.5)).toBe(UNPLACED);
+  });
+
+  it("classifies turns on a four-way corner, with U_TURN on the same leg", async () => {
+    const k = await freshKernel();
+    k.loadLegs([0, 90, 180, 270]);
+    expect(k.classifyTurn(2, 0)).toBe(TURN.STRAIGHT);
+    expect(k.classifyTurn(2, 1)).toBe(TURN.RIGHT);
+    expect(k.classifyTurn(2, 3)).toBe(TURN.LEFT);
+    for (let i = 0; i < 4; i++) expect(k.classifyTurn(i, i)).toBe(TURN.U_TURN);
+    expect(k.classifyTurn(0, 9)).toBe(TURN_INVALID);
+  });
+
+  it("mirrors LEFT and RIGHT when the legs swap", async () => {
+    const k = await freshKernel();
+    k.loadLegs([12, 101, 187, 263, 330]);
+    const mirror = (t: number) => (t === TURN.LEFT ? TURN.RIGHT : t === TURN.RIGHT ? TURN.LEFT : t);
+    for (let i = 0; i < 5; i++) {
+      for (let j = 0; j < 5; j++) {
+        if (i !== j) expect(k.classifyTurn(j, i)).toBe(mirror(k.classifyTurn(i, j)));
+      }
+    }
+  });
+
+  it("snaps a turn to its exit leg, and to UNPLACED when there is no exit", async () => {
+    const k = await freshKernel();
+    k.loadLegs([0, 90, 180]); // a tee: no west leg
+    expect(k.snapMovement(2, TURN.STRAIGHT)).toBe(0);
+    expect(k.snapMovement(2, TURN.RIGHT)).toBe(1);
+    expect(k.snapMovement(2, TURN.LEFT)).toBe(UNPLACED);
+    expect(k.snapMovement(2, TURN.U_TURN)).toBe(2);
+  });
+
+  it("packs movement keys as fromLeg << 8 | turn", async () => {
+    const k = await freshKernel();
+    expect(k.movementKey(3, TURN.RIGHT)).toBe(0x302);
+    expect(k.movementKey(-1, TURN.STRAIGHT)).toBe(KEY_INVALID);
+    expect(k.movementKey(0, 4)).toBe(KEY_INVALID);
+  });
+
+  it("draws an arrow path from the approach lane to the exit lane", async () => {
+    const k = await freshKernel();
+    k.loadLegs([0, 90, 180, 270]);
+    // South leg to east leg, 2 m right of travel: (2, -30) to (30, -2), control point
+    // (2, -2), so the midpoint is 0.25 * start + 0.5 * control + 0.25 * end = (9, -9).
+    const path = Array.from(k.arcPath(2, 1, 2, 3));
+    const want = [2, -30, 9, -9, 30, -2];
+    expect(path).toHaveLength(want.length);
+    path.forEach((value, i) => expect(value).toBeCloseTo(want[i], 3));
+    expect(k.arcPath(2, 1, Number.NaN, 3)).toHaveLength(0);
+  });
+});
+
+describe("the synthetic fixture", () => {
+  it("matches a plain TypeScript count for every movement key", async () => {
+    const records = fixtureRecords();
+    const run = runFixture(await freshKernel());
+    const bruteForce = fixtureKeys().map(
+      (key) =>
+        records.filter((r) => r.fromLeg >= 0 && r.turn <= 3 && ((r.fromLeg << 8) | r.turn) === key)
+          .length,
+    );
+    expect(run.records).toBe(records.length);
+    expect(run.countsByKey).toEqual(bruteForce);
+    // Not vacuous: the fixture has records on every key.
+    expect(Math.min(...bruteForce)).toBeGreaterThan(0);
+  });
+
+  it("keeps every fixture point within 40 m", async () => {
+    const run = runFixture(await freshKernel());
+    expect(FIXTURE_RADIUS_M).toBeLessThan(40);
+    expect(run.withinRadius40).toBe(run.records);
+  });
+
+  it("matches the same indices as a plain filter, and lays out one pile point per match", async () => {
+    const k = await freshKernel();
+    runFixture(k);
+    const records = fixtureRecords();
+    for (const key of fixtureKeys()) {
+      const want = records.flatMap((r, i) =>
+        r.fromLeg >= 0 && r.turn <= 3 && ((r.fromLeg << 8) | r.turn) === key ? [i] : [],
+      );
+      expect(Array.from(k.matchSameMovement(key))).toEqual(want);
+      expect(k.pileLayout(key, 1.5)).toHaveLength(want.length * 2);
+    }
+    expect(FIXTURE_LEGS).toHaveLength(4);
+  });
+});
+
+describe("no export traps", () => {
+  // A trap surfaces in JS as a thrown WebAssembly.RuntimeError, failing this test.
+  it("survives 5,000 rounds of arbitrary arguments", async () => {
+    const k = await freshKernel();
+    let seed = 0x5eed_2026;
+    const rand = () => {
+      seed = (Math.imul(seed, 1_664_525) + 1_013_904_223) >>> 0;
+      return seed / 4_294_967_296;
+    };
+    const specials = [0, -0, 1, -1, 45, 180, 360, 1e9, -1e9, Infinity, -Infinity, Number.NaN];
+    const num = () =>
+      rand() < 0.3 ? specials[Math.floor(rand() * specials.length)] : (rand() - 0.5) * 2000;
+    const int = () => Math.floor((rand() - 0.5) * 2 ** 33);
+    for (let i = 0; i < 5000; i++) {
+      k.setOrigin(num(), num());
+      k.toLocal(num(), num());
+      k.bearing(num(), num(), num(), num());
+      k.loadLegs(Array.from({ length: Math.floor(rand() * 40) }, num));
+      k.legForHeading(num());
+      k.classifyTurn(int(), int());
+      k.classifyTurn(int() & 7, int() & 7);
+      k.snapMovement(int(), int());
+      k.snapMovement(int() & 7, int() & 3);
+      const key = k.movementKey(int() & 7, int() & 3);
+      k.arcPath(int() & 7, int() & 7, num(), int() & 0x3fff);
+      k.loadRecords(
+        Array.from({ length: Math.floor(rand() * 20) }, () => ({
+          x: num(),
+          y: num(),
+          fromLeg: int(),
+          turn: int(),
+          flags: int(),
+        })),
+      );
+      k.withinRadius(num(), num(), num());
+      k.countSameMovement(key);
+      k.countSameMovement(int());
+      k.matchSameMovement(int());
+      k.pileLayout(key, num());
+      k.pileLayout(int(), num());
+    }
+    expect(k.abiVersion).toBe(1);
+  });
+});
+
+describe("the browser loader", () => {
+  const serve = (contentType: string, body: ArrayBuffer) => () =>
+    Promise.resolve(new Response(body, { headers: { "content-type": contentType } }));
+
+  it("streams when the server sends application/wasm", async () => {
+    const loaded = await loadKernel({
+      url: "kernel.wasm",
+      fetch: serve("application/wasm", bytes),
+    });
+    expect(loaded.via).toBe("streaming");
+    expect(loaded.sha256).toBe(KERNEL_SHA256);
+    expect(loaded.kernel.abiVersion).toBe(1);
+  });
+
+  it("falls back to instantiate on a wrong MIME type", async () => {
+    const loaded = await loadKernel({ url: "kernel.wasm", fetch: serve("text/plain", bytes) });
+    expect(loaded.via).toBe("arrayBuffer");
+    expect(loaded.sha256).toBe(KERNEL_SHA256);
+  });
+
+  it("rejects bytes that are not the recorded kernel", async () => {
+    const other = new Uint8Array([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0]).buffer;
+    await expect(
+      loadKernel({ url: "kernel.wasm", fetch: serve("application/wasm", other) }),
+    ).rejects.toThrow(/does not match the recorded/);
+  });
+
+  it("rejects an HTTP error", async () => {
+    const notFound = () => Promise.resolve(new Response("nope", { status: 404 }));
+    await expect(loadKernel({ url: "kernel.wasm", fetch: notFound })).rejects.toThrow(/HTTP 404/);
+  });
+});
