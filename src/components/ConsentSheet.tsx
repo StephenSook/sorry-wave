@@ -66,8 +66,14 @@ export function ConsentSheet({
     .filter(({ index }) => !draft.gone.includes(index));
   const text = shown.map(({ word }) => word).join(" ");
 
-  const reading = parseFinal(text, corner);
-  const keepsMovement = reading.kind === "movement" && matchesArrow(reading);
+  // The kept words must still give the confirmed arrow. When the scrub alone already took
+  // the words that say it (a verb read as a name), the person removed nothing that could
+  // matter, so Save is not held back.
+  const agrees = (words: string) => {
+    const reading = parseFinal(words, corner);
+    return reading.kind === "movement" && matchesArrow(reading);
+  };
+  const keepsMovement = !agrees(scrubbed) || agrees(text);
   const canSave = !draft.saved && shown.length > 0 && keepsMovement;
   const lastGone = draft.gone.length > 0 ? tokens[draft.gone[draft.gone.length - 1]] : undefined;
 
