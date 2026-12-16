@@ -1,11 +1,4 @@
 @import "tailwindcss";
-
-@layer base {
-  html {
-    color-scheme: light;
-  }
-
-  body {
-    @apply bg-stone-50 text-stone-900 antialiased;
-  }
-}
+@import "./styles/fonts.css";
+@import "./styles/tokens.css";
+@import "./styles/base.css";

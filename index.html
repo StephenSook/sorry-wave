@@ -3,7 +3,21 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#070912" />
     <title>Sorry Wave</title>
+    <!--
+      Saira sets the header on every page, so it is fetched with the page. Nunito
+      Sans is left to load on demand: the home page shows no body text yet, and
+      a preload that goes unused there is wasted bytes.
+    -->
+    <link
+      rel="preload"
+      as="font"
+      type="font/woff2"
+      crossorigin
+      href="/node_modules/@fontsource-variable/saira/files/saira-latin-wght-normal.woff2"
+    />
   </head>
   <body>
     <div id="root"></div>

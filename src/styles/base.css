@@ -1,0 +1,105 @@
+@layer base {
+  :root {
+    color-scheme: dark;
+    --grid-step: var(--spacing-inset);
+  }
+
+  @media (width >= 48rem) {
+    :root {
+      --spacing-inset: 3.4375rem;
+    }
+  }
+
+  html {
+    background-color: var(--color-bg);
+    scroll-padding-top: 1.5rem;
+  }
+
+  body {
+    min-height: 100dvh;
+    background-color: var(--color-bg);
+    color: var(--color-ink-body);
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+    font-synthesis: none;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* One focus ring for every control: 2px of accent, 2px clear of the control. */
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background-color: var(--color-accent);
+    color: var(--color-on-accent);
+  }
+
+  /*
+    Reduced motion. Before the app starts, the system setting decides. After
+    that <html data-motion> carries the reader's own choice, which wins.
+  */
+  @media (prefers-reduced-motion: reduce) {
+    :root:not([data-motion="full"]) *,
+    :root:not([data-motion="full"]) *::before,
+    :root:not([data-motion="full"]) *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+
+  :root[data-motion="reduce"] *,
+  :root[data-motion="reduce"] *::before,
+  :root[data-motion="reduce"] *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* The faint survey grid behind every page. Decoration only. */
+@utility grid-backdrop {
+  background-image:
+    linear-gradient(to right, var(--color-grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--color-grid) 1px, transparent 1px);
+  background-size: var(--grid-step) var(--grid-step);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 45%, transparent 100%);
+}
+
+/* Four 2px corner marks, like the corners of a viewfinder. Set --reticle to recolour. */
+@utility reticle {
+  --reticle-mark: linear-gradient(
+    var(--reticle, var(--color-kerb)),
+    var(--reticle, var(--color-kerb))
+  );
+  background-image:
+    var(--reticle-mark), var(--reticle-mark), var(--reticle-mark), var(--reticle-mark),
+    var(--reticle-mark), var(--reticle-mark), var(--reticle-mark), var(--reticle-mark);
+  background-repeat: no-repeat;
+  background-position:
+    top left,
+    top left,
+    top right,
+    top right,
+    bottom left,
+    bottom left,
+    bottom right,
+    bottom right;
+  background-size:
+    0.75rem 2px,
+    2px 0.75rem,
+    0.75rem 2px,
+    2px 0.75rem,
+    0.75rem 2px,
+    2px 0.75rem,
+    0.75rem 2px,
+    2px 0.75rem;
+}

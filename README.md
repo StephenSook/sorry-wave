@@ -62,7 +62,8 @@ npm run check:public   # nothing private, no real env file, no credential-shaped
 npm run check:text     # no em or en dashes in user-facing text and docs
 npm run check:claims   # every claimed partner and env name is used by shipped code
 npm run check:banned   # call paths this project has ruled out
-npm run check:bundle   # after a build: core JS at most 185 KB gzip, no 3D code in it
+npm run check:bundle   # after a build: core JS at most 185 KB gzip, no 3D code in it,
+                       # both fonts present, whole woff2 files and at most 63,964 bytes
 ```
 
 A separate workflow (`.github/workflows/live.yml`) runs the smoke suite against the deployed site
@@ -74,6 +75,15 @@ What exists today:
 
 - `src/`: React 19 app (Vite, TypeScript, Tailwind CSS v4). The home page subscribes to the
   `health.status` Convex query.
+- `src/routes/`: a small router on the History API, with no added dependency. It serves the home
+  page, a page for each of three corners with a room view and a stories view, a proof page, an
+  about page and a 404. Every page but the home page is an empty frame that says what will go
+  there.
+- `src/styles/`: the design tokens (`tokens.css`, with the measured contrast of every text
+  colour), and the two typefaces, Saira and Nunito Sans. The fonts are self-hosted from
+  exact-pinned Fontsource packages: weight axis only, latin subset only.
+- `src/components/`: the header, with a sound switch (off until the reader turns it on) and a
+  motion switch (starts from the system's reduced-motion setting). No sound plays yet.
 - `convex/`: schema, one public query, one internal mutation, one internal action, a cron file,
   and a `GET /health` HTTP action.
 - `convex/convex.config.ts` registers `@convex-dev/static-hosting`. When deployed, the built site
