@@ -15,7 +15,13 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
   mintGlobal: { kind: "fixed window", rate: 4, period: MINUTE },
   // A daily ceiling on paid speech, whatever the per-minute limits allow.
   mintDaily: { kind: "fixed window", rate: 300, period: DAY },
-  // A site-wide brake on new rooms. Each room is a row and a scheduled expiry.
+  // Room opens. The key is the device key hash, which the client chooses: this stops a
+  // runaway loop or casual abuse from one browser, not someone who rotates keys. A page
+  // opens one room a visit, so 10 in 10 minutes is room to spare.
+  roomOpenPerDevice: { kind: "fixed window", rate: 10, period: 10 * MINUTE },
+  // The backstop against rotated keys: new rooms site-wide, keyed on the room kind, so
+  // public traffic cannot use up the judge door's bucket. Each room is a row and a
+  // scheduled expiry. Convex mutations see no client IP, so there is no IP limit.
   roomOpenGlobal: { kind: "fixed window", rate: 60, period: MINUTE },
   // One device may save up to 5 accounts in 10 minutes; the 6th is refused.
   accountAddPerDevice: { kind: "fixed window", rate: 5, period: 10 * MINUTE },

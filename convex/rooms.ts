@@ -43,7 +43,8 @@ export type RefusalCode =
   | "NO_ROOM"
   | "WRONG_KEY"
   | "EXPIRED"
-  | "SLOW_DOWN";
+  | "SLOW_DOWN"
+  | "BUSY";
 
 /** Refuses the call. The data carries a code the page can act on, never what was said. */
 export function refuse(code: string, extra: Record<string, unknown> = {}): never {
@@ -84,8 +85,13 @@ export const open = mutation({
       .withIndex("by_slug", (q) => q.eq("slug", cornerSlug))
       .unique();
     if (corner === null) refuse("NO_CORNER");
-    const limit = await rateLimiter.limit(ctx, "roomOpenGlobal");
-    if (!limit.ok) refuse("SLOW_DOWN", { retryAfterMs: Math.ceil(limit.retryAfter) });
+    // This device's own limit first, then the site's bucket for this kind of room. A refusal
+    // rolls the whole mutation back, so a device over its limit takes nothing from the
+    // site's bucket. keyHash is chosen by the client (see roomOpenPerDevice in limits.ts).
+    const mine = await rateLimiter.limit(ctx, "roomOpenPerDevice", { key: keyHash });
+    if (!mine.ok) refuse("SLOW_DOWN", { retryAfterMs: Math.ceil(mine.retryAfter) });
+    const site = await rateLimiter.limit(ctx, "roomOpenGlobal", { key: kind });
+    if (!site.ok) refuse("BUSY", { retryAfterMs: Math.ceil(site.retryAfter) });
 
     const expiresAt = Date.now() + ROOM_TTL_MS;
     const roomId = await ctx.db.insert("rooms", { cornerId: corner._id, kind, keyHash, expiresAt });

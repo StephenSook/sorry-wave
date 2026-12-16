@@ -51,15 +51,22 @@ async function roomRow(t: T, roomId: Id<"rooms">) {
   return await t.run(async (ctx) => await ctx.db.get("rooms", roomId));
 }
 
-/** The `code` of a ConvexError a call rejected with. */
-async function refusal(call: Promise<unknown>): Promise<string> {
+/** The data of the ConvexError a call rejected with. */
+async function refusalData(
+  call: Promise<unknown>,
+): Promise<{ code: string; [k: string]: unknown }> {
   try {
     await call;
   } catch (error) {
-    if (error instanceof ConvexError) return (error.data as { code: string }).code;
+    if (error instanceof ConvexError) return error.data as { code: string };
     throw error;
   }
   throw new Error("the call was not refused");
+}
+
+/** The `code` of a ConvexError a call rejected with. */
+async function refusal(call: Promise<unknown>): Promise<string> {
+  return (await refusalData(call)).code;
 }
 
 beforeEach(() => {
@@ -116,18 +123,51 @@ describe("rooms.open", () => {
     ).toBe("NO_CORNER");
   });
 
-  it("refuses the 61st room in a minute across the whole site", async () => {
+  /** TEST DATA device key hashes: 64 hex characters, one per number. */
+  const device = (i: number) => (i + 1).toString(16).padStart(64, "0");
+  const openAs = (t: T, keyHash: string, kind: "public" | "judge" = "public") =>
+    t.mutation(api.rooms.open, { cornerSlug: SLUG, keyHash, kind });
+
+  it("refuses the 11th open from one device inside 10 minutes while a second device still opens", async () => {
     const t = setup();
     await seedCorner(t);
-    for (let i = 0; i < 60; i++) {
-      const keyHash = i.toString(16).padStart(64, "0");
-      await t.mutation(api.rooms.open, { cornerSlug: SLUG, keyHash, kind: "public" });
-    }
-    expect(
-      await refusal(t.mutation(api.rooms.open, { cornerSlug: SLUG, keyHash: KEY, kind: "public" })),
-    ).toBe("SLOW_DOWN");
+    for (let i = 0; i < 10; i++) await openAs(t, KEY);
+    const eleventh = await refusalData(openAs(t, KEY));
+    expect(eleventh.code).toBe("SLOW_DOWN");
+    expect(eleventh.retryAfterMs).toBeGreaterThan(0);
+    await openAs(t, OTHER_KEY);
+    vi.setSystemTime(NOW + 10 * 60_000 + 1000);
+    await openAs(t, KEY);
+  });
+
+  it("refuses the 61st public room in a minute across the whole site", async () => {
+    const t = setup();
+    await seedCorner(t);
+    for (let i = 0; i < 60; i++) await openAs(t, device(i));
+    expect(await refusal(openAs(t, KEY))).toBe("BUSY");
     vi.setSystemTime(NOW + 61_000);
-    await t.mutation(api.rooms.open, { cornerSlug: SLUG, keyHash: KEY, kind: "public" });
+    await openAs(t, KEY);
+  });
+
+  it("public opens that use up the public bucket do not refuse a judge room", async () => {
+    const t = setup();
+    await seedCorner(t);
+    for (let i = 0; i < 60; i++) await openAs(t, device(i));
+    expect(await refusal(openAs(t, KEY))).toBe("BUSY");
+    const { roomId } = await openAs(t, KEY, "judge");
+    expect((await roomRow(t, roomId))?.kind).toBe("judge");
+  });
+
+  it("a device past its own limit is told so first, and uses none of the site's bucket", async () => {
+    const t = setup();
+    await seedCorner(t);
+    for (let i = 0; i < 10; i++) await openAs(t, KEY);
+    for (let i = 0; i < 5; i++) expect(await refusal(openAs(t, KEY))).toBe("SLOW_DOWN");
+    // The five refused opens took nothing from the site: 50 more devices fill it to 60.
+    for (let i = 0; i < 50; i++) await openAs(t, device(i));
+    expect(await refusal(openAs(t, OTHER_KEY))).toBe("BUSY");
+    // With the site busy too, the looping device still hears about its own limit.
+    expect(await refusal(openAs(t, KEY))).toBe("SLOW_DOWN");
   });
 });
 
