@@ -149,7 +149,7 @@ private fun CornerScreen(repo: ConvexRepository, pile: Pile, kind: String) {
     if (streets != null) CornerMap(streets, pile, saved)
     else if (map != null) Text("Road map unavailable.")
     Text(if (pile.rowsHidden) "Counted, not drawn on this map."
-        else "Each mark is a spot. The number is crashes on file there.", style = type.bodySmall, color = Muted)
+        else "Tap a mark for its crash count.", style = type.bodySmall, color = Muted)
     Tell(repo, corner, kind, saved) { saved = it }
     for (line in (corner.attribution + "© OpenStreetMap contributors, ODbL").distinct()) {
         Text(line, style = type.bodySmall, color = Muted)

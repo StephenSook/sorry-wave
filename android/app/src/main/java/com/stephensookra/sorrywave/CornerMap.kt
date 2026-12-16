@@ -1,5 +1,9 @@
 package com.stephensookra.sorrywave
 
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.input.pointer.pointerInput
 import android.graphics.Paint
 import android.graphics.RectF
 import androidx.compose.foundation.Canvas
@@ -25,8 +29,19 @@ fun CornerMap(map: StreetMap, pile: Pile, saved: Saved?) {
         val spots = remember(pile, width) {
             groupSpots(pile.records.map { Point(it.x, it.y) }, width)
         }
+        var selected by remember(spots) { mutableStateOf<Point?>(null) }
         val label = "North up. ${spots.size} crash spots. Largest count ${spots.values.maxOrNull() ?: 0}."
         Canvas(Modifier.fillMaxSize().clip(RoundedCornerShape(20.dp)).background(Panel)
+            .pointerInput(spots) {
+                detectTapGestures { tap ->
+                    val scale = size.width / 120f
+                    fun distance(p: Point) = (Offset(
+                        size.width / 2f + p.x.toFloat() * scale,
+                        size.height / 2f - p.y.toFloat() * scale,
+                    ) - tap).getDistance()
+                    selected = spots.keys.minByOrNull(::distance)?.takeIf { distance(it) <= 18.dp.toPx() }
+                }
+            }
             .semantics { contentDescription = label }) {
             val scale = size.width / 120f
             fun at(x: Double, y: Double) = center + Offset(x.toFloat(), -y.toFloat()) * scale
@@ -56,6 +71,7 @@ fun CornerMap(map: StreetMap, pile: Pile, saved: Saved?) {
             fun label(text: String, pos: Offset): Boolean {
                 val w = paint.measureText(text) / 2 + 3.dp.toPx()
                 val h = 8.dp.toPx()
+                if (2 * w > size.width || 2 * h > size.height) return false
                 val x = pos.x.coerceIn(w, size.width - w)
                 val y = pos.y.coerceIn(h, size.height - h)
                 val box = RectF(x - w, y - h, x + w, y + h)
@@ -73,6 +89,7 @@ fun CornerMap(map: StreetMap, pile: Pile, saved: Saved?) {
             val radius = 3.2.dp.toPx()
             for (point in spots.keys) {
                 val pos = at(point.x, point.y)
+                if (point == selected) drawCircle(Gold, radius * 2, pos)
                 drawCircle(Background, radius, pos)
                 drawCircle(Color.White, radius, pos, style = Stroke(1.25.dp.toPx()))
                 occupied.add(RectF(pos.x - radius, pos.y - radius, pos.x + radius, pos.y + radius))
@@ -109,6 +126,11 @@ fun CornerMap(map: StreetMap, pile: Pile, saved: Saved?) {
                 drawPath(path, Background, style = Stroke(7.dp.toPx(), cap = StrokeCap.Round))
                 drawPath(path, Gold, style = Stroke(4.dp.toPx(), cap = StrokeCap.Round))
             }
+        }
+        selected?.let { spots[it] }?.let { count ->
+            Text(if (count == 1) "1 crash here" else "$count crashes here",
+                Modifier.align(Alignment.BottomCenter).padding(8.dp)
+                    .background(Background, RoundedCornerShape(12.dp)).padding(8.dp), color = Gold)
         }
     }
 }
