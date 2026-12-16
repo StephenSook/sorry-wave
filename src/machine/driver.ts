@@ -1,5 +1,5 @@
 import { gsap } from "gsap";
-import { OrthographicCamera, type Points, Vector3 } from "three";
+import { OrthographicCamera, Points, Vector3 } from "three";
 import type { RootState } from "@react-three/fiber";
 import { loadKernel } from "../kernel/load";
 import { motionMode, onMotionChange } from "../prefs/motion";
@@ -79,7 +79,7 @@ export function driver(
   gl.compile(scene, camera);
   canvas.style.opacity = "0";
   canvas.dataset.phase = "warming";
-  canvas.dataset.lidar = "off";
+  canvas.dataset.lidar = canvas.dataset.volume = "off";
   let glyphCalls = 0;
   for (const mesh of view.batches)
     mesh.onBeforeRender = () => {
@@ -89,14 +89,18 @@ export function driver(
   const tweenTargets = [canvas, story, clock, pose, u.uBlend, u.uPulse];
   const pointers = new Set<number>();
   let lidar: Points | undefined;
-  let lidarDrawTimes: number[] | undefined;
+  type Decoration = "lidar" | "volume";
+  type Sample = { name: Decoration; times: number[] };
+  const remove = { lidar: view.removeLidar, volume: view.removeVolume };
+  let sample: Sample | undefined;
+  let volumePending = false;
   let cancelIdle: (() => void) | undefined;
   function press(event: PointerEvent) {
     pointers.add(event.pointerId);
   }
   function release(event: PointerEvent) {
     pointers.delete(event.pointerId);
-    scheduleLidar();
+    scheduleDecoration();
   }
   window.addEventListener("pointerdown", press, true);
   window.addEventListener("pointerup", release, true);
@@ -116,53 +120,61 @@ export function driver(
       !gsap.getTweensOf(tweenTargets).some((tween) => tween.progress() < 1)
     );
   }
-  function scheduleLidar() {
-    if (!lidar || cancelIdle || !ready()) return;
+  function scheduleDecoration() {
+    // Measure one new layer at a time. A slow draw can only retire that layer.
+    if ((!lidar && !volumePending) || sample || cancelIdle || !ready()) return;
     if (typeof window.requestIdleCallback === "function") {
-      const id = window.requestIdleCallback(attachLidar, { timeout: 2000 });
+      const id = window.requestIdleCallback(attachDecoration, { timeout: 2000 });
       cancelIdle = () => window.cancelIdleCallback(id);
     } else {
-      const id = window.setTimeout(attachLidar, 0);
+      const id = window.setTimeout(attachDecoration, 0);
       cancelIdle = () => window.clearTimeout(id);
     }
   }
-  function failLidar() {
-    canvas.dataset.lidar = "failed";
-    stopTracking();
-    view.removeLidar();
-  }
-  function attachLidar() {
-    cancelIdle = undefined;
-    // A press or tween can start after the request, even when the timeout fires.
-    if (!lidar || !ready()) return;
-    const points = lidar;
-    lidar = undefined;
-    try {
-      gl.compile(points, camera, scene);
-    } catch {
-      // Keep the road texture if the optional shader cannot compile.
-      return failLidar();
-    }
-    if (!view.addLidar(points)) return failLidar();
-    stopTracking();
-    canvas.dataset.lidar = "drawn";
-    lidarDrawTimes = [];
-    repaint();
-    controls.onLidarLoaded();
+  function finishLoading(name: Decoration, state: "failed" | "drawn" | "skipped") {
+    canvas.dataset[name] = state;
+    if (state === "failed") remove[name]();
+    if (canvas.dataset.lidar !== "loading" && !volumePending) stopTracking();
+    else scheduleDecoration();
   }
 
-  function recordLidarDraw(times: number[], elapsed: number) {
+  function attachDecoration() {
+    cancelIdle = undefined;
+    // A press or tween can start after the request, even when the timeout fires.
+    if ((!lidar && !volumePending) || sample || !ready()) return;
+    // Prefer an available scan, but never wait on the network to build the volume.
+    const name = lidar ? "lidar" : "volume";
+    const points = lidar;
+    lidar = undefined;
+    if (!points) volumePending = false;
+    try {
+      const object = points ?? view.prepareVolume();
+      if (!object) return finishLoading(name, "skipped");
+      gl.compile(object, camera, scene);
+      const added = object instanceof Points ? view.addLidar(object) : view.addVolume(object);
+      if (!added) return finishLoading(name, "failed");
+    } catch {
+      return finishLoading(name, "failed");
+    }
+    sample = { name, times: [] };
+    finishLoading(name, "drawn");
+    repaint();
+    if (name === "lidar") controls.onLidarLoaded();
+  }
+
+  function recordDraw({ name, times }: Sample, elapsed: number) {
     times.push(elapsed);
     // This view renders on demand. Finish sampling before the next interaction.
     if (times.length < 4) return repaint();
-    lidarDrawTimes = undefined;
+    sample = undefined;
     times.sort((a, b) => a - b);
     if ((times[1] + times[2]) / 2 > 24) {
-      view.removeLidar();
-      canvas.dataset.lidar = "dropped";
+      remove[name]();
+      canvas.dataset[name] = "dropped";
       repaint();
-      controls.onLidarRemoved();
+      if (name === "lidar") controls.onLidarRemoved();
     }
+    scheduleDecoration();
   }
 
   let skipped = false;
@@ -184,7 +196,7 @@ export function driver(
     window.removeEventListener("pointerdown", stopIntro, true);
     window.removeEventListener("keydown", stopIntro, true);
     repaint();
-    scheduleLidar();
+    scheduleDecoration();
   }
   function start() {
     select(pendingKey);
@@ -194,7 +206,7 @@ export function driver(
     }
     if (reduced()) {
       settle();
-      gsap.to(canvas, { opacity: 1, duration: 0.2, onComplete: scheduleLidar });
+      gsap.to(canvas, { opacity: 1, duration: 0.2, onComplete: scheduleDecoration });
       return;
     }
     canvas.style.opacity = "1";
@@ -241,7 +253,7 @@ export function driver(
         duration: 0.35,
         ease: (t: number) => 1 - Math.exp(-5 * t) * (1 - t ** 8),
         onUpdate: repaint,
-        onComplete: scheduleLidar,
+        onComplete: scheduleDecoration,
       });
     repaint();
   }
@@ -249,7 +261,7 @@ export function driver(
   async function arrive(key: string | undefined, own: boolean, initial: boolean) {
     const ticket = ++generation;
     gsap.killTweensOf(story);
-    scheduleLidar();
+    scheduleDecoration();
     story.lift = story.opacity = 0;
     repaint();
     if (!key) return;
@@ -270,7 +282,7 @@ export function driver(
     const endRise = motion("trace.rise");
     const end = () => {
       endRise();
-      scheduleLidar();
+      scheduleDecoration();
     };
     gsap.to(story, {
       lift: 1,
@@ -294,7 +306,7 @@ export function driver(
         opacity: 1,
         duration: 0.3,
         onUpdate: repaint,
-        onComplete: scheduleLidar,
+        onComplete: scheduleDecoration,
       });
     }
   }
@@ -351,11 +363,11 @@ export function driver(
     const done = () => {
       handle.dataset.snapped = "true";
       showDate();
-      scheduleLidar();
+      scheduleDecoration();
     };
     if (!snap) {
       showDate();
-      scheduleLidar();
+      scheduleDecoration();
       return;
     }
     const time = monthSnap(axis, clock.time);
@@ -402,7 +414,7 @@ export function driver(
           value: 0,
           duration: 0.3,
           onUpdate: repaint,
-          onComplete: scheduleLidar,
+          onComplete: scheduleDecoration,
         });
       },
     });
@@ -469,9 +481,9 @@ export function driver(
     stem.material.opacity = story.lift;
     tip.material.opacity = arrow.material.opacity = story.opacity;
     glyphCalls = 0;
-    const startDraw = lidarDrawTimes ? performance.now() : 0;
+    const startDraw = sample ? performance.now() : 0;
     gl.render(scene, camera);
-    if (lidarDrawTimes) recordLidarDraw(lidarDrawTimes, performance.now() - startDraw);
+    if (sample) recordDraw(sample, performance.now() - startDraw);
     canvas.dataset.frames = String(++frames);
     canvas.dataset.calls = String(gl.info.render.calls);
     canvas.dataset.glyphCalls = String(glyphCalls);
@@ -482,15 +494,18 @@ export function driver(
       const debug = context.getExtension("WEBGL_debug_renderer_info");
       const renderer = context.getParameter(debug?.UNMASKED_RENDERER_WEBGL ?? context.RENDERER);
       if (isSoftwareRenderer(renderer)) {
-        canvas.dataset.lidar = "skipped";
+        canvas.dataset.lidar = canvas.dataset.volume = "skipped";
         return stopTracking();
       }
       canvas.dataset.lidar = "loading";
+      volumePending = rows.length >= 3;
+      canvas.dataset.volume = volumePending ? "loading" : "skipped";
+      scheduleDecoration();
       void view.prepareLidar().then((points) => {
         if (disposed) return;
-        if (!points) return failLidar();
+        if (!points) return finishLoading("lidar", "failed");
         lidar = points;
-        scheduleLidar();
+        scheduleDecoration();
       });
     } else if (!warm) {
       warm = true;
@@ -500,10 +515,11 @@ export function driver(
 
   function dispose() {
     disposed = true;
-    canvas.dataset.lidar = "off";
+    canvas.dataset.lidar = canvas.dataset.volume = "off";
     cancelIdle?.();
+    volumePending = false;
     lidar = undefined;
-    lidarDrawTimes = undefined;
+    sample = undefined;
     stopTracking();
     stop();
     window.removeEventListener("pointerdown", stopIntro, true);
