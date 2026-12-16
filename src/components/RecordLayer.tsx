@@ -86,7 +86,8 @@ export function RecordLayer({ points, ref }: { points: Pt[]; ref?: Ref<RecordPai
     }
   }, [points]);
 
-  // The canvas matches its box in device pixels (at most 2x), and redraws when the box changes.
+  // The canvas matches its box in device pixels (at most 2x), and redraws when the box changes
+  // or the screen density does (a window moved to another display keeps its CSS size).
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || typeof ResizeObserver === "undefined") return;
@@ -100,10 +101,33 @@ export function RecordLayer({ points, ref }: { points: Pt[]; ref?: Ref<RecordPai
         render(canvas, frame.current, pointsRef.current);
       }
     };
+    let density: MediaQueryList | null = null;
+    function watchDensity() {
+      density?.removeEventListener("change", densityChanged);
+      density =
+        typeof window.matchMedia === "function"
+          ? window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`)
+          : null;
+      density?.addEventListener("change", densityChanged);
+    }
+    function densityChanged() {
+      fit();
+      watchDensity();
+    }
     fit();
+    watchDensity();
     const observer = new ResizeObserver(fit);
-    observer.observe(canvas);
-    return () => observer.disconnect();
+    // The device-pixel box also changes with the density; where a browser lacks it, the
+    // resolution query above covers the move.
+    try {
+      observer.observe(canvas, { box: "device-pixel-content-box" });
+    } catch {
+      observer.observe(canvas);
+    }
+    return () => {
+      observer.disconnect();
+      density?.removeEventListener("change", densityChanged);
+    };
   }, []);
 
   const n = points.length;

@@ -59,3 +59,41 @@ describe("RecordLayer", () => {
     expect(clears).toBe(before);
   });
 });
+
+describe("RecordLayer screen density", () => {
+  const listeners: (() => void)[] = [];
+  let ratio = 1;
+
+  beforeEach(() => {
+    listeners.length = 0;
+    ratio = 1;
+    vi.spyOn(window, "devicePixelRatio", "get").mockImplementation(() => ratio);
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(100);
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(100);
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+    vi.stubGlobal("matchMedia", () => ({
+      matches: true,
+      addEventListener: (_: string, listener: () => void) => listeners.push(listener),
+      removeEventListener: () => {},
+    }));
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("refits the canvas when the screen density changes and the box does not", () => {
+    render(<RecordLayer points={POINTS} />);
+    const canvas = document.querySelector("canvas")!;
+    expect(canvas.width).toBe(100);
+    ratio = 2;
+    for (const listener of [...listeners]) listener();
+    expect(canvas.width).toBe(200);
+  });
+});
