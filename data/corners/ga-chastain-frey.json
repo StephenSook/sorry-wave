@@ -1,0 +1,334 @@
+{
+  "slug": "ga-chastain-frey",
+  "center_name": "Chastain Rd x Frey Rd, Kennesaw, GA",
+  "city": "Kennesaw, GA",
+  "source": "gdot",
+  "center": {
+    "lat": 34.03299,
+    "lon": -84.57977,
+    "how": "fixed: the point the research used for its GDOT server queries"
+  },
+  "radius_m": 40,
+  "leg_radius_m": 45,
+  "legs": [
+    {
+      "legId": "chastain-e",
+      "name": "Chastain Road",
+      "bearingDeg": 68.2,
+      "carriagewayBearings": [
+        66.0,
+        89.7
+      ],
+      "carriagewayAzimuths": [
+        67.1,
+        69.3
+      ],
+      "osmWayIds": [
+        437902868,
+        564511963
+      ]
+    },
+    {
+      "legId": "barrett-lakes-se",
+      "name": "Barrett Lakes Boulevard",
+      "bearingDeg": 149.3,
+      "carriagewayBearings": [
+        142.7
+      ],
+      "carriagewayAzimuths": [
+        149.3
+      ],
+      "osmWayIds": [
+        533660373
+      ]
+    },
+    {
+      "legId": "chastain-sw",
+      "name": "Chastain Road",
+      "bearingDeg": 234.8,
+      "carriagewayBearings": [
+        212.1,
+        234.8
+      ],
+      "carriagewayAzimuths": [
+        233.6,
+        236.0
+      ],
+      "osmWayIds": [
+        917212749,
+        917235289
+      ]
+    },
+    {
+      "legId": "frey-nw",
+      "name": "Frey Road",
+      "bearingDeg": 319.2,
+      "carriagewayBearings": [
+        327.3
+      ],
+      "carriagewayAzimuths": [
+        319.2
+      ],
+      "osmWayIds": [
+        564524050
+      ]
+    }
+  ],
+  "spikes": [],
+  "roads": [
+    {
+      "osmWayId": 9126803,
+      "name": "Frey Road Northwest",
+      "highway": "secondary",
+      "oneway": "no",
+      "points": [
+        [
+          5.3,
+          0.6
+        ],
+        [
+          0.5,
+          7.5
+        ],
+        [
+          -2.1,
+          11.2
+        ],
+        [
+          -19.2,
+          31.9
+        ]
+      ]
+    },
+    {
+      "osmWayId": 437902868,
+      "name": "Chastain Road",
+      "highway": "primary",
+      "oneway": "yes",
+      "points": [
+        [
+          78.0,
+          31.0
+        ],
+        [
+          64.5,
+          26.9
+        ],
+        [
+          52.0,
+          22.4
+        ],
+        [
+          39.5,
+          17.7
+        ]
+      ]
+    },
+    {
+      "osmWayId": 437902869,
+      "name": "Chastain Road",
+      "highway": "primary",
+      "oneway": "yes",
+      "points": [
+        [
+          39.5,
+          17.7
+        ],
+        [
+          24.7,
+          10.9
+        ],
+        [
+          21.3,
+          9.3
+        ],
+        [
+          16.1,
+          6.5
+        ],
+        [
+          5.3,
+          0.6
+        ]
+      ]
+    },
+    {
+      "osmWayId": 533660366,
+      "name": "Barrett Lakes Boulevard Northwest",
+      "highway": "secondary",
+      "oneway": "no",
+      "points": [
+        [
+          14.5,
+          -14.3
+        ],
+        [
+          5.3,
+          0.6
+        ]
+      ]
+    },
+    {
+      "osmWayId": 533660373,
+      "name": "Barrett Lakes Boulevard Northwest",
+      "highway": "secondary",
+      "oneway": "no",
+      "points": [
+        [
+          31.0,
+          -42.0
+        ],
+        [
+          22.8,
+          -28.2
+        ],
+        [
+          19.5,
+          -22.7
+        ],
+        [
+          14.5,
+          -14.3
+        ]
+      ]
+    },
+    {
+      "osmWayId": 564511963,
+      "name": "Chastain Road",
+      "highway": "primary",
+      "oneway": "yes",
+      "points": [
+        [
+          14.5,
+          -14.3
+        ],
+        [
+          25.2,
+          -9.0
+        ],
+        [
+          37.0,
+          -3.1
+        ],
+        [
+          52.0,
+          3.2
+        ]
+      ]
+    },
+    {
+      "osmWayId": 564524050,
+      "name": "Frey Road Northwest",
+      "highway": "secondary",
+      "oneway": "no",
+      "points": [
+        [
+          -19.2,
+          31.9
+        ],
+        [
+          -29.6,
+          44.0
+        ]
+      ]
+    },
+    {
+      "osmWayId": 631653316,
+      "name": "Chastain Road",
+      "highway": "primary",
+      "oneway": "yes",
+      "points": [
+        [
+          -14.3,
+          -31.6
+        ],
+        [
+          -2.9,
+          -24.5
+        ],
+        [
+          -1.0,
+          -23.3
+        ],
+        [
+          2.9,
+          -21.0
+        ],
+        [
+          14.5,
+          -14.3
+        ]
+      ]
+    },
+    {
+      "osmWayId": 631653333,
+      "name": "Chastain Road",
+      "highway": "primary",
+      "oneway": "yes",
+      "points": [
+        [
+          5.3,
+          0.6
+        ],
+        [
+          -6.1,
+          -5.8
+        ],
+        [
+          -17.4,
+          -12.5
+        ],
+        [
+          -30.8,
+          -21.5
+        ]
+      ]
+    },
+    {
+      "osmWayId": 917212749,
+      "name": "Chastain Road",
+      "highway": "primary",
+      "oneway": "yes",
+      "points": [
+        [
+          -37.9,
+          -47.9
+        ],
+        [
+          -29.1,
+          -41.6
+        ],
+        [
+          -14.3,
+          -31.6
+        ]
+      ]
+    },
+    {
+      "osmWayId": 917235289,
+      "name": "Chastain Road",
+      "highway": "primary",
+      "oneway": "yes",
+      "points": [
+        [
+          -30.8,
+          -21.5
+        ],
+        [
+          -48.5,
+          -34.6
+        ]
+      ]
+    }
+  ],
+  "geometry_source": {
+    "kind": "OpenStreetMap via Overpass API",
+    "fetched_from": "overpass-api.de",
+    "fetched_at": "2026-12-16T04:40:25Z",
+    "osm_base": "2026-12-16T04:38:47Z",
+    "query": "[out:json][timeout:90];way(around:150,34.03299,-84.57977)[\"highway\"];out body geom;",
+    "raw_file": "data/raw/osm/ga-chastain-frey.json",
+    "raw_sha256": "5859d4426f38dcf2134d992ca343f1c2f09561e54807169fdfb539ac26dccd75"
+  },
+  "licence": "Derived from OpenStreetMap data. (c) OpenStreetMap contributors. Available under the Open Database License (ODbL) 1.0: https://www.openstreetmap.org/copyright. This derived file is shared under the same licence."
+}

@@ -48,3 +48,5 @@ Thumbs.db
 .cache/
 .eslintcache
 .prettiercache
+__pycache__/
+*.py[cod]
