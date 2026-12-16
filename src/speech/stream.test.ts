@@ -455,3 +455,78 @@ describe("startSpeech startup deadline", () => {
     expect(f.events.map((e) => e.type)).not.toContain("error");
   });
 });
+
+describe("startSpeech cancel", () => {
+  /** Lets every pending promise step run. */
+  const settleAll = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  function start(f: Fakes, signal: AbortSignal, openMic = openMicWith(f)) {
+    return startSpeech({
+      dispatch: (e) => f.events.push(e),
+      mint: f.mint,
+      keyterms: [],
+      loadSdk: async () => f.sdk,
+      openMic,
+      signal,
+    });
+  }
+
+  it("releases the mic and uses no token when the caller stops while minting", async () => {
+    const f = fakes();
+    const token = deferred<MintResult>();
+    f.mint.mockReturnValue(token.promise);
+    const controller = new AbortController();
+    const started = start(f, controller.signal);
+    await settleAll();
+    expect(f.mint).toHaveBeenCalledTimes(1);
+    controller.abort();
+    await settleAll();
+    expect(f.mic.closed).toBe(1);
+    expect(f.events.at(-1)).toEqual({ type: "cancelled" });
+    await expect(started).resolves.toBeNull();
+    token.resolve(OK_MINT);
+    await settleAll();
+    expect(f.transcriber.params).toBeUndefined();
+  });
+
+  it("closes a microphone that opens after the caller stopped, and never mints", async () => {
+    const f = fakes();
+    const permission = deferred<void>();
+    const open = openMicWith(f);
+    const controller = new AbortController();
+    const started = start(f, controller.signal, async (onBlock) => {
+      await permission.promise;
+      return open(onBlock);
+    });
+    await settleAll();
+    controller.abort();
+    permission.resolve();
+    await settleAll();
+    expect(f.mint).not.toHaveBeenCalled();
+    expect(f.mic.closed).toBe(1);
+    expect(f.events.at(-1)).toEqual({ type: "cancelled" });
+    await expect(started).resolves.toBeNull();
+  });
+
+  it("stops a live session like stop() does when the caller aborts", async () => {
+    const f = fakes();
+    const controller = new AbortController();
+    const session = await start(f, controller.signal);
+    expect(session).not.toBeNull();
+    controller.abort();
+    await settleAll();
+    expect(f.mic.closed).toBe(1);
+    expect(f.transcriber.closes).toEqual([[true, TERMINATION_TIMEOUT_MS]]);
+    expect(f.events.map((e) => e.type)).not.toContain("cancelled");
+  });
+
+  it("opens nothing when the signal is already aborted", async () => {
+    const f = fakes();
+    const openMic = vi.fn(openMicWith(f));
+    const session = await start(f, AbortSignal.abort(), openMic);
+    expect(session).toBeNull();
+    expect(openMic).not.toHaveBeenCalled();
+    expect(f.mint).not.toHaveBeenCalled();
+    expect(f.events.map((e) => e.type)).toEqual(["connecting", "cancelled"]);
+  });
+});

@@ -107,6 +107,12 @@ export interface StartSpeech {
   /** Mints a streaming-only token on the server (convex/speech.ts mintToken). */
   mint(): Promise<MintResult>;
   keyterms: string[];
+  /**
+   * Lets the caller stop before startSpeech resolves (the person taps stop while the
+   * token is minting). During startup an abort releases whatever is open, reports
+   * `cancelled` and resolves null. Once the session is live, an abort acts like stop().
+   */
+  signal?: AbortSignal;
   openMic?: OpenMic;
   loadSdk?: () => Promise<SpeechSdk>;
 }
@@ -197,7 +203,7 @@ function isMicRefusal(error: unknown): boolean {
  * gone to `dispatch`, and whatever startup had opened has been released.
  */
 export async function startSpeech(options: StartSpeech): Promise<SpeechSession | null> {
-  const { dispatch, mint, keyterms } = options;
+  const { dispatch, mint, keyterms, signal } = options;
   const openMic = options.openMic ?? openBrowserMic;
   const loadSdk = options.loadSdk ?? loadAssemblyAi;
   dispatch({ type: "connecting" });
@@ -258,6 +264,7 @@ export async function startSpeech(options: StartSpeech): Promise<SpeechSession |
     ended = true;
     clearTimeout(link.startupTimer);
     clearTimeout(link.capTimer);
+    signal?.removeEventListener("abort", onAbort);
     markEnded();
   };
 
@@ -303,28 +310,38 @@ export async function startSpeech(options: StartSpeech): Promise<SpeechSession |
     await shutDown();
     return null;
   };
-
-  let sdk: SpeechSdk;
-  try {
-    sdk = await loadSdk();
-  } catch {
-    dispatch({ type: "error", message: "Voice could not load." });
-    return null;
+  /** The caller's abort: cancels startup, or stops a live session. */
+  function onAbort() {
+    if (live) void stop();
+    else abandon({ type: "cancelled" });
   }
+  signal?.addEventListener("abort", onAbort, { once: true });
+  if (signal?.aborted) onAbort();
+  if (ended) return giveUp();
 
-  let capture: MicCapture;
-  try {
-    // Blocks that arrive before the chunker exists (a few milliseconds) are dropped.
-    capture = await openMic(onBlock);
-  } catch (error) {
-    dispatch(
-      isMicRefusal(error)
+  const loading = await orEnd(outcome(loadSdk));
+  if (loading === null || ended) return giveUp();
+  if (!loading.ok) return fail({ type: "error", message: "Voice could not load." });
+  const sdk = loading.value;
+
+  // Blocks that arrive before the chunker exists (a few milliseconds) are dropped.
+  const opening = outcome(() => openMic(onBlock));
+  // Hold the capture even if startup has already ended, so it is closed, not leaked.
+  void opening.then((result) => {
+    if (!result.ok) return;
+    link.mic = result.value;
+    if (ended) void releaseMic();
+  });
+  const opened = await orEnd(opening);
+  if (opened === null || ended) return giveUp();
+  if (!opened.ok) {
+    return fail(
+      isMicRefusal(opened.error)
         ? { type: "mic_blocked" }
         : { type: "error", message: "The microphone did not start." },
     );
-    return null;
   }
-  link.mic = capture;
+  const capture = opened.value;
   try {
     chunker = new PcmChunker(sdk.createResampler(capture.sampleRate, TARGET_RATE), sdk.toPcm16);
   } catch {

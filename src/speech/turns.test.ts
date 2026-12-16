@@ -123,6 +123,12 @@ describe("speechReducer", () => {
     expect(s.error).toBeUndefined();
   });
 
+  it("goes back to idle when startup is cancelled, but keeps a settled status", () => {
+    expect(run([{ type: "connecting" }, { type: "cancelled" }]).status).toBe("idle");
+    const blocked = run([{ type: "connecting" }, { type: "mic_blocked" }, { type: "cancelled" }]);
+    expect(blocked.status).toBe("mic_blocked");
+  });
+
   it("ends cleanly on Termination and records billed seconds", () => {
     const s = run([
       { type: "begin", begin: { type: "Begin", id: "s", expires_at: 0 } },
