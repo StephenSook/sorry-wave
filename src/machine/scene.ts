@@ -17,6 +17,7 @@ import {
   ShaderMaterial,
   Vector3,
 } from "three";
+import { spotMergeM } from "../corner/geometry";
 import chi from "../../data/corners/chi-halsted-roosevelt.json";
 import nyc from "../../data/corners/nyc-atlantic-flatbush.json";
 import ga from "../../data/corners/ga-chastain-frey.json";
@@ -33,6 +34,36 @@ import floorFragment from "./shaders/floor.frag.glsl?raw";
 const maps = [chi, nyc, ga, skip];
 const gold = 0xffd21f;
 export const STACK_LIMIT = 40;
+/** The 2D drawing's spot merge distance on a phone (its coarsest), in metres. */
+export const STACK_MERGE_M = spotMergeM(0);
+
+/**
+ * Each glyph's spot, by the same rule as groupSpots in src/corner/geometry.ts: exact positions
+ * busiest first, each joining the first spot already within mergeM metres. A spot is the list
+ * of its glyphs, so its length is the count the 2D drawing shows for that spot.
+ */
+export function spotMembers(rows: readonly Glyph[], mergeM: number): Map<Glyph, Glyph[]> {
+  const exact = new Map<string, Glyph[]>();
+  for (const g of rows) {
+    const key = g.x + "," + g.y;
+    const at = exact.get(key);
+    if (at) at.push(g);
+    else exact.set(key, [g]);
+  }
+  const busiestFirst = [...exact.values()].sort(
+    (a, b) => b.length - a.length || a[0].x - b[0].x || a[0].y - b[0].y,
+  );
+  const spots: { x: number; y: number; members: Glyph[] }[] = [];
+  for (const group of busiestFirst) {
+    const { x, y } = group[0];
+    const home = spots.find((s) => Math.hypot(s.x - x, s.y - y) < mergeM);
+    if (home) home.members.push(...group);
+    else spots.push({ x, y, members: [...group] });
+  }
+  const out = new Map<Glyph, Glyph[]>();
+  for (const s of spots) for (const g of s.members) out.set(g, s.members);
+  return out;
+}
 
 // The road points are metres east and north of this map's centre. Stroke widths
 // distinguish carriageways in the drawing and do not represent measured widths.
@@ -128,16 +159,10 @@ export function buildScene(slug: string, rows: Glyph[], axis: Axis) {
   group.add(floor);
 
   const keys = [...new Set(rows.flatMap((r) => (r.key ? [r.key] : [])))];
-  // Group before splitting into draw calls so a dot and an arrow can share a spot.
-  const spots = new Map<string, Glyph[]>();
-  const spotKey = (g: Glyph) => g.x + "," + g.y;
-  for (const row of rows) {
-    const key = spotKey(row);
-    const spot = spots.get(key);
-    if (spot) spot.push(row);
-    else spots.set(key, [row]);
-  }
-  const stacks = [...spots.values()].filter((spot) => spot.length > STACK_LIMIT);
+  // Group before splitting into draw calls so a dot and an arrow can share a spot. Spots use
+  // the 2D drawing's rule and merge distance, so a stack's count matches the 2D spot count.
+  const spotOf = spotMembers(rows, STACK_MERGE_M);
+  const stacks = [...new Set(spotOf.values())].filter((spot) => spot.length > STACK_LIMIT);
   for (const stack of stacks) stack.sort((a, b) => a.z - b.z);
   const u = {
     uZoom: { value: 1 },
@@ -168,9 +193,7 @@ export function buildScene(slug: string, rows: Glyph[], axis: Axis) {
       "aKey",
       items.map(({ g }) => (g.key ? keys.indexOf(g.key) : -2)),
     );
-    const opacity = items.map(({ g }) =>
-      spots.get(spotKey(g))!.length > STACK_LIMIT ? 0.2 : 0.74,
-    );
+    const opacity = items.map(({ g }) => (spotOf.get(g)!.length > STACK_LIMIT ? 0.2 : 0.74));
     attribute("aOpacity", opacity);
     attribute("aLit", opacity);
     attribute(

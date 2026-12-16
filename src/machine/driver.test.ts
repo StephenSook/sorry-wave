@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { Group, InstancedMesh, Mesh, OrthographicCamera, Scene, ShaderMaterial } from "three";
 import type { RootState } from "@react-three/fiber";
 import { driver } from "./driver";
+import { STACK_MERGE_M } from "./scene";
 import { setMotion } from "../prefs/motion";
 import { HEIGHT, type Glyph } from "./glyphs";
 import chicago from "../../data/corners/chi-halsted-roosevelt.json";
@@ -119,11 +120,12 @@ it("sizes marks in CSS pixels on a high density screen and updates on resize", (
   }
 });
 
-it("labels and dims only stacks over 40 at the same coordinates", () => {
+it("labels and dims only spots over 40, grouped like the 2D drawing", () => {
   setMotion("reduce");
+  // 41 records at one spot and 40 at a spot farther away than the 2D merge distance.
   const rows = Array.from({ length: 81 }, (_, i): Glyph => ({
     id: String(i),
-    x: i < 41 ? 2 : 2.1,
+    x: i < 41 ? 2 : 2 + STACK_MERGE_M + 5,
     y: 1,
     kind: "dot",
     occurredAt: Date.UTC(2021, 0),
