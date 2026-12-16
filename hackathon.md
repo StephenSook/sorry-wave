@@ -2,7 +2,7 @@
 
 - **Project:** Sorry Wave
 - **Event:** Build Break
-- **What it does:** a student says what happened at a corner where they nearly got hit; the story lands on the real corner beside every crash on record and every neighbour story
+- **What it does:** a student says what happened at a corner where they nearly got hit; the story lands on the real corner beside every crash on record and every neighbor story
 - **Live app:** https://moonlit-salmon-276.convex.site
 - **Repo:** https://github.com/StephenSook/sorry-wave (public)
 - **Frontend:** Convex static hosting (@convex-dev/static-hosting), production deployment

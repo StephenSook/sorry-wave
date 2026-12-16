@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
+import { VIEW_HALF_M } from "../src/corner/geometry";
 import { setGeorgiaRowsPublic } from "./local-convex";
+import { bigCounts, missingCounts, spotCountsAt, spotsAt } from "./spot-counts";
 
 // The corner drawing: its two intro motions, the bb:core-ready mark, ?nointro, reduced motion,
 // and the credit for the crash data on every corner.
@@ -178,6 +180,152 @@ test("NYC: stacked records show as spots whose counts add up to the count line",
   ).toBeVisible();
 });
 
+test("Chicago on a phone: spot counts never overlap, fit their boxes, and 10 or more always show", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/c/chi-halsted-roosevelt?nointro");
+  const labels = page.locator("[data-spot-count]");
+  await expect(labels.first()).toBeVisible();
+  const stage = await page.getByTestId("record-layer").evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+  });
+  const boxes = await labels.evaluateAll((els) =>
+    els.map((el) => {
+      const r = el.getBoundingClientRect();
+      return {
+        count: Number(el.getAttribute("data-spot-count")),
+        shown: !(el as HTMLElement).hidden,
+        fits: el.scrollWidth <= el.clientWidth,
+        left: r.left,
+        top: r.top,
+        right: r.right,
+        bottom: r.bottom,
+      };
+    }),
+  );
+  const shown = boxes.filter((b) => b.shown);
+  expect(shown.length).toBeGreaterThan(5);
+  // Every spot of 10 or more, worked out from the records at the drawing's width, shows its own
+  // count: the check fails if those labels vanish while smaller ones remain.
+  const layer = page.getByTestId("record-layer");
+  const widthPx = await layer.evaluate((el) => el.clientWidth);
+  const spots = spotCountsAt("chi-halsted-roosevelt", widthPx);
+  await expect(layer).toHaveAttribute("data-spots", String(spots.length));
+  const big = bigCounts(spots);
+  expect(big.length).toBeGreaterThan(5);
+  expect(
+    missingCounts(
+      big,
+      shown.map((b) => b.count),
+    ),
+  ).toEqual([]);
+  for (const b of shown) {
+    expect(b.fits).toBe(true);
+    expect(b.left).toBeGreaterThanOrEqual(stage.left - 0.5);
+    expect(b.top).toBeGreaterThanOrEqual(stage.top - 0.5);
+    expect(b.right).toBeLessThanOrEqual(stage.right + 0.5);
+    expect(b.bottom).toBeLessThanOrEqual(stage.bottom + 0.5);
+  }
+  const overlaps = shown.flatMap((a, i) =>
+    shown
+      .slice(i + 1)
+      .filter(
+        (b) =>
+          a.left < b.right - 0.5 &&
+          b.left < a.right - 0.5 &&
+          a.top < b.bottom - 0.5 &&
+          b.top < a.bottom - 0.5,
+      )
+      .map((b) => `${a.count} and ${b.count}`),
+  );
+  expect(overlaps).toEqual([]);
+});
+
+for (const slug of ["nyc-atlantic-flatbush", "chi-halsted-roosevelt"]) {
+  test(`${slug} on a phone: counts stay nearest their own marks and clear of street names`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/c/${slug}?nointro`);
+    const counts = page.locator("[data-spot-count]:not([hidden])");
+    await expect(counts.first()).toBeVisible();
+    const streets = page.locator("[data-leg]");
+    await expect(streets.first()).toBeVisible();
+    const layer = page.getByTestId("record-layer");
+    const stage = await layer.evaluate((el) => {
+      const { left, top, width, height } = el.getBoundingClientRect();
+      return { left, top, width, height, widthPx: el.clientWidth };
+    });
+    const spots = spotsAt(slug, stage.widthPx);
+    await expect(layer).toHaveAttribute("data-spots", String(spots.length));
+    await expect(counts).toHaveCount(spots.filter((s) => s.count > 1).length);
+    // A street name is turned about its centre: its own size, its centre and its turn.
+    const names = await streets.evaluateAll((els) =>
+      els.map((el) => {
+        const r = el.getBoundingClientRect();
+        const m = new DOMMatrix(getComputedStyle(el).transform);
+        return {
+          text: el.textContent ?? "",
+          cx: (r.left + r.right) / 2,
+          cy: (r.top + r.bottom) / 2,
+          hw: (el as HTMLElement).offsetWidth / 2,
+          hh: (el as HTMLElement).offsetHeight / 2,
+          angle: Math.atan2(m.b, m.a),
+        };
+      }),
+    );
+    expect(names.length).toBeGreaterThan(0);
+    const boxes = await counts.evaluateAll((els) =>
+      els.map((el) => {
+        const r = el.getBoundingClientRect();
+        return { count: el.getAttribute("data-spot-count"), r: [r.left, r.top, r.right, r.bottom] };
+      }),
+    );
+    // RecordLayer renders counts in spot order. Include single crashes as competing marks.
+    const marks = spots.map((s) => ({
+      count: s.count,
+      x: stage.left + ((s.x + VIEW_HALF_M) / (2 * VIEW_HALF_M)) * stage.width,
+      y: stage.top + ((VIEW_HALF_M - s.y) / (2 * VIEW_HALF_M)) * stage.height,
+    }));
+    const owners = marks.filter((m) => m.count > 1);
+    console.info(
+      `${slug}: checking ${boxes.length} counts against ${marks.length} marks at ${stage.widthPx} px`,
+    );
+    expect(boxes.length).toBeGreaterThan(0);
+    expect(boxes).toHaveLength(owners.length);
+    boxes.forEach(({ count, r: [left, top, right, bottom] }, i) => {
+      const owner = owners[i];
+      expect(Number(count)).toBe(owner.count);
+      const distance = ({ x, y }: (typeof marks)[number]) =>
+        Math.hypot(Math.max(left - x, x - right, 0), Math.max(top - y, y - bottom, 0));
+      const nearestOther = Math.min(...marks.filter((m) => m !== owner).map(distance));
+      expect(distance(owner), `${slug} count ${count} at spot ${i}`).toBeLessThan(nearestOther);
+    });
+    // Separating axis test on the four axes of the two boxes, with half a pixel of slack.
+    const covers = (r: number[], n: (typeof names)[number]) => {
+      const hw = (r[2] - r[0]) / 2;
+      const hh = (r[3] - r[1]) / 2;
+      const dx = n.cx - (r[0] + hw);
+      const dy = n.cy - (r[1] + hh);
+      const c = Math.abs(Math.cos(n.angle));
+      const s = Math.abs(Math.sin(n.angle));
+      const u = [Math.cos(n.angle), Math.sin(n.angle)];
+      return (
+        Math.abs(dx) < hw + n.hw * c + n.hh * s - 0.5 &&
+        Math.abs(dy) < hh + n.hw * s + n.hh * c - 0.5 &&
+        Math.abs(dx * u[0] + dy * u[1]) < n.hw + hw * c + hh * s - 0.5 &&
+        Math.abs(-dx * u[1] + dy * u[0]) < n.hh + hw * s + hh * c - 0.5
+      );
+    };
+    const hits = boxes.flatMap((b) =>
+      names.filter((n) => covers(b.r, n)).map((n) => `${b.count} over ${n.text}`),
+    );
+    expect(hits).toEqual([]);
+  });
+}
+
 test.describe("crash data credits", () => {
   for (const [slug, credit] of [
     ["nyc-atlantic-flatbush", /NYC Open Data/],
@@ -308,6 +456,10 @@ test.describe("Georgia", () => {
       const credit = page.getByTestId("credits").getByText(GA_CREDIT);
       await expect(credit).toBeInViewport({ ratio: 1 });
       await expect(page.getByTestId("stage")).toBeInViewport();
+      // The snapshot date never breaks at a hyphen: one box, on one line.
+      const day = credit.getByText(/^\d{4}-\d{2}-\d{2}$/);
+      expect(await day.evaluate((el) => getComputedStyle(el).whiteSpace)).toBe("nowrap");
+      expect(await day.evaluate((el) => el.getClientRects().length)).toBe(1);
     });
   }
 });

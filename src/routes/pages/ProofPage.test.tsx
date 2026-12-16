@@ -90,6 +90,8 @@ it("distinguishes a failed parity check from no check and no snapshots", () => {
 it("shows each step's median from visitors' browsers, and says when a step has no samples", () => {
   const view = render(<ProofPage summary={summary} timings={timings} />);
   const speed = screen.getByRole("list", { name: "Speed" });
+  // Live readings: the proof spec's documented-numbers check leaves this list out.
+  expect(speed).toHaveAttribute("data-live");
   expect(within(speed).getAllByRole("listitem")).toHaveLength(ALLOWED.timings.length);
   expect(within(speed).getByText("First words on screen").closest("li")).toHaveTextContent(
     "First words on screen412 msmedian of 37",
