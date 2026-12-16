@@ -1,10 +1,40 @@
 // The per-corner tables in data/record-checks.mjs, which the seed scripts and convex/seed.ts share.
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { SOURCE_KINDS, SOURCES } from "./record-checks.mjs";
+import { cornerProblem, SOURCE_KINDS, SOURCES } from "./record-checks.mjs";
 
 const CORNERS = fileURLToPath(new URL("./corners", import.meta.url));
+const readJson = (path: string) =>
+  JSON.parse(readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8"));
+
+describe("the shipped corners", () => {
+  it.each(Object.keys(SOURCES))(
+    "%s passes every corner check, with a whole radius and real window days",
+    (slug) => {
+      const corner = readJson(`./corners/${slug}.json`);
+      const manifest = readJson(`./snapshots/${slug}/manifest.json`);
+      // The upsertCorner arguments scripts/seed-core.mjs (loadCorner) builds before any records.
+      const args = {
+        slug,
+        city: corner.city,
+        radiusM: manifest.radius_m,
+        legs: corner.legs.map(({ legId, name, bearingDeg }: Record<string, unknown>) => ({
+          legId,
+          name,
+          bearingDeg,
+        })),
+        snapshotSha256: manifest.sha256,
+        windowStart: manifest.window_start,
+        windowEnd: manifest.window_end,
+        retrievedAt: manifest.retrieved_at,
+        createOnly: true,
+      };
+      expect(cornerProblem(args)).toBeUndefined();
+      expect(Number.isInteger(args.radiusM)).toBe(true);
+    },
+  );
+});
 
 describe("SOURCES and SOURCE_KINDS", () => {
   it("name exactly the corners in data/corners", () => {

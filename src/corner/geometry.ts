@@ -36,7 +36,8 @@ const finite = (v: unknown): v is number => typeof v === "number" && Number.isFi
 /**
  * Why a fetched road file cannot be drawn for `slug`, or undefined when it can. A file with no
  * roads, no legs, a road of fewer than two points, or a coordinate, bearing or radius that is
- * not a finite number would leave the drawing blank with no error, so it is refused.
+ * not a finite number would leave the drawing blank with no error, so it is refused. So is a
+ * bearing outside -360 to 360, which would hang the leg labels.
  */
 export function cornerGeometryProblem(value: unknown, slug: string): string | undefined {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
@@ -64,6 +65,9 @@ export function cornerGeometryProblem(value: unknown, slug: string): string | un
     if (typeof l?.legId !== "string" || typeof l.name !== "string")
       return `leg ${i} has no id or name`;
     if (!finite(l.bearingDeg)) return `leg ${i} has a bearing that is not a finite number`;
+    // legLabels turns a bearing back into range 180 degrees at a time; far outside one turn,
+    // such as 1e21, subtracting 180 changes nothing and the loop would never end.
+    if (Math.abs(l.bearingDeg) > 360) return `leg ${i} has a bearing outside -360 to 360`;
   }
   return undefined;
 }
@@ -294,6 +298,41 @@ export function labelLengthM(text: string): number {
   return text.length * LABEL_CHAR_EM * LABEL_EM_M;
 }
 
+/** The street name font's bounds, in CSS pixels; RoadLabels clamps LABEL_EM_M to them. */
+export const STREET_LABEL_MIN_PX = 10;
+export const STREET_LABEL_MAX_PX = 13;
+/** RoadLabels pads a name 0.35 em each side and sets it 1 em tall with 0.25 em above and below. */
+const STREET_LABEL_PAD_EM = 0.35;
+const STREET_LABEL_HEIGHT_EM = 1.5;
+
+/** A box turned about its centre by angleDeg, clockwise on screen, in CSS pixels. */
+export interface TurnedBox {
+  cx: number;
+  cy: number;
+  w: number;
+  h: number;
+  angleDeg: number;
+}
+
+/**
+ * The box a street name takes on a drawing `widthPx` CSS pixels wide, as RoadLabels draws it:
+ * centred on the label's point and turned to run along its road.
+ */
+export function streetLabelBox(label: LegLabel, widthPx: number): TurnedBox {
+  const font = Math.min(
+    STREET_LABEL_MAX_PX,
+    Math.max(STREET_LABEL_MIN_PX, (LABEL_EM_M / (2 * VIEW_HALF_M)) * widthPx),
+  );
+  const scale = widthPx / (2 * VIEW_HALF_M);
+  return {
+    cx: (label.x + VIEW_HALF_M) * scale,
+    cy: (VIEW_HALF_M - label.y) * scale,
+    w: (labelLengthM(label.text) / LABEL_EM_M) * font + 2 * STREET_LABEL_PAD_EM * font,
+    h: STREET_LABEL_HEIGHT_EM * font,
+    angleDeg: label.angleDeg,
+  };
+}
+
 /**
  * One label per leg, on the leg's road, turned to run along it and read left to right. A label
  * sits LABEL_DISTANCE_M out, or nearer the centre when its text would run past the drawing.
@@ -372,4 +411,347 @@ export function groupSpots(points: readonly Pt[], mergeM: number): Spot[] {
     else spots.push({ ...p });
   }
   return spots;
+}
+
+/** Half the side of the square a mark covers on screen, ring and line, in CSS pixels. */
+export const MARK_HALF_PX = MARK_RADIUS_PX + MARK_LINE_PX / 2;
+/** A spot that holds this many records or more always shows its count. */
+export const ALWAYS_SHOWN_COUNT = 10;
+/**
+ * Clear space kept between a count label and its own mark, another label or a street name, so
+ * it never touches them.
+ */
+const LABEL_GAP_PX = 1;
+/** Clear space kept between a count label and any other spot's mark, so it reads as its own. */
+const OTHER_MARK_GAP_PX = 2;
+/**
+ * How far a box may cross a gap or an edge and still count as clear, in CSS pixels. Each first
+ * place sits exactly LABEL_GAP_PX from its own mark, and rounding (2.8e-14 px at x = 150) would
+ * otherwise refuse it.
+ */
+const LABEL_TOLERANCE_PX = 1e-6;
+/** How many half-label steps a count of 10 or more may move out from its mark to find room. */
+const LABEL_RINGS = 8;
+/**
+ * How many half-label steps a smaller count may move out. One, so a count whose mark sits under
+ * a street name (NYC's 2 at 16.99, -31.23 m) can clear the name and still read as its mark's.
+ */
+const SMALL_LABEL_RINGS = 1;
+/**
+ * One tabular figure, in em. Measured in Chromium: Nunito Sans's figures are 0.600 em wide and
+ * its Arial fallback's 0.563, so the label box holds the digits with either face.
+ */
+const DIGIT_EM = 0.6;
+/** Space on each side of the digits, and the line height, in em. */
+const LABEL_PAD_EM = 0.3;
+const LABEL_LINE = 1.3;
+
+/** The spot count font size: 2.5% of the drawing's width, from 9 px to 12 px. */
+export function spotLabelFontPx(widthPx: number): number {
+  const px = widthPx > 0 ? widthPx : PHONE_DRAWING_PX;
+  return Math.min(12, Math.max(9, 0.025 * px));
+}
+
+/** The box a spot count's label takes on a drawing `widthPx` CSS pixels wide. */
+export function spotLabelSize(count: number, widthPx: number): { w: number; h: number } {
+  const font = spotLabelFontPx(widthPx);
+  // At 240 px the full line leaves no clear place for Chicago's 10. Trim the space
+  // above and below the digits to keep the line within 4% of the view, down to one em.
+  const px = widthPx > 0 ? widthPx : PHONE_DRAWING_PX;
+  return {
+    w: (String(count).length * DIGIT_EM + 2 * LABEL_PAD_EM) * font,
+    h: Math.min(LABEL_LINE * font, Math.max(font, 0.04 * px)),
+  };
+}
+
+/** A spot's count label to place: its mark's centre and the label's size, in CSS pixels. */
+export interface LabelRequest {
+  x: number;
+  y: number;
+  count: number;
+  w: number;
+  h: number;
+}
+
+/** A label's top left, from its mark's centre, in CSS pixels; or hidden. */
+export type LabelPlace = { dx: number; dy: number } | "hidden";
+
+interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** Whether two boxes come closer than `gap` pixels, beyond LABEL_TOLERANCE_PX. */
+function crowds(a: Box, b: Box, gap: number): boolean {
+  const g = gap - LABEL_TOLERANCE_PX;
+  return a.x < b.x + b.w + g && b.x < a.x + a.w + g && a.y < b.y + b.h + g && b.y < a.y + a.h + g;
+}
+
+/**
+ * Whether a box comes closer than `gap` pixels to a turned box, beyond LABEL_TOLERANCE_PX. The
+ * separating axis test on the four axes of the two boxes: they are clear when, along one axis,
+ * the space between their shadows is at least the gap. A bounding box around the turned one
+ * would block far more than the name covers.
+ */
+function crowdsTurned(a: Box, t: TurnedBox, gap: number): boolean {
+  const g = gap - LABEL_TOLERANCE_PX;
+  const rad = (t.angleDeg * Math.PI) / 180;
+  const ux = Math.cos(rad);
+  const uy = Math.sin(rad);
+  const ahw = a.w / 2;
+  const ahh = a.h / 2;
+  const thw = t.w / 2;
+  const thh = t.h / 2;
+  const dx = t.cx - (a.x + ahw);
+  const dy = t.cy - (a.y + ahh);
+  // The turned box's axes are u = (ux, uy) and v = (-uy, ux).
+  if (Math.abs(dx) >= ahw + thw * Math.abs(ux) + thh * Math.abs(uy) + g) return false;
+  if (Math.abs(dy) >= ahh + thw * Math.abs(uy) + thh * Math.abs(ux) + g) return false;
+  if (Math.abs(dx * ux + dy * uy) >= thw + ahw * Math.abs(ux) + ahh * Math.abs(uy) + g) {
+    return false;
+  }
+  if (Math.abs(-dx * uy + dy * ux) >= thh + ahw * Math.abs(uy) + ahh * Math.abs(ux) + g) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * The places a label may take around its mark, first choice first: up and right, right, down
+ * and right, the same three on the left, then above and below. Each sits `out` pixels further
+ * from the mark than the nearest place that clears it.
+ */
+function aroundMark(w: number, h: number, out: number): { dx: number; dy: number }[] {
+  const d = MARK_HALF_PX + LABEL_GAP_PX + out;
+  return [
+    { dx: d, dy: -h - out },
+    { dx: d, dy: -h / 2 },
+    { dx: d, dy: out },
+    { dx: -d - w, dy: -h - out },
+    { dx: -d - w, dy: -h / 2 },
+    { dx: -d - w, dy: out },
+    { dx: -w / 2, dy: -d - h },
+    { dx: -w / 2, dy: d },
+  ];
+}
+
+const clampTo = (v: number, min: number, max: number) => Math.min(Math.max(v, min), max);
+
+/** Distance from a mark centre to the nearest point of a count box. */
+function distanceToBox(b: Box, x: number, y: number): number {
+  return Math.hypot(x - clampTo(x, b.x, b.x + b.w), y - clampTo(y, b.y, b.y + b.h));
+}
+
+/** The area two boxes share, in square pixels. */
+function sharedArea(a: Box, b: Box): number {
+  const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+  const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+  return w > 0 && h > 0 ? w * h : 0;
+}
+
+/**
+ * The area a box shares with a turned box, in square pixels: the turned box's corners clipped to
+ * each side of the box in turn (Sutherland and Hodgman), then measured (the shoelace formula).
+ */
+function sharedTurnedArea(a: Box, t: TurnedBox): number {
+  const rad = (t.angleDeg * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  let poly: Pt[] = [
+    [-1, -1],
+    [1, -1],
+    [1, 1],
+    [-1, 1],
+  ].map(([u, v]) => [
+    t.cx + ((u * t.w) / 2) * cos - ((v * t.h) / 2) * sin,
+    t.cy + ((u * t.w) / 2) * sin + ((v * t.h) / 2) * cos,
+  ]);
+  // Each side as an axis (0 for x, 1 for y), the line it lies on, and which way is inside.
+  const sides: [0 | 1, number, 1 | -1][] = [
+    [0, a.x, 1],
+    [0, a.x + a.w, -1],
+    [1, a.y, 1],
+    [1, a.y + a.h, -1],
+  ];
+  for (const [axis, at, way] of sides) {
+    const inside = (p: Pt) => (p[axis] - at) * way >= 0;
+    const cut = (p: Pt, q: Pt): Pt => {
+      const f = (at - p[axis]) / (q[axis] - p[axis]);
+      return [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f];
+    };
+    const next: Pt[] = [];
+    poly.forEach((cur, i) => {
+      const prev = poly[(i + poly.length - 1) % poly.length];
+      if (inside(cur)) {
+        if (!inside(prev)) next.push(cut(prev, cur));
+        next.push(cur);
+      } else if (inside(prev)) next.push(cut(prev, cur));
+    });
+    poly = next;
+    if (poly.length === 0) return 0;
+  }
+  let twice = 0;
+  poly.forEach(([x, y], i) => {
+    const [x2, y2] = poly[(i + 1) % poly.length];
+    twice += x * y2 - x2 * y;
+  });
+  return Math.abs(twice) / 2;
+}
+
+/**
+ * Places each spot's count label beside its mark, so that no label covers a mark, another label
+ * or a street name (`streets`, turned boxes) and every label stays inside the drawing, `viewPx`
+ * square. It keeps LABEL_GAP_PX from its own mark (the mark at its point), from other labels and
+ * from street names, and OTHER_MARK_GAP_PX from every other mark. Its box must be strictly
+ * nearer its own mark's centre than any other centre.
+ * Larger counts go first and win the free space. A label tries eight places around its
+ * mark, then the same eight half a label further out. Larger counts can move further out.
+ * If none fit, slide along each side of the mark before hiding a small count. A count of
+ * ALWAYS_SHOWN_COUNT or more still shows, preferring places nearest its own mark and then
+ * the least overlap with marks, placed labels and street names. Positions and sizes are CSS
+ * pixels from the top left. `marks` holds every mark. The result lines up with `labels`.
+ */
+export function placeLabels(
+  labels: readonly LabelRequest[],
+  marks: readonly Pt[],
+  viewPx: number,
+  streets: readonly TurnedBox[] = [],
+): LabelPlace[] {
+  const markBoxes: Box[] = marks.map(([x, y]) => ({
+    x: x - MARK_HALF_PX,
+    y: y - MARK_HALF_PX,
+    w: 2 * MARK_HALF_PX,
+    h: 2 * MARK_HALF_PX,
+  }));
+  /** The labels placed so far. */
+  const taken: Box[] = [];
+  const nearestOwnMark = (b: Box, own: LabelRequest) => {
+    const distance = distanceToBox(b, own.x, own.y);
+    return marks.every(
+      ([x, y]) => (x === own.x && y === own.y) || distance < distanceToBox(b, x, y),
+    );
+  };
+  const fits = (b: Box, own: LabelRequest) =>
+    b.x >= -LABEL_TOLERANCE_PX &&
+    b.y >= -LABEL_TOLERANCE_PX &&
+    b.x + b.w <= viewPx + LABEL_TOLERANCE_PX &&
+    b.y + b.h <= viewPx + LABEL_TOLERANCE_PX &&
+    !marks.some(([x, y], j) =>
+      crowds(b, markBoxes[j], x === own.x && y === own.y ? LABEL_GAP_PX : OTHER_MARK_GAP_PX),
+    ) &&
+    !taken.some((t) => crowds(b, t, LABEL_GAP_PX)) &&
+    !streets.some((t) => crowdsTurned(b, t, LABEL_GAP_PX)) &&
+    nearestOwnMark(b, own);
+  const firstFree = (label: LabelRequest, rings: number) => {
+    const { x, y, w, h } = label;
+    const clear = (p: { dx: number; dy: number }) =>
+      fits({ x: x + p.dx, y: y + p.dy, w, h }, label);
+    for (let ring = 0; ring <= rings; ring++) {
+      const free = aroundMark(w, h, (ring * h) / 2).find(clear);
+      if (free) return free;
+    }
+    // A centred box can just miss a gap. Try half-pixel shifts along the four sides,
+    // first at the usual clearance, then up to two pixels farther from the mark.
+    for (let out = 0; out <= 2; out += 0.5) {
+      const d = MARK_HALF_PX + LABEL_GAP_PX + out;
+      for (let shift = 0.5; shift <= Math.max(w, h) / 2 + MARK_HALF_PX; shift += 0.5) {
+        for (const offset of [-shift, shift]) {
+          const free = [
+            { dx: -w / 2 + offset, dy: d },
+            { dx: -w / 2 + offset, dy: -d - h },
+            { dx: d, dy: -h / 2 + offset },
+            { dx: -d - w, dy: -h / 2 + offset },
+          ].find(clear);
+          if (free) return free;
+        }
+      }
+    }
+    return undefined;
+  };
+  const leastCovering = (label: LabelRequest) => {
+    const { x, y, w, h } = label;
+    let best = { dx: 0, dy: 0 };
+    let bestOwned = false;
+    let bestArea = Number.POSITIVE_INFINITY;
+    for (let ring = 0; ring <= LABEL_RINGS; ring++) {
+      for (const p of aroundMark(w, h, (ring * h) / 2)) {
+        const b = {
+          x: clampTo(x + p.dx, 0, Math.max(0, viewPx - w)),
+          y: clampTo(y + p.dy, 0, Math.max(0, viewPx - h)),
+          w,
+          h,
+        };
+        const owned = nearestOwnMark(b, label);
+        if (bestOwned && !owned) continue;
+        const area =
+          markBoxes.reduce((sum, t) => sum + sharedArea(b, t), 0) +
+          taken.reduce((sum, t) => sum + sharedArea(b, t), 0) +
+          streets.reduce((sum, t) => sum + sharedTurnedArea(b, t), 0);
+        if (owned !== bestOwned || area < bestArea) {
+          bestOwned = owned;
+          bestArea = area;
+          best = { dx: b.x - x, dy: b.y - y };
+        }
+      }
+    }
+    return best;
+  };
+
+  const places: LabelPlace[] = labels.map(() => "hidden");
+  // Break ties from top to bottom so the lower mark's first choice (up and right)
+  // does not take the space beside the mark above it.
+  const busiestFirst = labels
+    .map((_, i) => i)
+    .sort((a, b) => labels[b].count - labels[a].count || labels[a].y - labels[b].y);
+  for (const i of busiestFirst) {
+    const label = labels[i];
+    const always = label.count >= ALWAYS_SHOWN_COUNT;
+    let place = firstFree(label, always ? LABEL_RINGS : SMALL_LABEL_RINGS);
+    if (place === undefined && always) place = leastCovering(label);
+    if (place === undefined) continue;
+    places[i] = place;
+    taken.push({ x: label.x + place.dx, y: label.y + place.dy, w: label.w, h: label.h });
+  }
+  return places;
+}
+
+/** A spot's count label, placed: where its mark sits, its size and font, and its place. */
+export interface SpotCountLabel extends LabelRequest {
+  fontPx: number;
+  place: LabelPlace;
+}
+
+/**
+ * The count label of every spot on a drawing `widthPx` CSS pixels wide, lined up with `spots`:
+ * null for a spot of one record, which shows no count, else its label, placed by placeLabels
+ * against every mark and every street name in `streets`. A hidden count still counts in the
+ * drawing's text alternative.
+ */
+export function spotCountLabels(
+  spots: readonly Spot[],
+  widthPx: number,
+  streets: readonly LegLabel[] = [],
+): (SpotCountLabel | null)[] {
+  const px = widthPx > 0 ? widthPx : PHONE_DRAWING_PX;
+  const scale = px / (2 * VIEW_HALF_M);
+  const marks: Pt[] = spots.map((s) => [(s.x + VIEW_HALF_M) * scale, (VIEW_HALF_M - s.y) * scale]);
+  const asked = spots.flatMap((s, i) =>
+    s.count > 1
+      ? [{ spot: i, x: marks[i][0], y: marks[i][1], count: s.count, ...spotLabelSize(s.count, px) }]
+      : [],
+  );
+  const places = placeLabels(
+    asked,
+    marks,
+    px,
+    streets.map((s) => streetLabelBox(s, px)),
+  );
+  const fontPx = spotLabelFontPx(px);
+  const out: (SpotCountLabel | null)[] = spots.map(() => null);
+  asked.forEach(({ spot, ...label }, k) => {
+    out[spot] = { ...label, fontPx, place: places[k] };
+  });
+  return out;
 }

@@ -94,6 +94,19 @@ const SHA256 = /^[0-9a-f]{64}$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
+ * Whether `value` is a "YYYY-MM-DD" day the calendar has. The round trip refuses month 13,
+ * day 00, 31 February and 29 February outside a leap year, which Date.parse would roll into
+ * another month: the count line names a window by its months (src/components/count.ts).
+ * @param {unknown} value
+ * @returns {boolean}
+ */
+function isCalendarDay(value) {
+  if (typeof value !== "string" || !DAY.test(value)) return false;
+  const ms = Date.parse(`${value}T00:00:00Z`);
+  return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === value;
+}
+
+/**
  * The most records a snapshot may hold: seed:finishRecords takes the whole key list as one
  * array, and Convex caps an array at 8,192 elements (convex/seed.ts, finishRecords).
  */
@@ -183,12 +196,9 @@ export const CORNER_CHECKS = Object.freeze([
   {
     name: "window days",
     problem: (c) =>
-      typeof c.windowStart === "string" &&
-      DAY.test(c.windowStart) &&
-      typeof c.windowEnd === "string" &&
-      DAY.test(c.windowEnd)
+      isCalendarDay(c.windowStart) && isCalendarDay(c.windowEnd)
         ? undefined
-        : "windowStart and windowEnd must be YYYY-MM-DD",
+        : "windowStart and windowEnd must be YYYY-MM-DD days the calendar has",
   },
   {
     name: "window order",
@@ -198,11 +208,12 @@ export const CORNER_CHECKS = Object.freeze([
         : undefined,
   },
   {
+    // The count line says "within 40 m" and refuses a radius that is not whole.
     name: "radiusM",
     problem: (c) =>
-      typeof c.radiusM === "number" && Number.isFinite(c.radiusM) && c.radiusM > 0
+      typeof c.radiusM === "number" && Number.isInteger(c.radiusM) && c.radiusM > 0
         ? undefined
-        : "radiusM must be a positive number",
+        : "radiusM must be a positive whole number of meters",
   },
   {
     name: "city",

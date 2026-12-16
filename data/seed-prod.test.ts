@@ -428,11 +428,25 @@ describe("scripts/seed-prod.mjs refuses before any call", () => {
       "windowStart and windowEnd must be YYYY-MM-DD",
     ],
     [
+      "a window day the calendar does not have",
+      "nyc-atlantic-flatbush",
+      "manifest",
+      (m: Json) => ({ ...m, window_start: "2026-02-31" }),
+      "windowStart and windowEnd must be YYYY-MM-DD days the calendar has",
+    ],
+    [
       "a radius of zero",
       "ga-chastain-frey",
       "manifest",
       (m: Json) => ({ ...m, radius_m: 0 }),
-      "radiusM must be a positive number",
+      "radiusM must be a positive whole number of meters",
+    ],
+    [
+      "a radius that is not whole",
+      "chi-halsted-roosevelt",
+      "manifest",
+      (m: Json) => ({ ...m, radius_m: 40.5 }),
+      "radiusM must be a positive whole number of meters",
     ],
     [
       "a retrieved_at with no time",

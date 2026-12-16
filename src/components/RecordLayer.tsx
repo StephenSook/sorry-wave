@@ -11,9 +11,11 @@ import {
   groupSpots,
   MARK_LINE_PX,
   MARK_RADIUS_PX,
+  spotCountLabels,
   spotMergeM,
   VIEW_HALF_M,
   viewPercent,
+  type LegLabel,
   type Pt,
   type Spot,
 } from "../corner/geometry";
@@ -23,8 +25,7 @@ import { spotsLabel } from "./count";
 
 const RING_ALPHA = 0.8;
 const MAX_DPR = 2;
-/** Spot counts sit a little smaller than the street names. */
-const COUNT_FONT_SIZE = "clamp(9px, 2.5cqi, 12px)";
+const NO_STREETS: readonly LegLabel[] = [];
 
 /** The record layer's handle: the painter, plus how many marks the drop animates. */
 export interface RecordLayerHandle extends RecordPainter {
@@ -80,16 +81,28 @@ function render(canvas: HTMLCanvasElement | null, next: Frame, list: Spot[]): vo
 /**
  * Every crash on file, on a 2D canvas over the roads, each where the record places it. Records
  * whose marks would overlap at the drawing's size share one mark, a spot, and a spot holding 2
- * or more shows its count beside it, so a pile of hundreds never reads as one crash. Marks sit
- * on positions the records give and are never spread out. Georgia records are the same marks:
- * dots only, never a direction.
+ * or more shows its count beside it, so a pile of hundreds never reads as one crash. Each count
+ * takes the place spotCountLabels gives it, clear of every mark, every other count and every
+ * street name in `streets`, at the size that rule measured. A small count with no clear place
+ * stays in the page, hidden, and still counts in the drawing's text alternative. Marks sit on
+ * positions the records give and are never spread out. Georgia records are the same marks: dots
+ * only, never a direction.
  */
-export function RecordLayer({ points, ref }: { points: Pt[]; ref?: Ref<RecordLayerHandle> }) {
+export function RecordLayer({
+  points,
+  streets = NO_STREETS,
+  ref,
+}: {
+  points: Pt[];
+  streets?: readonly LegLabel[];
+  ref?: Ref<RecordLayerHandle>;
+}) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const frame = useRef<Frame>({ kind: "blank" });
   /** The drawing's CSS width, for how close marks may sit before they share a spot. */
   const [widthPx, setWidthPx] = useState(0);
   const spots = useMemo(() => groupSpots(points, spotMergeM(widthPx)), [points, widthPx]);
+  const labels = useMemo(() => spotCountLabels(spots, widthPx, streets), [spots, widthPx, streets]);
   const spotsRef = useRef(spots);
   /** Counts show once the marks have settled, not while they drop. */
   const [counted, setCounted] = useState(false);
@@ -190,26 +203,31 @@ export function RecordLayer({ points, ref }: { points: Pt[]; ref?: Ref<RecordLay
       />
       {counted && (
         <div className="pointer-events-none absolute inset-0" aria-hidden="true">
-          {spots
-            .filter((s) => s.count > 1)
-            .map((s) => {
-              const at = viewPercent(s.x, s.y);
-              return (
-                <span
-                  key={`${s.x},${s.y}`}
-                  data-spot-count={s.count}
-                  className="absolute bg-bg/80 px-[0.3em] leading-[1.3] font-sans text-ink tabular-nums whitespace-nowrap"
-                  style={{
-                    fontSize: COUNT_FONT_SIZE,
-                    left: `${at.left}%`,
-                    top: `${at.top}%`,
-                    transform: `translate(${MARK_RADIUS_PX + 2}px, -110%)`,
-                  }}
-                >
-                  {s.count}
-                </span>
-              );
-            })}
+          {spots.map((s, i) => {
+            const label = labels[i];
+            if (label === null) return null;
+            const at = viewPercent(s.x, s.y);
+            const place = label.place === "hidden" ? null : label.place;
+            return (
+              <span
+                key={`${s.x},${s.y}`}
+                data-spot-count={s.count}
+                hidden={place === null}
+                className="absolute bg-bg/80 text-center font-sans text-ink tabular-nums whitespace-nowrap"
+                style={{
+                  fontSize: `${label.fontPx}px`,
+                  width: `${label.w}px`,
+                  height: `${label.h}px`,
+                  lineHeight: `${label.h}px`,
+                  left: `${at.left}%`,
+                  top: `${at.top}%`,
+                  ...(place && { transform: `translate(${place.dx}px, ${place.dy}px)` }),
+                }}
+              >
+                {s.count}
+              </span>
+            );
+          })}
         </div>
       )}
     </>

@@ -772,10 +772,17 @@ describe("seed: the corner pre-check refuses every corner the mutation refuses",
     ["retrievedAt", "a retrievedAt that is a number", { retrievedAt: 1765847550000 }],
     ["window days", "a windowStart that is a month", { windowStart: "2023-12" }],
     ["window days", "a windowEnd in words", { windowEnd: "17 Nov 2026" }],
+    // Days the calendar lacks: the count line would show the wrong month for these, or none.
+    ["window days", "a windowStart on 31 February", { windowStart: "2026-02-31" }],
+    ["window days", "a windowEnd in month 13", { windowEnd: "2026-13-01" }],
+    ["window days", "a windowStart on day 00", { windowStart: "2023-12-00" }],
+    ["window days", "a windowStart on 29 February 2025", { windowStart: "2025-02-29" }],
     ["window order", "a window that ends before it starts", { windowEnd: "2023-12-17" }],
     ["radiusM", "a radius of zero", { radiusM: 0 }],
     ["radiusM", "a negative radius", { radiusM: -40 }],
     ["radiusM", "a radius that is text", { radiusM: "40" }],
+    // The count line says "within 40 m" and refuses a radius that is not whole.
+    ["radiusM", "a radius that is not a whole number", { radiusM: 40.5 }],
     ["city", "an empty city", { city: "" }],
     ["city", "a city that is missing", { city: undefined }],
     ["legs list", "no legs", { legs: [] }],
@@ -808,6 +815,13 @@ describe("seed: the corner pre-check refuses every corner the mutation refuses",
     expect(cornerProblem(good)).toBeUndefined();
     const t = newTest();
     expect((await t.mutation(internal.seed.upsertCorner, good)).change).toBe("inserted");
+  });
+
+  it("accepts a window that starts on 29 February of a leap year in both", async () => {
+    const leap = { ...good, windowStart: "2024-02-29" };
+    expect(cornerProblem(leap)).toBeUndefined();
+    const t = newTest();
+    expect((await t.mutation(internal.seed.upsertCorner, leap)).change).toBe("inserted");
   });
 
   it("accepts a createOnly corner with no key list in both", async () => {
