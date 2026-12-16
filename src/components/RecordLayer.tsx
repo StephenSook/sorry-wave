@@ -81,7 +81,7 @@ export function RecordLayer({ points, ref }: { points: Pt[]; ref?: Ref<RecordPai
   useLayoutEffect(() => {
     pointsRef.current = points;
     if (frame.current.kind === "settled") render(canvasRef.current, frame.current, points);
-  });
+  }, [points]);
 
   // The canvas matches its box in device pixels (at most 2x), and redraws when the box changes.
   useEffect(() => {
