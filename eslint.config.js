@@ -8,6 +8,7 @@ import { defineConfig, globalIgnores } from "eslint/config";
 export default defineConfig([
   globalIgnores([
     "dist",
+    ".bundle-stats",
     "coverage",
     "playwright-report",
     "test-results",
