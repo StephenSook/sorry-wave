@@ -13,6 +13,7 @@ import type { StartSpeech } from "../speech/stream";
 import { fakeVoice, OK_MINT, turnOf, type FakeVoice } from "../test/speechFakes";
 import { CornerPage } from "../routes/pages/CornerPage";
 import { CornerLoop } from "./CornerLoop";
+import type { CornerPile } from "./CornerStage";
 
 // TEST DATA: the records and counts below are made up for this test. They are not real crashes.
 
@@ -44,11 +45,11 @@ vi.mock("../speech/stream", async (importOriginal) => {
 });
 
 vi.mock("../kernel/load", () => ({
-  loadKernel: async () => {
+  loadKernel: vi.fn(async () => {
     const bytes = await readFile(join(process.cwd(), "convex/kernel/sorry_kernel.wasm"));
     const { instance } = await WebAssembly.instantiate(bytes, {});
     return { kernel: new SorryKernel(instance) };
-  },
+  }),
 }));
 
 const LEGS = chicagoFile.legs;
@@ -504,4 +505,46 @@ describe("CornerLoop: replay", () => {
     await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
     expect(screen.queryByRole("button", { name: /play a real account/i })).toBeNull();
   });
+});
+
+describe("CornerLoop: geometry recovery", () => {
+  it.each(["tap", "typed", "voice", "online"])(
+    "retries a failed load on %s without remounting",
+    async (action) => {
+      // A fresh page for each failure, with its own module-level kernel cache.
+      vi.resetModules();
+      const { loadKernel } = await import("../kernel/load");
+      const { default: LoopPanel } = await import("./LoopPanel");
+      vi.mocked(loadKernel).mockClear().mockRejectedValueOnce(new Error("offline"));
+      const host = document.createElement("div");
+      const voice = fakeVoice();
+      fakeSpeech.voice = voice;
+      handlers["speech:mintToken"].mockResolvedValue(OK_MINT);
+      await act(async () => {
+        render(
+          <LoopPanel
+            corner="chi-halsted-roosevelt"
+            kind="public"
+            pile={queries["corners:pile"] as CornerPile}
+            host={host}
+            onLight={vi.fn()}
+          />,
+        );
+      });
+      expect(loadKernel).toHaveBeenCalledTimes(1);
+      expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "false");
+      if (action === "tap") fireEvent.click(screen.getByRole("button", { name: "Tap it" }));
+      if (action === "typed") await typeIt(SENTENCE);
+      if (action === "voice") await pressTalk();
+      if (action === "online") fireEvent(window, new Event("online"));
+      expect(loadKernel).toHaveBeenCalledTimes(2);
+      await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+      if (action === "voice") await act(async () => voice.turn(turnOf(0, SENTENCE, true)));
+      if (action !== "online") {
+        expect(
+          within(host).getByRole("button", { name: "From the west on Roosevelt Rd" }),
+        ).toBeEnabled();
+      }
+    },
+  );
 });

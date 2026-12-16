@@ -17,6 +17,21 @@ interface Frame {
 
 const LOOP_MOTIONS = ["arrow.follow", "arrow.land", "pile.light"];
 
+test("Tap it retries a failed geometry download on the same page", async ({ page }) => {
+  let loads = 0;
+  await page.route(/\.wasm(?:\?|$)/, async (route) => {
+    if (route.request().resourceType() === "fetch" && ++loads === 1) {
+      await route.fulfill({ status: 503, body: "" });
+    } else await route.continue();
+  });
+  await page.goto("/c/chi-halsted-roosevelt?nointro");
+  await expect.poll(() => loads).toBe(1);
+  await expect(page.getByTestId("loop")).toHaveAttribute("data-ready", "false");
+  await page.getByRole("button", { name: "Tap it" }).click();
+  await expect(page.getByRole("button", { name: WEST_ON_ROOSEVELT })).toBeVisible();
+  expect(loads).toBe(2);
+});
+
 test("removing a correction blocks Save until Undo", async ({ page }) => {
   await openCorner(page, "&judge");
   await typeAndDraw(page, "A car turning left almost hit me, sorry, my right");
