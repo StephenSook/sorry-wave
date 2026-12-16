@@ -9,6 +9,8 @@
  */
 
 import type * as accounts from "../accounts.js";
+import type * as clerk from "../clerk.js";
+import type * as clerkData from "../clerkData.js";
 import type * as corners from "../corners.js";
 import type * as crons from "../crons.js";
 import type * as health from "../health.js";
@@ -35,6 +37,8 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   accounts: typeof accounts;
+  clerk: typeof clerk;
+  clerkData: typeof clerkData;
   corners: typeof corners;
   crons: typeof crons;
   health: typeof health;

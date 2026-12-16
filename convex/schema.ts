@@ -196,7 +196,27 @@ export const roomLive = v.object({
   ),
 });
 
+export const clerkAction = v.union(
+  v.literal("story.scrubbed"),
+  v.literal("story.published"),
+  v.literal("story.publish_refused"),
+  v.literal("story.taken_down"),
+);
+export const clerkOutcome = v.union(
+  v.literal("sent"),
+  v.literal("pending"),
+  v.literal("bypass"),
+  v.literal("superseded"),
+);
+
 export default defineSchema({
+  clerkEvents: defineTable({
+    accountId: v.union(v.id("accounts"), v.null()),
+    action: clerkAction,
+    idempotencyKey: v.string(),
+    at: v.number(),
+    outcome: clerkOutcome,
+  }).index("by_account", ["accountId"]),
   timings: defineTable({ name: timingName, samples: v.array(v.number()) }).index("by_name", [
     "name",
   ]),
@@ -235,6 +255,9 @@ export default defineSchema({
     monthBucket: v.string(),
     engine,
     status: accountStatus,
+    clerkScrubbed: v.optional(v.boolean()),
+    // How many times the sweep retried this story. A count, not a time: accounts keep the month.
+    clerkSweeps: v.optional(v.number()),
     wordsKept: v.optional(v.string()),
     parseVersion: v.number(),
     kernelHash: v.string(),
@@ -256,6 +279,8 @@ export default defineSchema({
       "fromLeg",
       "movement",
     ])
+    .index("by_status", ["status"])
+    .index("by_status_sweeps", ["status", "clerkSweeps"])
     .index("by_room", ["roomId"])
     .index("by_corner_room", ["cornerId", "roomId"]),
 

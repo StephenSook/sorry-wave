@@ -1,8 +1,14 @@
 import { cronJobs } from "convex/server";
+import { internal } from "./_generated/api";
+import { CLERK_SWEEP_MINUTES } from "./limits";
 
 const crons = cronJobs();
 
-// No scheduled jobs yet. Add them here, for example:
-// crons.interval("record health check", { hours: 1 }, internal.health.ping, {});
+crons.interval(
+  "clerk sweep",
+  { minutes: CLERK_SWEEP_MINUTES },
+  internal.clerkData.sweepPending,
+  {},
+);
 
 export default crons;
