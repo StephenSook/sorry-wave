@@ -2,6 +2,12 @@
 
 Pick a corner to see its crash history. Type what happened, or tap Talk and wait for Listening. Tap Stop to move the final words into the text field. You can edit them before review.
 
+## Shortcuts
+
+Long-press the Sorry Wave icon. Tap **Tell what happened** to start typing at the last corner you opened. You can also drag this shortcut to your home screen. The microphone stays off until you tap **Talk**.
+
+Tap **Open a corner** to see the last corner's page. Both shortcuts use Chastain Rd x Frey Rd if you haven't opened a corner yet.
+
 ## Build and test
 
 Open this directory as a Gradle project inside the repository. Install Android SDK 36 and Build Tools 36.1.0. On a Mac with Android Studio, run these commands from the repository root.
