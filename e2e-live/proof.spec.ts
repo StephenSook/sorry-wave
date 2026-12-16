@@ -1,6 +1,21 @@
+import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import ga from "../data/snapshots/ga-chastain-frey/manifest.json";
 import { KERNEL_SHA256 } from "../src/kernel/artifact";
+
+// Read, not imported: Playwright loads specs as native ES modules, which refuse a JSON import
+// without an import attribute.
+const ga = JSON.parse(
+  readFileSync(
+    new URL("../data/snapshots/ga-chastain-frey/manifest.json", import.meta.url),
+    "utf8",
+  ),
+) as {
+  radius_m: number;
+  row_count: number;
+  window_start: string;
+  window_end: string;
+  sha256: string;
+};
 
 test("the deployed proof and counts agree with the seeded Georgia manifest", async ({
   page,
