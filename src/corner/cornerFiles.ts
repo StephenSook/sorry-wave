@@ -1,5 +1,5 @@
 import type { CornerSlug } from "../routes/corners";
-import type { CornerGeometry } from "./geometry";
+import { cornerGeometryProblem, type CornerGeometry } from "./geometry";
 import chicago from "../../data/corners/chi-halsted-roosevelt.json?url";
 import chastain from "../../data/corners/ga-chastain-frey.json?url";
 import nyc from "../../data/corners/nyc-atlantic-flatbush.json?url";
@@ -18,11 +18,10 @@ const loads = new Map<CornerSlug, Promise<CornerGeometry>>();
 async function fetchGeometry(slug: CornerSlug): Promise<CornerGeometry> {
   const response = await fetch(FILES[slug]);
   if (!response.ok) throw new Error(`corner file for ${slug} answered ${response.status}`);
-  const geometry = (await response.json()) as CornerGeometry;
-  if (geometry.slug !== slug || !Array.isArray(geometry.roads) || !Array.isArray(geometry.legs)) {
-    throw new Error(`corner file for ${slug} is not a corner geometry`);
-  }
-  return geometry;
+  const geometry: unknown = await response.json();
+  const problem = cornerGeometryProblem(geometry, slug);
+  if (problem !== undefined) throw new Error(`corner file for ${slug}: ${problem}`);
+  return geometry as CornerGeometry;
 }
 
 /** The corner's road file, fetched once per page. A failed fetch is tried again next time. */

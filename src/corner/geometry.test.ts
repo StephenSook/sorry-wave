@@ -4,6 +4,7 @@ import chastain from "../../data/corners/ga-chastain-frey.json";
 import nyc from "../../data/corners/nyc-atlantic-flatbush.json";
 import {
   clipPolyline,
+  cornerGeometryProblem,
   extendLooseEnds,
   labelLengthM,
   legLabels,
@@ -278,5 +279,48 @@ describe("viewPercent", () => {
     expect(viewPercent(0, 0)).toEqual({ left: 50, top: 50 });
     expect(viewPercent(-VIEW_HALF_M, VIEW_HALF_M)).toEqual({ left: 0, top: 0 });
     expect(viewPercent(VIEW_HALF_M, -VIEW_HALF_M)).toEqual({ left: 100, top: 100 });
+  });
+});
+
+describe("cornerGeometryProblem", () => {
+  const good = () => JSON.parse(JSON.stringify(chicago)) as Record<string, unknown>;
+  const slug = "chi-halsted-roosevelt";
+
+  it("passes every real corner file", () => {
+    for (const corner of CORNERS)
+      expect(cornerGeometryProblem(corner, corner.slug)).toBeUndefined();
+  });
+
+  it("refuses a file for another corner", () => {
+    expect(cornerGeometryProblem(good(), "nyc-atlantic-flatbush")).toMatch(/slug/);
+  });
+
+  it("refuses no roads or no legs", () => {
+    expect(cornerGeometryProblem({ ...good(), roads: [] }, slug)).toMatch(/roads/);
+    expect(cornerGeometryProblem({ ...good(), legs: [] }, slug)).toMatch(/legs/);
+    expect(cornerGeometryProblem({ ...good(), roads: "x" }, slug)).toMatch(/roads/);
+  });
+
+  it("refuses a road point or a bearing that is not a finite number", () => {
+    const badPoint = good();
+    const roads = badPoint.roads as { points: unknown[] }[];
+    roads[0].points[1] = [Number.NaN, 2];
+    expect(cornerGeometryProblem(badPoint, slug)).toMatch(/point/);
+
+    const shortRoad = good();
+    (shortRoad.roads as { points: unknown[] }[])[0].points = [[1, 2]];
+    expect(cornerGeometryProblem(shortRoad, slug)).toMatch(/point/);
+
+    const badBearing = good();
+    (badBearing.legs as { bearingDeg: unknown }[])[0].bearingDeg = "north";
+    expect(cornerGeometryProblem(badBearing, slug)).toMatch(/bearing/);
+
+    const badRadius = { ...good(), radius_m: Number.POSITIVE_INFINITY };
+    expect(cornerGeometryProblem(badRadius, slug)).toMatch(/radius/);
+  });
+
+  it("refuses something that is not an object", () => {
+    expect(cornerGeometryProblem(null, slug)).toBeDefined();
+    expect(cornerGeometryProblem([], slug)).toBeDefined();
   });
 });

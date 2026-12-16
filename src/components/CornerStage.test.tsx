@@ -172,6 +172,21 @@ describe("CornerStage", () => {
     expect(screen.getByTestId("credits")).toBeEmptyDOMElement();
   });
 
+  it("says so when the road file has no roads", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({ ...chicagoFile, slug: "nyc-atlantic-flatbush", roads: [] }),
+            { status: 200 },
+          ),
+      ),
+    );
+    render(<CornerStage corner="nyc-atlantic-flatbush" pile={undefined} live={undefined} />);
+    expect(await screen.findByText(/The street drawing did not load/)).toBeInTheDocument();
+  });
+
   it("says so when the road file does not load", async () => {
     vi.stubGlobal(
       "fetch",

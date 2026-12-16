@@ -31,6 +31,43 @@ export interface CornerGeometry {
   roads: CornerRoad[];
 }
 
+const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+
+/**
+ * Why a fetched road file cannot be drawn for `slug`, or undefined when it can. A file with no
+ * roads, no legs, a road of fewer than two points, or a coordinate, bearing or radius that is
+ * not a finite number would leave the drawing blank with no error, so it is refused.
+ */
+export function cornerGeometryProblem(value: unknown, slug: string): string | undefined {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return "the file is not an object";
+  }
+  const file = value as Record<string, unknown>;
+  if (file.slug !== slug) return `the file names slug "${String(file.slug)}"`;
+  if (!finite(file.radius_m) || file.radius_m <= 0) return "radius_m is not a positive number";
+  if (!Array.isArray(file.roads) || file.roads.length === 0) return "the file has no roads";
+  if (!Array.isArray(file.legs) || file.legs.length === 0) return "the file has no legs";
+  for (const [i, road] of file.roads.entries()) {
+    const r = road as Partial<Record<keyof CornerRoad, unknown>> | null;
+    if (typeof r?.name !== "string" || typeof r.highway !== "string") {
+      return `road ${i} has no name or highway`;
+    }
+    if (!Array.isArray(r.points) || r.points.length < 2) return `road ${i} has under two points`;
+    for (const p of r.points) {
+      if (!Array.isArray(p) || p.length !== 2 || !finite(p[0]) || !finite(p[1])) {
+        return `road ${i} has a point that is not two finite numbers`;
+      }
+    }
+  }
+  for (const [i, leg] of file.legs.entries()) {
+    const l = leg as Partial<Record<keyof CornerLeg, unknown>> | null;
+    if (typeof l?.legId !== "string" || typeof l.name !== "string")
+      return `leg ${i} has no id or name`;
+    if (!finite(l.bearingDeg)) return `leg ${i} has a bearing that is not a finite number`;
+  }
+  return undefined;
+}
+
 /** Half the side of the square the drawing shows, in metres. */
 export const VIEW_HALF_M = 60;
 /** Leg labels sit on their road this far from the centre. */
