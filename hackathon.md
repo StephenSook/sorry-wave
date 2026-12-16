@@ -23,6 +23,9 @@
 
 ## Log
 
+### 2026-12-16 - deploy on merge
+A merge to main now deploys itself: after the CI workflow passes on a push to main, `.github/workflows/deploy.yml` pushes the backend, uploads the site, runs the live smoke suite, then checks that the live script carries the merged commit as its Sentry release. The two deploy secrets live in a GitHub environment that only main can use, and `scripts/check-workflows.mjs` fails CI if any pull request path, any other workflow or any other branch could reach them (10 planted violations, each caught).
+
 ### 2026-12-16 - CI guards and live smoke (M0)
 Added a pre-publish guard that fails on private planning files, real env files, Georgia DOT rows and credential-shaped strings, and that fails when it walks too few files (`scripts/check-public.sh`). Added guards for dashes, claimed partners and env names, banned call paths and the bundle budget, each with a selftest that plants a violation first (`scripts/check-*.mjs`, `scripts/check-*.sh`, `.github/workflows/ci.yml`). Asset names now end in `-0` so static hosting caches every hashed file for a year (`vite.config.ts`). The live smoke suite checks the title, health route, the one-year cache on hashed files and no cache on the page, that source maps are not served, and zero console errors at 390 and 1360 px (`e2e-live/smoke.spec.ts`, `.github/workflows/live.yml`). Added `AGENTS.md` and `SECURITY.md`.
 
