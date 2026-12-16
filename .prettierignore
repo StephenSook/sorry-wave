@@ -9,3 +9,4 @@ convex/_generated/
 package-lock.json
 # Written by the Build Break skill in its own format.
 hackathon.md
+kernel/target/
