@@ -75,12 +75,13 @@ Partner counts include each shipped file once per partner, including type import
   - `src/speech/stream.ts`
   - `src/speech/turns.ts`
 
-- **Sentry files**: 7 (MEASURED). `npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)`
+- **Sentry files**: 8 (MEASURED). `npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)`
   - `scripts/sentry-sourcemaps.sh`
   - `src/components/Feedback.tsx`
   - `src/feedback.ts`
   - `src/main.tsx`
   - `src/sentry.ts`
+  - `src/speech/stream.ts`
   - `src/speech/trace.ts`
   - `src/telemetry.ts`
 

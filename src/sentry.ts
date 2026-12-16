@@ -60,7 +60,14 @@ export function initSentry(
     // Console and navigation breadcrumbs
     // can contain partial speech, socket URLs or serialized SDK objects.
     beforeBreadcrumb: () => null,
-    beforeSendLog: () => null,
+    // Explicit opt-in for SDKs that require it. In 11.27 logs are on
+    // by default and this legacy flag is absent from BrowserOptions.
+    ...{ enableLogs: true },
+    beforeSendLog(log) {
+      const code = ALLOWED.log.codes.find((code) => code === log.attributes?.code);
+      if (log.message !== ALLOWED.log.message || !code) return null;
+      return { level: "warn", message: ALLOWED.log.message, attributes: { code } };
+    },
     beforeSend(event, hint) {
       // Attachments are separate envelope items, outside the event object.
       hint.attachments = [];
@@ -94,6 +101,16 @@ export function initSentry(
         },
       };
     },
+  });
+  // The SDK adds sequence attributes after beforeSendLog. Project once
+  // more at serialization so even those keys cannot reach ingestion.
+  Sentry.getClient()?.on("beforeEnvelope", ([, items]) => {
+    for (const [header, payload] of items) {
+      if (header.type !== "log" || typeof payload !== "object" || !("items" in payload)) continue;
+      for (const log of payload.items) {
+        if (log.attributes) log.attributes = { code: log.attributes.code };
+      }
+    }
   });
   // Feedback bypasses beforeSend. Drop everything the SDK or a scope
   // attached, including the page URL and any screenshot. The SDK requires

@@ -11,6 +11,10 @@ export const ALLOWED = {
     "convex.save_account",
   ],
   fallback: "other",
+  log: {
+    message: "mint_refused",
+    codes: ["PAUSED", "DEVICE_LIMIT", "BUSY", "DAILY_LIMIT", "SPEND_LIMIT", "UPSTREAM"],
+  },
   feedback: {
     drawing: "The drawing is wrong",
     words: "The words are wrong",

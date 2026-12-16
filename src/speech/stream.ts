@@ -12,6 +12,8 @@ import type {
   TurnEvent,
 } from "assemblyai/streaming";
 import type { MintResult } from "../../convex/speech";
+import { logger } from "@sentry/react";
+import { ALLOWED } from "../telemetry";
 import { startVoiceTrace } from "./trace";
 import { isModelMismatch, type BeginMessage, type SpeechEvent } from "./turns";
 
@@ -450,6 +452,7 @@ export async function startSpeech(options: StartSpeech): Promise<SpeechSession |
   const stop = (): Promise<void> => (stopping ??= shutDown(true));
   /** Ends a startup that failed: releases whatever is open, then reports why. */
   const fail = async (event: SpeechEvent): Promise<null> => {
+    if (event.type === "mint_refused") logger.warn(ALLOWED.log.message, { code: event.reason });
     await shutDown();
     dispatch(event);
     return null;

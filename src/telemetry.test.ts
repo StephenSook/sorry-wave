@@ -98,3 +98,29 @@ it("scans one voice transaction for only reached milestones, once each", async (
     );
   }
 });
+
+it("scans log envelopes for only the mint refusal code, including planted keys and values", async () => {
+  const read = capture();
+  Sentry.logger.warn("mint_refused", { code: "PAUSED", text: phrase, arbitrary: 42 });
+  Sentry.logger.warn("mint_refused", { code: phrase });
+  Sentry.logger.error(phrase, { code: "BUSY" });
+  await startSpeech({
+    dispatch: vi.fn(),
+    keyterms: [phrase],
+    mint: async () => ({ ok: false, reason: "SPEND_LIMIT", retryAfterMs: 999 }),
+    openMic: async () => ({ sampleRate: 16000, close: vi.fn() }),
+    loadSdk: async () => ({
+      createTranscriber: vi.fn(),
+      createResampler: vi.fn(),
+      toPcm16: vi.fn(),
+    }),
+  });
+  const all = await read();
+  expect(all).toContain('"type":"log"');
+  expect(all).not.toMatch(/SW12345|arbitrary|retryAfterMs/);
+  const logs = JSON.parse(all.split("\n").find((line) => line.includes('"items":['))!).items;
+  expect(logs).toHaveLength(2);
+  expect(logs.map((item: { attributes: unknown }) => item.attributes)).toEqual(
+    ["PAUSED", "SPEND_LIMIT"].map((value) => ({ code: { type: "string", value } })),
+  );
+});

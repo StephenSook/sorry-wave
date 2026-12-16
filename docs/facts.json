@@ -166,7 +166,7 @@
   },
   {
     "name": "Sentry files",
-    "value": 7,
+    "value": 8,
     "tag": "MEASURED",
     "source": "npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)",
     "files": [
@@ -175,6 +175,7 @@
       "src/feedback.ts",
       "src/main.tsx",
       "src/sentry.ts",
+      "src/speech/stream.ts",
       "src/speech/trace.ts",
       "src/telemetry.ts"
     ]
