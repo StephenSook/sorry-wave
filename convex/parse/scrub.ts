@@ -91,10 +91,8 @@ const contextWords = new Set(
 
 // A turn or through phrase from the grammar's maneuver patterns (grammar.ts): a verb, then
 // the direction it went ("making a left", "hung a right", "heading straight", "blew the
-// red"). After an introduction ("I'm", "my friend", "the driver,") a word that starts one is
-// how they moved, not a name. The verbs are not context words: on their own, capitalized,
-// "Cruise" or "Head" can still be a name. The direction must end as a whole word and the
-// words after the verb must be lowercase, so "Ran Lightfoot" and "Rolls Right" stay names.
+// red"). After an introduction, keep the phrase only if every word is lowercase and the
+// direction ends on a word boundary. "Hung a right" can start with a person's name.
 const MANEUVER_START = new RegExp(
   "^(?:turn(?:s|ing|ed)?|mak(?:e|es|ing)|made|hang(?:s|ing)?|hung|tak(?:e|es|ing)|took|" +
     "swing(?:s|ing)?|swung|hook(?:s|ed|ing)?|whip(?:s|ped|ping)?|pull(?:s|ed|ing)?|" +
@@ -104,22 +102,28 @@ const MANEUVER_START = new RegExp(
     "blast(?:s|ed|ing)?|blew|blow(?:s|ing)?)\\s+(?:right\\s+)?(?:(?:a|an|the)\\s+)?" +
     "(?:(?:hard|quick|sharp|fast|wide|sudden)\\s+)?" +
     "(?:left|right|straight|through|thru|past|u-?turn|u|red|light|stop)(?![\\p{L}\\p{N}'’-])",
-  "iu",
+  "u",
 );
 
-function startsManeuver(rest: string): boolean {
-  const phrase = MANEUVER_START.exec(rest)?.[0];
-  if (phrase === undefined) return false;
-  const afterVerb = phrase.slice(phrase.search(/\s/u));
-  return afterVerb === afterVerb.toLowerCase();
-}
-
 const introductions = ["my name is", "my friend", "i'm", "i am"] as const;
+const relations = new Set([
+  "roommate",
+  "mom",
+  "dad",
+  "brother",
+  "sister",
+  "kid",
+  "son",
+  "daughter",
+  "wife",
+  "husband",
+  "partner",
+]);
 
 // Words before a street that mark it as a place: "on Frey", "at Halsted", "and Flatbush".
 const placeCues = new Set(
   `on onto at down up along crossing crossed cross from by near toward towards and past off
-   into between via`
+   into between via with`
     .trim()
     .split(/\s+/u),
 );
@@ -559,12 +563,13 @@ export function scrub(
     tryPlate(i, true);
   }
 
-  function nameCandidate(i: number, introduced: boolean): boolean {
+  function nameCandidate(i: number, position: "first" | "later" | "plain" = "plain"): boolean {
     const word = words[i];
-    if (!word || isContextWord(word)) return false;
-    if (!available(word.start, word.end)) return false;
+    if (!word || !available(word.start, word.end)) return false;
     if (!/^\p{L}[\p{L}\p{M}'’-]*$/u.test(word.raw)) return false;
-    if (introduced) return !startsManeuver(text.slice(word.start));
+    // Only the word right after a person cue can override the context list.
+    if (isContextWord(word) && !(position === "first" && isCapitalized(word))) return false;
+    if (position !== "plain") return !MANEUVER_START.test(text.slice(word.start));
 
     return (
       isCapitalized(word) && (!placeAt[i] || startsNameAfterCue(i)) && !fillerWords.has(word.key)
@@ -610,17 +615,17 @@ export function scrub(
       !openingWords.has(word.key) &&
       !modelWords.has(word.key) &&
       word.raw !== word.raw.toUpperCase() &&
-      nameCandidate(i, false)
+      nameCandidate(i)
     );
   }
 
-  function removeName(i: number, introduced: boolean): void {
-    if (!nameCandidate(i, introduced)) return;
+  function removeName(i: number, cue: "explicit" | "capitalized" | "none" = "none"): void {
+    if (!nameCandidate(i, cue === "none" ? "plain" : "first")) return;
 
     const next = words[i + 1];
-    const hasSecond = next?.spaced && nameCandidate(i + 1, introduced);
+    const hasSecond = next?.spaced && nameCandidate(i + 1, cue === "explicit" ? "later" : "plain");
 
-    if (!introduced && !hasSecond) return;
+    if (cue === "none" && !hasSecond) return;
 
     let last = hasSecond ? i + 1 : i;
 
@@ -633,7 +638,7 @@ export function scrub(
       last - i < 3 &&
       words[last + 1]?.spaced &&
       !cornerWords.has(words[last + 1].key) &&
-      (nameCandidate(last + 1, false) || (introduced && introducedNamePart(last + 1)))
+      (nameCandidate(last + 1) || (cue === "explicit" && introducedNamePart(last + 1)))
     ) {
       last++;
     }
@@ -648,7 +653,7 @@ export function scrub(
     const word = words[j];
 
     return (
-      nameCandidate(j, true) &&
+      nameCandidate(j, "later") &&
       !personFollowers.has(word.key) &&
       !fillerWords.has(word.key) &&
       !openingWords.has(word.key) &&
@@ -668,7 +673,7 @@ export function scrub(
     const next = words[i + 1];
 
     return (
-      nameCandidate(i, false) &&
+      nameCandidate(i) &&
       !cornerWords.has(word.key) &&
       !openingWords.has(word.key) &&
       word.raw.length > 1 &&
@@ -685,15 +690,27 @@ export function scrub(
     const last = phraseEnd(words, i, introductions);
 
     if (last !== -1 && words[last + 1]?.spaced) {
-      removeName(last + 1, true);
+      removeName(last + 1, "explicit");
     }
 
     const next = words[i + 1];
-    if (words[i].key === "driver" && next) {
-      const gap = text.slice(words[i].end, next.start);
+    const word = words[i];
+    if (word.key === "driver" && next) {
+      const gap = text.slice(word.end, next.start);
       if (/^\s*,\s*$/u.test(gap)) {
-        removeName(i + 1, true);
+        removeName(i + 1, "explicit");
       }
+    }
+
+    // These cues need a capital. "with" can also introduce the corner's own places.
+    if (!next?.spaced || !isCapitalized(next)) continue;
+    if (
+      (word.spaced && words[i - 1].key === "my" && relations.has(word.key)) ||
+      word.key === "named" ||
+      word.key === "called" ||
+      (word.key === "with" && !placeAt[i + 1])
+    ) {
+      removeName(i + 1, "capitalized");
     }
   }
 
@@ -701,10 +718,10 @@ export function scrub(
   // with a person's verb after it. The corner's places and ordinary words never count.
   for (let i = 0; i < words.length; i++) {
     if (!sentenceStart(i)) {
-      removeName(i, false);
-    } else if (nameCandidate(i, false)) {
-      if (words[i + 1]?.spaced && nameCandidate(i + 1, false)) {
-        removeName(i, false);
+      removeName(i);
+    } else if (nameCandidate(i)) {
+      if (words[i + 1]?.spaced && nameCandidate(i + 1)) {
+        removeName(i);
       } else if (singleStartName(i)) {
         remove("name", words[i].start, words[i].end);
       }

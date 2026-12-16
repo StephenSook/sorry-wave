@@ -503,6 +503,68 @@ describe("scrub", () => {
     return { kept, removed: removed.map(({ kind, span }) => [kind, input.slice(...span)]) };
   }
 
+  // Test data for names that sound like ordinary words or directions.
+  it.each([
+    ["my friend Will was crossing", "Will"],
+    ["my friend Ran across Roosevelt", "Ran"],
+    ["my friend Ran through the light", "Ran"],
+    ["my friend Hung a right", "Hung"],
+    ["my name is Right", "Right"],
+    ["I'm Light", "Light"],
+    ["I am Park", "Park"],
+    ["the driver, Green, stopped", "Green"],
+    ["I was walking with Grace on Halsted", "Grace"],
+    ["I was walking with Park nearby", "Park"],
+    ["I was walking with Frey", "Frey"],
+    ["I was walking with Grace Lee on Halsted", "Grace Lee"],
+  ])("removes only the introduced name in %s", (input, name) => {
+    expect(removedText(input, { corner: lexiconOf("chi-halsted-roosevelt") })).toEqual({
+      kept: input.replace(name, "[name]"),
+      removed: [["name", name]],
+    });
+  });
+
+  it.each([
+    "my roommate",
+    "my mom",
+    "my dad",
+    "my brother",
+    "my sister",
+    "my kid",
+    "my son",
+    "my daughter",
+    "my wife",
+    "my husband",
+    "my partner",
+    "named",
+    "called",
+  ])("removes a capitalized context word after %s", (cue) => {
+    expect(removedText(`${cue} Park crossed`)).toEqual({
+      kept: `${cue} [name] crossed`,
+      removed: [["name", "Park"]],
+    });
+  });
+
+  it.each([
+    "I will turn left onto Halsted",
+    "i'm making a left onto Halsted",
+    "my friend ran through the light",
+    "my friend hung a right",
+    "my mom ran across Roosevelt",
+    "I called for help",
+    "I was walking with my dog on Halsted",
+    "I was walking with grace on Halsted",
+    "I was walking with, Grace on Halsted",
+    "a car with Halsted plates",
+    "a bus with UIC signs",
+    "a car with UIC Police decals",
+  ])("keeps the words and corner places in %s", (input) => {
+    expect(scrub(input, { corner: lexiconOf("chi-halsted-roosevelt") })).toEqual({
+      kept: input,
+      removed: [],
+    });
+  });
+
   it("removes a name that starts with the corner's street after a place cue", () => {
     const corner = lexiconOf("ga-chastain-frey");
 
