@@ -2,6 +2,7 @@ import { useLayoutEffect, type ReactElement, type RefObject } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import type { Glyph } from "./glyphs";
+import { SeeTheYears } from "./SeeTheYears";
 import TimeMachine from "./TimeMachine";
 
 vi.mock("./useHistory", () => ({
@@ -64,4 +65,29 @@ it.each([
   expect(slider.valueAsNumber).toBe(Date.parse("2015-09-23"));
   fireEvent.keyDown(slider, { key });
   expect(slider.valueAsNumber).toBe(Date.parse(expected));
+});
+
+it("relights the same movement after Clear without a new public record", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  vi.stubGlobal("WebGL2RenderingContext", class {});
+  const context = vi
+    .spyOn(HTMLCanvasElement.prototype, "getContext")
+    .mockReturnValue({ getExtension: () => null } as unknown as WebGL2RenderingContext);
+  const slug = "chi-halsted-roosevelt";
+  function land() {
+    const detail = { slug, movementKey: "halsted-s:STRAIGHT" };
+    fireEvent(window, new CustomEvent("bb:arrow-land", { detail }));
+  }
+  try {
+    render(<SeeTheYears corner={slug} />);
+    fireEvent.click(screen.getByRole("button", { name: "See the years" }));
+    await screen.findByRole("slider");
+    land();
+    fireEvent.click(screen.getByRole("button", { name: /Clear/ }));
+    expect(screen.queryByRole("button", { name: /Clear/ })).toBeNull();
+    land();
+    expect(screen.queryByRole("button", { name: /1 matches.*Clear/ })).toBeVisible();
+  } finally {
+    context.mockRestore();
+  }
 });

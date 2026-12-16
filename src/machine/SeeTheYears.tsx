@@ -42,7 +42,7 @@ class ViewBoundary extends Component<{ children: ReactNode; fail: () => void }> 
 export function SeeTheYears({ corner }: { corner: CornerSlug }) {
   const [available, setAvailable] = useState(supported);
   const [open, setOpen] = useState(false);
-  const [land, setLand] = useState<string>();
+  const [land, setLand] = useState<{ key: string; id: number }>();
   const fail = useCallback(() => setAvailable(false), []);
   const button = useRef<HTMLButtonElement>(null);
 
@@ -60,7 +60,7 @@ export function SeeTheYears({ corner }: { corner: CornerSlug }) {
     function landed(event: Event) {
       const detail = (event as CustomEvent<{ slug: string; movementKey: string }>).detail;
       if (detail?.slug !== corner) return;
-      setLand(detail.movementKey);
+      setLand((last) => ({ key: detail.movementKey, id: (last?.id ?? 0) + 1 }));
       delay?.kill();
       delay = gsap.delayedCall(0.8, () => {
         due = true;

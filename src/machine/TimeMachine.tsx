@@ -11,7 +11,7 @@ import { animate } from "./motion";
 import { OSM_CREDIT, OSM_COPYRIGHT_URL } from "../../data/attribution";
 import { CreditLine } from "../components/CreditLine";
 
-type Props = { corner: CornerSlug; land?: string; fail: () => void };
+type Props = { corner: CornerSlug; land?: { key: string; id: number }; fail: () => void };
 type Live = NonNullable<ReturnType<typeof useHistory>["live"]>;
 type SceneProps = Props & {
   axis: Axis;
@@ -64,7 +64,7 @@ function Scene({
     const added = live.neighboursPublic > previous.current;
     previous.current = live.neighboursPublic;
     const key = live.latestMovement;
-    void controllerRef.current?.arrive(key, !!key && key === land, !added).catch(fail);
+    void controllerRef.current?.arrive(key, !!key && key === land?.key, !added).catch(fail);
   }, [live.neighboursPublic, live.latestMovement, controllerRef, rows, land, fail]);
   // Positive priority lets the driver start the clock *after* the upload draw.
   useFrame(({ size }) => controllerRef.current?.frame(size.width, size.height), 1);
@@ -80,13 +80,13 @@ function History({ pile, live, ...props }: Props & { pile: HistoryPile; live: Li
   const panel = useRef<HTMLDivElement>(null);
   const drag = useRef<{ y: number; time: number; span: number } | null>(null);
   const [expanded, setExpanded] = useState(false);
-  const [pick, setPick] = useState<{ glyph: Glyph | null; land?: string; count: number }>();
+  const [pick, setPick] = useState<{ glyph: Glyph | null; landId?: number; count: number }>();
   const picked =
-    pick && pick.land === props.land && pick.count === live.neighboursPublic
+    pick && pick.landId === props.land?.id && pick.count === live.neighboursPublic
       ? pick.glyph
       : undefined;
   function setPicked(glyph: Glyph | null) {
-    setPick({ glyph, land: props.land, count: live.neighboursPublic });
+    setPick({ glyph, landId: props.land?.id, count: live.neighboursPublic });
   }
   const [mode] = useMotion();
   const wide = useRef(false);
@@ -95,7 +95,7 @@ function History({ pile, live, ...props }: Props & { pile: HistoryPile; live: Li
     pile.corner.sourceKind === "dots"
       ? undefined
       : picked === undefined
-        ? (props.land ?? live.latestMovement)
+        ? (props.land?.key ?? live.latestMovement)
         : picked?.key;
   const { radiusM, windowStart, windowEnd, title, attribution, eraNotes } = pile.corner;
   // The OSM credit has its own link below, so it is not repeated under Sources.
