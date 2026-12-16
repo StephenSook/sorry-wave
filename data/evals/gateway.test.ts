@@ -69,6 +69,7 @@ describe("model street check eval", () => {
     const grammar = score(items);
     // With every call failed, the model changes nothing, so the table is the grammar alone.
     expect(result.disagreement).toEqual({
+      changed: 0,
       bothRight: grammar.right,
       fixedFromRefused: 0,
       fixedFromWrong: 0,

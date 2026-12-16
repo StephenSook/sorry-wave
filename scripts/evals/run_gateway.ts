@@ -35,7 +35,15 @@ import {
 } from "../../convex/parse/gatewayCheck";
 import { parseFinal, type Maneuver } from "../../convex/parse/grammar";
 import type { CornerLexicon } from "../../convex/parse/lexicon";
-import { buildCorner, outcome, readItems, score, type Item, type Reader } from "./run_text";
+import {
+  buildCorner,
+  grammarReader,
+  outcome,
+  readItems,
+  score,
+  type Item,
+  type Reader,
+} from "./run_text";
 
 const DIR = "data/evals/gateway/";
 const PACE_MS = 2500; // The Gateway allows 30 requests a minute per model.
@@ -179,12 +187,14 @@ export function latencyOf(rows: Recorded[]) {
 }
 
 /**
- * Item by item, the grammar alone against the grammar with the model check. Fixed: the
+ * Item by item, the grammar alone against the grammar with the model check. Changed: any
+ * difference in the arrow drawn, right or not. Fixed: the
  * grammar was not right and the check made it right. Broke: the other way. A check can
  * also add an arrow to a comment labelled with no movement.
  */
 export function disagreement(items: Item[], withModel: Reader) {
   const t = {
+    changed: 0,
     bothRight: 0,
     fixedFromRefused: 0,
     fixedFromWrong: 0,
@@ -193,6 +203,8 @@ export function disagreement(items: Item[], withModel: Reader) {
     falseDrawsAdded: 0,
   };
   for (const item of items) {
+    const corner = buildCorner(item.id, item.streets);
+    if (!isDeepStrictEqual(grammarReader(item, corner), withModel(item, corner))) t.changed++;
     const g = outcome(item);
     const m = outcome(item, withModel);
     if (item.gold.kind === "none") {

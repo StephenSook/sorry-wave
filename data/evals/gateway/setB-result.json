@@ -1,0 +1,56 @@
+{
+  "set": "B",
+  "model": "gemini-2.5-flash-lite",
+  "promptSha256": "82e5cc9ce5113f104dc3729bd1b41063046003e2cfb3b238ce1e2f3bf06d131c",
+  "runs": 1,
+  "grammar": {
+    "n": 31,
+    "right": 7,
+    "refusals": 16,
+    "wrong": 8,
+    "lo": 0.11394991594498799,
+    "hi": 0.3981276005869738,
+    "noneN": 269,
+    "falseDraws": 29,
+    "falseLo": 0.07611631135631228,
+    "falseHi": 0.15054120714526523
+  },
+  "withModel": {
+    "n": 31,
+    "right": 11,
+    "refusals": 15,
+    "wrong": 5,
+    "lo": 0.2111644774156582,
+    "hi": 0.530523619571851,
+    "noneN": 269,
+    "falseDraws": 29,
+    "falseLo": 0.07611631135631228,
+    "falseHi": 0.15054120714526523
+  },
+  "disagreement": {
+    "changed": 5,
+    "bothRight": 7,
+    "fixedFromRefused": 1,
+    "fixedFromWrong": 3,
+    "broke": 0,
+    "neitherRight": 20,
+    "falseDrawsAdded": 0
+  },
+  "calls": 300,
+  "failedCalls": 0,
+  "reasons": {
+    "NONE": 232,
+    "MOVEMENT_NOT_IN_QUOTE": 18,
+    "BAD_SHAPE": 7,
+    "UNKNOWN_STREET": 5,
+    "ACCEPTED": 12,
+    "NO_APPROACH_WORD": 17,
+    "NOT_THE_MOVERS_STREET": 7,
+    "QUOTE_NOT_SAID": 1,
+    "STREET_NOT_IN_QUOTE": 1
+  },
+  "inputTokens": 107842,
+  "outputTokens": 12359,
+  "costMicroUsd": 17301,
+  "latency": null
+}

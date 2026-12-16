@@ -18,5 +18,12 @@
   "inputTokens": 81424,
   "outputTokens": 11377,
   "costMicroUsd": 13963,
-  "latency": null
+  "latency": {
+    "measured": 228,
+    "p50Ms": 884,
+    "p95Ms": 1287,
+    "maxMs": 1939,
+    "timeoutMs": 2000,
+    "overTimeout": 0
+  }
 }
