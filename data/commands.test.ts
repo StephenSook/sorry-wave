@@ -1,0 +1,40 @@
+import { spawnSync } from "node:child_process";
+import { cpSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { expect, it } from "vitest";
+
+// Only test fixtures go in this directory. A failed command must leave them alone.
+function missingInput(args: string[], missing: string, prepare: (dir: string) => void) {
+  const cwd = mkdtempSync(join(tmpdir(), "wave-input-"));
+  try {
+    prepare(cwd);
+    const files = () => readdirSync(cwd, { recursive: true }).sort();
+    const before = files();
+    const result = spawnSync(process.execPath, args, { cwd, encoding: "utf8" });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(missing);
+    expect(result.stderr).not.toMatch(/\n\s+at /);
+    expect(files()).toEqual(before);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+}
+
+it("seed names the missing data directory without a module stack trace", () => {
+  missingInput(["scripts/seed.mjs", "--dry-run"], "data/corners", (dir) => {
+    cpSync(resolve("scripts/seed.mjs"), join(dir, "scripts/seed.mjs"));
+  });
+});
+
+it("seed refuses a partial set of corner files", () => {
+  missingInput(
+    [resolve("scripts/seed.mjs"), "--dry-run", "--data-dir", "."],
+    "nyc-atlantic-flatbush.json",
+    (dir) => {
+      cpSync("data/corners", join(dir, "corners"), { recursive: true });
+      cpSync("data/snapshots", join(dir, "snapshots"), { recursive: true });
+      rmSync(join(dir, "corners/nyc-atlantic-flatbush.json"));
+    },
+  );
+});

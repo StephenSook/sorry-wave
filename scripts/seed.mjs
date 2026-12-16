@@ -22,7 +22,6 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
-import { recordsProblem, SOURCE_KINDS } from "../data/record-checks.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 /** Matches MAX_RECORDS_PER_CALL in convex/seed.ts. */
@@ -69,7 +68,7 @@ const readJson = (file) => JSON.parse(readFileSync(file, "utf8"));
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 /** Reads and checks one corner. Returns its upsertCorner arguments and its records, if any. */
-function loadCorner(slug, opts) {
+function loadCorner(slug, opts, { recordsProblem, SOURCE_KINDS }) {
   const corner = readJson(join(opts.dataDir, "corners", `${slug}.json`));
   const manifestFile = join(opts.dataDir, "snapshots", slug, "manifest.json");
   if (!existsSync(manifestFile)) fail(`${slug}: no manifest at ${manifestFile}`);
@@ -237,7 +236,7 @@ function seedCorner(run, c) {
   );
 }
 
-function main() {
+async function main() {
   const opts = parseArgs(process.argv.slice(2));
   const deployment = opts.dryRun ? undefined : localDeployment();
 
@@ -248,7 +247,12 @@ function main() {
   if (slugs.length === 0) fail(`no corner files in ${join(opts.dataDir, "corners")}`);
 
   // Check every file before sending anything.
-  const corners = slugs.map((slug) => loadCorner(slug, opts));
+  const checks = await import("../data/record-checks.mjs");
+  for (const slug of Object.keys(checks.SOURCE_KINDS)) {
+    if (!slugs.includes(slug))
+      fail(`missing corner file: ${join(opts.dataDir, "corners", slug + ".json")}`);
+  }
+  const corners = slugs.map((slug) => loadCorner(slug, opts, checks));
   for (const c of corners) {
     if (c.records === undefined) {
       console.log(
@@ -270,7 +274,7 @@ function main() {
 }
 
 try {
-  main();
+  await main();
 } catch (err) {
   console.error(`seed: ${err.message}`);
   process.exit(1);
