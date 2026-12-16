@@ -54,7 +54,8 @@ const history = {
   live: { neighboursPublic: 0, recordsTotal: rows.length, byMovement: {} },
 };
 const path = "/c/" + chicago.slug;
-const canvas = (page: Page) => page.locator('canvas[role="img"]');
+// The 2D record layer is also a canvas with role img, so pick the time view by its name.
+const canvas = (page: Page) => page.getByRole("img", { name: /Higher marks are later/ });
 async function open(page: Page) {
   await page.route("**/src/machine/useHistory.ts*", (route) =>
     route.fulfill({
