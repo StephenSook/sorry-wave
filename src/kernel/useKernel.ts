@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { SorryKernel } from "./api";
 import { loadKernel } from "./load";
 
@@ -21,16 +21,22 @@ function kernelOnce(): Promise<SorryKernel> {
  * One instance serves the page: every call loads its own legs and records first.
  */
 export function useKernel(): SorryKernel | null {
+  return useKernelLoader().kernel;
+}
+
+export function useKernelLoader() {
   const [kernel, setKernel] = useState<SorryKernel | null>(null);
-  useEffect(() => {
-    let alive = true;
-    kernelOnce().then(
-      (k) => alive && setKernel(k),
-      () => {},
-    );
-    return () => {
-      alive = false;
-    };
+  const retry = useCallback(async () => {
+    const loaded = await kernelOnce().catch(() => null);
+    if (loaded) setKernel(loaded);
+    return loaded;
   }, []);
-  return kernel;
+  useEffect(() => {
+    if (kernel) return;
+    const load = () => void retry();
+    load();
+    window.addEventListener("online", load);
+    return () => window.removeEventListener("online", load);
+  }, [kernel, retry]);
+  return { kernel, retry };
 }

@@ -44,6 +44,17 @@ describe("talk", () => {
     expect(autoStopDue(elsewhere, ATLANTIC_FLATBUSH)).toBe(true);
   });
 
+  it("waits for a correction after an ended pause and an unfinished movement", () => {
+    const pause: SpeechEvent = { type: "turn", turn: turnOf(0, "so um", true) };
+    const mid = live(pause, { type: "turn", turn: turnOf(1, "a car turning left", false) });
+    expect(autoStopDue(mid, ATLANTIC_FLATBUSH)).toBe(false);
+    const corrected = speechReducer(mid, {
+      type: "turn",
+      turn: turnOf(1, "a car turning left sorry my right", true),
+    });
+    expect(autoStopDue(corrected, ATLANTIC_FLATBUSH)).toBe(true);
+  });
+
   it("never stops a session that is not live", () => {
     const ended = speechReducer(
       live({ type: "turn", turn: turnOf(0, "a car turning right", true) }),

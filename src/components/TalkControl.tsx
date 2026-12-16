@@ -32,6 +32,7 @@ export type ServerStamp =
   { kind: "MATCH"; count: number; basis?: "records" | "neighbours" } | { kind: "FIRST_HERE" };
 
 export interface TalkControlProps {
+  disabled?: boolean;
   corner: CornerLexicon;
   /** Words to prime the speech model with at this corner (speech.keyterms). */
   keyterms: string[];
@@ -75,6 +76,7 @@ const STATE_WORD: Partial<Record<string, string>> = {
  * through onMovement and writes nothing to the server.
  */
 export function TalkControl({
+  disabled = false,
   corner,
   keyterms,
   mint,
@@ -93,6 +95,8 @@ export function TalkControl({
   );
   const state = useSyncExternalStore(store.subscribe, store.getState);
   const [text, setText] = useState("");
+  // A new attempt can report its own error. A later land supplies a fresh stamp.
+  const [dismissed, setDismissed] = useState<ServerStamp>();
   const inputId = useId();
 
   useEffect(() => {
@@ -103,11 +107,13 @@ export function TalkControl({
 
   const status = state.speech.status;
   const listening = status === "connecting" || status === "live";
-  const notice = noticeOf(state, corner) ?? (stamp ? serverNotice(stamp) : null);
+  const notice = stamp && stamp !== dismissed ? serverNotice(stamp) : noticeOf(state, corner);
   const words = state.landed === "typed" ? [] : heardWords(state.speech);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    if (disabled || !text.trim()) return;
+    setDismissed(stamp);
     store.submitTyped(text);
   };
 
@@ -124,7 +130,11 @@ export function TalkControl({
         {!state.voiceOff && (
           <button
             type="button"
-            onClick={() => store.press({ start, mint, keyterms })}
+            disabled={disabled}
+            onClick={() => {
+              setDismissed(stamp);
+              store.press({ start, mint, keyterms });
+            }}
             className={`inline-flex min-h-12 cursor-pointer items-center gap-3 rounded-full border-2 border-accent px-5 font-display text-button uppercase transition-colors duration-150 ease-house ${
               listening ? "text-accent hover:bg-accent/10" : "bg-accent text-on-accent"
             }`}
@@ -141,6 +151,7 @@ export function TalkControl({
         {state.typed === "closed" && (
           <button
             type="button"
+            disabled={disabled}
             onClick={() => store.openTyped()}
             className="inline-flex min-h-11 cursor-pointer items-center px-2 font-display text-button text-ink-body uppercase underline-offset-4 hover:text-ink hover:underline"
           >
@@ -157,6 +168,7 @@ export function TalkControl({
           </label>
           <textarea
             id={inputId}
+            disabled={disabled}
             value={text}
             onChange={(event) => setText(event.target.value)}
             // Focus moves here only when the person asked for the box, never on a fallback.
@@ -166,7 +178,7 @@ export function TalkControl({
           />
           <button
             type="submit"
-            disabled={text.trim() === ""}
+            disabled={disabled || text.trim() === ""}
             className="inline-flex min-h-11 cursor-pointer items-center self-start border border-accent px-4 font-display text-button text-accent uppercase disabled:cursor-not-allowed disabled:border-line disabled:text-ink-dim"
           >
             Draw it

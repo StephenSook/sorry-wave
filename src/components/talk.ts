@@ -93,16 +93,16 @@ export function textOf(words: Word[]): string {
 }
 
 /**
- * True when a live session should stop now: a turn has ended, and either the words so far
+ * True when a live session should stop now: a turn has ended, and either the ended turns
  * say a movement (or name a street this corner lacks), or TURNS_WITHOUT_RESULT turns have
  * ended with nothing to draw.
  */
 export function autoStopDue(speech: SpeechState, corner: CornerLexicon): boolean {
   if (speech.status !== "live") return false;
-  const ended = speech.turns.filter((t) => t.end_of_turn).length;
-  if (ended === 0) return false;
-  if (ended >= TURNS_WITHOUT_RESULT) return true;
-  const result = parseFinal(textOf(heardWords(speech)), corner);
+  const turns = speech.turns.filter((t) => t.end_of_turn);
+  if (turns.length === 0) return false;
+  if (turns.length >= TURNS_WITHOUT_RESULT) return true;
+  const result = parseFinal(textOf(heardWords({ ...speech, turns })), corner);
   return !(result.kind === "refusal" && result.reason === "NO_MOVEMENT");
 }
 

@@ -82,6 +82,30 @@ describe("useRoomClient", () => {
     expect(again.result.current.room?.roomId).toBe("room1");
   });
 
+  it("saves the chosen leg even when both claim writes fail and the room still says east", async () => {
+    const push = handlers["rooms:pushPartial"];
+    push.mockResolvedValue({ written: false });
+    // TEST DATA: the room still holds the other tab's approach.
+    handlers["accounts:add"].mockImplementation(async ({ fromLeg }) => ({
+      ...ADDED,
+      fromLeg: fromLeg ?? "roosevelt-e",
+    }));
+    const { result } = renderHook(() => useRoomClient(SLUG, "public"));
+    await act(() => result.current.ensure());
+    const written = await act(() => result.current.pusher.flush(CLAIM));
+    expect(written).toBe(false);
+    expect(push).toHaveBeenCalledTimes(2);
+    expect(handlers["accounts:add"]).not.toHaveBeenCalled();
+
+    const added = await act(() => result.current.save(ARGS));
+    expect(added.fromLeg).toBe("roosevelt-w");
+    expect(handlers["accounts:add"]).toHaveBeenCalledExactlyOnceWith({
+      ...result.current.room,
+      ...ARGS,
+    });
+    expect(push).toHaveBeenCalledTimes(2);
+  });
+
   it("binds the save to the confirmed leg, writes nothing else to the room, and drops a waiting push", async () => {
     const { result } = renderHook(() => useRoomClient(SLUG, "public"));
     await act(() => result.current.ensure());
