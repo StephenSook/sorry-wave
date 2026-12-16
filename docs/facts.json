@@ -7,7 +7,7 @@
   },
   {
     "name": "Routed corners",
-    "value": 3,
+    "value": 4,
     "tag": "MEASURED",
     "source": "src/routes/corners.ts CORNER_SLUGS length"
   },

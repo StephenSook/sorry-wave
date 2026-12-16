@@ -1,6 +1,7 @@
 /** The corners this app knows. A slug outside this map is a 404. */
 export const CORNERS = {
   "ga-chastain-frey": ["Chastain Rd", "Frey Rd"],
+  "ga-frey-skipspann": ["Frey Rd", "Skip Spann Connector"],
   "nyc-atlantic-flatbush": ["Atlantic Ave", "Flatbush Ave"],
   "chi-halsted-roosevelt": ["Halsted St", "Roosevelt Rd"],
 } as const satisfies Record<string, readonly [string, string]>;

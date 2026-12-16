@@ -13,7 +13,7 @@
 - **Auth:** none for visitors; the corner clerk holds a WorkOS organization API key on the server and checks its permission on every call
 - **AI models:** AssemblyAI streaming speech-to-text, `assemblyai-stt-3-7-realtime`; `gemini-2.5-flash-lite` through AssemblyAI's LLM Gateway to suggest the street a voice telling came along, on the live site since 2026-12-16 (`SW_GATEWAY=1`)
 - **Started:** 2026-12-15T19:27:23Z
-- **Last updated:** 2026-12-16T17:17:27Z
+- **Last updated:** 2026-12-16T17:24:26Z
 
 ## Partner evidence
 
@@ -24,6 +24,9 @@
 - **Entire:** coding sessions are recorded as checkpoints in a separate private repository; public commits carry an `Entire-Checkpoint` id (`.entire/settings.json`)
 
 ## Log
+
+### 2026-12-16 - Frey x Skip Spann gets its page
+The backend had Frey Rd x Skip Spann Connector seeded (98 Georgia records), its road file, its models and a place in the time view, but the site's route table listed only three corners, so /c/ga-frey-skipspann drew "Page not found". It is now the fourth corner on the home page, with its road file and its two AR model files served. The live smoke suite had loaded that page on every deploy and passed, because it checked only that a heading showed and the site draws its own 404 with a heading and a 200. It now fails any page that renders "Page not found" except /nope; run against the deployed site before this change, it failed on exactly the two Skip Spann pages.
 
 ### 2026-12-16 - corrections to earlier log entries
 Four claims in older entries below were checked against what the repository and CI still hold:

@@ -1,7 +1,7 @@
 // AR model files for "See it on your table". The static site serves public/ with a fixed
 // MIME table that has no .usdz or .glb, so it would send them as application/octet-stream,
 // and AR Quick Look may then download the file instead of opening it. This route proxies
-// exactly six files (two per corner the site shows) from the site's own /models/ path
+// exactly eight files (two per corner the site shows) from the site's own /models/ path
 // with the right content type.
 import { httpAction } from "./_generated/server";
 import { rateLimiter } from "./limits";
@@ -15,6 +15,7 @@ export const MODEL_SLUGS = [
   "chi-halsted-roosevelt",
   "nyc-atlantic-flatbush",
   "ga-chastain-frey",
+  "ga-frey-skipspann",
 ] as const;
 
 /** The largest model file the route passes on. The biggest real file is about 1.2 MB. */
@@ -23,7 +24,7 @@ export const MODEL_MAX_BYTES = 8 * 1024 * 1024;
 /** How long the route waits for the static site, headers and body together. */
 export const MODEL_FETCH_TIMEOUT_MS = 10_000;
 
-/** The content type for one of the six model files, or null for any other name. */
+/** The content type for one of the eight model files, or null for any other name. */
 export function modelContentType(name: string): string | null {
   for (const slug of MODEL_SLUGS) {
     if (name === slug + ".usdz") return "model/vnd.usdz+zip";

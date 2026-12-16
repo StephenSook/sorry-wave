@@ -50,11 +50,13 @@ it("lists the same corners as the site", () => {
   expect([...MODEL_SLUGS].sort()).toEqual([...CORNER_SLUGS].sort());
 });
 
-it("names a content type only for the six model files", () => {
+it("names a content type only for the eight model files", () => {
   expect(modelContentType("chi-halsted-roosevelt.usdz")).toBe("model/vnd.usdz+zip");
   expect(modelContentType("ga-chastain-frey-ar.glb")).toBe("model/gltf-binary");
+  expect(modelContentType("ga-frey-skipspann.usdz")).toBe("model/vnd.usdz+zip");
+  expect(modelContentType("ga-frey-skipspann-ar.glb")).toBe("model/gltf-binary");
   for (const name of [
-    "ga-frey-skipspann.usdz",
+    "ga-frey-skipspann.glb",
     "chi-halsted-roosevelt.glb",
     "chi-halsted-roosevelt-ar.usdz",
     "x.usdz",
@@ -83,7 +85,7 @@ it("serves the plain AR glb with the glTF binary type", async () => {
   expect(response.headers.get("content-type")).toBe("model/gltf-binary");
 });
 
-it("refuses any name outside the six model files without fetching", async () => {
+it("refuses any name outside the eight model files without fetching", async () => {
   const calls = upstream(okFile);
   const t = setup();
   for (const path of [

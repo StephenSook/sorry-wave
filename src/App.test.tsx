@@ -47,17 +47,19 @@ describe("home page", () => {
     expect(screen.getByTestId("backend-status")).toHaveAttribute("data-state", "not-configured");
   });
 
-  it("links to each of the three corners", () => {
+  it("links to each of the four corners", () => {
     render(<UnconfiguredApp />);
     const corners = screen.getByRole("navigation", { name: "Corners" });
     const links = within(corners).getAllByRole("link");
     expect(links.map((a) => a.getAttribute("href"))).toEqual([
       "/c/ga-chastain-frey",
+      "/c/ga-frey-skipspann",
       "/c/nyc-atlantic-flatbush",
       "/c/chi-halsted-roosevelt",
     ]);
     expect(links.map((a) => a.textContent)).toEqual([
       "GAChastain Rd x Frey Rd",
+      "GAFrey Rd x Skip Spann Connector",
       "NYCAtlantic Ave x Flatbush Ave",
       "CHIHalsted St x Roosevelt Rd",
     ]);

@@ -41,7 +41,12 @@ for (const route of ROUTES) {
   test(`no console error or failed request at ${route}`, async ({ page }) => {
     const problems = collect(page);
     await page.goto(route);
-    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    const heading = page.getByRole("heading", { level: 1 });
+    await expect(heading).toBeVisible();
+    // The site answers 200 for every path and draws its own 404, so a heading alone proves
+    // nothing: a corner missing from the route table renders "Page not found" with no error.
+    if (route === "/nope") await expect(heading).toHaveText("Page not found");
+    else await expect(heading).not.toHaveText("Page not found");
     // Parts below the fold (the time view, the lidar floor) load as they scroll in.
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await page.waitForLoadState("networkidle");
