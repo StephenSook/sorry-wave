@@ -57,6 +57,7 @@ function setup(rows: Glyph[] = [], slug = "chi-halsted-roosevelt") {
   };
   const axis = { start: Date.UTC(2020, 0), end: Date.UTC(2022, 0) };
   const controls = {
+    onLidarLoaded: vi.fn(),
     handle: document.createElement("div"),
     rail: document.createElement("div"),
     range: document.createElement("input"),
@@ -88,7 +89,7 @@ function setup(rows: Glyph[] = [], slug = "chi-halsted-roosevelt") {
 
 it("loads one scan after the first draw and disposes its clipped points", async () => {
   setMotion("reduce");
-  const { api, frame, scene, gl, camera, fetchScan, invalidate } = setup();
+  const { api, frame, scene, gl, camera, fetchScan, invalidate, controls } = setup();
   const data = new DataView(new ArrayBuffer(24));
   for (const offset of [0, 12]) {
     data.setInt16(offset, 300, true);
@@ -102,6 +103,7 @@ it("loads one scan after the first draw and disposes its clipped points", async 
   expect(gl.render).toHaveBeenCalledBefore(fetchScan);
   invalidate.mockClear();
   await vi.waitFor(() => expect(invalidate).toHaveBeenCalledOnce());
+  expect(controls.onLidarLoaded).toHaveBeenCalledOnce();
   const points = scene.getObjectByProperty("isPoints", true) as Points;
   expect(points).toBeInstanceOf(Points);
   const position = points.geometry.getAttribute("position");
@@ -157,7 +159,7 @@ it.each(scans)("draws only the returns inside the road disc for %s", async (slug
 it.each(scans)(
   "aborts %s and ignores a late response even if fetch ignores the abort",
   async (slug) => {
-    const { api, frame, scene, fetchScan, invalidate } = setup([], slug);
+    const { api, frame, scene, fetchScan, invalidate, controls } = setup([], slug);
     const group = scene.children[0];
     let finish!: (response: Response) => void;
     fetchScan.mockReturnValue(new Promise((resolve) => (finish = resolve)));
@@ -171,6 +173,7 @@ it.each(scans)(
     finish(new Response(new ArrayBuffer(12)));
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(group.getObjectByProperty("isPoints", true)).toBeUndefined();
+    expect(controls.onLidarLoaded).not.toHaveBeenCalled();
     expect(invalidate).not.toHaveBeenCalled();
   },
 );
@@ -178,7 +181,7 @@ it.each(scans)(
 it.each(["offline", "http", "truncated", "empty"])(
   "keeps the original floor on %s",
   async (mode) => {
-    const { api, frame, scene, fetchScan, invalidate } = setup();
+    const { api, frame, scene, fetchScan, invalidate, controls } = setup();
     if (mode === "http")
       fetchScan.mockResolvedValue(new Response(new ArrayBuffer(12), { status: 404 }));
     if (mode === "truncated") fetchScan.mockResolvedValue(new Response(new ArrayBuffer(13)));
@@ -187,6 +190,7 @@ it.each(["offline", "http", "truncated", "empty"])(
     invalidate.mockClear();
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(scene.getObjectByProperty("isPoints", true)).toBeUndefined();
+    expect(controls.onLidarLoaded).not.toHaveBeenCalled();
     expect(invalidate).not.toHaveBeenCalled();
     api.dispose();
   },

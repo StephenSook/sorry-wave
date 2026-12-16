@@ -19,6 +19,7 @@ type SceneProps = Props & {
   live: Live;
   selection?: string;
   summary: string;
+  setLidarCorner: (corner: CornerSlug | undefined) => void;
   controllerRef: RefObject<Driver | null>;
   root: RefObject<HTMLDivElement | null>;
 };
@@ -33,6 +34,7 @@ function Scene({
   land,
   selection,
   summary,
+  setLidarCorner,
   fail,
 }: SceneProps) {
   const get = useThree((state) => state.get);
@@ -45,6 +47,7 @@ function Scene({
       labels: container.querySelector("[data-stacks]")!,
       readout: container.querySelector("[data-readout]"),
       range: container.querySelector("input")!,
+      onLidarLoaded: () => setLidarCorner(corner),
     });
     controllerRef.current = api;
     const canvas = get().gl.domElement;
@@ -54,8 +57,9 @@ function Scene({
       canvas.removeEventListener("webglcontextlost", fail);
       controllerRef.current = null;
       api.dispose();
+      setLidarCorner(undefined);
     };
-  }, [controllerRef, corner, rows, axis, get, root, fail]);
+  }, [controllerRef, corner, rows, axis, get, root, fail, setLidarCorner]);
   useLayoutEffect(() => {
     get().gl.domElement.setAttribute("aria-label", summary);
     controllerRef.current?.select(selection);
@@ -80,6 +84,7 @@ function History({ pile, live, ...props }: Props & { pile: HistoryPile; live: Li
   const panel = useRef<HTMLDivElement>(null);
   const drag = useRef<{ y: number; time: number; span: number } | null>(null);
   const [expanded, setExpanded] = useState(false);
+  const [lidarCorner, setLidarCorner] = useState<CornerSlug>();
   const [pick, setPick] = useState<{ glyph: Glyph | null; landId?: number; count: number }>();
   const picked =
     pick && pick.landId === props.land?.id && pick.count === live.neighboursPublic
@@ -100,6 +105,8 @@ function History({ pile, live, ...props }: Props & { pile: HistoryPile; live: Li
   const { radiusM, windowStart, windowEnd, title, attribution, eraNotes } = pile.corner;
   // The OSM credit has its own link below, so it is not repeated under Sources.
   const moreSources = attribution.slice(1).filter((a) => a !== OSM_CREDIT);
+  if (lidarCorner === props.corner)
+    moreSources.push("Lidar: USGS 3D Elevation Program (public domain)");
   const scope =
     "within " + radiusM + " m, " + monthYear(windowStart) + " to " + monthYear(windowEnd);
   const count = pile.rowsHidden
@@ -186,6 +193,7 @@ function History({ pile, live, ...props }: Props & { pile: HistoryPile; live: Li
                 rows={rows}
                 axis={axis}
                 summary={summary}
+                setLidarCorner={setLidarCorner}
                 controllerRef={controllerRef}
                 root={root}
                 selection={selected}

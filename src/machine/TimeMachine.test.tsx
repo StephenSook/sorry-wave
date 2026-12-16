@@ -1,8 +1,13 @@
-import { render, screen } from "@testing-library/react";
+import type { ReactElement } from "react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import TimeMachine from "./TimeMachine";
 
-vi.mock("@react-three/fiber", () => ({ Canvas: () => null }));
+type CanvasProps = { children: ReactElement<{ setLidarCorner: (slug: string) => void }> };
+const canvas = vi.fn<(props: CanvasProps) => null>(() => null);
+vi.mock("@react-three/fiber", () => ({
+  Canvas: (props: CanvasProps) => canvas(props),
+}));
 vi.mock("./useHistory", () => ({
   useHistory: () => ({
     pile: {
@@ -31,4 +36,20 @@ it("keeps the legend and Georgia credit visible with Sources closed", () => {
   expect(credit).toHaveClass("max-w-[70ch]");
   expect(screen.getByText("Additional note")).not.toBeVisible();
   expect(screen.queryByText(/neighbors/)).toBeNull();
+});
+
+it("credits a loaded scan only under Sources and only for its corner", () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  const fail = vi.fn();
+  const { rerender } = render(<TimeMachine corner="ga-chastain-frey" fail={fail} />);
+  const credit = "Lidar: USGS 3D Elevation Program (public domain)";
+  expect(screen.queryByText(credit)).toBeNull();
+  const { children } = canvas.mock.lastCall![0];
+  act(() => children.props.setLidarCorner("ga-chastain-frey"));
+  expect(screen.getByText(credit)).not.toBeVisible();
+  fireEvent.click(screen.getByText("Sources"));
+  expect(screen.getByText(credit)).toBeVisible();
+  expect(screen.getByText("Additional note")).toBeVisible();
+  rerender(<TimeMachine corner="chi-halsted-roosevelt" fail={fail} />);
+  expect(screen.queryByText(credit)).toBeNull();
 });

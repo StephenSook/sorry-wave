@@ -26,6 +26,7 @@ export type Controls = {
   rail: HTMLDivElement;
   labels: HTMLDivElement;
   readout: HTMLSpanElement | null;
+  onLidarLoaded: () => void;
 };
 
 export function driver(
@@ -361,7 +362,10 @@ export function driver(
     if (frames === 1) {
       mark("machine.warm");
       repaint();
-      void view.loadLidar(repaint);
+      void view.loadLidar(() => {
+        repaint();
+        controls.onLidarLoaded();
+      });
     } else if (!warm) {
       warm = true;
       start();
