@@ -74,7 +74,7 @@ Partner counts include each shipped file once per partner, including type import
 
 - **Set B sha256**: 5f62dc9a11c20f37b0645cc1e01ecbdcd7fb2f7484c3baaf3578f01c57c2c7ea (SOURCED). `data/evals/setB/result.json sha256`
 
-- **Convex files**: 23 (MEASURED). `npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)`
+- **Convex files**: 24 (MEASURED). `npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)`
   - `convex/accounts.ts`
   - `convex/convex.config.ts`
   - `convex/corners.ts`
@@ -95,6 +95,7 @@ Partner counts include each shipped file once per partner, including type import
   - `src/components/CornerLoop.tsx`
   - `src/components/CornerStage.tsx`
   - `src/components/RoomScreen.tsx`
+  - `src/machine/useHistory.ts`
   - `src/main.tsx`
   - `src/room/useRoomClient.ts`
   - `src/routes/pages/ProofPage.tsx`

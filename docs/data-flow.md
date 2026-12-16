@@ -34,6 +34,7 @@ See [AssemblyAI documentation](https://www.assemblyai.com/docs).
 - Seed operations write street corners and crash records
   (`convex/seed.ts:254,364,440-457`, `convex/schema.ts:63-124`).
   These are separate from a visitor's report.
+- The scrub removes names as best it can. The person always sees the exact text and can remove any word before saving.
 - The schema allows live words, a device key hash, movement details, a month,
   optional saved words and consent choices (`convex/schema.ts:126-133,148-185`).
   I found no current app mutation writing those room, account or consent rows.
