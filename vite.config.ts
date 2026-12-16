@@ -10,6 +10,15 @@ export default defineConfig({
     // Source maps are written for Sentry but not linked from the bundle.
     // scripts/sentry-sourcemaps.sh uploads them, then deletes them from dist/.
     sourcemap: "hidden",
+    rollupOptions: {
+      output: {
+        // @convex-dev/static-hosting marks a file immutable only when its hash holds a digit,
+        // "_" or "-". A fixed "-0" suffix makes every hashed file match.
+        entryFileNames: "assets/[name]-[hash]-0.js",
+        chunkFileNames: "assets/[name]-[hash]-0.js",
+        assetFileNames: "assets/[name]-[hash]-0[extname]",
+      },
+    },
   },
   server: {
     host: "127.0.0.1",

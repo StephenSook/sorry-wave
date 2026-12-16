@@ -5,8 +5,6 @@ import { APP_URL, CONVEX_SITE_URL, CONVEX_URL } from "./e2e/urls";
 // cloud) and the Vite dev server. Locally, already-running servers are reused.
 export default defineConfig({
   testDir: "./e2e",
-  // e2e/live targets the deployed site; run it with `npm run e2e:live`.
-  testIgnore: "live/**",
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: 0,
