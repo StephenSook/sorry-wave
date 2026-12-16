@@ -8,7 +8,7 @@ Partner counts include each shipped file once per partner, including type import
 
 - **Snapshot corners**: 4 (MEASURED). `data/corners/*.json file count`
 
-- **Routed corners**: 3 (MEASURED). `src/routes/corners.ts CORNER_SLUGS length`
+- **Routed corners**: 4 (MEASURED). `src/routes/corners.ts CORNER_SLUGS length`
 
 - **chi-halsted-roosevelt crash records**: 384 (MEASURED). `data/snapshots/chi-halsted-roosevelt/records.json rows with hypot(x, y) <= data/snapshots/chi-halsted-roosevelt/manifest.json radius_m`
 
