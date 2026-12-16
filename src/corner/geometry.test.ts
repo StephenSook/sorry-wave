@@ -334,6 +334,25 @@ describe("cornerGeometryProblem", () => {
     expect(cornerGeometryProblem(badRadius, slug)).toMatch(/radius/);
   });
 
+  it("refuses a bearing outside -360 to 360, which the label loop could not turn back", () => {
+    const withBearing = (bearingDeg: number) => {
+      const file = good();
+      (file.legs as { bearingDeg: unknown }[])[0].bearingDeg = bearingDeg;
+      return file;
+    };
+    // 1e21 - 180 is 1e21 in floating point, so legLabels' turn-back loop would never end.
+    for (const bad of [1e21, -1e21, 360.1, -360.1]) {
+      expect(cornerGeometryProblem(withBearing(bad), slug), String(bad)).toMatch(/bearing/);
+    }
+    for (const fine of [359.9, 360, -360, 0]) {
+      const file = withBearing(fine);
+      expect(cornerGeometryProblem(file, slug), String(fine)).toBeUndefined();
+      expect(legLabels(file as unknown as CornerGeometry)).toHaveLength(
+        (file.legs as unknown[]).length,
+      );
+    }
+  });
+
   it("refuses something that is not an object", () => {
     expect(cornerGeometryProblem(null, slug)).toBeDefined();
     expect(cornerGeometryProblem([], slug)).toBeDefined();

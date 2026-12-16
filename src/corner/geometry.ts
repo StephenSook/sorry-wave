@@ -36,7 +36,8 @@ const finite = (v: unknown): v is number => typeof v === "number" && Number.isFi
 /**
  * Why a fetched road file cannot be drawn for `slug`, or undefined when it can. A file with no
  * roads, no legs, a road of fewer than two points, or a coordinate, bearing or radius that is
- * not a finite number would leave the drawing blank with no error, so it is refused.
+ * not a finite number would leave the drawing blank with no error, so it is refused. So is a
+ * bearing outside -360 to 360, which would hang the leg labels.
  */
 export function cornerGeometryProblem(value: unknown, slug: string): string | undefined {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
@@ -64,6 +65,9 @@ export function cornerGeometryProblem(value: unknown, slug: string): string | un
     if (typeof l?.legId !== "string" || typeof l.name !== "string")
       return `leg ${i} has no id or name`;
     if (!finite(l.bearingDeg)) return `leg ${i} has a bearing that is not a finite number`;
+    // legLabels turns a bearing back into range 180 degrees at a time; far outside one turn,
+    // such as 1e21, subtracting 180 changes nothing and the loop would never end.
+    if (Math.abs(l.bearingDeg) > 360) return `leg ${i} has a bearing outside -360 to 360`;
   }
   return undefined;
 }
