@@ -1,0 +1,11 @@
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/
+.convex/
+.local-logs/
+convex/_generated/
+package-lock.json
+# Written by the Build Break skill in its own format.
+hackathon.md
