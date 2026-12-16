@@ -152,6 +152,7 @@ What exists today:
 | WorkOS     | `clerk.workos.auditLogs.createEvent(`          | `convex/clerk.ts:53`               | Records each clerk step as an audit event                                                                         |
 | Sentry     | `Sentry.init({`                                | `src/sentry.ts:25`                 | Reports errors from visitors' browsers                                                                            |
 | Sentry     | `npx sentry-cli sourcemaps upload`             | `scripts/sentry-sourcemaps.sh:34`  | Maps those errors to source lines                                                                                 |
+| Sentry     | `sendCheckIn(url, checkInId, "in_progress")`   | `convex/sentryCron.ts:84`          | Flags it in Sentry if the clerk sweep misses a run or fails                                                       |
 
 Also used while building: Entire (session checkpoints), sent to a separate private repository.
 
