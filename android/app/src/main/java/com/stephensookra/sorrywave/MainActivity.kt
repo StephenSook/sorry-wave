@@ -62,6 +62,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun App(repo: ConvexRepository) {
     var slug by rememberSaveable { mutableStateOf<String?>(null) }
+    var judge by rememberSaveable { mutableStateOf(BuildConfig.DEBUG) }
     BackHandler(slug != null) { slug = null }
     Box(Modifier.safeDrawingPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
         key(slug) {
@@ -71,6 +72,10 @@ private fun App(repo: ConvexRepository) {
                 if (selected == null) {
                     Text("SORRY WAVE", style = type.headlineLarge, color = Gold)
                     Text("Where did it happen?", style = type.titleLarge)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Judge room", Modifier.weight(1f))
+                        Switch(checked = judge, onCheckedChange = { judge = it })
+                    }
                     Subscription({ repo.list() }) { corners ->
                         if (corners.isEmpty()) Text("No corners available.")
                         for (corner in corners.sortedBy { !it.slug.startsWith("ga-") }) {
@@ -87,7 +92,7 @@ private fun App(repo: ConvexRepository) {
                     TextButton(onClick = { slug = null }) { Text("‹  All corners") }
                     Subscription({ repo.pile(selected) }) { pile ->
                         if (pile == null) Text("Corner unavailable.")
-                        else CornerScreen(repo, pile)
+                        else key(judge) { CornerScreen(repo, pile, roomKind(judge)) }
                     }
                 }
             }
@@ -118,7 +123,8 @@ fun <T> Subscription(source: () -> Flow<Result<T>>, show: @Composable (T) -> Uni
 }
 
 @Composable
-private fun CornerScreen(repo: ConvexRepository, pile: Pile) {
+private fun CornerScreen(repo: ConvexRepository, pile: Pile, kind: String) {
+    var saved by remember { mutableStateOf<Saved?>(null) }
     val corner = pile.corner
     Text(corner.title, style = type.titleLarge)
     Subscription({ repo.live(corner.slug) }) { live ->
@@ -140,10 +146,11 @@ private fun CornerScreen(repo: ConvexRepository, pile: Pile) {
         }
     }
     val streets = map?.getOrNull()
-    if (streets != null) CornerMap(streets, pile)
+    if (streets != null) CornerMap(streets, pile, saved)
     else if (map != null) Text("Road map unavailable.")
     Text(if (pile.rowsHidden) "Counted, not drawn on this map."
         else "Each mark is a spot. The number is crashes on file there.", style = type.bodySmall, color = Muted)
+    Tell(repo, corner, kind, saved) { saved = it }
     for (line in (corner.attribution + "© OpenStreetMap contributors, ODbL").distinct()) {
         Text(line, style = type.bodySmall, color = Muted)
     }

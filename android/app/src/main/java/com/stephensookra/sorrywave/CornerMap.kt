@@ -19,7 +19,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 @Composable
-fun CornerMap(map: StreetMap, pile: Pile) {
+fun CornerMap(map: StreetMap, pile: Pile, saved: Saved?) {
     BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1f)) {
         val width = maxWidth.value
         val spots = remember(pile, width) {
@@ -84,6 +84,30 @@ fun CornerMap(map: StreetMap, pile: Pile) {
                 val side = gap + paint.measureText(count.toString()) / 2
                 val offsets = listOf(Offset(0f, -gap), Offset(0f, gap), Offset(side, 0f), Offset(-side, 0f))
                 offsets.any { label(count.toString(), pos + it) }
+            }
+            if (saved != null) {
+                val legs = pile.corner.legs
+                val from = legs.find { it.legId == saved.fromLeg } ?: return@Canvas
+                val to = exitLeg(legs, saved.fromLeg, saved.movement) ?: return@Canvas
+                fun radial(degrees: Double): Offset {
+                    val a = Math.toRadians(degrees)
+                    return Offset(sin(a).toFloat(), -cos(a).toFloat()) * scale
+                }
+                val start = center + radial(from.bearingDeg) * 30f + radial(from.bearingDeg - 90) * 3f
+                val end = center + radial(to.bearingDeg) * 30f + radial(to.bearingDeg + 90) * 3f
+                val path = Path().apply {
+                    moveTo(start.x, start.y)
+                    quadraticTo(center.x, center.y, end.x, end.y)
+                }
+                val direction = (end - center) / (end - center).getDistance()
+                val side = Offset(-direction.y, direction.x)
+                for (sign in listOf(-1f, 1f)) {
+                    val wing = end - direction * 13.dp.toPx() + side * (sign * 8.dp.toPx())
+                    path.moveTo(end.x, end.y)
+                    path.lineTo(wing.x, wing.y)
+                }
+                drawPath(path, Background, style = Stroke(7.dp.toPx(), cap = StrokeCap.Round))
+                drawPath(path, Gold, style = Stroke(4.dp.toPx(), cap = StrokeCap.Round))
             }
         }
     }

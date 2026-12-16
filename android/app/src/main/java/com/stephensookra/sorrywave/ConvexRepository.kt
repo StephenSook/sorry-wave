@@ -1,6 +1,10 @@
 package com.stephensookra.sorrywave
 
 import dev.convex.android.ConvexClient
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 
 class ConvexRepository(private val client: ConvexClient = ConvexClient(BuildConfig.CONVEX_URL)) {
     fun list() = client.subscribe<List<CornerSummary>>("corners:list")
@@ -15,21 +19,33 @@ class ConvexRepository(private val client: ConvexClient = ConvexClient(BuildConf
             "movement" to saved.movement.name, "pile" to pile,
         ))
 
-    suspend fun add(
-        roomId: String, keyHash: String, text: String, engine: String,
-        publish: Boolean, fromLeg: String?,
-    ): Saved {
-        // Omit words so add scrubs text exactly once, just as pushPartial did.
-        val args = buildMap<String, Any> {
-            put("roomId", roomId)
-            put("keyHash", keyHash)
-            put("text", text)
-            put("engine", engine)
-            if (fromLeg != null) put("fromLeg", fromLeg)
-            put("consent", mapOf(
-                "publicCorner" to publish, "storeWords" to true, "trainingDisclosed" to false,
-            ))
-        }
-        return client.mutation<Saved>("accounts:add", args)
+    suspend fun open(slug: String, kind: String, hash: String): Room {
+        val opened = client.mutation<Opened>("rooms:open",
+            mapOf("cornerSlug" to slug, "kind" to kind, "keyHash" to hash))
+        return Room(opened.roomId, kind, slug, hash)
     }
+
+    // Only a completed push can be previewed. A refused write must never reuse old words.
+    suspend fun preview(room: Room, text: String, engine: String): Preview {
+        require(text.isNotBlank() && text.length <= 4000)
+        try {
+            val pushed = client.mutation<Pushed>("rooms:pushPartial", room.args + mapOf(
+                "words" to text, "progress" to 1.0, "engine" to engine,
+            ))
+            check(pushed.written)
+            val current = client.subscribe<Current?>("rooms:current", room.args).first().getOrThrow()
+            val kept = checkNotNull(current?.wordsFor(room, engine))
+            return Preview(room, text, kept, engine)
+        } finally {
+            // Also clear on navigation or a failed read. The server expires quiet words as a fallback.
+            withContext(NonCancellable) {
+                withTimeout(3000) {
+                    client.mutation("rooms:stop", room.args + ("reason" to "STOPPED"))
+                }
+            }
+        }
+    }
+
+    suspend fun add(review: Preview, publish: Boolean, fromLeg: String?): Saved =
+        client.mutation<Saved>("accounts:add", review.saveArgs(publish, fromLeg))
 }

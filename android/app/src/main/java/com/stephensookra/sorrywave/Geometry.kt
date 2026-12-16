@@ -52,3 +52,27 @@ fun countLine(count: Int, radius: Int, start: String, end: String): String {
     val noun = if (count == 1) "crash" else "crashes"
     return "$count $noun on file within $radius m, ${month(start)} to ${month(end)}."
 }
+
+// Snap only the server-confirmed story. Match the turn rules in kernel/src/movement.rs.
+fun exitLeg(legs: List<Leg>, fromId: String, turn: Turn): Leg? {
+    val from = legs.find { it.legId == fromId } ?: return null
+    if (turn == Turn.U_TURN) return from
+    fun angle(l: Leg) = Math.round(l.bearingDeg * 10).toInt()
+    fun wrap(d: Int) = (d + 1799).mod(3600) - 1799
+    fun off(a: Leg, b: Leg) = kotlin.math.abs(wrap(angle(b) - angle(a) - 1800))
+    fun straightest(a: Leg): Leg? {
+        val best = legs.filter { it != a && off(a, it) <= 450 }.groupBy { off(a, it) }
+        return best.minByOrNull { it.key }?.value?.singleOrNull()
+    }
+    fun classify(to: Leg): Turn {
+        if (off(from, to) == 0 || (straightest(from) == to && straightest(to) == from)) return Turn.STRAIGHT
+        return if (wrap(angle(to) - angle(from)) > 0) Turn.LEFT else Turn.RIGHT
+    }
+    val target = angle(from) + when (turn) {
+        Turn.LEFT -> 900
+        Turn.RIGHT -> 2700
+        else -> 1800
+    }
+    return legs.filter { it != from && classify(it) == turn }
+        .minByOrNull { kotlin.math.abs(wrap(angle(it) - target)) }
+}
