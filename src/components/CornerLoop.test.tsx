@@ -432,6 +432,35 @@ describe("CornerLoop: switching input", () => {
 });
 
 describe("CornerLoop: the second screen", () => {
+  it("opens a room and mints once but sends no voice words if sharing starts mid session", async () => {
+    const voice = fakeVoice();
+    fakeSpeech.voice = voice;
+    handlers["speech:mintToken"].mockResolvedValue(OK_MINT);
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    await pressTalk();
+    expect(handlers["rooms:open"]).toHaveBeenCalledTimes(1);
+    expect(handlers["speech:mintToken"]).toHaveBeenCalledTimes(1);
+    expect(handlers["speech:mintToken"]).toHaveBeenCalledWith(
+      expect.objectContaining({ roomId: "room1" }),
+    );
+    act(() => voice.turn(turnOf(0, "A car on Roosevelt", false)));
+    expect(screen.getByText("Roosevelt")).toBeVisible();
+    expect(handlers["rooms:pushPartial"]).not.toHaveBeenCalled();
+
+    // This session started before the notice. Only the next session may share words.
+    fireEvent.click(screen.getByRole("link", { name: "Open a second screen" }));
+    expect(screen.getByText(SCREEN_LINE)).toBeVisible();
+    act(() => voice.turn(turnOf(0, SENTENCE, false)));
+    expect(screen.getByTestId("voice-arrow")).toHaveAttribute("data-engine", "voice");
+    expect(handlers["rooms:pushPartial"]).not.toHaveBeenCalled();
+    await act(async () => voice.turn(turnOf(0, SENTENCE, true)));
+    await screen.findByRole("button", { name: "From the west on Roosevelt Rd" });
+    expect(handlers["rooms:pushPartial"]).not.toHaveBeenCalled();
+    expect(handlers["rooms:stop"]).not.toHaveBeenCalled();
+    expect(handlers["accounts:add"]).not.toHaveBeenCalled();
+  });
+
   it("with no second screen open, a telling by voice or by typing writes nothing to the room", async () => {
     const voice = fakeVoice();
     fakeSpeech.voice = voice;
