@@ -13,7 +13,8 @@
 //    (convex/corners.ts treats it as unknown) until a seed with its records finishes.
 // 3. Checks every file's sha256 and row count against its manifest, and every row with the
 //    same rules seed:upsertRecords applies (data/record-checks.mjs), before anything is sent.
-//    It stops at the first problem, so a bad row cannot stop a seed halfway through.
+//    It also refuses two files that share a sourceKey of one source, which Convex would refuse
+//    partway. It stops at the first problem, so a bad row cannot stop a seed halfway through.
 // 4. Calls seed:upsertCorner, then seed:upsertRecords in batches of at most 500 rows, then
 //    seed:finishRecords, through `npx convex run`. Every call is idempotent, so a second run
 //    changes nothing. A new snapshot moves onto an existing corner, and its new rows show,
@@ -27,6 +28,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  checkSharedKeys,
   convexRunner,
   cornerSlugs,
   fail,
@@ -75,6 +77,7 @@ function main() {
 
   // Check every file before sending anything.
   const corners = slugs.map((slug) => loadCorner(slug, opts));
+  checkSharedKeys(corners);
   for (const c of corners) {
     if (c.records === undefined) {
       console.log(

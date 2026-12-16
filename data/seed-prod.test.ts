@@ -347,6 +347,37 @@ describe("scripts/seed-prod.mjs refuses before any call", () => {
     expectNothingSecret(r.out);
   });
 
+  it("refuses two corner files that share a sourceKey of one source, dry run or not", () => {
+    const g = syntheticGeorgia();
+    // SYNTHETIC: Skip Spann's second row reuses a Chastain key. Each file passes on its own.
+    const shared = g.rows["ga-chastain-frey"][0] as { sourceKey: string };
+    const rows = g.rows["ga-frey-skipspann"].map((r, i) =>
+      i === 1 ? { ...r, sourceKey: shared.sourceKey } : r,
+    );
+    const bytes = JSON.stringify(rows);
+    writeFileSync(join(g.priv, "baked", "ga-frey-skipspann", "records.json"), bytes);
+    const file = join(g.data, "snapshots", "ga-frey-skipspann", "manifest.json");
+    const m = JSON.parse(readFileSync(file, "utf8"));
+    writeFileSync(
+      file,
+      JSON.stringify({ ...m, sha256: createHash("sha256").update(bytes).digest("hex") }),
+    );
+    const fake = fakeConvex();
+    for (const extra of [[], ["--dry-run"]]) {
+      const r = runSeedProd(["--deployment", DEPLOYMENT, ...extra, ...g.args], {
+        ...fake.env,
+        CONVEX_DEPLOY_KEY: fakeKey("prod", DEPLOYMENT),
+      });
+      expect(r.status, r.out).toBe(1);
+      expect(r.stderr).toContain(
+        "ga-chastain-frey and ga-frey-skipspann share 1 gdot sourceKey(s); refusing to seed",
+      );
+      expect(r.stdout).not.toContain("dry run: nothing was sent to Convex");
+      expectNothingSecret(r.out);
+    }
+    expect(fake.calls()).toEqual([]);
+  });
+
   it("refuses a Georgia row that carries a vehicle, dry run or not", () => {
     const g = syntheticGeorgia();
     const slug = "ga-chastain-frey";

@@ -249,6 +249,33 @@ describe("scripts/seed.mjs", () => {
     expect(fake.calls()).toEqual([]);
   });
 
+  it("refuses two corner files that share a sourceKey of one source, before anything is sent", () => {
+    // SYNTHETIC: both Georgia files hold the rows keyed synthetic-ga-2 and synthetic-ga-3.
+    const { priv, data } = syntheticGeorgia("ga-chastain-frey", [
+      syntheticRow(1),
+      syntheticRow(2),
+      syntheticRow(3),
+    ]);
+    const other = [syntheticRow(2), syntheticRow(3), syntheticRow(4)];
+    const bytes = JSON.stringify(other);
+    mkdirSync(join(priv, "baked", "ga-frey-skipspann"), { recursive: true });
+    writeFileSync(join(priv, "baked", "ga-frey-skipspann", "records.json"), bytes);
+    const file = join(data, "snapshots", "ga-frey-skipspann", "manifest.json");
+    const m = JSON.parse(readFileSync(file, "utf8"));
+    const sha256 = createHash("sha256").update(bytes).digest("hex");
+    writeFileSync(file, JSON.stringify({ ...m, sha256, row_count: other.length }));
+    const fake = fakeConvex();
+    for (const extra of [[], ["--dry-run"]]) {
+      const r = runSeed([...extra, "--data-dir", data, "--private-dir", priv], fake.env);
+      expect(r.status, r.out).toBe(1);
+      expect(r.out).toContain(
+        "ga-chastain-frey and ga-frey-skipspann share 2 gdot sourceKey(s); refusing to seed",
+      );
+      expect(r.out).not.toContain("dry run: nothing was sent to Convex");
+    }
+    expect(fake.calls()).toEqual([]);
+  });
+
   it("refuses corner metadata seed:upsertCorner would refuse, even in a dry run", () => {
     const data = copyOfData();
     const file = join(data, "snapshots", "chi-halsted-roosevelt", "manifest.json");

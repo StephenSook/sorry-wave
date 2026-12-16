@@ -167,6 +167,43 @@ export function loadCorner(slug, opts) {
   return { slug, manifest, cornerArgs: bound, records, file };
 }
 
+/**
+ * Refuses when two corners' records share a (source, sourceKey) pair. Convex keeps each pair on
+ * one corner (seed:upsertRecords), so a shared pair would stop the seed partway, after earlier
+ * corners were written. Each file passes loadCorner on its own, so this looks across all of
+ * them. The message names the two corners and how many keys they share, never the keys.
+ */
+export function checkSharedKeys(corners) {
+  /** @type {Map<string, Map<string, string>>} source, then sourceKey, to the corner holding it */
+  const owners = new Map();
+  /** @type {Map<string, Map<string, number>>} corner, then a later corner, to keys shared */
+  const shared = new Map();
+  for (const c of corners) {
+    if (c.records === undefined) continue;
+    const source = SOURCES[c.slug];
+    if (!owners.has(source)) owners.set(source, new Map());
+    const keys = owners.get(source);
+    for (const { sourceKey } of c.records) {
+      const owner = keys.get(sourceKey);
+      if (owner === undefined) {
+        keys.set(sourceKey, c.slug);
+        continue;
+      }
+      if (!shared.has(owner)) shared.set(owner, new Map());
+      const counts = shared.get(owner);
+      counts.set(c.slug, (counts.get(c.slug) ?? 0) + 1);
+    }
+  }
+  for (const [first, counts] of shared) {
+    for (const [second, n] of counts) {
+      fail(
+        `${first} and ${second} share ${n} ${SOURCES[first]} sourceKey(s); refusing to seed, ` +
+          "since a sourceKey belongs to one corner and the seed would stop partway",
+      );
+    }
+  }
+}
+
 /** Refuses a corner whose upsertCorner arguments seed:upsertCorner would refuse. */
 function checkCorner(slug, args) {
   const reason = cornerProblem(args);

@@ -11,7 +11,8 @@
 //    outside the repo. It refuses before any call when a Georgia manifest says its rows are in
 //    the repo, when a private file is missing, when the number of records files under
 //    <private-dir>/baked differs from the number of Georgia manifests, when any file's sha256
-//    or row count differs from its manifest, or when any row fails the shared checks.
+//    or row count differs from its manifest, when any row fails the shared checks, or when two
+//    files share a sourceKey of one source.
 // 3. Prints counts only: per corner its source, rows and batches. Never rows, coordinates or
 //    source keys. With --dry-run it stops there and runs no `npx convex run` at all.
 // 4. Otherwise calls seed:upsertCorner, seed:upsertRecords and seed:finishRecords for each
@@ -30,6 +31,7 @@ import { join } from "node:path";
 import { SOURCES } from "../data/record-checks.mjs";
 import {
   batches,
+  checkSharedKeys,
   convexRunner,
   cornerSlugs,
   fail,
@@ -142,6 +144,7 @@ function main() {
         `name ${georgia.length}; refusing to seed`,
     );
   }
+  checkSharedKeys(corners);
 
   console.log(`target: ${opts.deployment} (production)`);
   for (const c of corners) {
