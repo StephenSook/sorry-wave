@@ -1,0 +1,131 @@
+import {
+  Component,
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { gsap } from "gsap";
+import type { CornerSlug } from "../routes/corners";
+
+const Machine = lazy(() => import("./TimeMachine"));
+const visited = new Set<CornerSlug>();
+
+function supported() {
+  if (typeof WebGL2RenderingContext === "undefined") return false;
+  try {
+    const gl = document.createElement("canvas").getContext("webgl2");
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    return Boolean(gl);
+  } catch {
+    return false;
+  }
+}
+
+// A chunk load or context failure must never replace the rest of the page.
+class ViewBoundary extends Component<{ children: ReactNode; fail: () => void }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch() {
+    this.props.fail();
+  }
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
+
+export function SeeTheYears({ corner }: { corner: CornerSlug }) {
+  const [available, setAvailable] = useState(supported);
+  const [open, setOpen] = useState(false);
+  const [land, setLand] = useState<string>();
+  const fail = useCallback(() => setAvailable(false), []);
+  const button = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!available) return;
+    let delay: gsap.core.Tween | undefined;
+    let ready = Boolean(performance.getEntriesByName?.("bb:core-ready", "mark").length);
+    let due = false;
+    function reveal() {
+      if (!ready || !due || visited.has(corner)) return;
+      visited.add(corner);
+      setOpen(true);
+    }
+    // The drawing publishes the settled movement, never story text.
+    function landed(event: Event) {
+      const detail = (event as CustomEvent<{ slug: string; movementKey: string }>).detail;
+      if (detail?.slug !== corner) return;
+      setLand(detail.movementKey);
+      delay?.kill();
+      delay = gsap.delayedCall(0.8, () => {
+        due = true;
+        reveal();
+      });
+    }
+    const observer =
+      typeof PerformanceObserver === "undefined"
+        ? null
+        : new PerformanceObserver((list) => {
+            if (list.getEntriesByName("bb:core-ready").length) {
+              ready = true;
+              reveal();
+            }
+          });
+    if (!ready) observer?.observe({ type: "mark", buffered: true });
+    window.addEventListener("bb:arrow-land", landed);
+    return () => {
+      delay?.kill();
+      observer?.disconnect();
+      window.removeEventListener("bb:arrow-land", landed);
+    };
+  }, [corner, available]);
+
+  useEffect(() => {
+    if (open) button.current?.scrollIntoView?.({ block: "start" });
+  }, [open]);
+
+  return (
+    <section aria-label="Crash history" className="min-w-0">
+      <button
+        type="button"
+        ref={button}
+        aria-expanded={available && open}
+        disabled={!available}
+        onClick={() => {
+          visited.add(corner);
+          setOpen(!open);
+        }}
+        className="inline-flex min-h-11 items-center gap-3 border border-line bg-panel px-5 font-display text-button text-accent uppercase hover:border-accent disabled:text-ink-dim"
+      >
+        <svg
+          aria-hidden="true"
+          width="21"
+          height="21"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          fill="none"
+        >
+          <path d="M2 8l10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5" />
+        </svg>
+        {!available
+          ? "See the years (view unavailable)"
+          : open
+            ? "Hide the years"
+            : "See the years"}
+      </button>
+      {available && open && (
+        <ViewBoundary fail={fail}>
+          <Suspense fallback={<p role="status">Loading the years...</p>}>
+            <Machine corner={corner} land={land} fail={fail} />
+          </Suspense>
+        </ViewBoundary>
+      )}
+    </section>
+  );
+}

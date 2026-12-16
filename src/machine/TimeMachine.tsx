@@ -1,0 +1,322 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { Eras, Neighbours, Records } from "./a11y";
+import { type Driver, driver } from "./driver";
+import { dateZ, glyphs, HEIGHT, monthSnap, timeAxis, type Glyph, type Axis } from "./glyphs";
+import { useHistory, type HistoryPile } from "./useHistory";
+import { useMotion } from "../prefs/motion";
+import { monthYear } from "../components/count";
+import type { CornerSlug } from "../routes/corners";
+import { animate } from "./motion";
+import { OSM_CREDIT, OSM_COPYRIGHT_URL } from "../../data/attribution";
+
+type Props = { corner: CornerSlug; land?: string; fail: () => void };
+type Live = NonNullable<ReturnType<typeof useHistory>["live"]>;
+type SceneProps = Props & {
+  axis: Axis;
+  rows: Glyph[];
+  live: Live;
+  selection?: string;
+  summary: string;
+  controllerRef: RefObject<Driver | null>;
+  root: RefObject<HTMLDivElement | null>;
+};
+
+function Scene({
+  controllerRef,
+  corner,
+  axis,
+  rows,
+  root,
+  live,
+  land,
+  selection,
+  summary,
+  fail,
+}: SceneProps) {
+  const get = useThree((state) => state.get);
+  const previous = useRef(live.neighboursPublic);
+  useLayoutEffect(() => {
+    const container = root.current!;
+    const api = driver(get(), corner, rows, axis, {
+      handle: container.querySelector("[data-testid=date-handle]")!,
+      rail: container.querySelector("[data-rail]")!,
+      range: container.querySelector("input")!,
+    });
+    controllerRef.current = api;
+    const canvas = get().gl.domElement;
+    canvas.setAttribute("role", "img");
+    canvas.addEventListener("webglcontextlost", fail);
+    return () => {
+      canvas.removeEventListener("webglcontextlost", fail);
+      controllerRef.current = null;
+      api.dispose();
+    };
+  }, [controllerRef, corner, rows, axis, get, root, fail]);
+  useLayoutEffect(() => {
+    get().gl.domElement.setAttribute("aria-label", summary);
+    controllerRef.current?.select(selection);
+  }, [get, controllerRef, summary, selection, rows]);
+  useEffect(() => {
+    const added = live.neighboursPublic > previous.current;
+    previous.current = live.neighboursPublic;
+    const key = live.latestMovement;
+    void controllerRef.current?.arrive(key, !!key && key === land, !added).catch(fail);
+  }, [live.neighboursPublic, live.latestMovement, controllerRef, rows, land, fail]);
+  // Positive priority lets the driver start the clock *after* the upload draw.
+  useFrame(({ size }) => controllerRef.current?.frame(size.width, size.height), 1);
+  return null;
+}
+
+function History({ pile, live, ...props }: Props & { pile: HistoryPile; live: Live }) {
+  const [now] = useState(() => Date.now());
+  const axis = useMemo(() => timeAxis(pile.corner, now), [pile, now]);
+  const rows = useMemo(() => glyphs(pile, axis), [pile, axis]);
+  const controllerRef = useRef<Driver | null>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ y: number; time: number; span: number } | null>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [pick, setPick] = useState<{ glyph: Glyph | null; land?: string; count: number }>();
+  const picked =
+    pick && pick.land === props.land && pick.count === live.neighboursPublic
+      ? pick.glyph
+      : undefined;
+  function setPicked(glyph: Glyph | null) {
+    setPick({ glyph, land: props.land, count: live.neighboursPublic });
+  }
+  const [mode] = useMotion();
+  const wide = useRef(false);
+  const nyc = props.corner === "nyc-atlantic-flatbush";
+  const selected =
+    pile.corner.sourceKind === "dots"
+      ? undefined
+      : picked === undefined
+        ? (props.land ?? live.latestMovement)
+        : picked?.key;
+  const { radiusM, windowStart, windowEnd, title, attribution, eraNotes } = pile.corner;
+  const scope =
+    "within " + radiusM + " m, " + monthYear(windowStart) + " to " + monthYear(windowEnd);
+  const count = pile.rowsHidden
+    ? "Crash locations withheld"
+    : rows.length + (rows.length === 1 ? " crash" : " crashes");
+  const matches = selected ? rows.filter((g) => g.key === selected).length : 0;
+  const summary =
+    title +
+    ". " +
+    count +
+    " " +
+    scope +
+    ". Higher marks are later." +
+    (selected && !pile.rowsHidden ? " " + matches + " matches." : "");
+
+  useLayoutEffect(() => {
+    const el = panel.current!;
+    if (
+      !window.matchMedia("(min-width: 64rem)").matches ||
+      mode === "reduce" ||
+      wide.current === expanded
+    ) {
+      el.style.width = "";
+      wide.current = expanded;
+      return;
+    }
+    wide.current = expanded;
+    const tween = animate("view.refit", el, {
+      startAt: { width: expanded ? 0 : 310 },
+      width: expanded ? 310 : 0,
+      duration: 0.3,
+      ease: "power2.out",
+      onComplete: () => {
+        el.style.width = "";
+      },
+    });
+    return () => {
+      tween.kill();
+    };
+  }, [expanded, mode]);
+
+  const go = (time: number) => controllerRef.current?.scrub(time, true);
+  return (
+    <div ref={root} className="reticle mt-3 border border-line bg-bg">
+      <div className="flex flex-wrap items-center gap-x-5 border-b border-line bg-panel p-4">
+        <div className="mr-auto">
+          <p className="font-display text-lg text-ink">
+            {count} <span className="text-ink-dim"> / </span>{" "}
+            <Neighbours count={live.neighboursPublic} />
+          </p>
+          <p className="text-sm text-ink-dim">{scope}</p>
+        </div>
+        {selected && !pile.rowsHidden && (
+          <button
+            className="text-sm text-accent underline"
+            onClick={() => {
+              setPicked(null);
+              controllerRef.current?.select();
+            }}
+          >
+            {matches} matches / Clear
+          </button>
+        )}
+        <button
+          className="min-h-11 font-display text-button text-accent uppercase"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+        >
+          Records
+        </button>
+      </div>
+      <div className="lg:flex">
+        <div className="relative min-w-0 flex-1">
+          <div className="h-[clamp(21rem,56dvh,39rem)] pl-20 sm:pl-24">
+            <Canvas
+              orthographic
+              frameloop="demand"
+              dpr={[1, 2]}
+              gl={{ antialias: true, alpha: true }}
+              flat
+            >
+              <Scene
+                {...props}
+                live={live}
+                rows={rows}
+                axis={axis}
+                summary={summary}
+                controllerRef={controllerRef}
+                root={root}
+                selection={selected}
+              />
+            </Canvas>
+          </div>
+          <div
+            data-rail=""
+            className="absolute top-1/2 left-8 w-px -translate-y-1/2 bg-kerb sm:left-12"
+          >
+            {Array.from(
+              {
+                length:
+                  new Date(axis.end).getUTCFullYear() - new Date(axis.start).getUTCFullYear() + 1,
+              },
+              (_, i) => new Date(axis.start).getUTCFullYear() + i,
+            ).map((year) => (
+              <span
+                key={year}
+                style={{ bottom: (100 * dateZ(axis, Date.UTC(year, 0))) / HEIGHT + "%" }}
+                className="absolute -left-1 h-px w-2 bg-kerb"
+              >
+                {year % 3 === 0 && (
+                  <span className="absolute left-3 -translate-y-1/2 font-display text-xs text-ink-dim">
+                    {year}
+                  </span>
+                )}
+              </span>
+            ))}
+            {nyc &&
+              ["2016-12", "2017-10", "2026-11"].map((month) => (
+                <span
+                  key={month}
+                  className="absolute -left-2 h-0.5 w-4 bg-info"
+                  style={{ bottom: (100 * dateZ(axis, Date.parse(month + "-01"))) / HEIGHT + "%" }}
+                />
+              ))}
+            <div
+              data-testid="date-handle"
+              aria-hidden="true"
+              className="absolute -left-6 flex min-h-11 w-20 -translate-y-1/2 cursor-grab touch-none items-center justify-center rounded-2xl border border-accent bg-panel px-1 text-center font-display text-xs text-accent select-none active:cursor-grabbing"
+              onPointerDown={(event) => {
+                const el = event.currentTarget;
+                el.setPointerCapture(event.pointerId);
+                drag.current = {
+                  time: Number(el.dataset.time),
+                  y: event.clientY,
+                  span: el.parentElement!.getBoundingClientRect().height,
+                };
+              }}
+              onPointerMove={(event) => {
+                const d = drag.current;
+                if (d && event.currentTarget.hasPointerCapture(event.pointerId))
+                  controllerRef.current?.scrub(
+                    d.time + ((d.y - event.clientY) / d.span) * (axis.end - axis.start),
+                    false,
+                  );
+              }}
+              onLostPointerCapture={(event) => {
+                drag.current = null;
+                go(Number(event.currentTarget.dataset.time));
+              }}
+            />
+          </div>
+        </div>
+        <div
+          ref={panel}
+          className={
+            "max-h-[56dvh] overflow-auto bg-panel " + (expanded ? "lg:w-[310px]" : "lg:w-0")
+          }
+        >
+          {expanded && (
+            <Records
+              rows={rows}
+              selected={selected}
+              nyc={nyc}
+              choose={(g) => {
+                setPicked(g);
+                controllerRef.current?.focus(g);
+              }}
+            />
+          )}
+        </div>
+      </div>
+      <label className="flex items-center gap-4 border-t border-line px-4 font-display text-label uppercase">
+        Through
+        <input
+          type="range"
+          aria-label="Through month"
+          className="h-11 min-w-0 flex-1 accent-accent"
+          min={axis.start}
+          max={axis.end}
+          step={1}
+          defaultValue={axis.end}
+          onChange={(e) => go(e.currentTarget.valueAsNumber)}
+          onKeyDown={(e) => {
+            if (!["ArrowUp", "ArrowRight", "ArrowDown", "ArrowLeft"].includes(e.key)) return;
+            e.preventDefault();
+            const t = e.currentTarget.valueAsNumber;
+            const d = new Date(monthSnap(axis, t));
+            go(
+              Date.UTC(
+                d.getUTCFullYear(),
+                d.getUTCMonth() + (["ArrowUp", "ArrowRight"].includes(e.key) ? 1 : -1),
+              ),
+            );
+          }}
+        />
+      </label>
+      {nyc && <Eras go={go} />}
+      <div className="flex flex-wrap gap-4 p-4 text-micro text-ink-dim">
+        <span>
+          Higher means later.{" "}
+          {pile.corner.sourceKind === "arrows"
+            ? "Arrows show approaches."
+            : "Dots show locations only."}
+        </span>
+        <a href={OSM_COPYRIGHT_URL} className="underline">
+          {OSM_CREDIT}
+        </a>
+        <details>
+          <summary>Sources</summary>
+          {eraNotes && <p>{eraNotes}</p>}
+          {attribution.map((a) => (
+            <p key={a}>{a}</p>
+          ))}
+        </details>
+      </div>
+    </div>
+  );
+}
+
+export default function TimeMachine(props: Props) {
+  const { pile, live } = useHistory(props.corner);
+  if (pile === null || live === null) return <p>No history for this corner.</p>;
+  if (!pile || !live) return <p role="status">Loading records...</p>;
+  return <History {...props} pile={pile} live={live} />;
+}

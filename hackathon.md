@@ -13,7 +13,7 @@
 - **Auth:** none
 - **AI models:** none
 - **Started:** 2026-12-15T19:27:23Z
-- **Last updated:** 2026-12-16T04:28:25Z
+- **Last updated:** 2026-12-16T07:27:26Z
 
 ## Partner evidence
 
@@ -22,6 +22,9 @@
 - **Entire:** coding sessions are recorded as checkpoints in a separate private repository; public commits carry an `Entire-Checkpoint` id (`.entire/settings.json`)
 
 ## Log
+
+### 2026-12-16 - crash history
+Added a WebGL2 time view below the corner drawing. The floor uses the corner's road lines. Crashes rise to their dates. Records without a placed movement stay dots. The table and month slider use the same dates as the view. The live query now includes the newest published public movement, without story text.
 
 ### 2026-12-16 - words to arrow (M1)
 The near-miss grammar reads a spoken account into word-level facts: the turn, the streets said and their roles, the seat, the signal (`convex/parse/grammar.ts`, `convex/parse/corners.ts`). It never decides legs: the geometry kernel alone snaps each named approach to its exit and draws the arrow (`src/kernel/place.ts`), so the words and the drawing cannot disagree. 228 generated-speech transcripts from 19 stock voices (macOS, ElevenLabs, Cartesia and Deepgram; half with street noise; transcribed by AssemblyAI streaming; labelled generated speech, not human) all read the right movement and land on hand-checked legs (`fixtures/speech/`, `kernel/place.test.ts`). A scrub removes names, plates, phone numbers, times, blame words and car models before anything is kept (`convex/parse/scrub.ts`). AssemblyAI: a Convex action mints streaming-only tokens behind per-device, site-wide and daily caps with a pause switch (`convex/speech.ts`, `convex/limits.ts`); the browser opens the mic first so a refused mic costs nothing, keeps audio spoken while the socket connects, and always sends Terminate (`src/speech/stream.ts`).
