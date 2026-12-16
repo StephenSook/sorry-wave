@@ -1,0 +1,147 @@
+{
+  "note": "A third read by us of each comment where the two passes disagreed on movement or none, from the text and the label rule only. Done after the first-pass score was known.",
+  "decisions": {
+    "bos:162": {
+      "gold": {
+        "kind": "movement",
+        "fromLeg": "New Minton",
+        "movement": "straight",
+        "mover": "driver"
+      },
+      "reason": "Cars heading west on New Minton pass the path crossing: straight."
+    },
+    "bos:480": {
+      "gold": {
+        "kind": "none",
+        "why": "Only the crossed street is named"
+      },
+      "reason": "Crossing Morton St; the street the walker comes along is not named."
+    },
+    "bos:638": {
+      "gold": {
+        "kind": "none",
+        "why": "Only the crossed street is named"
+      },
+      "reason": "People cross Havre St; the street they walk along is not named."
+    },
+    "bos:655": {
+      "gold": {
+        "kind": "none",
+        "why": "Corridor speeding, no intersection movement"
+      },
+      "reason": "Speeding along a stretch of road; no movement at a corner."
+    },
+    "dc:15963": {
+      "gold": {
+        "kind": "movement",
+        "fromLeg": "Garrison",
+        "movement": "straight",
+        "mover": "driver"
+      },
+      "reason": "Locals gun down Garrison through this intersection: straight."
+    },
+    "dc:1604": {
+      "gold": {
+        "kind": "none",
+        "why": "Crossing only implied"
+      },
+      "reason": "A walker on 7th; the text never says they cross."
+    },
+    "dc:25155": {
+      "gold": {
+        "kind": "none",
+        "why": "Turn not made"
+      },
+      "reason": "Drivers think they cannot turn left; no movement happens or is attempted."
+    },
+    "dc:256": {
+      "gold": {
+        "kind": "none",
+        "why": "Crossing and merging"
+      },
+      "reason": "Bikes cross and must merge left: more than one maneuver, approach unclear."
+    },
+    "dc:2806": {
+      "gold": {
+        "kind": "movement",
+        "fromLeg": "East Capitol Street",
+        "movement": "straight",
+        "mover": "bus"
+      },
+      "reason": "Buses go through the light at 15th on East Capitol Street: straight."
+    },
+    "dc:2940": {
+      "gold": {
+        "kind": "movement",
+        "fromLeg": "8th Street SE",
+        "movement": "straight",
+        "mover": "pedestrian"
+      },
+      "reason": "The crosswalk runs along the east side of 8th Street SE: a crossing along a named street counts as straight."
+    },
+    "dc:32276": {
+      "gold": {
+        "kind": "none",
+        "why": "Proposed turn only"
+      },
+      "reason": "The right turn is only proposed; the current movement has no stated direction."
+    },
+    "dc:3492": {
+      "gold": {
+        "kind": "movement",
+        "fromLeg": "E",
+        "movement": "straight",
+        "mover": "pedestrian"
+      },
+      "reason": "Crossing 8th at E: the walker goes along E, which counts as straight."
+    },
+    "dc:361": {
+      "gold": {
+        "kind": "movement",
+        "fromLeg": "14th",
+        "movement": "straight",
+        "mover": "pedestrian"
+      },
+      "reason": "Walkers cross on the west side of 14th: a crossing along a named street counts as straight."
+    },
+    "dc:4089": {
+      "gold": {
+        "kind": "none",
+        "why": "Two paths: passing drivers and a left-turning car"
+      },
+      "reason": "The drivers in the bike lane pass a turning car; two paths, no single movement."
+    },
+    "dc:4958": {
+      "gold": {
+        "kind": "movement",
+        "fromLeg": "1st St. NE",
+        "movement": "straight",
+        "mover": "cyclist"
+      },
+      "reason": "Bikers heading south on 1st St. NE continue through, shifting lanes: straight."
+    },
+    "dc:4965": {
+      "gold": {
+        "kind": "none",
+        "why": "Racing on a segment"
+      },
+      "reason": "Racing down Park Pl with no named intersection; catching the light is a motive, not a stated movement."
+    },
+    "dc:5552": {
+      "gold": {
+        "kind": "movement",
+        "fromLeg": "N. Capitol",
+        "movement": "left",
+        "mover": "driver"
+      },
+      "reason": "One mover: southbound on N. Capitol turning left. The northbound car is the other party, not a second mover."
+    },
+    "dc:5991": {
+      "gold": {
+        "kind": "none",
+        "why": "Signal phases only"
+      },
+      "reason": "Describes signal phases for walkers and left-turners; no single movement in a story."
+    }
+  }
+}

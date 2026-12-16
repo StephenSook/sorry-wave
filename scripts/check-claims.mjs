@@ -191,7 +191,16 @@ const VENDOR_EXCEPTIONS = [
   {
     file: "docs/FACTS.md",
     name: "Codex",
-    phrase: "**Set B labels**: labelled by us (first pass: Codex; a second pass follows)",
+    phrase:
+      "**Set B labels**: labelled blind by two AI models, Codex and Claude, which agreed on 282 of 300; a third Claude read settled the other 18",
+    reason:
+      "Identifies who labeled the public evaluation comments. The app runs the local grammar.",
+  },
+  {
+    file: "docs/FACTS.md",
+    name: "Claude",
+    phrase:
+      "**Set B labels**: labelled blind by two AI models, Codex and Claude, which agreed on 282 of 300; a third Claude read settled the other 18",
     reason:
       "Identifies who labeled the public evaluation comments. The app runs the local grammar.",
   },

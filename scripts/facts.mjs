@@ -106,6 +106,16 @@ function textFacts() {
   return [
     sourced(`${label} labels`, result.labelStatus, `${file} labelStatus`),
     sourced(`${label} sample size`, result.sampleSize, `${file} sampleSize`),
+    sourced(
+      `${label} labels both passes agreed on`,
+      json("data/evals/setB/manifest.json").passes.agreement.kind,
+      "data/evals/setB/manifest.json passes.agreement.kind",
+    ),
+    sourced(
+      `${label} labels settled by a third read`,
+      json("data/evals/setB/manifest.json").passes.adjudicated,
+      "data/evals/setB/manifest.json passes.adjudicated",
+    ),
     sourced(`${label} comments with a movement`, result.n, `${file} n`),
     sourced(`${label} drawn right (approach street and movement)`, result.right, `${file} right`),
     sourced(`${label} refusals`, result.refusals, `${file} refusals`),

@@ -29,8 +29,22 @@
   },
   "seed": 209,
   "sampling": "Keep rows with a nonblank comment and sort by numeric ID ascending per city. Use one CPython 3.14 random.Random(seed) and sample without replacement with sample(pool, sampleSize), DC then Boston. Keep draw order and exact comment text. Starting at 204, use the first seed with no long dashes, @ signs or phone patterns (three, three and four digits separated by spaces, periods or hyphens).",
-  "labelStatus": "labelled by us (first pass: Codex; a second pass follows)",
+  "labelStatus": "labelled blind by two AI models, Codex and Claude, which agreed on 282 of 300; a third Claude read settled the other 18",
   "labelRule": "We added streets in mention order and labeled from text alone before scoring. Count a single identifiable movement from a named approach, including repeated or attempted turns. A crossing along a named street counts as straight. A signal violation alone does not say which way someone went. Exclude competing paths, proposals alone and unclear approaches.",
-  "counts": { "movement": 28, "none": 272 },
-  "sha256": "6dd5cb292113f9cf6e1e50c5e16921dc5a4f78ec9a626937907d4c3f0114229b"
+  "counts": {
+    "movement": 31,
+    "none": 269
+  },
+  "sha256": "5f62dc9a11c20f37b0645cc1e01ecbdcd7fb2f7484c3baaf3578f01c57c2c7ea",
+  "passes": {
+    "first": "Codex, from the label rule",
+    "second": "Claude, blind: comment ids and texts only, same rule",
+    "agreement": {
+      "kind": 282,
+      "of": 300,
+      "kappa": 0.686,
+      "note": "movement or none; where both said movement, street and turn agreed on 23 of 23"
+    },
+    "adjudicated": 18
+  }
 }

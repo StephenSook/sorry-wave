@@ -127,5 +127,7 @@ it("shows the pinned set B score, interval, label status and missing set A", () 
     "href",
     "https://github.com/StephenSook/sorry-wave/blob/main/data/evals/setB/items.jsonl",
   );
-  expect(section).toHaveTextContent("Set A (NHTSA CISS) dropped: its public crash files carry no narratives.");
+  expect(section).toHaveTextContent(
+    "Set A (NHTSA CISS) dropped: its public crash files carry no narratives.",
+  );
 });

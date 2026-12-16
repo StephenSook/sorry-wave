@@ -133,7 +133,7 @@
   },
   {
     "name": "Set B labels",
-    "value": "labelled by us (first pass: Codex; a second pass follows)",
+    "value": "labelled blind by two AI models, Codex and Claude, which agreed on 282 of 300; a third Claude read settled the other 18",
     "tag": "SOURCED",
     "source": "data/evals/setB/result.json labelStatus"
   },
@@ -144,8 +144,20 @@
     "source": "data/evals/setB/result.json sampleSize"
   },
   {
+    "name": "Set B labels both passes agreed on",
+    "value": 282,
+    "tag": "SOURCED",
+    "source": "data/evals/setB/manifest.json passes.agreement.kind"
+  },
+  {
+    "name": "Set B labels settled by a third read",
+    "value": 18,
+    "tag": "SOURCED",
+    "source": "data/evals/setB/manifest.json passes.adjudicated"
+  },
+  {
     "name": "Set B comments with a movement",
-    "value": 28,
+    "value": 31,
     "tag": "SOURCED",
     "source": "data/evals/setB/result.json n"
   },
@@ -157,13 +169,13 @@
   },
   {
     "name": "Set B refusals",
-    "value": 14,
+    "value": 16,
     "tag": "SOURCED",
     "source": "data/evals/setB/result.json refusals"
   },
   {
     "name": "Set B wrong answers",
-    "value": 7,
+    "value": 8,
     "tag": "SOURCED",
     "source": "data/evals/setB/result.json wrong"
   },
@@ -175,19 +187,19 @@
   },
   {
     "name": "Set B lower bound (%)",
-    "value": 12.7,
+    "value": 11.4,
     "tag": "MEASURED",
     "source": "data/evals/setB/result.json lo as a percent"
   },
   {
     "name": "Set B upper bound (%)",
-    "value": 43.4,
+    "value": 39.8,
     "tag": "MEASURED",
     "source": "data/evals/setB/result.json hi as a percent"
   },
   {
     "name": "Set B sha256",
-    "value": "6dd5cb292113f9cf6e1e50c5e16921dc5a4f78ec9a626937907d4c3f0114229b",
+    "value": "5f62dc9a11c20f37b0645cc1e01ecbdcd7fb2f7484c3baaf3578f01c57c2c7ea",
     "tag": "SOURCED",
     "source": "data/evals/setB/result.json sha256"
   },
