@@ -7,8 +7,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
 import dev.convex.android.ConvexError
 import kotlinx.coroutines.*
@@ -28,7 +31,10 @@ private fun message(code: String?) = when (code) {
 }
 
 @Composable
-fun Tell(repo: ConvexRepository, corner: Corner, kind: String, saved: Saved?, onSaved: (Saved?) -> Unit) {
+fun Tell(
+    repo: ConvexRepository, corner: Corner, kind: String, saved: Saved?,
+    typing: Boolean = false, onSaved: (Saved?) -> Unit,
+) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current.applicationContext
     val focus = LocalFocusManager.current
@@ -61,14 +67,20 @@ fun Tell(repo: ConvexRepository, corner: Corner, kind: String, saved: Saved?, on
         voiceRoom = room
         draft = words
     }
+    val editor = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
     OutlinedTextField(value = draft, onValueChange = {
         if (it.length <= 4000) {
             voiceRoom = null
             draft = it
             notice = null
         }
-    }, label = { Text("What happened?") }, modifier = Modifier.fillMaxWidth(),
+    }, label = { Text("What happened?") }, modifier = Modifier.fillMaxWidth().focusRequester(editor),
         enabled = !busy && !recording, minLines = 2, maxLines = 6)
+    if (typing) LaunchedEffect(Unit) {
+        editor.requestFocus()
+        keyboard?.show()
+    }
     notice?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     Button(enabled = draft.isNotBlank() && !busy && !recording, onClick = {
         if (busy) return@Button

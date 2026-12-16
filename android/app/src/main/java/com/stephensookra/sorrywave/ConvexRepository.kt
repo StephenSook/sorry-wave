@@ -6,7 +6,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
-class ConvexRepository(private val client: ConvexClient = ConvexClient(BuildConfig.CONVEX_URL)) {
+class ConvexRepository(createClient: () -> ConvexClient = { ConvexClient(BuildConfig.CONVEX_URL) }) {
+    private val client by lazy(createClient)
+
     fun list() = client.subscribe<List<CornerSummary>>("corners:list")
 
     fun live(slug: String) = client.subscribe<Live?>("corners:live", mapOf("slug" to slug))

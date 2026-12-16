@@ -1,5 +1,6 @@
 package com.stephensookra.sorrywave
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -46,26 +47,36 @@ private val type = Typography(
 private val repository by lazy { ConvexRepository() }
 
 class MainActivity : ComponentActivity() {
+    internal var shortcut by mutableStateOf<ShortcutRoute?>(null)
+        private set
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) shortcut = shortcutRoute(intent)
         enableEdgeToEdge()
         setContent {
             MaterialTheme(colorScheme = colors, typography = type) {
                 Surface(Modifier.fillMaxSize(), color = Background) {
-                    App(repository)
+                    App(repository, shortcut)
                 }
             }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        shortcutRoute(intent)?.let { shortcut = it }
+    }
 }
 
 @Composable
-private fun App(repo: ConvexRepository) {
-    var slug by rememberSaveable { mutableStateOf<String?>(null) }
+private fun App(repo: ConvexRepository, shortcut: ShortcutRoute?) {
+    var slug by rememberSaveable(shortcut) { mutableStateOf(shortcut?.slug) }
+    var typing by rememberSaveable(shortcut) { mutableStateOf(shortcut?.typing == true) }
     var judge by rememberSaveable { mutableStateOf(BuildConfig.DEBUG) }
     BackHandler(slug != null) { slug = null }
     Box(Modifier.safeDrawingPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
-        key(slug) {
+        key(slug, shortcut) {
             Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().verticalScroll(rememberScrollState())
                 .padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 val selected = slug
@@ -79,7 +90,7 @@ private fun App(repo: ConvexRepository) {
                     Subscription({ repo.list() }) { corners ->
                         if (corners.isEmpty()) Text("No corners available.")
                         for (corner in corners.sortedBy { !it.slug.startsWith("ga-") }) {
-                            Card(onClick = { slug = corner.slug }, modifier = Modifier.fillMaxWidth(),
+                            Card(onClick = { typing = false; slug = corner.slug }, modifier = Modifier.fillMaxWidth(),
                                 colors = CardDefaults.cardColors(containerColor = Panel)) {
                                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text(corner.city, color = Gold, style = type.bodyMedium)
@@ -92,7 +103,7 @@ private fun App(repo: ConvexRepository) {
                     TextButton(onClick = { slug = null }) { Text("‹  All corners") }
                     Subscription({ repo.pile(selected) }) { pile ->
                         if (pile == null) Text("Corner unavailable.")
-                        else key(judge) { CornerScreen(repo, pile, roomKind(judge)) }
+                        else key(judge) { CornerScreen(repo, pile, roomKind(judge), typing) }
                     }
                 }
             }
@@ -123,10 +134,14 @@ fun <T> Subscription(source: () -> Flow<Result<T>>, show: @Composable (T) -> Uni
 }
 
 @Composable
-private fun CornerScreen(repo: ConvexRepository, pile: Pile, kind: String) {
+private fun CornerScreen(repo: ConvexRepository, pile: Pile, kind: String, typing: Boolean) {
     var saved by remember { mutableStateOf<Saved?>(null) }
     val corner = pile.corner
+    val context = LocalContext.current
+    LaunchedEffect(corner.slug) { context.saveLastCorner(corner.slug) }
     Text(corner.title, style = type.titleLarge)
+    // Keep the editor above the map as it loads when entering through Tell.
+    if (typing) Tell(repo, corner, kind, saved, typing = true) { saved = it }
     Subscription({ repo.live(corner.slug) }) { live ->
         if (live == null) Text("Corner unavailable.") else {
             Text(countLine(live.recordsTotal.toInt(), corner.radiusM.toInt(), corner.windowStart, corner.windowEnd))
@@ -134,7 +149,7 @@ private fun CornerScreen(repo: ConvexRepository, pile: Pile, kind: String) {
             Text(if (n == 1) "1 neighbor" else "$n neighbors", color = Gold)
         }
     }
-    val assets = LocalContext.current.assets
+    val assets = context.assets
     val map by produceState<Result<StreetMap>?>(null, corner.slug) {
         value = withContext(Dispatchers.IO) {
             runCatching {
@@ -150,7 +165,7 @@ private fun CornerScreen(repo: ConvexRepository, pile: Pile, kind: String) {
     else if (map != null) Text("Road map unavailable.")
     Text(if (pile.rowsHidden) "Counted, not drawn on this map."
         else "Tap a mark for its crash count.", style = type.bodySmall, color = Muted)
-    Tell(repo, corner, kind, saved) { saved = it }
+    if (!typing) Tell(repo, corner, kind, saved) { saved = it }
     for (line in (corner.attribution + "© OpenStreetMap contributors, ODbL").distinct()) {
         Text(line, style = type.bodySmall, color = Muted)
     }
