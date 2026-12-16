@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test as setup } from "@playwright/test";
@@ -8,15 +8,17 @@ import { ROOT, setGeorgiaRowsPublic } from "./local-convex";
 
 // Seeds the local e2e backend before any spec runs.
 //
-// NYC and Chicago get their real snapshots from data/snapshots. Real Georgia rows never live in
-// the repo, so the Georgia corner gets SYNTHETIC TEST DATA instead: made-up dots that are not
+// The seed takes every corner file in data/corners. NYC and Chicago get their real snapshots from
+// data/snapshots. Real Georgia rows never live in the repo: Chastain Rd x Frey Rd gets SYNTHETIC
+// TEST DATA instead: made-up dots that are not
 // real crashes, written to a temporary folder outside the repo with a matching test manifest,
 // and seeded through the same `npm run seed` script. Every one of their keys starts with
 // "SYNTHETIC-TEST-". They exist only in this local test database. `npm run seed` puts the
-// real Georgia snapshot back for local work.
+// real Georgia snapshot back for local work. The other Georgia corner gets no rows here, so the
+// seed leaves it as it is (or creates it empty, off the page).
 
 const GA = "ga-chastain-frey";
-const REPO_CORNERS = ["nyc-atlantic-flatbush", "chi-halsted-roosevelt"];
+const CORNER_FILES = readdirSync(join(ROOT, "data/corners")).filter((f) => f.endsWith(".json"));
 
 /** Synthetic test dots: a fixed spiral inside the 40 m circle, labelled as test data. */
 function syntheticGeorgiaRows() {
@@ -45,12 +47,15 @@ setup("seed the local backend for e2e", async () => {
   const dir = mkdtempSync(join(tmpdir(), "sorry-wave-e2e-"));
   const data = join(dir, "data");
   const privateDir = join(dir, "private");
-  for (const slug of [...REPO_CORNERS, GA]) {
-    mkdirSync(join(data, "corners"), { recursive: true });
-    cpSync(join(ROOT, "data/corners", `${slug}.json`), join(data, "corners", `${slug}.json`));
-  }
-  for (const slug of REPO_CORNERS) {
-    cpSync(join(ROOT, "data/snapshots", slug), join(data, "snapshots", slug), { recursive: true });
+  mkdirSync(join(data, "corners"), { recursive: true });
+  for (const file of CORNER_FILES) {
+    const slug = file.slice(0, -".json".length);
+    cpSync(join(ROOT, "data/corners", file), join(data, "corners", file));
+    if (slug !== GA) {
+      cpSync(join(ROOT, "data/snapshots", slug), join(data, "snapshots", slug), {
+        recursive: true,
+      });
+    }
   }
 
   const rows = Buffer.from(JSON.stringify(syntheticGeorgiaRows()));
