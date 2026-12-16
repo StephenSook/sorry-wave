@@ -2,6 +2,12 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { getFunctionName } from "convex/server";
+import { convexTest } from "convex-test";
+import { api } from "../../convex/_generated/api";
+import schema from "../../convex/schema";
+import { modules } from "../../convex/test.setup";
+import { KERNEL_SHA256 } from "../kernel/artifact";
+import { ConvexError } from "convex/values";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import chicagoFile from "../../data/corners/chi-halsted-roosevelt.json";
 import { CORNER_LEXICONS } from "../../convex/parse/corners";
@@ -12,6 +18,7 @@ import type { StartSpeech } from "../speech/stream";
 import { fakeVoice, OK_MINT, turnOf, type FakeVoice } from "../test/speechFakes";
 import { ConnectedApp } from "../App";
 import { CornerLoop } from "./CornerLoop";
+import type { CornerPile } from "./CornerStage";
 
 // TEST DATA: the records and counts below are made up for this test. They are not real crashes.
 
@@ -42,12 +49,16 @@ vi.mock("../speech/stream", async (importOriginal) => {
   };
 });
 
-vi.mock("../kernel/load", () => ({
-  loadKernel: async () => {
-    const bytes = await readFile(join(process.cwd(), "convex/kernel/sorry_kernel.wasm"));
-    const { instance } = await WebAssembly.instantiate(bytes, {});
-    return { kernel: new SorryKernel(instance) };
-  },
+async function testKernel() {
+  const bytes = await readFile(join(process.cwd(), "convex/kernel/sorry_kernel.wasm"));
+  const { instance } = await WebAssembly.instantiate(bytes, {});
+  return { kernel: new SorryKernel(instance), kernelHash: KERNEL_SHA256 };
+}
+vi.mock("../kernel/load", () => ({ loadKernel: vi.fn(testKernel) }));
+vi.mock("../../convex/kernel", () => ({ getKernel: testKernel }));
+vi.mock("../../convex/limits", () => ({
+  paused: () => false,
+  rateLimiter: { check: async () => ({ ok: true }), limit: async () => ({ ok: true }) },
 }));
 
 const LEGS = chicagoFile.legs;
@@ -84,6 +95,16 @@ const SENTENCE = "A car on Roosevelt turning left onto Halsted almost hit me whi
 let lands: CustomEvent[] = [];
 const onLand = (e: Event) => lands.push(e as CustomEvent);
 
+const ADDED = {
+  accountId: "acc1",
+  fromLeg: "roosevelt-w",
+  movement: "LEFT",
+  matchCount: 2,
+  stamp: "MATCH",
+  basis: "records",
+  held: false,
+};
+
 beforeEach(() => {
   window.localStorage.clear();
   window.history.replaceState(null, "", "/c/chi-halsted-roosevelt?nointro");
@@ -93,15 +114,7 @@ beforeEach(() => {
   handlers["rooms:open"] = vi.fn(async () => ({ roomId: "room1", expiresAt: Date.now() + 864e5 }));
   handlers["rooms:pushPartial"] = vi.fn(async () => ({ written: true }));
   handlers["rooms:stop"] = vi.fn(async () => null);
-  handlers["accounts:add"] = vi.fn(async () => ({
-    accountId: "acc1",
-    fromLeg: "roosevelt-w",
-    movement: "LEFT",
-    matchCount: 2,
-    stamp: "MATCH",
-    basis: "records",
-    held: false,
-  }));
+  handlers["accounts:add"] = vi.fn(async () => ADDED);
   handlers["speech:mintToken"] = vi.fn();
   vi.stubGlobal(
     "fetch",
@@ -158,6 +171,73 @@ async function save(publicCorner: boolean) {
 }
 
 describe("CornerLoop: typed", () => {
+  it.each([
+    ["A car turning left almost hit me, sorry, my right", "right"],
+    ["A car turning left from Roosevelt from Halsted", "Roosevelt"],
+  ])("rejects a changed turn or approach after removing a word from %s", async (text, word) => {
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    await typeIt(text);
+    fireEvent.click(screen.getByRole("button", { name: "From the west on Roosevelt Rd" }));
+    const button = screen.getByRole("button", { name: "Save" });
+    expect(button).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Remove " + word }));
+    expect(button).toBeDisabled();
+    expect(screen.getByText("These words no longer match the arrow.")).toBeVisible();
+    fireEvent.click(button);
+    expect(handlers["accounts:add"]).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /Undo/ }));
+    expect(button).toBeEnabled();
+  });
+
+  it("keeps removed words and public consent across a refused save", async () => {
+    handlers["accounts:add"].mockRejectedValueOnce(new ConvexError({ code: "SLOW_DOWN" }));
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    await typeIt(SENTENCE);
+    fireEvent.click(screen.getByRole("button", { name: "From the west on Roosevelt Rd" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove almost" }));
+    await save(true);
+    await screen.findByText("Too many in a row. Try again in a few minutes.");
+    expect(screen.queryByRole("button", { name: "Remove almost" })).toBeNull();
+    expect(screen.getByRole("checkbox")).toBeChecked();
+    await save(false);
+    await screen.findByText("Same way as 2 on file");
+    const calls = handlers["accounts:add"].mock.calls;
+    expect(calls).toHaveLength(2);
+    expect(calls[1][0]).toEqual(calls[0][0]);
+    expect(calls[1][0].words).not.toContain("almost");
+    expect(calls[1][0].consent.publicCorner).toBe(true);
+  });
+
+  it("locks every way in until the pending save lands", async () => {
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    handlers["accounts:add"].mockImplementationOnce(async () => {
+      await pending;
+      return ADDED;
+    });
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    await typeIt(SENTENCE);
+    fireEvent.click(screen.getByRole("button", { name: "From the west on Roosevelt Rd" }));
+    await save(false);
+    await waitFor(() => expect(handlers["accounts:add"]).toHaveBeenCalledTimes(1));
+    for (const name of ["Tap it", "Draw it", "Tell what happened", "Save"]) {
+      expect(screen.getByRole("button", { name })).toBeDisabled();
+    }
+    const box = screen.getByRole("textbox");
+    expect(box).toBeDisabled();
+    fireEvent.submit(box.closest("form")!);
+    expect(screen.getByRole("region", { name: "Check your words" })).toBeVisible();
+    await act(async () => finish());
+    await screen.findByText("Same way as 2 on file");
+    expect(box).toBeEnabled();
+    expect(handlers["accounts:add"]).toHaveBeenCalledTimes(1);
+  });
+
   it("asks which approach, saves only after the confirm, then lands and lights the pile", async () => {
     render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
     await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
@@ -194,24 +274,85 @@ describe("CornerLoop: typed", () => {
     );
     expect(screen.getByTestId("voice-arrow")).toHaveAttribute("data-engine", "typed");
     expect(screen.getByText("Same way as 2 on file")).toBeVisible();
-    expect(screen.getByTestId("record-layer")).toHaveAttribute("data-lit", "2");
+    await waitFor(() =>
+      expect(screen.getByTestId("record-layer")).toHaveAttribute("data-lit", "2"),
+    );
     expect(lands.map((e) => e.detail)).toEqual([
       { slug: "chi-halsted-roosevelt", movementKey: "roosevelt-w:LEFT" },
     ]);
   });
 
-  it("saves nothing when the person chooses not to", async () => {
+  it("clears the shared typed arrow and any waiting change on Don't save", async () => {
+    const db = await roomDatabase();
+    const slug = "chi-halsted-roosevelt";
+    stubTab();
     render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
     await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    fireEvent.click(screen.getByRole("button", { name: "Open a second screen" }));
+    await screen.findByRole("link", { name: "Open a second screen" });
+    const roomId = await db.run(async (ctx) => (await ctx.db.query("rooms").unique())!._id);
+    const live = async () => (await db.query(api.corners.live, { slug, roomId }))?.room?.live;
     await typeIt(SENTENCE);
     fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
+    await waitFor(async () =>
+      expect(await live()).toMatchObject({
+        fromLeg: "roosevelt-w",
+        movement: "LEFT",
+        words: "",
+      }),
+    );
+    // The second approach is still waiting for the pusher's next slot.
+    fireEvent.click(screen.getByRole("button", { name: "Draw it" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "From the east on Roosevelt Rd" }));
+    });
+    expect(handlers["rooms:pushPartial"]).toHaveBeenCalledTimes(1);
     fireEvent.click(await screen.findByRole("button", { name: "Don't save" }));
     expect(screen.queryByRole("region", { name: "Check your words" })).toBeNull();
+    expect(screen.queryByTestId("voice-arrow")).toBeNull();
+    await waitFor(async () =>
+      expect(await live()).toMatchObject({ ended: "CANCELLED", words: "" }),
+    );
+    await act(() => new Promise((resolve) => setTimeout(resolve, PUSH_EVERY_MS + 100)));
+    const cleared = await live();
+    expect(cleared).toMatchObject({ ended: "CANCELLED", words: "" });
+    expect(cleared).not.toHaveProperty("fromLeg");
+    expect(cleared).not.toHaveProperty("movement");
+    expect(handlers["rooms:pushPartial"]).toHaveBeenCalledTimes(1);
     expect(handlers["accounts:add"]).not.toHaveBeenCalled();
   });
 });
 
 describe("CornerLoop: tap", () => {
+  it.each([
+    ["denied", "Mic blocked", "Match"],
+    ["cap", "Voice is off for today. Type what happened below.", "First here"],
+  ])("shows the new tap stamp after mic failure (%s)", async (reason, message, stamp) => {
+    fakeSpeech.voice = fakeVoice({ micRefused: reason === "denied" });
+    handlers["speech:mintToken"].mockResolvedValue({
+      ok: false,
+      reason: "DAILY_LIMIT",
+      retryAfterMs: 60000,
+    });
+    if (reason === "cap")
+      handlers["accounts:add"].mockResolvedValue({ ...ADDED, stamp: "FIRST_HERE", matchCount: 0 });
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    fireEvent.click(screen.getByRole("button", { name: "Tell what happened" }));
+    await screen.findByText(message);
+    fireEvent.click(screen.getByRole("button", { name: "Tap it" }));
+    fireEvent.click(screen.getByRole("button", { name: "From the west on Roosevelt Rd" }));
+    fireEvent.click(screen.getByRole("button", { name: "Left" }));
+    await save(false);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-account", "acc1"));
+    expect(screen.queryByText(message)).toBeNull();
+    expect(screen.getByText(stamp)).toBeVisible();
+    if (reason === "denied") {
+      fireEvent.click(screen.getByRole("button", { name: "Tell what happened" }));
+      expect(await screen.findByText(message)).toBeVisible();
+    }
+  });
+
   it("a tapped leg and turn give the same Movement and the same claim as the typed words", async () => {
     render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
     await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
@@ -234,18 +375,36 @@ describe("CornerLoop: tap", () => {
   });
 });
 
+// Exercise the real room and account mutations and public query in memory.
+async function roomDatabase() {
+  const db = convexTest(schema, modules);
+  const { corner } = queries["corners:pile"] as NonNullable<CornerPile>;
+  const { _id, _creationTime, ...fields } = corner;
+  void _id;
+  void _creationTime;
+  await db.run((ctx) =>
+    ctx.db.insert("corners", {
+      ...fields,
+      legs: LEGS.map(({ legId, name, bearingDeg }) => ({ legId, name, bearingDeg })),
+    }),
+  );
+  handlers["rooms:open"] = vi.fn((args) => db.mutation(api.rooms.open, args));
+  handlers["rooms:pushPartial"] = vi.fn((args) => db.mutation(api.rooms.pushPartial, args));
+  handlers["rooms:stop"] = vi.fn((args) => db.mutation(api.rooms.stop, args));
+  handlers["accounts:add"] = vi.fn((args) => db.mutation(api.accounts.add, args));
+  return db;
+}
+
 describe("CornerLoop: judge room", () => {
-  it("opens a judge room and says an account there adds 0 to the public count", async () => {
-    handlers["accounts:add"] = vi.fn(async () => ({
-      accountId: "acc2",
-      fromLeg: "roosevelt-w",
-      movement: "LEFT",
-      matchCount: 2,
-      stamp: "MATCH",
-      basis: "records",
-      held: false,
-    }));
-    render(<CornerLoop corner="chi-halsted-roosevelt" kind="judge" />);
+  it("counts only the public save after the judge saves with public consent", async () => {
+    const db = await roomDatabase();
+    const slug = "chi-halsted-roosevelt";
+    const refresh = async () => {
+      queries["corners:live"] = await db.query(api.corners.live, { slug });
+    };
+    await refresh();
+    const judge = <CornerLoop corner={slug} kind="judge" />;
+    const view = render(judge);
     await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
     expect(screen.getByText("Judge room. Saving here adds 0 to the public count.")).toBeVisible();
     const before = screen.getByTestId("count-line").textContent;
@@ -257,8 +416,24 @@ describe("CornerLoop: judge room", () => {
       expect(screen.getByTestId("voice-arrow")).toHaveAttribute("data-look", "landed"),
     );
     expect(handlers["rooms:open"]).toHaveBeenCalledWith(expect.objectContaining({ kind: "judge" }));
-    // The server keeps the judge pile out of neighboursPublic, so the count does not move.
+    await refresh();
+    view.rerender(<CornerLoop corner={slug} kind="judge" />);
     expect(screen.getByTestId("count-line").textContent).toBe(before);
+    expect(await db.run((ctx) => ctx.db.query("accounts").collect())).toMatchObject([
+      { pile: "judge", status: "published" },
+    ]);
+    view.unmount();
+    const main = render(<CornerLoop corner={slug} kind="public" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    await typeIt(SENTENCE);
+    fireEvent.click(screen.getByRole("button", { name: "From the west on Roosevelt Rd" }));
+    await save(true);
+    await waitFor(() =>
+      expect(screen.getByTestId("voice-arrow")).toHaveAttribute("data-look", "landed"),
+    );
+    await refresh();
+    main.rerender(<CornerLoop corner={slug} kind="public" />);
+    expect(screen.getByTestId("count-line")).toHaveTextContent(/1 neighbou?r saw/);
   });
 });
 
@@ -289,6 +464,35 @@ describe("CornerLoop: switching input", () => {
 });
 
 describe("CornerLoop: the second screen", () => {
+  it("opens a room and mints once but sends no voice words if sharing starts mid session", async () => {
+    const voice = fakeVoice();
+    fakeSpeech.voice = voice;
+    handlers["speech:mintToken"].mockResolvedValue(OK_MINT);
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    await pressTalk();
+    expect(handlers["rooms:open"]).toHaveBeenCalledTimes(1);
+    expect(handlers["speech:mintToken"]).toHaveBeenCalledTimes(1);
+    expect(handlers["speech:mintToken"]).toHaveBeenCalledWith(
+      expect.objectContaining({ roomId: "room1" }),
+    );
+    act(() => voice.turn(turnOf(0, "A car on Roosevelt", false)));
+    expect(screen.getByText("Roosevelt")).toBeVisible();
+    expect(handlers["rooms:pushPartial"]).not.toHaveBeenCalled();
+
+    // This session started before the notice. Only the next session may share words.
+    fireEvent.click(screen.getByRole("link", { name: "Open a second screen" }));
+    expect(screen.getByText(SCREEN_LINE)).toBeVisible();
+    act(() => voice.turn(turnOf(0, SENTENCE, false)));
+    expect(screen.getByTestId("voice-arrow")).toHaveAttribute("data-engine", "voice");
+    expect(handlers["rooms:pushPartial"]).not.toHaveBeenCalled();
+    await act(async () => voice.turn(turnOf(0, SENTENCE, true)));
+    await screen.findByRole("button", { name: "From the west on Roosevelt Rd" });
+    expect(handlers["rooms:pushPartial"]).not.toHaveBeenCalled();
+    expect(handlers["rooms:stop"]).not.toHaveBeenCalled();
+    expect(handlers["accounts:add"]).not.toHaveBeenCalled();
+  });
+
   it("with no second screen open, a telling by voice or by typing writes nothing to the room", async () => {
     const voice = fakeVoice();
     fakeSpeech.voice = voice;
@@ -475,4 +679,46 @@ describe("CornerLoop: replay", () => {
     await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
     expect(screen.queryByRole("button", { name: /play a real account/i })).toBeNull();
   });
+});
+
+describe("CornerLoop: geometry recovery", () => {
+  it.each(["tap", "typed", "voice", "online"])(
+    "retries a failed load on %s without remounting",
+    async (action) => {
+      // A fresh page for each failure, with its own module-level kernel cache.
+      vi.resetModules();
+      const { loadKernel } = await import("../kernel/load");
+      const { default: LoopPanel } = await import("./LoopPanel");
+      vi.mocked(loadKernel).mockClear().mockRejectedValueOnce(new Error("offline"));
+      const host = document.createElement("div");
+      const voice = fakeVoice();
+      fakeSpeech.voice = voice;
+      handlers["speech:mintToken"].mockResolvedValue(OK_MINT);
+      await act(async () => {
+        render(
+          <LoopPanel
+            corner="chi-halsted-roosevelt"
+            kind="public"
+            pile={queries["corners:pile"] as CornerPile}
+            host={host}
+            onLight={vi.fn()}
+          />,
+        );
+      });
+      expect(loadKernel).toHaveBeenCalledTimes(1);
+      expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "false");
+      if (action === "tap") fireEvent.click(screen.getByRole("button", { name: "Tap it" }));
+      if (action === "typed") await typeIt(SENTENCE);
+      if (action === "voice") await pressTalk();
+      if (action === "online") fireEvent(window, new Event("online"));
+      expect(loadKernel).toHaveBeenCalledTimes(2);
+      await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+      if (action === "voice") await act(async () => voice.turn(turnOf(0, SENTENCE, true)));
+      if (action !== "online") {
+        expect(
+          within(host).getByRole("button", { name: "From the west on Roosevelt Rd" }),
+        ).toBeEnabled();
+      }
+    },
+  );
 });

@@ -436,6 +436,41 @@ describe("scrub", () => {
     expect(scrub(input, { corner: lexiconOf(slug) })).toEqual({ kept: input, removed: [] });
   });
 
+  it("keeps a turn verb after an introduction, so the words still say how they moved", () => {
+    for (const input of [
+      "I'm making a left onto Halsted and a car almost hit me",
+      "I am taking a right onto Roosevelt when a bus nearly hit me",
+      "My friend made a left onto Halsted and a truck almost hit us",
+      "The driver, making a left onto Halsted, almost hit me",
+      "I'm heading straight on Roosevelt and a van cut me off",
+      "my friend took a right onto roosevelt and a car almost hit us",
+      "I'm coming through on Roosevelt when a car ran the red",
+    ]) {
+      expect(scrub(input).removed, input).toEqual([]);
+    }
+  });
+
+  it("still removes a name after an introduction, even one spelled like a verb", () => {
+    expect(scrub("My friend Dana made a left onto Halsted").kept).toBe(
+      "My friend [name] made a left onto Halsted",
+    );
+    expect(scrub("My friend Hung made a left onto Halsted").kept).toBe(
+      "My friend [name] made a left onto Halsted",
+    );
+    expect(scrub("I'm Cruise and a car ran the red").kept).toBe("I'm [name] and a car ran the red");
+    // Lowercase speech: only the introduction marks these as names.
+    expect(scrub("my friend head leftwich made a left onto halsted").kept).toBe(
+      "my friend [name] made a left onto halsted",
+    );
+    expect(scrub("i'm cruise lightman and a car ran the red").kept).toBe(
+      "i'm [name] and a car ran the red",
+    );
+    expect(scrub("Tom Cruise ran the red on Halsted").kept).toBe("[name] ran the red on Halsted");
+    expect(scrub("A car hit Sam Head on Halsted").kept).toBe("A car hit [name] on Halsted");
+    // A capitalized direction is part of a name, not how they moved.
+    expect(scrub("My friend Rolls Right made a left onto Halsted").kept).not.toMatch(/Rolls/);
+  });
+
   // The three examples from the second-model review, word for word.
   it("removes a name that starts a sentence", () => {
     expect(scrub("Jordan Lee crossed the street.")).toEqual({

@@ -1,6 +1,6 @@
-import { useId, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { parseFinal } from "../../convex/parse/grammar";
+import { parseFinal, type Movement } from "../../convex/parse/grammar";
 import type { CornerLexicon } from "../../convex/parse/lexicon";
 import { scrub } from "../../convex/parse/scrub";
 import { CONSENT_VERSION, type Consent } from "./consent";
@@ -10,6 +10,9 @@ export interface ConsentSheetProps {
   /** The exact text the account was parsed from. */
   heard: string;
   corner: CornerLexicon;
+  matchesArrow: (reading: Movement) => boolean;
+  /** Advances only when the server refuses a save of this draft. */
+  attempt?: number;
   /**
    * The person pressed Save. `kept` is the exact text to save: the scrub's result less any
    * word they removed. This is the only way anything leaves the sheet.
@@ -20,6 +23,7 @@ export interface ConsentSheetProps {
 }
 
 interface Draft {
+  attempt: number;
   heard: string;
   /** Indexes of removed words, in the order they were removed. */
   gone: number[];
@@ -27,8 +31,18 @@ interface Draft {
   saved: boolean;
 }
 
-function fresh(heard: string): Draft {
-  return { heard, gone: [], publicCorner: false, saved: false };
+function fresh(heard: string, attempt: number): Draft {
+  return { heard, attempt, gone: [], publicCorner: false, saved: false };
+}
+
+/** True when the words read as a movement that gives the confirmed arrow. */
+function agrees(
+  words: string,
+  corner: CornerLexicon,
+  matchesArrow: (reading: Movement) => boolean,
+): boolean {
+  const reading = parseFinal(words, corner);
+  return reading.kind === "movement" && matchesArrow(reading);
 }
 
 /**
@@ -36,8 +50,15 @@ function fresh(heard: string): Draft {
  * and lets the person tap any word to remove it before they save. Nothing is stored here:
  * the sheet calls onConfirm once, when Save is pressed, and nothing else.
  */
-export function ConsentSheet({ heard, corner, onConfirm, onCancel }: ConsentSheetProps) {
-  const [draft, setDraft] = useState(() => fresh(heard));
+export function ConsentSheet({
+  heard,
+  corner,
+  matchesArrow,
+  attempt = 0,
+  onConfirm,
+  onCancel,
+}: ConsentSheetProps) {
+  const [draft, setDraft] = useState(() => fresh(heard, attempt));
   // The draft already confirmed, so a second press before the re-render cannot save twice.
   const confirmed = useRef<Draft | null>(null);
   const wordList = useRef<HTMLDivElement>(null);
@@ -45,19 +66,26 @@ export function ConsentSheet({ heard, corner, onConfirm, onCancel }: ConsentShee
   const titleId = useId();
 
   // New words to check: start over, with nothing removed and nothing saved.
-  if (draft.heard !== heard) setDraft(fresh(heard));
+  if (draft.heard !== heard) setDraft(fresh(heard, attempt));
+  else if (draft.attempt !== attempt) setDraft({ ...draft, attempt, saved: false });
 
-  const { kept: scrubbed, removed } = scrub(heard, { corner });
+  // The scrub and the parses below run once per telling and per removal, not on every
+  // render: they are the heaviest work on the page while the arrow starts to move.
+  const { kept: scrubbed, removed } = useMemo(() => scrub(heard, { corner }), [heard, corner]);
   const tokens = scrubbed === "" ? [] : scrubbed.split(" ");
   const shown = tokens
     .map((word, index) => ({ word, index }))
     .filter(({ index }) => !draft.gone.includes(index));
   const text = shown.map(({ word }) => word).join(" ");
 
-  // The arrow is drawn from the words that say how they moved, so the person cannot
-  // remove those and still save. Words that never said a movement are not held back.
-  const moved = (words: string) => parseFinal(words, corner).kind === "movement";
-  const keepsMovement = !moved(scrubbed) || moved(text);
+  // The kept words must still give the confirmed arrow. When the scrub alone already took
+  // the words that say it (a verb read as a name), the person removed nothing that could
+  // matter, so Save is not held back.
+  const scrubbedAgrees = useMemo(
+    () => agrees(scrubbed, corner, matchesArrow),
+    [scrubbed, corner, matchesArrow],
+  );
+  const keepsMovement = !scrubbedAgrees || agrees(text, corner, matchesArrow);
   const canSave = !draft.saved && shown.length > 0 && keepsMovement;
   const lastGone = draft.gone.length > 0 ? tokens[draft.gone[draft.gone.length - 1]] : undefined;
 
@@ -133,7 +161,7 @@ export function ConsentSheet({ heard, corner, onConfirm, onCancel }: ConsentShee
         )}
         {!keepsMovement && (
           <p role="status" className="text-body text-ink-body">
-            Keep the words that say how they moved.
+            These words no longer match the arrow.
           </p>
         )}
       </div>

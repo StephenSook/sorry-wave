@@ -1,4 +1,12 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { cornerLexicon } from "../../convex/parse/corners";
 import {
@@ -24,7 +32,7 @@ import {
 } from "../corner/arrow";
 import { countSameMovements, type MovementRecord } from "../kernel/movements";
 import type { PlacedMove } from "../kernel/place";
-import { useKernel } from "../kernel/useKernel";
+import { useKernelLoader } from "../kernel/useKernel";
 import { useLandSignal } from "../corner/useLandSignal";
 import type { RoomKind } from "../room/device";
 import type { PartialPush } from "../room/pusher";
@@ -59,7 +67,7 @@ type Step =
   | { kind: "pick"; told: Told; options: PlacedMove[] }
   | { kind: "tap-leg" }
   | { kind: "tap-turn"; fromLeg: string }
-  | { kind: "confirm"; told: Told; move: PlacedMove; attempt: number }
+  | { kind: "confirm"; told: Told; move: PlacedMove; attempt: number; error?: string }
   | { kind: "saving"; told: Told; move: PlacedMove; attempt: number }
   | {
       kind: "landed";
@@ -168,9 +176,13 @@ export interface LoopPanelProps {
  */
 export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPanelProps) {
   const lexicon = cornerLexicon(corner);
-  const kernel = useKernel();
+  const { kernel, retry } = useKernelLoader();
+  const waiting = useRef<Told | null>(null);
   const client = useRoomClient(corner, kind);
   const [step, setStep] = useState<Step>({ kind: "idle" });
+  // The sheet mounts one interruptible render after the step that opens it, so the frame that
+  // starts the arrow's motion does not also build the sheet. It still closes at once.
+  const sheetStep = useDeferredValue(step);
   const [line, setLine] = useState<string | null>(null);
   const talk = useRef<TalkHandle>(null);
   /** The person opened a second screen on this room, from this page. */
@@ -181,10 +193,32 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
   const legs = pile?.corner.legs ?? null;
   const ready = kernel !== null && legs !== null && legs.length > 0 && lexicon !== undefined;
   const replay = hasReplay(corner);
+  // Whether words read as the arrow the person confirmed. Stable while one telling waits on
+  // the sheet, so the sheet parses its words once rather than on every render.
+  const matchesArrow = useCallback(
+    (reading: Movement) => {
+      if (step.kind !== "confirm" && step.kind !== "saving") return false;
+      if (!kernel || !legs || reading.movement !== step.told.movement.movement) return false;
+      // Where both directions fit, keep the person's explicit approach choice.
+      const placed = placeWords(kernel, legs, reading, step.move.fromLeg);
+      return (
+        placed.status === "placed" &&
+        placed.move.fromLeg === step.move.fromLeg &&
+        placed.move.toLeg === step.move.toLeg
+      );
+    },
+    [kernel, legs, step],
+  );
 
   // Leaving the page (or the room kind) takes this page's telling off the room.
   const stopRoom = client.stop;
-  useEffect(() => () => stopRoom("CANCELLED"), [stopRoom]);
+  useEffect(
+    () => () => {
+      waiting.current = null;
+      stopRoom("CANCELLED");
+    },
+    [stopRoom],
+  );
 
   const legLabel = (legId: string) =>
     `From the ${legSide(legId)} on ${lexicon ? legStreet(lexicon, legId) : legId}`;
@@ -223,13 +257,17 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
     );
   };
 
-  const place = (told: Told) => {
+  const place = async (told: Told) => {
     setLine(null);
-    if (!kernel || !legs) {
+    waiting.current = told;
+    const geometry = kernel ?? (await retry());
+    if (waiting.current !== told) return;
+    waiting.current = null;
+    if (!geometry || !legs) {
       setLine(LOOP_LINES.notReady);
       return;
     }
-    const placement = placeWords(kernel, legs, told.movement);
+    const placement = placeWords(geometry, legs, told.movement);
     if (placement.status === "no_exit") {
       setStep({ kind: "idle" });
       setLine(LOOP_LINES.noExit);
@@ -279,7 +317,7 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
     engine: "voice" | "typed",
     _words: Word[] | undefined,
     heard: string,
-  ) => place({ engine, heard, movement });
+  ) => void place({ engine, heard, movement });
 
   const onTurn = (fromLeg: string, turn: Maneuver) => {
     if (!kernel || !legs || !lexicon) return;
@@ -308,7 +346,8 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
     });
     if (!done) return;
     const movement = parseFinal(textOf(last), lexicon);
-    if (movement.kind === "movement") place({ engine: "replay", heard: textOf(last), movement });
+    if (movement.kind === "movement")
+      await place({ engine: "replay", heard: textOf(last), movement });
   };
 
   /** Opens the room page in a new tab, as a second screen for this room. */
@@ -336,7 +375,9 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
     if (step.kind !== "confirm") return;
     const { told, move, attempt } = step;
     if (told.engine === "replay") return;
-    setStep({ kind: "saving", told, move, attempt });
+    talk.current?.stopVoice();
+    const pending: Step = { kind: "saving", told, move, attempt };
+    setStep(pending);
     setLine(null);
     try {
       // The save carries the arrow the person confirmed: its leg, and the turn read here.
@@ -357,7 +398,7 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
         result.fromLeg === move.fromLeg && result.movement === told.movement.movement
           ? move
           : ((kernel && legs && moveFor(kernel, legs, result.fromLeg, result.movement)) ?? move);
-      setStep({
+      const resultStep: Step = {
         kind: "landed",
         engine: told.engine,
         move: landed,
@@ -368,11 +409,15 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
             : { kind: "FIRST_HERE" },
         id: result.accountId,
         accountId: result.accountId,
-      });
+      };
+      // Only the telling that started this request can receive its result.
+      setStep((current) => (current === pending ? resultStep : current));
     } catch (error) {
       const code = refusalCode(error);
-      setStep({ kind: "confirm", told, move, attempt: attempt + 1 });
-      setLine((code !== null ? REFUSAL_LINES[code] : undefined) ?? LOOP_LINES.saveFailed);
+      const message = (code !== null ? REFUSAL_LINES[code] : undefined) ?? LOOP_LINES.saveFailed;
+      setStep((current) =>
+        current === pending ? { ...step, attempt: attempt + 1, error: message } : current,
+      );
     }
   };
 
@@ -394,12 +439,16 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
           .filter((leg) => TURNS.some(([turn]) => moveFor(kernel, legs, leg.legId, turn) !== null))
           .map((leg) => leg.legId)
       : [];
+  const saving = step.kind === "saving";
   const prompt =
-    line ??
+    (step.kind === "confirm" ? step.error : undefined) ??
+    (ready && line === LOOP_LINES.notReady ? null : line) ??
     (step.kind === "pick"
       ? LOOP_LINES.pick
       : step.kind === "tap-leg"
-        ? LOOP_LINES.tapLeg
+        ? kernel
+          ? LOOP_LINES.tapLeg
+          : LOOP_LINES.notReady
         : step.kind === "tap-turn"
           ? LOOP_LINES.tapTurn
           : null);
@@ -464,29 +513,36 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
           ))}
         </div>
       )}
-      {(step.kind === "confirm" || step.kind === "saving") && lexicon && (
-        <ConsentSheet
-          key={`${step.told.heard}#${step.attempt}`}
-          heard={step.told.heard}
-          corner={lexicon}
-          onConfirm={(kept, consent) => void onConfirm(kept, consent)}
-          onCancel={() => {
-            client.stop("CANCELLED");
-            setStep({ kind: "idle" });
-            setLine(null);
-          }}
-        />
-      )}
+      {(step.kind === "confirm" || step.kind === "saving") &&
+        (sheetStep.kind === "confirm" || sheetStep.kind === "saving") &&
+        lexicon && (
+          <ConsentSheet
+            key={step.told.heard}
+            attempt={step.attempt}
+            heard={step.told.heard}
+            corner={lexicon}
+            matchesArrow={matchesArrow}
+            onConfirm={(kept, consent) => void onConfirm(kept, consent)}
+            onCancel={() => {
+              client.stop("CANCELLED");
+              setStep({ kind: "idle" });
+              setLine(null);
+            }}
+          />
+        )}
       {screen && <p className="text-body text-ink-body">{LOOP_LINES.screen}</p>}
       {lexicon && (
         <TalkControl
           ref={talk}
+          disabled={saving}
           corner={lexicon}
           keyterms={keyterms}
           mint={client.mint}
           onMovement={onMovement}
           onPartial={(partial, words) => follow("voice", partial, words)}
           onStart={() => {
+            waiting.current = null;
+            if (!kernel) void retry();
             sharing.current = screen;
           }}
           onStop={client.stop}
@@ -496,10 +552,12 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
             <>
               <button
                 type="button"
-                disabled={!ready}
+                disabled={saving || !legs?.length}
                 onClick={() => {
                   // Another way in: the microphone and the paid stream stop first.
                   talk.current?.stopVoice();
+                  waiting.current = null;
+                  if (!kernel) void retry();
                   setLine(null);
                   setStep({ kind: "tap-leg" });
                 }}
@@ -510,8 +568,11 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
               {replay && (
                 <button
                   type="button"
+                  disabled={saving}
                   onClick={() => {
                     talk.current?.stopVoice();
+                    waiting.current = null;
+                    if (!kernel) void retry();
                     void playReplay();
                   }}
                   className={TEXT_BUTTON}

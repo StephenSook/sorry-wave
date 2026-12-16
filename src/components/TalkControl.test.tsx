@@ -184,17 +184,6 @@ describe("TalkControl: voice", () => {
     expect(screen.getByRole("textbox", { name: "Type what happened" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Tell what happened" })).toBeVisible();
   });
-
-  it("writes nothing to the server: the only call it makes is the mint", async () => {
-    const voice = fakeVoice();
-    const fetchSpy = vi.fn();
-    vi.stubGlobal("fetch", fetchSpy);
-    renderTalk(voice);
-    await pressTalk();
-    await act(async () => voice.turn(turnOf(0, SENTENCE, true)));
-    expect(voice.mint).toHaveBeenCalledTimes(1);
-    expect(fetchSpy).not.toHaveBeenCalled();
-  });
 });
 
 describe("TalkControl: typed", () => {

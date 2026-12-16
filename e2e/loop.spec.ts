@@ -17,6 +17,34 @@ interface Frame {
 
 const LOOP_MOTIONS = ["arrow.follow", "arrow.land", "pile.light"];
 
+test("Tap it retries a failed geometry download on the same page", async ({ page }) => {
+  let loads = 0;
+  await page.route(/\.wasm(?:\?|$)/, async (route) => {
+    if (route.request().resourceType() === "fetch" && ++loads === 1) {
+      await route.fulfill({ status: 503, body: "" });
+    } else await route.continue();
+  });
+  await page.goto("/c/chi-halsted-roosevelt?nointro");
+  await expect.poll(() => loads).toBe(1);
+  await expect(page.getByTestId("loop")).toHaveAttribute("data-ready", "false");
+  await page.getByRole("button", { name: "Tap it" }).click();
+  await expect(page.getByRole("button", { name: WEST_ON_ROOSEVELT })).toBeVisible();
+  expect(loads).toBe(2);
+});
+
+test("removing a correction blocks Save until Undo", async ({ page }) => {
+  await openCorner(page, "&judge");
+  await typeAndDraw(page, "A car turning left almost hit me, sorry, my right");
+  await page.getByRole("button", { name: WEST_ON_ROOSEVELT }).click();
+  const button = page.getByRole("button", { name: "Save", exact: true });
+  await expect(button).toBeEnabled();
+  await page.getByRole("button", { name: "Remove right" }).click();
+  await expect(button).toBeDisabled();
+  await expect(page.getByText("These words no longer match the arrow.")).toBeVisible();
+  await page.getByRole("button", { name: /Undo/ }).click();
+  await expect(button).toBeEnabled();
+});
+
 async function motions(page: Page): Promise<Motion[]> {
   return page.evaluate(() => {
     const probe = (window as unknown as { __corner?: { motion: Motion[] } }).__corner;
@@ -73,6 +101,19 @@ test("mic denied: MIC BLOCKED shows, the typed path still lands, nothing goes to
   const arrow = page.getByTestId("voice-arrow");
   await expect(arrow).toHaveAttribute("data-look", "landed");
   await expect(arrow).toHaveAttribute("data-engine", "typed");
+  await expect(page.getByText("Mic blocked")).toHaveCount(0);
+  await expect(page.getByText(/^Same way as \d+ on file$/)).toBeVisible();
+  expect(partner).toEqual([]);
+
+  await page.getByRole("button", { name: "Tell what happened" }).click();
+  await expect(page.getByText("Mic blocked")).toBeVisible();
+  await page.getByRole("button", { name: "Tap it" }).click();
+  await page.getByRole("button", { name: WEST_ON_ROOSEVELT }).click();
+  await page.getByRole("button", { name: "Left", exact: true }).click();
+  await save(page, false);
+  await expect(arrow).toHaveAttribute("data-look", "landed");
+  await expect(arrow).toHaveAttribute("data-engine", "tap");
+  await expect(page.getByText("Mic blocked")).toHaveCount(0);
   await expect(page.getByText(/^Same way as \d+ on file$/)).toBeVisible();
   expect(partner).toEqual([]);
 });
