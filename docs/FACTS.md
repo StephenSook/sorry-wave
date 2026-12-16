@@ -50,7 +50,7 @@ Partner counts include each shipped file once per partner, including type import
 
 - **Generated speech, not human recordings: noisy takes**: 114 (MEASURED). `fixtures/speech/*.json rows where noise is true`
 
-- **Convex files**: 20 (MEASURED). `npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)`
+- **Convex files**: 21 (MEASURED). `npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)`
   - `convex/accounts.ts`
   - `convex/convex.config.ts`
   - `convex/corners.ts`
@@ -64,6 +64,7 @@ Partner counts include each shipped file once per partner, including type import
   - `convex/schema.ts`
   - `convex/seed.ts`
   - `convex/speech.ts`
+  - `convex/timings.ts`
   - `scripts/deploy.sh`
   - `scripts/seed-core.mjs`
   - `src/App.tsx`
@@ -77,10 +78,16 @@ Partner counts include each shipped file once per partner, including type import
   - `src/speech/stream.ts`
   - `src/speech/turns.ts`
 
-- **Sentry files**: 3 (MEASURED). `npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)`
+- **Sentry files**: 9 (MEASURED). `npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)`
   - `scripts/sentry-sourcemaps.sh`
+  - `src/components/Feedback.tsx`
+  - `src/feedback.ts`
   - `src/main.tsx`
+  - `src/replay.ts`
   - `src/sentry.ts`
+  - `src/speech/stream.ts`
+  - `src/speech/trace.ts`
+  - `src/telemetry.ts`
 
 - **WorkOS files**: 0 (MEASURED). `npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)`
 

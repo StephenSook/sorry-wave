@@ -2,6 +2,8 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { ConvexProvider, ConvexReactClient } from "convex/react";
 import * as Sentry from "@sentry/react";
+import { api } from "../convex/_generated/api";
+import { setTimingWriter } from "./speech/trace";
 import { initSentry } from "./sentry";
 import { ConnectedApp, UnconfiguredApp } from "./App";
 import "./index.css";
@@ -21,12 +23,19 @@ const root = createRoot(container, {
 });
 
 const convexUrl = import.meta.env.VITE_CONVEX_URL;
+const client = convexUrl ? new ConvexReactClient(convexUrl) : undefined;
+if (client) {
+  setTimingWriter((sample) => {
+    // Offline or over quota: telemetry must never interrupt a voice session.
+    void client.mutation(api.timings.record, sample).catch(() => {});
+  });
+}
 
 root.render(
   <StrictMode>
     <Sentry.ErrorBoundary fallback={<p className="p-6">Something went wrong.</p>}>
-      {convexUrl ? (
-        <ConvexProvider client={new ConvexReactClient(convexUrl)}>
+      {client ? (
+        <ConvexProvider client={client}>
           <ConnectedApp />
         </ConvexProvider>
       ) : (
