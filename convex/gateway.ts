@@ -1,0 +1,143 @@
+// The model street check: one spoken turn, read a second time by a language model through
+// AssemblyAI's LLM Gateway, and kept only if convex/parse/gatewayCheck.ts finds every word
+// it quotes in the turn. Off unless SW_GATEWAY=1. It never blocks the arrow: anything but a
+// checked proposal inside GATEWAY_TIMEOUT_MS leaves the grammar's arrow as it is.
+import { ConvexError, v } from "convex/values";
+import { internal } from "./_generated/api";
+import { action, internalMutation } from "./_generated/server";
+import { dailySpendCapMicroUsd, paused, rateLimiter, SPEND_PERIOD_MS } from "./limits";
+import { cornerLexicon } from "./parse/corners";
+import {
+  callMicroUsd,
+  GATEWAY_MAX_OUTPUT_TOKENS,
+  GATEWAY_URL,
+  gatewayRequest,
+  readProposal,
+  validateProposal,
+} from "./parse/gatewayCheck";
+import type { Maneuver } from "./parse/grammar";
+
+// The browser typecheck reaches this file through convex/_generated/api and
+// has no Node types, so the one global used here is declared locally.
+declare const process: { env: Record<string, string | undefined> };
+
+export const GATEWAY_TIMEOUT_MS = 2000;
+const MAX_TEXT = 2000;
+const KEY_HASH = /^[0-9a-f]{32,64}$/;
+
+/**
+ * The most one check can bill, in micro-dollars: 1500 input tokens (the fixed prompt, the
+ * corner's streets and at most 600 characters of the turn, with room to spare) and the
+ * output cap, at the list prices in gatewayCheck.ts.
+ */
+export const GATEWAY_WORST_CASE_MICRO_USD = Math.ceil(
+  callMicroUsd(1500, GATEWAY_MAX_OUTPUT_TOKENS),
+);
+
+export type GatewayResult =
+  | { ok: true; fromStreet: string; movement: Maneuver }
+  | {
+      ok: false;
+      reason:
+        | "OFF"
+        | "PAUSED"
+        | "DEVICE_LIMIT"
+        | "BUSY"
+        | "DAILY_LIMIT"
+        | "SPEND_LIMIT"
+        | "UPSTREAM"
+        | "TIMEOUT"
+        | "REFUSED";
+      retryAfterMs?: number;
+    };
+
+type Claim =
+  | { ok: true }
+  | {
+      ok: false;
+      reason: "DEVICE_LIMIT" | "BUSY" | "DAILY_LIMIT" | "SPEND_LIMIT";
+      retryAfterMs: number;
+    };
+
+/** Takes one check from every limit, or none: all are checked before any is spent. */
+export const claimCheck = internalMutation({
+  args: { keyHash: v.string(), capMicroUsd: v.number() },
+  handler: async (ctx, { keyHash, capMicroUsd }): Promise<Claim> => {
+    const spend = {
+      count: GATEWAY_WORST_CASE_MICRO_USD,
+      config: { kind: "fixed window", rate: capMicroUsd, period: SPEND_PERIOD_MS },
+    } as const;
+    const checks = [
+      ["gatewayPerDevice", "DEVICE_LIMIT", { key: keyHash }],
+      ["gatewayGlobal", "BUSY", {}],
+      ["gatewayDaily", "DAILY_LIMIT", {}],
+      ["spendDaily", "SPEND_LIMIT", spend],
+    ] as const;
+    for (const [name, reason, opts] of checks) {
+      const status = await rateLimiter.check(ctx, name, opts);
+      if (!status.ok) return { ok: false, reason, retryAfterMs: Math.ceil(status.retryAfter) };
+    }
+    for (const [name, , opts] of checks) await rateLimiter.limit(ctx, name, opts);
+    return { ok: true };
+  },
+});
+
+export const check = action({
+  args: { keyHash: v.string(), corner: v.string(), text: v.string() },
+  handler: async (ctx, { keyHash, corner, text }): Promise<GatewayResult> => {
+    // With the switch off, nothing below runs and no request leaves Convex.
+    if (process.env.SW_GATEWAY !== "1") return { ok: false, reason: "OFF" };
+    if (!KEY_HASH.test(keyHash)) {
+      throw new ConvexError("keyHash must be 32 to 64 lowercase hex characters");
+    }
+    const lexicon = cornerLexicon(corner);
+    if (!lexicon) throw new ConvexError("Unknown corner");
+    const said = text.trim();
+    if (said.length === 0 || said.length > MAX_TEXT) {
+      throw new ConvexError(`text must be 1 to ${MAX_TEXT} characters`);
+    }
+    if (paused()) return { ok: false, reason: "PAUSED" };
+    const capMicroUsd = dailySpendCapMicroUsd();
+    // The limiter throws, rather than refuses, on a charge larger than the whole cap.
+    if (capMicroUsd === null || capMicroUsd < GATEWAY_WORST_CASE_MICRO_USD) {
+      return { ok: false, reason: "SPEND_LIMIT" };
+    }
+    const apiKey = process.env.ASSEMBLYAI_API_KEY;
+    if (!apiKey) {
+      console.error("gateway.check: ASSEMBLYAI_API_KEY is not set");
+      return { ok: false, reason: "UPSTREAM" };
+    }
+    const claim = await ctx.runMutation(internal.gateway.claimCheck, { keyHash, capMicroUsd });
+    if (!claim.ok) return claim;
+
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), GATEWAY_TIMEOUT_MS);
+    try {
+      const response = await fetch(GATEWAY_URL, {
+        method: "POST",
+        headers: { authorization: apiKey, "content-type": "application/json" },
+        body: JSON.stringify(gatewayRequest(said, lexicon)),
+        signal: abort.signal,
+      });
+      if (!response.ok) {
+        // Status only: the body could echo the turn.
+        console.error(`gateway.check: HTTP ${response.status}`);
+        return { ok: false, reason: "UPSTREAM" };
+      }
+      const body = (await response.json()) as { choices?: { message?: { content?: unknown } }[] };
+      const checked = validateProposal(
+        readProposal(body.choices?.[0]?.message?.content),
+        said,
+        lexicon,
+      );
+      if (!checked.ok) return { ok: false, reason: "REFUSED" };
+      return { ok: true, fromStreet: checked.fromStreet, movement: checked.movement };
+    } catch (error) {
+      if (abort.signal.aborted) return { ok: false, reason: "TIMEOUT" };
+      console.error(`gateway.check: ${error instanceof Error ? error.name : "unknown"}`);
+      return { ok: false, reason: "UPSTREAM" };
+    } finally {
+      clearTimeout(timer);
+    }
+  },
+});

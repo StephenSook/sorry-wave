@@ -13,6 +13,7 @@ import type * as clerk from "../clerk.js";
 import type * as clerkData from "../clerkData.js";
 import type * as corners from "../corners.js";
 import type * as crons from "../crons.js";
+import type * as gateway from "../gateway.js";
 import type * as health from "../health.js";
 import type * as http from "../http.js";
 import type * as kernel from "../kernel.js";
@@ -44,6 +45,7 @@ declare const fullApi: ApiFromModules<{
   clerkData: typeof clerkData;
   corners: typeof corners;
   crons: typeof crons;
+  gateway: typeof gateway;
   health: typeof health;
   http: typeof http;
   kernel: typeof kernel;
