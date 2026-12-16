@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 test("a corner opens from the home page without a page load", async ({ page }) => {
   await page.goto("/");
@@ -43,9 +43,56 @@ test("each page names itself in the browser title", async ({ page }) => {
   await expect(page).toHaveTitle("Page not found | Sorry Wave");
 });
 
-test("a deep link to the judges section lands on it", async ({ page }) => {
-  await page.goto("/about#judges");
-  await expect(page.getByRole("heading", { level: 2, name: "For judges" })).toBeInViewport();
+// A screen short enough that the judges section starts below the fold.
+test.describe("on a short screen", () => {
+  test.use({ viewport: { width: 390, height: 400 } });
+
+  const scrollY = (page: Page) => page.evaluate<number>("window.scrollY");
+
+  /** Where the page must be scrolled for the judges section to sit at its anchor position. */
+  const judgesAnchorY = (page: Page) =>
+    page.evaluate<number>(`(() => {
+      const section = document.getElementById("judges");
+      const top = section.getBoundingClientRect().top + window.scrollY;
+      const margin = parseFloat(getComputedStyle(section).scrollMarginTop) || 0;
+      const furthest = document.documentElement.scrollHeight - window.innerHeight;
+      return Math.min(top - margin, furthest);
+    })()`);
+
+  test("a deep link to the judges section lands on it", async ({ page }) => {
+    await page.goto("/about#judges");
+    const heading = page.getByRole("heading", { level: 2, name: "For judges" });
+    await expect(heading).toBeInViewport();
+    const landedAt = await scrollY(page);
+    expect(landedAt).toBeGreaterThan(0);
+    expect(Math.abs(landedAt - (await judgesAnchorY(page)))).toBeLessThanOrEqual(1);
+
+    // The section starts below the fold, so the page had to scroll to show it.
+    await page.evaluate("window.scrollTo(0, 0)");
+    await expect(heading).not.toBeInViewport();
+  });
+
+  test("the judges link on the home page opens the section, scrolled to and focused", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    let loads = 0;
+    page.on("load", () => loads++);
+    const link = page.getByRole("link", { name: "For judges" });
+    await link.scrollIntoViewIfNeeded();
+    const leftHomeAt = await scrollY(page);
+    await link.click();
+
+    await expect(page).toHaveURL(/\/about#judges$/);
+    await expect(page.locator("#judges")).toBeFocused();
+    await expect(page.getByRole("heading", { level: 2, name: "For judges" })).toBeInViewport();
+    const landedAt = await scrollY(page);
+    expect(landedAt).toBeGreaterThan(0);
+    expect(Math.abs(landedAt - (await judgesAnchorY(page)))).toBeLessThanOrEqual(1);
+    // If these two were equal, a page that never scrolled would pass the line above.
+    expect(landedAt).not.toBe(leftHomeAt);
+    expect(loads).toBe(0);
+  });
 });
 
 test("sound is off at first, and the choice survives a reload", async ({ page }) => {
