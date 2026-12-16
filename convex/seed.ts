@@ -201,6 +201,7 @@ function cornerFieldsFor(slug: string, snapshot: Snapshot) {
     legs: snapshot.legs,
     ...(meta.eraNotes === undefined ? {} : { eraNotes: meta.eraNotes }),
     snapshotSha256: snapshot.snapshotSha256,
+    retrievedAt: snapshot.retrievedAt,
     windowStart: snapshot.windowStart,
     windowEnd: snapshot.windowEnd,
     attribution: attributionFor(meta.source, snapshot.retrievedAt),

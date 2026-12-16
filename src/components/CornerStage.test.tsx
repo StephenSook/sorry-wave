@@ -36,7 +36,7 @@ function pile(slug: string, records: { x: number; y: number }[], rowsHidden = fa
     rowsHidden,
     records: records.map((r, i) => ({
       _id: `r${i}`,
-      occurredAt: 0,
+      date: "2025-01-15",
       x: r.x,
       y: r.y,
       collisionType: "01-Angle",
