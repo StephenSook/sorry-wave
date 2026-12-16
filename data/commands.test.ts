@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, it } from "vitest";
@@ -54,5 +54,13 @@ it("claims guard names a missing partner declaration file", () => {
     const git = spawnSync("git", ["init", "-q"], { cwd: dir });
     expect(git.status).toBe(0);
     cpSync("src", join(dir, "src"), { recursive: true });
+  });
+});
+
+it("bundle guard names a missing entry file even when build stats exist", () => {
+  missingInput([resolve("scripts/check-bundle.mjs")], "dist/missing.js", (dir) => {
+    mkdirSync(join(dir, ".bundle-stats"));
+    const chunks = [{ fileName: "missing.js", isEntry: true, imports: [], modules: [] }];
+    writeFileSync(join(dir, ".bundle-stats/chunks.json"), JSON.stringify(chunks));
   });
 });
