@@ -1,9 +1,31 @@
 import { expect, test, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
-import chicago from "../data/corners/chi-halsted-roosevelt.json";
-import rows from "../data/snapshots/chi-halsted-roosevelt/records.json";
-import manifest from "../data/snapshots/chi-halsted-roosevelt/manifest.json";
 import { movementKeyOf } from "../convex/seed";
+
+// Node's ESM loader needs an import attribute for JSON, so read the files instead.
+const readJson = (path: string) =>
+  JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8")) as unknown;
+const chicago = readJson("../data/corners/chi-halsted-roosevelt.json") as {
+  slug: string;
+  center_name: string;
+  radius_m: number;
+  [key: string]: unknown;
+};
+const manifest = readJson("../data/snapshots/chi-halsted-roosevelt/manifest.json") as {
+  window_start: string;
+  window_end: string;
+};
+const rows = readJson("../data/snapshots/chi-halsted-roosevelt/records.json") as {
+  date: string;
+  vehicles: Parameters<typeof movementKeyOf>[0];
+  x: number;
+  y: number;
+  pedBike: boolean;
+  collisionType: string;
+}[];
+// The server sends each record's local calendar day at the corner, never a time.
+const chicagoDay = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago" });
 
 // The local CI backend starts unseeded. Supply the public Chicago snapshot at the
 // query hook boundary, with test ids. No account or crash is written to Convex.
@@ -25,7 +47,7 @@ const history = {
       pedBike,
       collisionType,
       _id: "test-" + i,
-      occurredAt: Date.parse(date),
+      date: chicagoDay.format(new Date(date)),
       movementKey: movementKeyOf(vehicles),
     })),
   },
@@ -177,7 +199,10 @@ test("drag follows the pointer and snaps to a month, then jump keeps the record 
   expect(new Date(Number(await handle.getAttribute("data-time"))).getUTCDate()).toBe(1);
   await page.getByRole("button", { name: "Records", exact: true }).click();
   await page.getByRole("table").getByRole("button").first().click();
-  await expect(handle).toHaveAttribute("data-time", String(history.pile.records[0].occurredAt));
+  await expect(handle).toHaveAttribute(
+    "data-time",
+    String(Date.parse(history.pile.records[0].date + "T00:00:00Z")),
+  );
   await expect(canvas(page)).toHaveAttribute("data-target", /./);
   for (const v of (await canvas(page).getAttribute("data-target"))!.split(","))
     expect(Math.abs(Number(v))).toBeLessThanOrEqual(0.7);
