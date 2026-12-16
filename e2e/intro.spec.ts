@@ -205,6 +205,7 @@ test.describe("Georgia", () => {
     await expect(count).toHaveText(/^\d+ crashes on file within 40 m, .+\.$/);
     await expect(count).not.toHaveText(/^0 crashes/);
     await expect(page.getByTestId("record-layer")).toHaveAttribute("data-records", "0");
+    await expect(page.getByText("Counted, not drawn on this map.")).toBeVisible();
     await expect
       .poll(() => page.evaluate(() => performance.getEntriesByName("bb:core-ready", "mark").length))
       .toBe(1);

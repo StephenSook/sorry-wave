@@ -4,7 +4,7 @@ import chicagoFile from "../../data/corners/chi-halsted-roosevelt.json";
 import chastainFile from "../../data/corners/ga-chastain-frey.json";
 import { gdotCredit, OSM_CREDIT } from "../../data/attribution";
 import { CornerStage, type CornerLive, type CornerPile } from "./CornerStage";
-import { MARK_LEGEND } from "./count";
+import { HIDDEN_ROWS_LINE, MARK_LEGEND } from "./count";
 
 // TEST DATA: the records below are made up for this test. They are not real crashes.
 
@@ -153,6 +153,7 @@ describe("CornerStage", () => {
       /^113 crashes on file within 40 m, Jan 2024 to Nov 2026\. 0 neighbours yet\.$/,
     );
     expect(screen.queryByText(MARK_LEGEND)).toBeNull();
+    expect(screen.getByText(HIDDEN_ROWS_LINE)).toBeInTheDocument();
   });
 
   it("with rows hidden, draws nothing even if the pile carries rows", async () => {

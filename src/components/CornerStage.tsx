@@ -7,7 +7,7 @@ import { markCoreReady, resetProbe } from "../motion/probe";
 import { playCornerDraw, playRecordsDrop, type Running } from "../motion/timeline";
 import { motionMode, onMotionChange } from "../prefs/motion";
 import type { CornerSlug } from "../routes/corners";
-import { countLine, MARK_LEGEND } from "./count";
+import { countLine, HIDDEN_ROWS_LINE, MARK_LEGEND } from "./count";
 import { RecordLayer, type RecordLayerHandle } from "./RecordLayer";
 import { RoadLabels, RoadLayer } from "./RoadLayer";
 
@@ -211,6 +211,7 @@ export function CornerStage({
             {MARK_LEGEND}
           </p>
         )}
+        {hidden && <p className="text-micro text-ink-body">{HIDDEN_ROWS_LINE}</p>}
         {/* The list lays out as its lines. On a phone the first line, the crash data's own
             credit, sits right under the drawing, so it shows on the first screen with the dots;
             any longer notice follows the count. */}

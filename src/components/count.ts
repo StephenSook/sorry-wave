@@ -4,6 +4,8 @@
 
 /** The legend under the drawing, the same on every corner. */
 export const MARK_LEGEND = "Each mark is a spot. The number is crashes on file there.";
+/** In the legend's place when a corner's rows are counted but hidden from the map. */
+export const HIDDEN_ROWS_LINE = "Counted, not drawn on this map.";
 /**
  * For a corner whose file has no turn data, once other corners show movement. It speaks of the
  * file only, never of what a source records in general.

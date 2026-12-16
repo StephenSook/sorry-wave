@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   BINS,
+  HIDDEN_ROWS_LINE,
   MARK_LEGEND,
   spotsLabel,
   NO_TURNS_NOTE,
@@ -119,6 +120,7 @@ describe("fixed lines", () => {
   it("keeps one legend for every corner, a no-turns note about the file only, and the report line", () => {
     expect(MARK_LEGEND).toBe("Each mark is a spot. The number is crashes on file there.");
     expect(NO_TURNS_NOTE).toBe("This file has no turn data.");
+    expect(HIDDEN_ROWS_LINE).toBe("Counted, not drawn on this map.");
     expect(NO_TURNS_NOTE).not.toMatch(/Georgia/);
     expect(ILLUSTRATION_LINE).toBe(
       "Illustration only. Not a police report. Call 911 in an emergency.",
