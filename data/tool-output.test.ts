@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, it } from "vitest";
@@ -11,6 +11,7 @@ function check(command: string, files: Record<string, string>, expected: RegExp)
     symlinkSync(resolve("node_modules"), join(cwd, "node_modules"), "dir");
     cpSync("package.json", join(cwd, "package.json"));
     cpSync("scripts", join(cwd, "scripts"), { recursive: true });
+    mkdirSync(join(cwd, "convex"));
     for (const [name, text] of Object.entries(files)) writeFileSync(join(cwd, name), text);
     const result = spawnSync("npm", ["run", command], { cwd, encoding: "utf8" });
     expect(result.status, result.stderr).toBe(0);
@@ -44,3 +45,15 @@ it("format check reports how many paths Prettier considered after ignores", () =
     /format: 2 candidate paths/,
   );
 });
+
+it("typecheck lists build projects and reports the backend file count", () => {
+  check(
+    "typecheck",
+    {
+      "tsconfig.json": '{"files":["fixture.ts"],"compilerOptions":{"noEmit":true,"types":[]}}',
+      "convex/tsconfig.json": '{"files":["../fixture.ts"],"compilerOptions":{"types":[]}}',
+      "fixture.ts": "export const fixture = 1;",
+    },
+    /Projects in this build:[\s\S]*tsconfig.json[\s\S]*Files:\s+[1-9]\d*/,
+  );
+}, 15000);

@@ -12,7 +12,7 @@
     "dev:backend": "CONVEX_AGENT_MODE=anonymous convex dev",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc -b && tsc -p convex/tsconfig.json --noEmit",
+    "typecheck": "tsc -b --verbose && tsc -p convex/tsconfig.json --noEmit --diagnostics",
     "lint": "eslint . --max-warnings 0 --format ./scripts/check-lint-formatter.mjs",
     "format": "prettier --write .",
     "format:check": "node scripts/check-format.mjs",
