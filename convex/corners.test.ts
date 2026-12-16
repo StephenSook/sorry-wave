@@ -931,10 +931,94 @@ describe("seed.finishRecords", () => {
     expect(await allDocs(t)).toEqual(settled);
   });
 
+  it("refuses a shorter key list for a snapshot the corner holds, so no row can be hidden", async () => {
+    const t = newTest();
+    const slug = "chi-halsted-roosevelt";
+    const [a, b] = CHI_ROWS;
+    await seed(t, slug);
+    const before = await allDocs(t);
+    // The same snapshot sent again bound to [A, B] only, as a deploy-key caller could.
+    await expect(
+      t.mutation(internal.seed.upsertCorner, cornerArgs(slug, SHA[slug], [a, b])),
+    ).rejects.toThrow(
+      `snapshot ${SHA[slug]} of "${slug}" is already bound to a different key list; nothing was written`,
+    );
+    expect(await allDocs(t)).toEqual(before);
+    // The rest of the attempt: A and B are sent, then a finish with [A, B]. Row C stays shown.
+    await t.mutation(internal.seed.upsertRecords, {
+      slug,
+      snapshotSha256: SHA[slug],
+      fileSha256: SHA[slug],
+      records: [a, b],
+    });
+    await expect(
+      t.mutation(internal.seed.finishRecords, {
+        slug,
+        snapshotSha256: SHA[slug],
+        sourceKeys: [a.sourceKey, b.sourceKey],
+      }),
+    ).rejects.toThrow("sourceKeys hold 2 key(s)");
+    expect(await allDocs(t)).toEqual(before);
+    expect((await t.query(api.corners.live, { slug }))?.recordsTotal).toBe(3);
+  });
+
+  it("refuses a different key list for a snapshot that is only pending, changing nothing", async () => {
+    const t = newTest();
+    const slug = "chi-halsted-roosevelt";
+    const NEXT = "a".repeat(64);
+    await seed(t, slug);
+    // NEXT is staged in `pending`, bound to all three keys; the corner still shows its own sha.
+    expect((await t.mutation(internal.seed.upsertCorner, cornerArgs(slug, NEXT))).change).toBe(
+      "staged",
+    );
+    const before = await allDocs(t);
+    await expect(
+      t.mutation(internal.seed.upsertCorner, cornerArgs(slug, NEXT, CHI_ROWS.slice(0, 2))),
+    ).rejects.toThrow(
+      `snapshot ${NEXT} of "${slug}" is already bound to a different key list; nothing was written`,
+    );
+    expect(await allDocs(t)).toEqual(before);
+  });
+
+  it("still stages a different sha with its own key list", async () => {
+    const t = newTest();
+    const slug = "chi-halsted-roosevelt";
+    await seed(t, slug);
+    const shorter = await seed(t, slug, CHI_ROWS.slice(0, 2), "a".repeat(64));
+    expect(shorter.corner.change).toBe("staged");
+    expect(shorter.finish).toEqual({ removed: 1, revealed: 0, active: 2, corner: "updated" });
+  });
+
+  it("binds a legacy corner once, after which an identical run writes no document", async () => {
+    const limits = { documentsWritten: 16_000 };
+    const t = convexTest({ schema, modules, transactionLimits: limits });
+    const slug = "chi-halsted-roosevelt";
+    await seed(t, slug);
+    // A corner stored before the binding existed: no key list on it or in `pending`.
+    await t.run(async (ctx) => {
+      const corner = await ctx.db
+        .query("corners")
+        .withIndex("by_slug", (q) => q.eq("slug", slug))
+        .unique();
+      if (corner === null) throw new Error("no corner");
+      await ctx.db.patch("corners", corner._id, { rowCount: undefined, keysSha256: undefined });
+    });
+    const bound = await seed(t, slug);
+    expect(bound.corner.change).toBe("staged");
+    expect((await cornerRow(t, slug))?.keysSha256).toMatch(/^[0-9a-f]{64}$/);
+    const settled = await allDocs(t);
+    limits.documentsWritten = 0;
+    const again = await seed(t, slug);
+    expect(again.corner.change).toBe("unchanged");
+    expect(again.finish).toEqual({ removed: 0, revealed: 0, active: 3, corner: "unchanged" });
+    expect(await allDocs(t)).toEqual(settled);
+  });
+
   it("refuses a key list with rows that were never seeded", async () => {
     const t = newTest();
-    await seed(t, "chi-halsted-roosevelt", CHI_ROWS.slice(0, 1));
-    // The snapshot is bound to all three keys again; only the first row is staged for it.
+    // An earlier snapshot (SYNTHETIC sha256) held only the first row.
+    await seed(t, "chi-halsted-roosevelt", CHI_ROWS.slice(0, 1), "e".repeat(64));
+    // This snapshot is bound to all three keys; only the first row is staged for it.
     await t.mutation(internal.seed.upsertCorner, cornerArgs("chi-halsted-roosevelt"));
     await t.mutation(internal.seed.upsertRecords, {
       slug: "chi-halsted-roosevelt",
@@ -1111,7 +1195,7 @@ describe("seed: a new snapshot is all or nothing", () => {
     const added: Row = { ...CHI_ROWS[2], sourceKey: "synthetic-added", x: 3, y: 3 };
     const next = [changed, CHI_ROWS[1], CHI_ROWS[2], added];
 
-    await t.mutation(internal.seed.upsertCorner, cornerArgs(slug, NEXT));
+    await t.mutation(internal.seed.upsertCorner, cornerArgs(slug, NEXT, next));
     const first = await t.mutation(internal.seed.upsertRecords, {
       slug,
       snapshotSha256: NEXT,
@@ -1479,7 +1563,8 @@ describe("corners.pile", () => {
   it("leaves out removed records", async () => {
     const t = newTest();
     await seed(t, "chi-halsted-roosevelt");
-    await seed(t, "chi-halsted-roosevelt", CHI_ROWS.slice(0, 2));
+    // A later snapshot (SYNTHETIC sha256) drops the third row.
+    await seed(t, "chi-halsted-roosevelt", CHI_ROWS.slice(0, 2), "e".repeat(64));
     const pile = await t.query(api.corners.pile, { slug: "chi-halsted-roosevelt" });
     expect(pile?.records).toHaveLength(2);
     expect(pile?.records.map((r) => r.occurredAt)).not.toContain(Date.parse(CHI_ROWS[2].date));
@@ -1655,7 +1740,8 @@ describe("corners.live", () => {
   it("leaves removed records out of the total and the movement counts", async () => {
     const t = newTest();
     await seed(t, "chi-halsted-roosevelt");
-    await seed(t, "chi-halsted-roosevelt", CHI_ROWS.slice(0, 2));
+    // A later snapshot (SYNTHETIC sha256) drops the third row.
+    await seed(t, "chi-halsted-roosevelt", CHI_ROWS.slice(0, 2), "e".repeat(64));
     expect(await t.query(api.corners.live, { slug: "chi-halsted-roosevelt" })).toEqual({
       recordsTotal: 2,
       neighboursPublic: 0,

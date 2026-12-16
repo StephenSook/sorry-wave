@@ -286,6 +286,23 @@ export const upsertCorner = internalMutation({
     if (args.createOnly === true) {
       return { cornerId: existing._id, change: "skipped" as const };
     }
+    // A sha256 names one file, so one key list. Once a snapshot is bound, on the corner or in
+    // `pending`, another key list under the same sha is refused before any write: a shorter one
+    // would let finishRecords hide the rows it leaves out. A corner with no binding (stored
+    // before it existed) is bound by this call as a changed snapshot.
+    for (const held of [existing, existing.pending]) {
+      if (
+        held !== undefined &&
+        held.snapshotSha256 === args.snapshotSha256 &&
+        held.rowCount !== undefined &&
+        held.keysSha256 !== undefined &&
+        (held.rowCount !== args.rowCount || held.keysSha256 !== args.keysSha256)
+      ) {
+        throw new ConvexError(
+          `snapshot ${args.snapshotSha256} of "${args.slug}" is already bound to a different key list; nothing was written`,
+        );
+      }
+    }
     // `staging` is bookkeeping, not part of the snapshot: finishRecords clears it.
     const { pending, staging, ...current } = fieldsOf(existing);
     void staging;
