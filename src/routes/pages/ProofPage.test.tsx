@@ -60,6 +60,7 @@ it("renders the live proof query and copyable API commands at /proof", () => {
   const queried = useQuery.mock.calls.map(([ref]) => getFunctionName(ref));
   expect(queried).toContain("proof:summary");
   expect(queried).toContain("timings:p50");
+  expect(queried).toContain("gateway:status");
   const main = screen.getByRole("main");
   for (const value of [
     manifest.row_count,
@@ -150,8 +151,22 @@ it("shows the pinned set B score, interval, label status and missing set A", () 
   );
 });
 
-it("shows the model check against the grammar on set B, off on the live site", () => {
-  render(<ProofPage summary={summary} />);
+it.each([
+  [true, ", on the live site, where it only marks streets for the person to tap"],
+  [false, ", off on the live site"],
+  [undefined, ""],
+])("says whether the live site runs the model check (switch %s)", (live, status) => {
+  render(<ProofPage summary={summary} modelLive={live} />);
+  const block = screen.getByTestId("model-check");
+  expect(block).toHaveTextContent(
+    `A second reader${status}: ${gateway.model} through AssemblyAI's LLM Gateway`,
+  );
+  if (live !== true) expect(block).not.toHaveTextContent("on the live site,");
+  if (live !== false) expect(block).not.toHaveTextContent("off on the live site");
+});
+
+it("shows the model check against the grammar on set B", () => {
+  render(<ProofPage summary={summary} modelLive={false} />);
   const block = screen.getByTestId("model-check");
   const t = gateway.disagreement;
   const m = gateway.withModel;

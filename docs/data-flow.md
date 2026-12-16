@@ -34,7 +34,9 @@ See [AssemblyAI documentation](https://www.assemblyai.com/docs).
    the device key hash, which the action uses only for its per-device limit. Typed
    and tapped tellings never go (`src/components/LoopPanel.tsx`, `suggest`).
 2. With `SW_GATEWAY` unset, `gateway.check` returns before any request
-   (`convex/gateway.ts`). Production has it unset.
+   (`convex/gateway.ts`). Production has had it set to 1 since 2026-12-16; removing
+   it turns the check off on the next call, and /proof and /about read the same
+   switch (`gateway.status`).
 3. When it is on, the action sends AssemblyAI's LLM Gateway the corner's street
    names and ids, and at most 600 characters of those words. It sends no
    audio, no device hash and no time (`convex/parse/gatewayCheck.ts`,
