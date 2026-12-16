@@ -5,6 +5,7 @@ import { CornerStage } from "../../components/CornerStage";
 import { Page } from "../../components/Page";
 import { Eyebrow, PageHeading } from "../../components/PageHeading";
 import { cornerRegion, type CornerSlug } from "../corners";
+import { useJudgeRoom } from "../judgeRoom";
 import { CornerNav } from "./CornerNav";
 
 /**
@@ -29,17 +30,13 @@ class RecordsBoundary extends Component<
   }
 }
 
-/** A judge room when the address asks for one (?judge): its accounts add 0 to the public count. */
-function roomKind(): "public" | "judge" {
-  return new URLSearchParams(window.location.search).has("judge") ? "judge" : "public";
-}
-
 /**
  * A corner's page. `connected` is false when the build has no Convex URL: the streets still
  * draw, with no records.
  */
 export function CornerPage({ corner, connected }: { corner: CornerSlug; connected: boolean }) {
-  const kind = roomKind();
+  const { judge } = useJudgeRoom(corner);
+  const kind = judge ? "judge" : "public";
   return (
     <Page className="min-h-full">
       <div className="flex flex-col gap-3">
