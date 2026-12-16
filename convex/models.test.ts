@@ -3,7 +3,7 @@ import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import schema from "./schema";
 import { modules } from "./test.setup";
-import { MODEL_SLUGS, modelContentType } from "./models";
+import { MODEL_MAX_BYTES, MODEL_SLUGS, modelContentType } from "./models";
 import { CORNER_SLUGS } from "../src/routes/corners";
 
 const SITE = "https://site.example";
@@ -110,6 +110,43 @@ it("answers 502 when the static site does not return the file", async () => {
     const response = await t.fetch("/models/ga-chastain-frey.usdz", { method: "GET" });
     expect(response.status).toBe(502);
   }
+});
+
+it("refuses an HTML page whatever the case of its content type", async () => {
+  upstream(
+    () =>
+      new Response("<!doctype html>", {
+        status: 200,
+        headers: { "content-type": " Text/HTML; charset=utf-8" },
+      }),
+  );
+  const response = await setup().fetch("/models/ga-chastain-frey.usdz", { method: "GET" });
+  expect(response.status).toBe(502);
+});
+
+it("refuses a body over the size cap, declared or not", async () => {
+  const t = setup();
+  const big = new Uint8Array(MODEL_MAX_BYTES + 1);
+  const answers: (() => Response)[] = [
+    () =>
+      new Response(BYTES, {
+        status: 200,
+        headers: { "content-length": String(MODEL_MAX_BYTES + 1) },
+      }),
+    () => new Response(big, { status: 200 }),
+  ];
+  for (const answer of answers) {
+    upstream(answer);
+    expect((await t.fetch("/models/ga-chastain-frey.usdz", { method: "GET" })).status).toBe(502);
+  }
+});
+
+it("sends the length of the bytes it read, not the length the site declared", async () => {
+  upstream(() => new Response(BYTES, { status: 200, headers: { "content-length": "999" } }));
+  const response = await setup().fetch("/models/ga-chastain-frey.usdz", { method: "GET" });
+  expect(response.status).toBe(200);
+  expect(response.headers.get("content-length")).toBe(String(BYTES.length));
+  expect(new Uint8Array(await response.arrayBuffer())).toEqual(BYTES);
 });
 
 it("answers 503 without fetching when the site URL is not set", async () => {

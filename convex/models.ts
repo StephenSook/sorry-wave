@@ -17,6 +17,9 @@ export const MODEL_SLUGS = [
   "ga-chastain-frey",
 ] as const;
 
+/** The largest model file the route passes on. The biggest real file is about 1.2 MB. */
+export const MODEL_MAX_BYTES = 8 * 1024 * 1024;
+
 /** The content type for one of the six model files, or null for any other name. */
 export function modelContentType(name: string): string | null {
   for (const slug of MODEL_SLUGS) {
@@ -29,29 +32,40 @@ export function modelContentType(name: string): string | null {
 export const serveModel = httpAction(async (ctx, request): Promise<Response> => {
   const name = new URL(request.url).pathname.replace(/^(?:\/api)?\/models\//, "");
   const type = modelContentType(name);
+  // A name outside the allowlist costs nothing (no fetch), so it does not take a slot.
   if (!type) return Response.json({ error: "Not found" }, { status: 404 });
   // Its own bucket: each answer is up to a few megabytes, and a flood of them must not
   // use up the window the public data routes share.
   if (!(await rateLimiter.limit(ctx, "models")).ok)
     return Response.json({ error: "Too many requests" }, { status: 429 });
 
-  // The deployment's own site URL, never the request's Host header.
+  // The deployment's own site URL, never the request's Host header. This route is served
+  // under /api (convex.config.ts), and /models/ on the same host belongs to the static
+  // site, so this fetch reads the file and never calls the route again.
   const site = process.env.CONVEX_SITE_URL;
   if (!site) return Response.json({ error: "Unavailable" }, { status: 503 });
+  const bad = () => Response.json({ error: "Bad gateway" }, { status: 502 });
   const upstream = await fetch(new URL("/models/" + name, site), { redirect: "error" }).catch(
     () => null,
   );
+  if (!upstream || upstream.status !== 200) return bad();
   // A missing file can come back as the site's HTML page with status 200.
-  const html = upstream?.headers.get("content-type")?.startsWith("text/html");
-  if (!upstream || upstream.status !== 200 || !upstream.body || html)
-    return Response.json({ error: "Bad gateway" }, { status: 502 });
+  const media = (upstream.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+  if (media === "text/html") return bad();
+  const declared = Number(upstream.headers.get("content-length") ?? "0");
+  if (declared > MODEL_MAX_BYTES) return bad();
+  // Read the whole file so the length sent is the length of the bytes sent, and so a
+  // body larger than any real model is refused rather than passed on.
+  const bytes = await upstream.arrayBuffer().catch(() => null);
+  if (!bytes || bytes.byteLength === 0 || bytes.byteLength > MODEL_MAX_BYTES) return bad();
 
-  const headers = new Headers({
-    "content-type": type,
-    "cache-control": "public, max-age=3600",
-    "x-content-type-options": "nosniff",
+  return new Response(bytes, {
+    status: 200,
+    headers: {
+      "content-type": type,
+      "content-length": String(bytes.byteLength),
+      "cache-control": "public, max-age=3600",
+      "x-content-type-options": "nosniff",
+    },
   });
-  const length = upstream.headers.get("content-length");
-  if (length && /^\d+$/.test(length)) headers.set("content-length", length);
-  return new Response(upstream.body, { status: 200, headers });
 });
