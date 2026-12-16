@@ -19,6 +19,8 @@ jobs:
   live:
     name: Live smoke (deployed site)
     runs-on: ubuntu-24.04
+    # About 4 times the measured 49 s run.
+    timeout-minutes: 4
     container:
       # The official image has this exact Playwright's browsers and their system
       # packages baked in, so no apt step runs here. scripts/check-workflows.mjs

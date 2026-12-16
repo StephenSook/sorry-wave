@@ -12,10 +12,13 @@ concurrency:
   group: ci-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && github.sha || '' }}
   cancel-in-progress: true
 
+# Every job's timeout-minutes is about 4 times its measured run time (the last 4
+# green runs), rounded up, and at least 3. scripts/check-workflows.mjs requires one.
 jobs:
   checks:
     name: Lint, format, typecheck
     runs-on: ubuntu-24.04
+    timeout-minutes: 3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
@@ -32,6 +35,7 @@ jobs:
   unit:
     name: Unit tests
     runs-on: ubuntu-24.04
+    timeout-minutes: 3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
@@ -44,6 +48,7 @@ jobs:
   build:
     name: Build
     runs-on: ubuntu-24.04
+    timeout-minutes: 3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
@@ -60,6 +65,7 @@ jobs:
     # deployment) and the Vite dev server, then runs e2e/*.spec.ts.
     name: End-to-end (local Convex backend)
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     container:
       # The official image has this exact Playwright's browsers and their system
       # packages baked in, so no apt step runs here. scripts/check-workflows.mjs
@@ -85,6 +91,7 @@ jobs:
   commit-trailers:
     name: No AI co-author lines
     runs-on: ubuntu-24.04
+    timeout-minutes: 3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -135,6 +142,7 @@ jobs:
   secrets:
     name: Secret scan (gitleaks)
     runs-on: ubuntu-24.04
+    timeout-minutes: 3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -146,6 +154,7 @@ jobs:
   public:
     name: Pre-publish guard
     runs-on: ubuntu-24.04
+    timeout-minutes: 3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - run: bash scripts/check-public.sh --selftest
@@ -154,6 +163,7 @@ jobs:
   text:
     name: No em or en dashes
     runs-on: ubuntu-24.04
+    timeout-minutes: 3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
@@ -165,6 +175,7 @@ jobs:
   claims:
     name: Claims match shipped code
     runs-on: ubuntu-24.04
+    timeout-minutes: 3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
@@ -182,6 +193,7 @@ jobs:
   banned:
     name: Banned call paths
     runs-on: ubuntu-24.04
+    timeout-minutes: 3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - run: bash scripts/check-banned.sh --selftest
@@ -190,6 +202,7 @@ jobs:
   kernel:
     name: Geometry kernel (cargo test, wasm bytes)
     runs-on: ubuntu-24.04
+    timeout-minutes: 3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # With no arguments rustup installs the toolchain and wasm32 target that

@@ -14,6 +14,8 @@
 // 5. Every `uses:` (a step's action or a job's reusable workflow) is a local
 //    ./ path or owner/repo[/path]@<40 lowercase hex>: a full commit SHA, so a
 //    moved or hijacked tag cannot change what runs. Keep the tag as a comment.
+// 6. Every job sets a positive timeout-minutes, except a job that calls a
+//    reusable workflow (GitHub does not allow the key there).
 // The production environment itself releases its secrets only to main; that
 // rule lives in the repository settings, outside these files.
 // Usage: node scripts/check-workflows.mjs [--selftest]
@@ -150,6 +152,14 @@ export function checkWorkflows(dir, { playwrightVersion } = {}) {
     if (jobs.length === 0) problems.push(`${file}: has no jobs`);
     for (const [id, job] of jobs) {
       problems.push(...browserProblems(file, id, job, playwrightVersion, images));
+      // A job that calls a reusable workflow cannot set timeout-minutes; the called jobs do.
+      const timeout = job["timeout-minutes"];
+      if (job.uses === undefined && !(typeof timeout === "number" && timeout > 0)) {
+        problems.push(
+          `${file}: job ${id} needs timeout-minutes (a positive number, about 4 times its` +
+            " measured run time), so a hung job cannot burn the default 6 hours",
+        );
+      }
       for (const uses of usesValues(job)) {
         usesChecked += 1;
         if (!PINNED_USES.test(uses)) {
@@ -221,6 +231,7 @@ on:
 jobs:
   unit:
     runs-on: ubuntu-24.04
+    timeout-minutes: 3
     steps:
       - uses: ${PINNED_CHECKOUT}
       - run: npm test
@@ -232,6 +243,7 @@ on:
 jobs:
   live:
     runs-on: ubuntu-24.04
+    timeout-minutes: 4
     container:
       image: mcr.microsoft.com/playwright:v9.9.9-noble@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
       options: --user 1001
@@ -254,6 +266,7 @@ jobs:
       github.event.workflow_run.head_branch == 'main' &&
       github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-24.04
+    timeout-minutes: 4
     container:
       image: mcr.microsoft.com/playwright:v9.9.9-noble@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
       options: --user 1001
@@ -431,6 +444,23 @@ function selftest() {
       { "ci.yml": GOOD_CI.replace(`      - uses: ${PINNED_CHECKOUT}\n`, "") },
       false,
     ],
+    [
+      "a job without timeout-minutes fails",
+      { "live.yml": GOOD_LIVE.replace("    timeout-minutes: 4\n", "") },
+      false,
+    ],
+    [
+      "a zero timeout-minutes fails",
+      { "ci.yml": GOOD_CI.replace("timeout-minutes: 3", "timeout-minutes: 0") },
+      false,
+    ],
+    [
+      "a reusable-workflow call job needs no timeout-minutes",
+      {
+        "ci.yml": `${GOOD_CI}  shared:\n    uses: octo/flows/.github/workflows/x.yml@${"e".repeat(40)}\n`,
+      },
+      true,
+    ],
   ];
   let failed = 0;
   for (const [label, overrides, shouldPass] of cases) {
@@ -474,4 +504,5 @@ if (process.argv.includes("--selftest")) {
   console.log("check-workflows: deploy secrets reach only the main-branch deploy after green CI.");
   console.log("check-workflows: every browser job runs in the locked Playwright image.");
   console.log("check-workflows: every action and reusable workflow is pinned by commit SHA.");
+  console.log("check-workflows: every job has a timeout-minutes.");
 }

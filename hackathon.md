@@ -13,7 +13,7 @@
 - **Auth:** none
 - **AI models:** none
 - **Started:** 2026-12-15T19:27:23Z
-- **Last updated:** 2026-12-16T06:53:00Z
+- **Last updated:** 2026-12-16T06:54:48Z
 
 ## Partner evidence
 
@@ -22,6 +22,9 @@
 - **Entire:** coding sessions are recorded as checkpoints in a separate private repository; public commits carry an `Entire-Checkpoint` id (`.entire/settings.json`)
 
 ## Log
+
+### 2026-12-16 - every job has a timeout
+All 13 jobs now set `timeout-minutes`, about 4 times the measured run time from the last 4 green runs, rounded up, with a floor of 3: end-to-end 5, deploy 4, live smoke 4, every other job 3. Without it a hung job could run for GitHub's default 6 hours. `scripts/check-workflows.mjs` fails when a job has no positive `timeout-minutes`, except a job that only calls a reusable workflow, where GitHub does not allow the key (3 new selftest cases; each of 3 rule mutations is caught by its own case; before the timeouts were added the real run failed on all 13 jobs, and a job with its timeout removed fails it again).
 
 ### 2026-12-16 - the About text and package description are claims too
 The vendor check now also reads the `package.json` description and the repository's GitHub About text. CI reads the About text with `gh repo view` into a file and passes it as `--about-file`; a failed read fails the step. A local run without the flag prints that the About text was not checked, and a missing file or a flag with no path fails (8 new selftest cases; each of 4 rule mutations is caught by its own case; a vendor name planted in the About text and one planted in `README.md` each fail the real run).
