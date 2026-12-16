@@ -235,6 +235,24 @@ async function allRecords(t: T) {
   return await t.run(async (ctx) => await ctx.db.query("records").collect());
 }
 
+async function cornerRow(t: T, slug: string) {
+  return await t.run(
+    async (ctx) =>
+      await ctx.db
+        .query("corners")
+        .withIndex("by_slug", (q) => q.eq("slug", slug))
+        .unique(),
+  );
+}
+
+/** The sourceKeys a page can see: records not soft-deleted, sorted. */
+async function shownKeys(t: T) {
+  return (await allRecords(t))
+    .filter((r) => !r.removed)
+    .map((r) => r.sourceKey)
+    .sort();
+}
+
 describe("seed.upsertCorner", () => {
   it("stores the title, sourceKind, judge door and credits for each corner", async () => {
     const t = newTest();
@@ -290,7 +308,7 @@ describe("seed.upsertCorner", () => {
     ).rejects.toThrow('unknown corner slug "nowhere-at-all"');
   });
 
-  it("reports unchanged on a second identical call and updated when the snapshot moves", async () => {
+  it("reports unchanged on a second identical call and stages a snapshot that moves", async () => {
     const t = newTest();
     const first = await t.mutation(internal.seed.upsertCorner, cornerArgs("chi-halsted-roosevelt"));
     const second = await t.mutation(
@@ -304,9 +322,13 @@ describe("seed.upsertCorner", () => {
     expect([first.change, second.change, moved.change]).toEqual([
       "inserted",
       "unchanged",
-      "updated",
+      "staged",
     ]);
     expect(new Set([first.cornerId, second.cornerId, moved.cornerId]).size).toBe(1);
+    // The corner keeps its snapshot until finishRecords closes the new one.
+    expect((await cornerRow(t, "chi-halsted-roosevelt"))?.snapshotSha256).toBe(
+      SHA["chi-halsted-roosevelt"],
+    );
   });
 });
 
@@ -361,7 +383,7 @@ describe("seed.upsertRecords", () => {
 
     expect(first.records).toEqual({ inserted: 3, updated: 0, unchanged: 0 });
     expect(second.records).toEqual({ inserted: 0, updated: 0, unchanged: 3 });
-    expect(second.finish).toEqual({ removed: 0, active: 3 });
+    expect(second.finish).toEqual({ removed: 0, revealed: 0, active: 3, corner: "unchanged" });
     expect(second.corner.change).toBe("unchanged");
     expect(after).toEqual(before);
   });
@@ -465,13 +487,14 @@ describe("seed.finishRecords", () => {
     const t = newTest();
     await seed(t, "chi-halsted-roosevelt");
     const shorter = await seed(t, "chi-halsted-roosevelt", CHI_ROWS.slice(0, 2));
-    expect(shorter.finish).toEqual({ removed: 1, active: 2 });
+    expect(shorter.finish).toEqual({ removed: 1, revealed: 0, active: 2, corner: "unchanged" });
     const dropped = (await allRecords(t)).find((r) => r.sourceKey === CHI_ROWS[2].sourceKey);
     expect(dropped?.removed).toBe(true);
 
+    // The upsert keeps the dropped row hidden; finishRecords shows it again.
     const restored = await seed(t, "chi-halsted-roosevelt");
-    expect(restored.records).toEqual({ inserted: 0, updated: 1, unchanged: 2 });
-    expect(restored.finish).toEqual({ removed: 0, active: 3 });
+    expect(restored.records).toEqual({ inserted: 0, updated: 0, unchanged: 3 });
+    expect(restored.finish).toEqual({ removed: 0, revealed: 1, active: 3, corner: "unchanged" });
     expect((await allRecords(t)).every((r) => !r.removed)).toBe(true);
   });
 
@@ -485,6 +508,109 @@ describe("seed.finishRecords", () => {
         sourceKeys: CHI_ROWS.map((r) => r.sourceKey),
       }),
     ).rejects.toThrow("2 snapshot record(s) were never seeded");
+  });
+});
+
+describe("seed: a new snapshot is all or nothing", () => {
+  const slug = "chi-halsted-roosevelt";
+  const NEXT = "a".repeat(64);
+  /** SYNTHETIC: a Chicago row moved onto a leg the corner does not have, under a new key. */
+  const badRow: Row = {
+    ...CHI_ROWS[2],
+    sourceKey: "synthetic-bad-leg",
+    vehicles: [{ leg: "nowhere", maneuver: "LEFT" }],
+  };
+
+  it("leaves the corner on its old snapshot and rows when a batch fails midway", async () => {
+    const t = newTest();
+    await seed(t, slug, CHI_ROWS.slice(0, 2));
+    const oldKeys = CHI_ROWS.slice(0, 2)
+      .map((r) => r.sourceKey)
+      .sort();
+
+    await t.mutation(internal.seed.upsertCorner, cornerArgs(slug, NEXT));
+    await t.mutation(internal.seed.upsertRecords, {
+      slug,
+      snapshotSha256: NEXT,
+      fileSha256: NEXT,
+      records: [CHI_ROWS[2]],
+    });
+    await expect(
+      t.mutation(internal.seed.upsertRecords, {
+        slug,
+        snapshotSha256: NEXT,
+        fileSha256: NEXT,
+        records: [badRow],
+      }),
+    ).rejects.toThrow('unknown leg "nowhere"');
+    // finishRecords never runs.
+
+    expect((await cornerRow(t, slug))?.snapshotSha256).toBe(SHA[slug]);
+    expect(await shownKeys(t)).toEqual(oldKeys);
+    expect((await t.query(api.corners.pile, { slug }))?.records).toHaveLength(2);
+  });
+
+  it("converges when the seed runs again with good data", async () => {
+    const t = newTest();
+    await seed(t, slug, CHI_ROWS.slice(0, 2));
+    await t.mutation(internal.seed.upsertCorner, cornerArgs(slug, NEXT));
+    await t.mutation(internal.seed.upsertRecords, {
+      slug,
+      snapshotSha256: NEXT,
+      fileSha256: NEXT,
+      records: [CHI_ROWS[2]],
+    });
+
+    const rerun = await seed(t, slug, CHI_ROWS, NEXT);
+    expect(rerun.corner.change).toBe("unchanged");
+    expect(rerun.records).toEqual({ inserted: 0, updated: 0, unchanged: 3 });
+    expect(rerun.finish).toEqual({ removed: 0, revealed: 1, active: 3, corner: "updated" });
+    const corner = await cornerRow(t, slug);
+    expect(corner?.snapshotSha256).toBe(NEXT);
+    expect(corner?.pending).toBeUndefined();
+    expect(await shownKeys(t)).toEqual(CHI_ROWS.map((r) => r.sourceKey).sort());
+
+    const again = await seed(t, slug, CHI_ROWS, NEXT);
+    expect(again.corner.change).toBe("unchanged");
+    expect(again.finish).toEqual({ removed: 0, revealed: 0, active: 3, corner: "unchanged" });
+  });
+
+  it("keeps a new corner's rows off the page until finishRecords", async () => {
+    const t = newTest();
+    await t.mutation(internal.seed.upsertCorner, cornerArgs(slug));
+    await t.mutation(internal.seed.upsertRecords, {
+      slug,
+      snapshotSha256: SHA[slug],
+      fileSha256: SHA[slug],
+      records: CHI_ROWS,
+    });
+    expect((await t.query(api.corners.pile, { slug }))?.records).toHaveLength(0);
+
+    await t.mutation(internal.seed.finishRecords, {
+      slug,
+      snapshotSha256: SHA[slug],
+      sourceKeys: CHI_ROWS.map((r) => r.sourceKey),
+    });
+    expect((await t.query(api.corners.pile, { slug }))?.records).toHaveLength(3);
+  });
+
+  it("refuses a batch of the old snapshot while a new one is staged", async () => {
+    const t = newTest();
+    await seed(t, slug, CHI_ROWS.slice(0, 2));
+    await t.mutation(internal.seed.upsertCorner, cornerArgs(slug, NEXT));
+    await expect(
+      t.mutation(internal.seed.upsertRecords, {
+        slug,
+        snapshotSha256: SHA[slug],
+        fileSha256: SHA[slug],
+        records: [CHI_ROWS[2]],
+      }),
+    ).rejects.toThrow("was seeded from snapshot");
+    expect(await shownKeys(t)).toEqual(
+      CHI_ROWS.slice(0, 2)
+        .map((r) => r.sourceKey)
+        .sort(),
+    );
   });
 });
 

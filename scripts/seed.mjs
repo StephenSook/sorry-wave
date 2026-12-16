@@ -12,7 +12,8 @@
 //    It stops at the first problem, so a bad row cannot stop a seed halfway through.
 // 4. Calls seed:upsertCorner, then seed:upsertRecords in batches of at most 500 rows, then
 //    seed:finishRecords, through `npx convex run`. Every call is idempotent, so a second run
-//    changes nothing.
+//    changes nothing. A new snapshot moves onto an existing corner, and its new rows show,
+//    only in seed:finishRecords; a run that stops before then leaves the corner as it was.
 // It refuses to run while CONVEX_DEPLOY_KEY is set or when the deployment is not a local one
 // (anonymous: or local:). It prints counts only, never record contents.
 import { execFileSync } from "node:child_process";
@@ -223,9 +224,12 @@ function seedCorner(run, c) {
       `${c.slug}: ${finish.active} active records after seeding, manifest says ${c.manifest.row_count}`,
     );
   }
+  // A staged snapshot moves onto the corner only here, after every batch was written.
+  const moved = finish.corner === "updated" ? ", now on this snapshot" : "";
   console.log(
-    `${c.slug}: corner ${corner.change}; records ${totals.inserted} inserted, ${totals.updated} updated, ` +
-      `${totals.unchanged} unchanged; ${finish.removed} removed; ${finish.active} active`,
+    `${c.slug}: corner ${corner.change}${moved}; records ${totals.inserted} inserted, ` +
+      `${totals.updated} updated, ${totals.unchanged} unchanged; ${finish.revealed} shown, ` +
+      `${finish.removed} removed; ${finish.active} active`,
   );
 }
 

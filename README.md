@@ -31,8 +31,11 @@ You need Node.js 22.14 or later (see `.nvmrc`) and npm.
    ```
 
 3. In a second terminal, load the four corners and their crash records into that local
-   backend. It checks every records file against its manifest's sha256 first, refuses to run
-   against anything but a local deployment, and can run again without changing anything.
+   backend. It checks every records file against its manifest's sha256, and every row against
+   the rules the backend applies, before it sends anything. It refuses to run against anything
+   but a local deployment, and can run again without changing anything. A corner moves to a
+   new snapshot only once all of its rows are in, so a run that stops halfway leaves the corner
+   as it was, and the next run finishes it.
    Without the private Georgia files it seeds the two Georgia corners with no records and says
    so (`npm run seed -- --dry-run` checks the files and sends nothing):
 

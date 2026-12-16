@@ -226,6 +226,10 @@ describe("scripts/seed.mjs", () => {
       .filter((c) => c.fn === "seed:upsertRecords")
       .reduce((n, c) => n + (c.args.records as unknown[]).length, 0);
     expect(sent).toBe(674 + 384);
+    expect(r.out).toContain(
+      "chi-halsted-roosevelt: corner unchanged; records 0 inserted, 0 updated, 384 unchanged; " +
+        "0 shown, 0 removed; 384 active",
+    );
   });
 
   // Every row is checked with the same rules seed:upsertRecords applies, before the first call,
