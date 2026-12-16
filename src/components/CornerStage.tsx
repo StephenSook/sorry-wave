@@ -12,7 +12,7 @@ import {
 } from "../motion/timeline";
 import { motionMode, onMotionChange } from "../prefs/motion";
 import type { CornerSlug } from "../routes/corners";
-import { countLine, GEORGIA_BANNER } from "./count";
+import { countLine, MARK_LEGEND } from "./count";
 import { RecordLayer } from "./RecordLayer";
 import { RoadLabels, RoadLayer } from "./RoadLayer";
 
@@ -164,7 +164,6 @@ export function CornerStage({
   }, [roads, answered]);
 
   const hidden = pile?.rowsHidden === true;
-  const georgia = corner.startsWith("ga-");
   const count =
     pile && live
       ? countLine({
@@ -213,7 +212,7 @@ export function CornerStage({
             <svg aria-hidden="true" viewBox="0 0 12 12" className="size-3 shrink-0" fill="none">
               <circle cx="6" cy="6" r="4" stroke="#fff" strokeOpacity="0.8" strokeWidth="1.25" />
             </svg>
-            {georgia ? GEORGIA_BANNER : "One ring is one crash on file."}
+            {MARK_LEGEND}
           </p>
         )}
         {/* The list lays out as its lines. On a phone the first line, the crash data's own

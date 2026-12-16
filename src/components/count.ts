@@ -2,7 +2,13 @@
 // of records, and percentages that can never show NaN or divide by zero. Pure functions;
 // the components only lay them out.
 
-export const GEORGIA_BANNER = "Type only. Georgia records no turns.";
+/** The legend under the drawing, the same on every corner. */
+export const MARK_LEGEND = "One ring is one crash on file.";
+/**
+ * For a corner whose file has no turn data, once other corners show movement. It speaks of the
+ * file only, never of what a source records in general.
+ */
+export const NO_TURNS_NOTE = "This file has no turn data.";
 export const ILLUSTRATION_LINE =
   "Illustration only. Not a police report. Call 911 in an emergency.";
 

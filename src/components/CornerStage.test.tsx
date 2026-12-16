@@ -4,7 +4,7 @@ import chicagoFile from "../../data/corners/chi-halsted-roosevelt.json";
 import chastainFile from "../../data/corners/ga-chastain-frey.json";
 import { gdotCredit, OSM_CREDIT } from "../../data/attribution";
 import { CornerStage, type CornerLive, type CornerPile } from "./CornerStage";
-import { GEORGIA_BANNER } from "./count";
+import { MARK_LEGEND } from "./count";
 
 // TEST DATA: the records below are made up for this test. They are not real crashes.
 
@@ -124,7 +124,7 @@ describe("CornerStage", () => {
     await waitFor(() => expect(arcs).toBe(3));
   });
 
-  it("shows Georgia records as dots with the Georgia banner and the GDOT credit", async () => {
+  it("shows Georgia records as dots with the shared legend and the GDOT credit", async () => {
     render(
       <CornerStage
         corner="ga-chastain-frey"
@@ -133,7 +133,8 @@ describe("CornerStage", () => {
       />,
     );
     expect(screen.getByTestId("record-layer")).toHaveAttribute("data-marks", "dots");
-    expect(screen.getByText(GEORGIA_BANNER)).toBeInTheDocument();
+    expect(screen.getByText(MARK_LEGEND)).toBeInTheDocument();
+    expect(screen.queryByText(/Georgia records/)).toBeNull();
     expect(screen.getByTestId("credits")).toHaveTextContent(
       "Source: Georgia DOT GeoPI crash data, snapshot 2026-12-16",
     );
@@ -151,7 +152,7 @@ describe("CornerStage", () => {
     expect(screen.getByTestId("count-line")).toHaveTextContent(
       /^113 crashes on file within 40 m, Jan 2024 to Nov 2026\. 0 neighbours yet\.$/,
     );
-    expect(screen.queryByText(GEORGIA_BANNER)).toBeNull();
+    expect(screen.queryByText(MARK_LEGEND)).toBeNull();
   });
 
   it("with rows hidden, draws nothing even if the pile carries rows", async () => {

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   BINS,
-  GEORGIA_BANNER,
+  MARK_LEGEND,
+  NO_TURNS_NOTE,
   ILLUSTRATION_LINE,
   binOf,
   countLine,
@@ -114,8 +115,10 @@ describe("bins", () => {
 });
 
 describe("fixed lines", () => {
-  it("says Georgia records no turns, and that a drawing is not a police report", () => {
-    expect(GEORGIA_BANNER).toBe("Type only. Georgia records no turns.");
+  it("keeps one legend for every corner, a no-turns note about the file only, and the report line", () => {
+    expect(MARK_LEGEND).toBe("One ring is one crash on file.");
+    expect(NO_TURNS_NOTE).toBe("This file has no turn data.");
+    expect(NO_TURNS_NOTE).not.toMatch(/Georgia/);
     expect(ILLUSTRATION_LINE).toBe(
       "Illustration only. Not a police report. Call 911 in an emergency.",
     );
