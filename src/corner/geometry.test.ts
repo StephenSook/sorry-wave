@@ -706,6 +706,41 @@ describe("spotCountLabels", () => {
     expect(hidden).toEqual(HIDDEN[slug][widthPx]);
   });
 
+  it("puts a count of 10 with no free place where it covers the fewest marks", () => {
+    // TEST DATA: one record every 3 m on a 15 by 15 grid, and nine more at the centre, so the
+    // centre holds 10 and every place near it lands on some mark.
+    const points: Pt[] = [];
+    for (let i = -7; i <= 7; i++) for (let j = -7; j <= 7; j++) points.push([3 * i, 3 * j]);
+    for (let k = 0; k < 9; k++) points.push([0, 0]);
+    const widthPx = 328;
+    const spots = groupSpots(points, spotMergeM(widthPx));
+    const at = spots.findIndex((s) => s.x === 0 && s.y === 0);
+    expect(spots[at].count).toBe(10);
+    const scale = widthPx / (2 * VIEW_HALF_M);
+    const centres = spots.map((s) => [(s.x + VIEW_HALF_M) * scale, (VIEW_HALF_M - s.y) * scale]);
+    // A label covers a mark when it lies over the mark's centre, where the record places it.
+    const covered = (b: Box) =>
+      centres.filter(([x, y]) => x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h).length;
+    const label = spotCountLabels(spots, widthPx)[at];
+    if (label === null) throw new Error("the centre has a count");
+    // The old fallback: the first place, up and right, whatever lies under it.
+    const before = { x: label.x + MARK_HALF_PX + 1, y: label.y - label.h, w: label.w, h: label.h };
+    expect(covered(before)).toBeGreaterThanOrEqual(2);
+    expect(label.place).not.toBe("hidden");
+    if (label.place === "hidden") return;
+    const now = {
+      x: label.x + label.place.dx,
+      y: label.y + label.place.dy,
+      w: label.w,
+      h: label.h,
+    };
+    expect(covered(now)).toBeLessThan(covered(before));
+    expect(now.x).toBeGreaterThanOrEqual(0);
+    expect(now.y).toBeGreaterThanOrEqual(0);
+    expect(now.x + now.w).toBeLessThanOrEqual(widthPx);
+    expect(now.y + now.h).toBeLessThanOrEqual(widthPx);
+  });
+
   it("sizes a label by its digits and the drawing's width", () => {
     expect(spotLabelSize(655, 358).w).toBeGreaterThan(spotLabelSize(2, 358).w);
     expect(spotLabelSize(2, 594).h).toBeGreaterThan(spotLabelSize(2, 330).h);
@@ -781,6 +816,19 @@ describe("placeLabels", () => {
     const ne = { x: 100 + NE.dx, y: 100 + NE.dy, w: W, h: H };
     expect(overlap(ne, { x: 140 - reach, y: 80 - reach, w: 2 * reach, h: 2 * reach })).toBe(true);
     expect(placeLabels([label(100, 100, 2)], [[100, 100]], 400, [turned])[0]).toEqual(NE);
+  });
+
+  it("with no free place, keeps a count of 10 or more off a turned street name it could avoid", () => {
+    // Marks every 8 px leave no free place; a street name turned 45 degrees lies to the right.
+    const marks: Pt[] = [];
+    for (let x = 4; x < 200; x += 8) for (let y = 4; y < 200; y += 8) marks.push([x, y]);
+    const street = { cx: 135, cy: 100, w: 40, h: 40, angleDeg: 45 };
+    const [blind] = placeLabels([label(100, 100, 12)], marks, 200);
+    const [seeing] = placeLabels([label(100, 100, 12)], marks, 200, [street]);
+    if (blind === "hidden" || seeing === "hidden") throw new Error("a count of 12 shows");
+    // Without the name the first, rightward places cover the least; with it, a left one does.
+    expect(blind.dx).toBeGreaterThan(0);
+    expect(seeing.dx).toBeLessThan(0);
   });
 
   it("keeps a label inside the drawing, moving it off the edge side", () => {

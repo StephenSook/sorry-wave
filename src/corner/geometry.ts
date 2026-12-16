@@ -531,14 +531,72 @@ function aroundMark(w: number, h: number, out: number): { dx: number; dy: number
 
 const clampTo = (v: number, min: number, max: number) => Math.min(Math.max(v, min), max);
 
+/** The area two boxes share, in square pixels. */
+function sharedArea(a: Box, b: Box): number {
+  const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+  const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+  return w > 0 && h > 0 ? w * h : 0;
+}
+
+/**
+ * The area a box shares with a turned box, in square pixels: the turned box's corners clipped to
+ * each side of the box in turn (Sutherland and Hodgman), then measured (the shoelace formula).
+ */
+function sharedTurnedArea(a: Box, t: TurnedBox): number {
+  const rad = (t.angleDeg * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  let poly: Pt[] = [
+    [-1, -1],
+    [1, -1],
+    [1, 1],
+    [-1, 1],
+  ].map(([u, v]) => [
+    t.cx + ((u * t.w) / 2) * cos - ((v * t.h) / 2) * sin,
+    t.cy + ((u * t.w) / 2) * sin + ((v * t.h) / 2) * cos,
+  ]);
+  // Each side as an axis (0 for x, 1 for y), the line it lies on, and which way is inside.
+  const sides: [0 | 1, number, 1 | -1][] = [
+    [0, a.x, 1],
+    [0, a.x + a.w, -1],
+    [1, a.y, 1],
+    [1, a.y + a.h, -1],
+  ];
+  for (const [axis, at, way] of sides) {
+    const inside = (p: Pt) => (p[axis] - at) * way >= 0;
+    const cut = (p: Pt, q: Pt): Pt => {
+      const f = (at - p[axis]) / (q[axis] - p[axis]);
+      return [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f];
+    };
+    const next: Pt[] = [];
+    poly.forEach((cur, i) => {
+      const prev = poly[(i + poly.length - 1) % poly.length];
+      if (inside(cur)) {
+        if (!inside(prev)) next.push(cut(prev, cur));
+        next.push(cur);
+      } else if (inside(prev)) next.push(cut(prev, cur));
+    });
+    poly = next;
+    if (poly.length === 0) return 0;
+  }
+  let twice = 0;
+  poly.forEach(([x, y], i) => {
+    const [x2, y2] = poly[(i + 1) % poly.length];
+    twice += x * y2 - x2 * y;
+  });
+  return Math.abs(twice) / 2;
+}
+
 /**
  * Places each spot's count label beside its mark, so that no label covers a mark, another label
  * or a street name (`streets`, turned boxes) and every label stays inside the drawing, `viewPx`
  * square. Larger counts go first and win the free space. A label tries eight places around its
  * mark, then the same eight half a label further out. A count under ALWAYS_SHOWN_COUNT that fits
  * none is hidden. A larger one moves further out, step by step, until it fits; with no room
- * anywhere near, it takes its first place, inside the drawing, so it still shows. Positions and sizes are CSS pixels from the drawing's top left; `marks`
- * holds every mark, labelled or not. The result lines up with `labels`.
+ * anywhere near, it takes, of every place it tried, kept inside the drawing, the one that covers
+ * the least area of marks, placed labels and street names, so it still shows and hides as little
+ * as it can. Positions and sizes are CSS pixels from the drawing's top left; `marks` holds every
+ * mark, labelled or not. The result lines up with `labels`.
  */
 export function placeLabels(
   labels: readonly LabelRequest[],
@@ -568,6 +626,28 @@ export function placeLabels(
     }
     return undefined;
   };
+  const leastCovering = ({ x, y, w, h }: LabelRequest) => {
+    let best = { dx: 0, dy: 0 };
+    let bestArea = Number.POSITIVE_INFINITY;
+    for (let ring = 0; ring <= LABEL_RINGS; ring++) {
+      for (const p of aroundMark(w, h, (ring * h) / 2)) {
+        const b = {
+          x: clampTo(x + p.dx, 0, Math.max(0, viewPx - w)),
+          y: clampTo(y + p.dy, 0, Math.max(0, viewPx - h)),
+          w,
+          h,
+        };
+        const area =
+          taken.reduce((sum, t) => sum + sharedArea(b, t), 0) +
+          streets.reduce((sum, t) => sum + sharedTurnedArea(b, t), 0);
+        if (area < bestArea) {
+          bestArea = area;
+          best = { dx: b.x - x, dy: b.y - y };
+        }
+      }
+    }
+    return best;
+  };
 
   const places: LabelPlace[] = labels.map(() => "hidden");
   const busiestFirst = labels
@@ -577,13 +657,7 @@ export function placeLabels(
     const label = labels[i];
     const always = label.count >= ALWAYS_SHOWN_COUNT;
     let place = firstFree(label, always ? LABEL_RINGS : SMALL_LABEL_RINGS);
-    if (place === undefined && always) {
-      const [first] = aroundMark(label.w, label.h, 0);
-      place = {
-        dx: clampTo(label.x + first.dx, 0, Math.max(0, viewPx - label.w)) - label.x,
-        dy: clampTo(label.y + first.dy, 0, Math.max(0, viewPx - label.h)) - label.y,
-      };
-    }
+    if (place === undefined && always) place = leastCovering(label);
     if (place === undefined) continue;
     places[i] = place;
     taken.push({ x: label.x + place.dx, y: label.y + place.dy, w: label.w, h: label.h });
