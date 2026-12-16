@@ -4,7 +4,8 @@ import { WorkOS } from "@workos-inc/node";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { internalAction, type ActionCtx } from "./_generated/server";
+import { action, internalAction, type ActionCtx } from "./_generated/server";
+import { rateLimiter } from "./limits";
 
 declare const process: { env: Record<string, string | undefined> };
 
@@ -122,7 +123,7 @@ type Reply = { status: number; body: { error: string } | { ok: true } };
 const failure = (status: number, error: string) => ({ status, body: { error } });
 const unavailable = failure(503, "clerk_unreachable");
 
-function permission(key: Awaited<ReturnType<typeof validate>>, operation: Operation) {
+function permission(key: { permissions: string[] } | null, operation: Operation) {
   if (!key) return failure(403, "clerk_key_revoked");
   const required = "story:" + operation;
   if (!key.permissions.includes(required)) return failure(403, "missing " + required);
@@ -167,5 +168,48 @@ export const route = internalAction({
     } catch {
       return unavailable;
     }
+  },
+});
+
+const demoAnswer = v.object({
+  status: v.number(),
+  body: v.object({ error: v.string() }),
+  validation: v.string(),
+});
+
+// A grant would reach the route's missing-story check. Never select a real
+// story or dispatch an audit for a demonstration.
+function describePublish(key: { permissions: string[] } | null) {
+  const denied = permission(key, "publish");
+  return {
+    ...(denied ?? failure(404, "story_not_found")),
+    validation: !key ? "invalid" : denied ? "valid, " + denied.body.error : "valid",
+  };
+}
+
+async function tryKey(value: string | undefined) {
+  if (process.env.SW_CLERK_MODE === "workos" && value) {
+    try {
+      return describePublish(await validate(client(), value));
+    } catch {
+      // Report only the route's response. Provider errors may contain secrets.
+    }
+  }
+  return { ...unavailable, validation: "unavailable" };
+}
+
+export const demoRefusal = action({
+  args: {},
+  returns: v.object({ revoked: demoAnswer, scoped: demoAnswer, testBackend: v.boolean() }),
+  handler: async (ctx) => {
+    await rateLimiter.limit(ctx, "clerkDemo", { throws: true });
+    const testBackend = process.env.SW_CLERK_MODE === "bypass";
+    const revoked = testBackend
+      ? describePublish(null)
+      : await tryKey(process.env.SW_CLERK_KEY_REVOKED);
+    const scoped = testBackend
+      ? describePublish({ permissions: ["story:scrub"] })
+      : await tryKey(process.env.SW_CLERK_KEY_SCOPED);
+    return { revoked, scoped, testBackend };
   },
 });

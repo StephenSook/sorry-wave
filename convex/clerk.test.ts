@@ -306,3 +306,47 @@ it("limits even missing credentials to 60 a minute across routes", async () => {
   vi.setSystemTime(Date.now() + 60001);
   expect((await post(s, "scrub", "")).status).toBe(401);
 });
+
+const refusals = {
+  revoked: { status: 403, body: { error: "clerk_key_revoked" }, validation: "invalid" },
+  scoped: {
+    status: 403,
+    body: { error: "missing story:publish" },
+    validation: "valid, missing story:publish",
+  },
+};
+it("checks revoked then scoped on demand without changing stories or audit rows", async () => {
+  vi.stubEnv("SW_CLERK_KEY_REVOKED", "test-revoked");
+  vi.stubEnv("SW_CLERK_KEY_SCOPED", "test-scoped");
+  const s = await save();
+  const before = await s.row();
+  validate.mockResolvedValueOnce({ apiKey: null }).mockResolvedValueOnce(valid(["story:scrub"]));
+  expect(await s.t.action(api.clerk.demoRefusal, {})).toEqual({ ...refusals, testBackend: false });
+  expect(validate.mock.calls).toEqual([[{ value: "test-revoked" }], [{ value: "test-scoped" }]]);
+  expect(await s.row()).toEqual(before);
+  expect(await s.events()).toEqual([]);
+  expect(send).not.toHaveBeenCalled();
+});
+it("reports real outages and unexpected grants without attempting a publish", async () => {
+  vi.stubEnv("SW_CLERK_KEY_REVOKED", "test-revoked");
+  vi.stubEnv("SW_CLERK_KEY_SCOPED", "test-scoped");
+  const s = await save();
+  validate.mockRejectedValueOnce(new Error("test 503"));
+  expect(await s.t.action(api.clerk.demoRefusal, {})).toMatchObject({
+    revoked: { status: 503, validation: "unavailable" },
+    scoped: { status: 404, validation: "valid" },
+  });
+  expect(send).not.toHaveBeenCalled();
+});
+it("labels the local test backend and limits the demo to ten per minute", async () => {
+  vi.stubEnv("SW_CLERK_MODE", "bypass");
+  const s = await save();
+  for (let i = 0; i < 10; i++)
+    expect(await s.t.action(api.clerk.demoRefusal, {})).toEqual({ ...refusals, testBackend: true });
+  await expect(s.t.action(api.clerk.demoRefusal, {})).rejects.toThrow();
+  vi.setSystemTime(Date.now() + 60001);
+  expect(await s.t.action(api.clerk.demoRefusal, {})).toEqual({ ...refusals, testBackend: true });
+  expect(validate).not.toHaveBeenCalled();
+  expect(send).not.toHaveBeenCalled();
+  expect(await s.events()).toEqual([]);
+});
