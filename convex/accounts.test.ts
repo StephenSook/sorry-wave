@@ -758,6 +758,34 @@ describe("accounts.add: what is stored", () => {
     expect(await accountRows(t)).toHaveLength(1);
   });
 
+  it("refuses an edit that changes case, punctuation, order or a letter, and takes a real removal", async () => {
+    const t = setup();
+    await seedChicago(t);
+    const roomId = await openRoom(t);
+    const scrubbed =
+      "My name is [name], [plate], call me at [phone]. At [time] a car on Roosevelt turning " +
+      "left onto Halsted almost hit me.";
+    const changed = {
+      case: "AT [time] a car on Roosevelt turning left onto Halsted almost hit me.",
+      punctuation: "At [time] a car on Roosevelt turning left onto Halsted almost hit me!",
+      order: "At [time] car a on Roosevelt turning left onto Halsted almost hit me.",
+      // U+0430, the Cyrillic small a, in place of the Latin "a".
+      lookalike: "At [time] \u0430 car on Roosevelt turning left onto Halsted almost hit me.",
+    };
+    for (const [what, words] of Object.entries(changed)) {
+      await claim(t, roomId, "roosevelt-w", "LEFT");
+      expect(await refusal(add(t, roomId, PII_TEXT, KEEP_WORDS, { words })), what).toBe(
+        "EDIT_NOT_A_REMOVAL",
+      );
+    }
+    expect(await accountRows(t)).toEqual([]);
+
+    const removed = scrubbed.replace("My name is [name], [plate], call me at [phone]. ", "");
+    await claim(t, roomId, "roosevelt-w", "LEFT");
+    await add(t, roomId, PII_TEXT, KEEP_WORDS, { words: removed });
+    expect((await accountRows(t))[0].wordsKept).toBe(removed);
+  });
+
   it("scrubs the person's edit again, so a word put back is still removed", async () => {
     const t = setup();
     await seedChicago(t);

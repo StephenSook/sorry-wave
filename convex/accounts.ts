@@ -39,15 +39,15 @@ const consent = v.object({
   trainingDisclosed: v.boolean(),
 });
 
-/** Whitespace-separated words, compared without case or the punctuation around them. */
+/**
+ * Whitespace-separated tokens, exactly as written: same case, same characters, punctuation
+ * kept. The person removes whole tokens, so any other difference is a change, not a removal.
+ */
 function wordsOf(text: string): string[] {
-  return text
-    .split(/\s+/u)
-    .map((w) => w.toLowerCase().replace(/^[^\p{L}\p{N}[]+|[^\p{L}\p{N}\]]+$/gu, ""))
-    .filter((w) => w !== "");
+  return text.split(/\s+/u).filter((w) => w !== "");
 }
 
-/** Whether `edit` is `from` with some words taken out and none added or changed. */
+/** Whether `edit` is `from` with some tokens taken out and none added, changed or moved. */
 function onlyRemoves(from: string, edit: string): boolean {
   const source = wordsOf(from);
   let at = 0;
