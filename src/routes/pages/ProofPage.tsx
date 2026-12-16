@@ -28,7 +28,16 @@ const STEP_LABELS: Record<TimingName, string> = {
 
 function Speed({ timings }: { timings: Timings }) {
   const order = Object.keys(STEP_LABELS) as TimingName[];
-  const rows = [...timings].sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name));
+  // Only steps with samples get a row; with none at all, one line says so.
+  const rows = timings
+    .flatMap((row) => (row.p50 === null ? [] : [{ ...row, p50: row.p50 }]))
+    .sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name));
+  if (!rows.length)
+    return (
+      <p data-live className="text-ink-dim">
+        No tellings measured yet.
+      </p>
+    );
   return (
     // data-live: measured in visitors' browsers as they use the page, so no number here is a
     // documented fact; the proof spec leaves this list out of its facts check.
@@ -39,19 +48,13 @@ function Speed({ timings }: { timings: Timings }) {
           className="flex flex-wrap items-baseline gap-x-3 border-t border-line pt-2"
         >
           <span className="text-ink">{STEP_LABELS[row.name]}</span>
-          {row.p50 === null ? (
-            <span className="text-ink-dim">No samples yet</span>
-          ) : (
-            <>
-              <strong className="font-display text-accent tabular-nums">
-                {Math.round(row.p50)} ms
-              </strong>
-              {/* One sample is one try, not a median. */}
-              <span className="text-ink-dim tabular-nums">
-                {row.n === 1 ? "from 1 try" : `median of ${row.n}`}
-              </span>
-            </>
-          )}
+          <strong className="font-display text-accent tabular-nums">
+            {Math.round(row.p50)} ms
+          </strong>
+          {/* One sample is one try, not a median. */}
+          <span className="text-ink-dim tabular-nums">
+            {row.n === 1 ? "from 1 try" : `median of ${row.n}`}
+          </span>
         </li>
       ))}
     </ul>

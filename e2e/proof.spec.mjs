@@ -14,9 +14,10 @@ test("the browser shows only documented numbers on the proof page", async ({ pag
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { level: 1, name: "Proof" })).toBeVisible();
   // The heading shows while the page still says "Checking snapshots...", with no numbers to
-  // check. Wait for the records and the Speed list to load.
+  // check. Wait for the records and for Speed to load: its list, or the line saying no
+  // telling has been measured yet.
   await expect(main.getByTestId("proof-nyc-atlantic-flatbush")).toBeVisible();
-  await expect(main.getByRole("list", { name: "Speed" })).toBeVisible();
+  await expect(main.locator("section:has(#proof-speed) [data-live]")).toBeVisible();
   // Live readings (the Speed list) and test-data corners are hidden before the text is read.
   const scanned = await main.evaluate((root, digests) => {
     for (const el of root.querySelectorAll("[data-live]")) el.style.display = "none";
