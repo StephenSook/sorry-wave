@@ -92,6 +92,15 @@ const positiveCases: [RemovedKind, string, string, string][] = [
   ["time", "at seven-ish", "at [time]", "seven-ish"],
   ["time", "half past seven", "[time]", "half past seven"],
   ["time", "a quarter to eight", "a [time]", "quarter to eight"],
+  ["time", "at quarter past seven", "at [time]", "quarter past seven"],
+  // Minutes past or to an hour, and "zero" said for "oh".
+  ["time", "It happened at twenty past seven.", "It happened at [time].", "twenty past seven"],
+  ["time", "It happened at seven zero five.", "It happened at [time].", "seven zero five"],
+  ["time", "at five past six", "at [time]", "five past six"],
+  ["time", "at 10 past 7", "at [time]", "10 past 7"],
+  ["time", "about ten after six in the morning", "about [time] in the morning", "ten after six"],
+  ["time", "around twenty-five to nine", "around [time]", "twenty-five to nine"],
+  ["time", "at ten to seven I was walking", "at [time] I was walking", "ten to seven"],
 
   ["name", "my name is Maria Lopez", "my name is [name]", "Maria Lopez"],
   ["name", "I'm Dev", "I'm [name]", "Dev"],
@@ -186,6 +195,12 @@ const negativeCases: [RemovedKind, string][] = [
   ["time", "two thirty-year-olds"],
   ["time", "I saw seven yesterday"],
   ["time", "Route 1 at night"],
+  // Counts that look like "ten to seven".
+  ["time", "two to three cars ran the light"],
+  ["time", "there were two to three, maybe more"],
+  ["time", "like five to six cars were there"],
+  ["time", "it was one to two blocks away"],
+  ["time", "I drove past seven cars"],
   ["time", "25:99"],
   ["time", "December"],
   ["name", "I'm walking"],
@@ -430,6 +445,21 @@ describe("scrub", () => {
       kept: "my name is [name] Barrett Lakes",
       removed: [["name", "Maria Lopez"]],
     });
+  });
+
+  it("removes spoken times said as minutes past an hour or with zero for oh", () => {
+    expect(removedText("It happened at twenty past seven.")).toEqual({
+      kept: "It happened at [time].",
+      removed: [["time", "twenty past seven"]],
+    });
+    expect(removedText("It happened at seven zero five.")).toEqual({
+      kept: "It happened at [time].",
+      removed: [["time", "seven zero five"]],
+    });
+    // A label left by the first pass does not end the clause in the second.
+    const once = scrub("around twenty-five to nine 8am");
+    expect(once.kept).toBe("around twenty-five to nine [time]");
+    expect(scrub(once.kept).removed).toEqual([]);
   });
 
   it("removes seven digits run together as a phone, or as a plate after a plate cue", () => {

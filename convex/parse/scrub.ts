@@ -147,12 +147,18 @@ const plateFillers = new Set(
 const HOUR = String.raw`(?:(?<!\b(?:no|every|some|any|the|this|that|which|each|another)\s+)one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)`;
 const HOUR_OR_DIGITS = String.raw`(?:${HOUR}|1[0-2]|0?[1-9])`;
 const UNIT = String.raw`(?:one|two|three|four|five|six|seven|eight|nine)`;
-const MINUTES = String.raw`(?:oh[\s-]+${UNIT}|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|(?:twenty|thirty|forty|fifty)(?:[\s-]+${UNIT})?)`;
+const MINUTES = String.raw`(?:(?:oh|zero)[\s-]+${UNIT}|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|(?:twenty|thirty|forty|fifty)(?:[\s-]+${UNIT})?)`;
+// Minutes said before "past" or "to": "five", "twenty-five", "10".
+const CLOCK_MINUTES = String.raw`(?:(?:twenty|thirty|forty|fifty)(?:[\s-]+${UNIT})?|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|${UNIT}|[1-5]\d|[1-9])`;
 const MERIDIEM = String.raw`[ap]\.?m\b`;
 const BEFORE = String.raw`(?<![\p{L}\p{N}_'’-])`;
 const AFTER = String.raw`(?![\p{L}\p{N}_]|[-'’]\p{L})`;
 const PART_OF_DAY = String.raw`(?:in\s+the\s+(?:morning|afternoon|evening)|at\s+night|tonight|this\s+(?:morning|afternoon|evening)|last\s+night|(?:yesterday|today)\s+(?:morning|afternoon|evening))`;
 const TIME_LEAD = String.raw`(?<=\b(?:at|around|about|by|until|till|before|after|like|was|is|it's|maybe|probably|nearly|almost|past)\s+)`;
+// What may follow "ten to seven" for it to be a time and not a count ("five to six cars"):
+// punctuation, the end, am or pm, a part of day, or a word that starts the next clause. A
+// removal label ("[time]") is not punctuation here, so scrubbing kept text again finds nothing.
+const CLOCK_END = String.raw`(?=\s*(?:[^\p{L}\p{N}\s[]|$)|\s+(?:${MERIDIEM}|o['’]?\s?clock|${PART_OF_DAY}|(?:and|when|while|i|we|he|she|they|this|so|but|or|then|yesterday|today|tonight)(?![\p{L}\p{N}_])))`;
 
 // Spoken times. A part of day only marks the number before it as a time; it stays.
 const spokenTimes: readonly RegExp[] = [
@@ -161,6 +167,14 @@ const spokenTimes: readonly RegExp[] = [
   new RegExp(`${BEFORE}${HOUR}\\s*${MERIDIEM}`, "giu"),
   new RegExp(
     `${BEFORE}(?:half|quarter)\\s+(?:past|to|after|till|til)\\s+${HOUR_OR_DIGITS}${AFTER}`,
+    "giu",
+  ),
+  // "twenty past seven", "10 after 7".
+  new RegExp(`${BEFORE}${CLOCK_MINUTES}\\s+(?:past|after)\\s+${HOUR_OR_DIGITS}${AFTER}`, "giu"),
+  // "at ten to seven": "two to three cars" is a count, so this needs a lead word before it and
+  // a clause end after it.
+  new RegExp(
+    `${BEFORE}${TIME_LEAD}${CLOCK_MINUTES}\\s+(?:to|till|til|before)\\s+${HOUR_OR_DIGITS}${AFTER}${CLOCK_END}`,
     "giu",
   ),
   new RegExp(`${BEFORE}${HOUR_OR_DIGITS}-?ish${AFTER}`, "giu"),
