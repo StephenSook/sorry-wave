@@ -8,7 +8,7 @@ import { components } from "./_generated/api";
 declare const process: { env: Record<string, string | undefined> };
 
 /**
- * The most accounts one pile (public, or judge) takes in a day, site-wide: the plan's daily
+ * The most accounts one pile (public, or judge) counts in a day, site-wide: the plan's daily
  * account cap. Real use is a handful of people a day at any one corner.
  */
 export const ACCOUNT_DAILY_PER_PILE = 200;
@@ -29,20 +29,27 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
   // public traffic cannot use up the judge door's bucket. Each room is a row and a
   // scheduled expiry. Convex mutations see no client IP, so there is no IP limit.
   roomOpenGlobal: { kind: "fixed window", rate: 60, period: MINUTE },
-  // Account adds, checked in this order. A corner's public count is self-reported by
-  // anonymous visitors and only rate-limited here, not verified: these caps bound how fast
-  // one person can inflate it, they do not prove any account is real. Convex mutations see
-  // no client IP, so there is no IP limit.
-  // 1. One device may save up to 5 accounts in 10 minutes; the 6th is refused. The key is
-  //    the device key hash, which the client chooses, so this stops runaway loops only.
+  // Account adds, checked in this order. A corner's count is self-reported by anonymous
+  // visitors and only rate-limited here, not verified: these caps bound how fast one person
+  // can inflate it, they do not prove any account is real. Convex mutations see no client
+  // IP, so there is no IP limit.
+  // 1. One device may save up to 5 accounts in 10 minutes; the 6th is refused (SLOW_DOWN).
+  //    The key is the device key hash, which the client chooses, so this stops runaway loops
+  //    only.
   accountAddPerDevice: { kind: "fixed window", rate: 5, period: 10 * MINUTE },
-  // 2. One corner takes 3 accounts a minute per pile, whatever the device keys: real people
+  // 2 and 3 are shared by everyone in a pile, so they never refuse: one person rotating keys
+  // could fill them and lock out every real person. Over either cap the account is still
+  // saved and its arrow still lands, but it is held (status "held"): never published, never
+  // in the count, never in accounts.matches. Only an account that counts takes a place.
+  // 2. One corner counts 3 accounts a minute per pile, whatever the device keys: real people
   //    reach one street corner a few times a day, so this only bites a flood, and it caps
   //    how fast rotated keys can raise that corner's count. Keyed "<pile>:<corner slug>".
   accountAddPerCorner: { kind: "fixed window", rate: 3, period: MINUTE },
-  // 3. The site takes ACCOUNT_DAILY_PER_PILE accounts a day per pile, the backstop for a
-  //    flood spread over many corners. Keyed on the pile, so a public flood never uses up
-  //    the judge rooms' bucket.
+  // 3. The site counts ACCOUNT_DAILY_PER_PILE accounts a day per pile, the backstop for a
+  //    flood spread over many corners. Keyed on the pile, so public-room traffic never fills
+  //    the judge pile's caps. Anyone can open a judge room (no login), so this does not keep
+  //    anonymous callers out of the judge pile; holding, not refusing, is what keeps a flood
+  //    of judge rooms from refusing a judge.
   accountDaily: { kind: "fixed window", rate: ACCOUNT_DAILY_PER_PILE, period: DAY },
 });
 

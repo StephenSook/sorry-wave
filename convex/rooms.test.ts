@@ -477,6 +477,7 @@ describe("rooms.watchdog", () => {
             matchCount: 1,
             stamp: "MATCH",
             basis: "records",
+            held: false,
           },
         },
       });

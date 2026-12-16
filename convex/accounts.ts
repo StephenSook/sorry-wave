@@ -95,6 +95,20 @@ async function matchesOnFile(
   return count;
 }
 
+/**
+ * Takes one place in this pile's per-corner and daily caps when both have room, and reports
+ * whether it did. When either is full it takes nothing, so a held account uses up no place.
+ */
+async function takeSharedCaps(ctx: MutationCtx, pileName: string, slug: string): Promise<boolean> {
+  const here = { key: `${pileName}:${slug}` };
+  const site = { key: pileName };
+  if (!(await rateLimiter.check(ctx, "accountAddPerCorner", here)).ok) return false;
+  if (!(await rateLimiter.check(ctx, "accountDaily", site)).ok) return false;
+  await rateLimiter.limit(ctx, "accountAddPerCorner", { ...here, throws: true });
+  await rateLimiter.limit(ctx, "accountDaily", { ...site, throws: true });
+  return true;
+}
+
 export const add = mutation({
   args: {
     roomId: v.id("rooms"),
@@ -113,6 +127,8 @@ export const add = mutation({
     matchCount: v.number(),
     stamp,
     basis: matchBasis,
+    /** True when it was saved but is not counted yet, because a shared flood cap was full. */
+    held: v.boolean(),
   }),
   handler: async (ctx, args) => {
     const room = await writableRoom(ctx, args.roomId, args.keyHash);
@@ -123,21 +139,14 @@ export const add = mutation({
     ) {
       refuse("BAD_INPUT");
     }
-    // Flood limits, in order: this device, this corner, the site (see limits.ts). A refusal
-    // rolls the whole mutation back, so an earlier bucket keeps nothing from a refused add.
+    // This device's own limit refuses (see limits.ts). The shared caps never refuse: over
+    // them an account is held instead (step 4 below).
     const pileName = room.kind === "judge" ? "judge" : "public";
     const mine = await rateLimiter.limit(ctx, "accountAddPerDevice", { key: args.keyHash });
     if (!mine.ok) refuse("SLOW_DOWN", { retryAfterMs: Math.ceil(mine.retryAfter) });
 
     const corner = await ctx.db.get("corners", room.cornerId);
     if (corner === null) refuse("NO_CORNER");
-    const here = await rateLimiter.limit(ctx, "accountAddPerCorner", {
-      key: `${pileName}:${corner.slug}`,
-    });
-    if (!here.ok) refuse("CORNER_BUSY", { retryAfterMs: Math.ceil(here.retryAfter) });
-    const site = await rateLimiter.limit(ctx, "accountDaily", { key: pileName });
-    if (!site.ok) refuse("BUSY", { retryAfterMs: Math.ceil(site.retryAfter) });
-
     const lexicon = cornerLexicon(corner.slug);
     if (lexicon === undefined) refuse("NO_CORNER");
 
@@ -196,6 +205,15 @@ export const add = mutation({
     }
     const result: "MATCH" | "FIRST_HERE" = matchCount > 0 ? "MATCH" : "FIRST_HERE";
 
+    // 4. Whether it counts. An account for the public corner is published only while this
+    // corner and the site have room in this pile's shared caps; otherwise it is held.
+    const status: "published" | "held" | "scrubbed" = !args.consent.publicCorner
+      ? "scrubbed"
+      : (await takeSharedCaps(ctx, pileName, corner.slug))
+        ? "published"
+        : "held";
+    const held = status === "held";
+
     const now = Date.now();
     const accountId = await ctx.db.insert("accounts", {
       cornerId: corner._id,
@@ -208,7 +226,7 @@ export const add = mutation({
       movementKey,
       monthBucket: monthBucket(now),
       engine: args.engine,
-      status: args.consent.publicCorner ? "published" : "scrubbed",
+      status,
       ...(wordsKept === undefined ? {} : { wordsKept }),
       parseVersion: PARSE_VERSION,
       kernelHash,
@@ -223,10 +241,10 @@ export const add = mutation({
         progress: 1,
         engine: args.engine,
         updatedAt: now,
-        landed: { accountId, matchCount, stamp: result, basis },
+        landed: { accountId, matchCount, stamp: result, basis, held },
       },
     });
-    return { accountId, fromLeg: move.fromLeg, movement, matchCount, stamp: result, basis };
+    return { accountId, fromLeg: move.fromLeg, movement, matchCount, stamp: result, basis, held };
   },
 });
 

@@ -83,7 +83,9 @@ test("both tabs on one room see the land and the count rise in one update", asyn
       text: TEXT,
       engine: "typed",
       consent: { publicCorner: true, storeWords: false, trainingDisclosed: true },
-    })) as { accountId: string; matchCount: number; stamp: string };
+    })) as { accountId: string; matchCount: number; stamp: string; held: boolean };
+    // Counted, not held: held would mean this backend's shared caps were already full.
+    expect(added.held).toBe(false);
 
     for (const page of [ownerPage, secondPage]) {
       await expect
@@ -97,6 +99,7 @@ test("both tabs on one room see the land and the count rise in one update", asyn
         accountId: added.accountId,
         matchCount: added.matchCount,
         stamp: added.stamp,
+        held: false,
       });
       expect(seen[first]?.neighboursPublic).toBe(before + 1);
       expect(seen.slice(0, first).every((u) => u?.neighboursPublic === before)).toBe(true);

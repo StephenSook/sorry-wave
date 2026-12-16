@@ -58,6 +58,8 @@ export const accountStatus = v.union(
   v.literal("scrubbed"),
   v.literal("published"),
   v.literal("removed"),
+  /** Saved over a shared flood cap (see convex/limits.ts): never published, never counted. */
+  v.literal("held"),
 );
 
 export const cornerFields = {
@@ -140,7 +142,14 @@ export const roomLive = v.object({
   updatedAt: v.number(),
   /** Set by accounts.add when an account lands, for every screen on the room. Words are "". */
   landed: v.optional(
-    v.object({ accountId: v.id("accounts"), matchCount: v.number(), stamp, basis: matchBasis }),
+    v.object({
+      accountId: v.id("accounts"),
+      matchCount: v.number(),
+      stamp,
+      basis: matchBasis,
+      /** Saved but not counted yet: a shared flood cap was full (see convex/limits.ts). */
+      held: v.boolean(),
+    }),
   ),
   /** Set by rooms.watchdog when a voice session closed with no final turn. Words are "". */
   ended: v.optional(v.literal("NO_FINAL_TURN")),

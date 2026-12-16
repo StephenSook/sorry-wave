@@ -305,74 +305,156 @@ describe("accounts.add: rooms and piles", () => {
 });
 
 describe("accounts.add: flood limits", () => {
-  /** One TEST DATA account from a new device key in a new public room at the corner. */
+  /** One TEST DATA account from a new device key in a new room at the corner. */
   async function addAs(
     t: T,
     keyHash: string,
     slug: string = CHI,
     kind: "public" | "judge" = "public",
+    consent: typeof PUBLIC = PUBLIC,
   ) {
     const roomId = await openRoom(t, kind, keyHash, slug);
     if (slug === CHI) await claim(t, roomId, "roosevelt-w", "LEFT", keyHash);
-    return add(t, roomId, slug === CHI ? LEFT_TEXT : GA_TEXT, PUBLIC, { keyHash });
+    return add(t, roomId, slug === CHI ? LEFT_TEXT : GA_TEXT, consent, { keyHash });
   }
 
-  /** Uses up what is left of the site's daily public bucket, as a long flood would. */
-  async function useUpPublicDaily(t: T, alreadyAdded: number) {
+  /** Uses up what is left of the site's daily bucket for a pile, as a long flood would. */
+  async function useUpDaily(t: T, pile: "public" | "judge", alreadyCounted: number) {
     await t.run(async (ctx) => {
       const used = await limits.limit(ctx, "accountDaily", {
-        key: "public",
-        count: ACCOUNT_DAILY_PER_PILE - alreadyAdded,
+        key: pile,
+        count: ACCOUNT_DAILY_PER_PILE - alreadyCounted,
       });
       if (!used.ok) throw new Error("test setup: the daily bucket was already in use");
     });
   }
 
-  it("one person rotating device keys hits the corner's cap, and a second corner still accepts", async () => {
+  async function statusOf(t: T, accountId: Id<"accounts">) {
+    return (await t.run(async (ctx) => await ctx.db.get("accounts", accountId)))?.status;
+  }
+
+  async function matchIds(t: T, pile: "public" | "judge" = "public") {
+    const rows = await t.query(api.accounts.matches, {
+      cornerSlug: CHI,
+      fromLeg: "roosevelt-w",
+      movement: "LEFT",
+      pile,
+    });
+    return (rows ?? []).map((r) => r.accountId);
+  }
+
+  it("after the corner's cap fills, a new device's add still lands, held, and the count does not rise", async () => {
     const t = setup();
     await seedChicago(t);
     await seedGeorgia(t);
-    for (let i = 0; i < 3; i++) await addAs(t, device(i));
-    const fourth = await refusalData(addAs(t, device(3)));
-    expect(fourth.code).toBe("CORNER_BUSY");
-    expect(fourth.retryAfterMs).toBeGreaterThan(0);
+    const onFile = (await t.query(api.corners.live, { slug: CHI }))?.byMovement["roosevelt-w:LEFT"];
+    for (let i = 0; i < 3; i++) expect((await addAs(t, device(i))).held).toBe(false);
     expect(await neighboursPublic(t)).toBe(3);
 
-    expect(await addAs(t, device(4), GA)).toMatchObject({ basis: "neighbours" });
+    const fourth = await addAs(t, device(3));
+    // The person still gets their result: the arrow lands and the count of records is real.
+    expect(fourth).toMatchObject({
+      fromLeg: "roosevelt-w",
+      movement: "LEFT",
+      matchCount: onFile,
+      stamp: "MATCH",
+      basis: "records",
+      held: true,
+    });
+    expect(await statusOf(t, fourth.accountId)).toBe("held");
+    expect(await neighboursPublic(t)).toBe(3);
+    const roomOf = (await t.run(async (ctx) => await ctx.db.get("accounts", fourth.accountId)))
+      ?.roomId;
+    const live = (await t.query(api.corners.live, { slug: CHI, roomId: roomOf }))?.room?.live;
+    expect(live?.landed).toMatchObject({ accountId: fourth.accountId, held: true });
+
+    // Another corner has its own cap, and a minute later this corner counts again.
+    expect(await addAs(t, device(4), GA)).toMatchObject({ basis: "neighbours", held: false });
     expect(await neighboursPublic(t, GA)).toBe(1);
     vi.setSystemTime(NOW + 61_000);
-    await addAs(t, device(5));
+    expect((await addAs(t, device(5))).held).toBe(false);
     expect(await neighboursPublic(t)).toBe(4);
   });
 
-  it("refuses public accounts site-wide once the daily bucket is used up, and the corner is named first", async () => {
+  it("a held account never appears in matches, and its words follow the same privacy rules", async () => {
+    const t = setup();
+    await seedChicago(t);
+    const counted = [];
+    for (let i = 0; i < 3; i++) counted.push((await addAs(t, device(i))).accountId);
+    const roomId = await openRoom(t, "public", device(3));
+    await claim(t, roomId, "roosevelt-w", "LEFT", device(3));
+    const held = await add(t, roomId, PII_TEXT, KEEP_WORDS, { keyHash: device(3) });
+    expect(held.held).toBe(true);
+    const ids = await matchIds(t);
+    expect(ids).toHaveLength(3);
+    expect(new Set(ids)).toEqual(new Set(counted));
+    expect(ids).not.toContain(held.accountId);
+    // Scrubbed before it was stored, month only, exactly as a counted account.
+    const stored = JSON.stringify(await everyRow(t));
+    for (const piece of PII) expect(stored).not.toContain(piece);
+    const row = (await accountRows(t)).find((a) => a._id === held.accountId);
+    expect(row?.wordsKept).toBe(
+      "My name is [name], [plate], call me at [phone]. At [time] a car on Roosevelt turning " +
+        "left onto Halsted almost hit me.",
+    );
+    expect(row?.monthBucket).toBe("2026-12");
+  });
+
+  it("once the site's daily public bucket is used up, public accounts are held, not refused", async () => {
     const t = setup();
     await seedChicago(t);
     await seedGeorgia(t);
-    for (let i = 0; i < 3; i++) await addAs(t, device(i));
-    await useUpPublicDaily(t, 3);
-    // Chicago is over its own cap too: the corner's refusal comes before the site's.
-    expect(await refusal(addAs(t, device(3)))).toBe("CORNER_BUSY");
-    // Georgia is under its cap, so only the site's bucket refuses it.
-    const site = await refusalData(addAs(t, device(4), GA));
-    expect(site.code).toBe("BUSY");
-    expect(site.retryAfterMs).toBeGreaterThan(0);
-    expect(await neighboursPublic(t, GA)).toBe(0);
+    await addAs(t, device(0), GA);
+    await useUpDaily(t, "public", 1);
+    const late = await addAs(t, device(1), GA);
+    expect(late).toMatchObject({ basis: "neighbours", matchCount: 1, stamp: "MATCH", held: true });
+    expect(await statusOf(t, late.accountId)).toBe("held");
+    expect(await neighboursPublic(t, GA)).toBe(1);
+    // The held account is not a neighbour either: the next one still matches 1, not 2.
+    expect(await addAs(t, device(2), GA)).toMatchObject({ matchCount: 1, held: true });
   });
 
-  it("a judge room still accepts once the public corner and daily buckets are used up", async () => {
+  it("a judge room still counts in its own pile once the public buckets are used up", async () => {
     const t = setup();
     await seedChicago(t);
     for (let i = 0; i < 3; i++) await addAs(t, device(i));
-    await useUpPublicDaily(t, 3);
-    expect(await refusal(addAs(t, device(3)))).toBe("CORNER_BUSY");
+    await useUpDaily(t, "public", 3);
+    expect((await addAs(t, device(3))).held).toBe(true);
     const judged = await addAs(t, device(4), CHI, "judge");
-    expect(judged).toMatchObject({ fromLeg: "roosevelt-w", movement: "LEFT" });
-    expect((await accountRows(t)).filter((a) => a.pile === "judge")).toHaveLength(1);
+    expect(judged).toMatchObject({ fromLeg: "roosevelt-w", movement: "LEFT", held: false });
+    expect(await statusOf(t, judged.accountId)).toBe("published");
+    expect(await matchIds(t, "judge")).toEqual([judged.accountId]);
     expect(await neighboursPublic(t)).toBe(3);
   });
 
-  it("a device over its own limit is told so first, even when its corner is full", async () => {
+  it("a flood of judge rooms cannot refuse a judge: over the judge caps the account is held", async () => {
+    const t = setup();
+    await seedChicago(t);
+    for (let i = 0; i < 3; i++) await addAs(t, device(i), CHI, "judge");
+    const overCorner = await addAs(t, device(3), CHI, "judge");
+    expect(overCorner.held).toBe(true);
+    expect(await statusOf(t, overCorner.accountId)).toBe("held");
+    vi.setSystemTime(NOW + 61_000);
+    await useUpDaily(t, "judge", 3);
+    const overDay = await addAs(t, device(4), CHI, "judge");
+    expect(overDay).toMatchObject({ fromLeg: "roosevelt-w", movement: "LEFT", held: true });
+    expect(await matchIds(t, "judge")).toHaveLength(3);
+    expect(await neighboursPublic(t)).toBe(0);
+  });
+
+  it("an account kept off the public corner uses none of the shared buckets and is not held", async () => {
+    const t = setup();
+    await seedChicago(t);
+    for (let i = 0; i < 3; i++) {
+      const kept = await addAs(t, device(i), CHI, "public", PRIVATE);
+      expect(kept.held).toBe(false);
+      expect(await statusOf(t, kept.accountId)).toBe("scrubbed");
+    }
+    expect((await addAs(t, device(3))).held).toBe(false);
+    expect(await neighboursPublic(t)).toBe(1);
+  });
+
+  it("a device over its own limit is still refused, even when its corner is full", async () => {
     const t = setup();
     await seedChicago(t);
     const roomId = await openRoom(t);
@@ -384,8 +466,10 @@ describe("accounts.add: flood limits", () => {
     vi.setSystemTime(NOW + 5 * 61_000);
     for (let i = 0; i < 3; i++) await addAs(t, device(i));
     await claim(t, roomId, "roosevelt-w", "LEFT");
+    const before = (await accountRows(t)).length;
     expect(await refusal(add(t, roomId, LEFT_TEXT))).toBe("SLOW_DOWN");
-    expect(await refusal(addAs(t, device(3)))).toBe("CORNER_BUSY");
+    expect(await accountRows(t)).toHaveLength(before);
+    expect((await addAs(t, device(3))).held).toBe(true);
   });
 });
 

@@ -13,7 +13,13 @@ export interface LiveUpdate {
   neighboursPublic: number;
   room?: {
     live: {
-      landed?: { accountId: string; matchCount: number; stamp: string; basis: string };
+      landed?: {
+        accountId: string;
+        matchCount: number;
+        stamp: string;
+        basis: string;
+        held: boolean;
+      };
     } | null;
   } | null;
 }
