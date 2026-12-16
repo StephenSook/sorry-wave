@@ -22,7 +22,12 @@
     "e2e:install": "playwright install chromium",
     "e2e:live": "playwright test -c playwright.live.config.ts",
     "sentry:sourcemaps": "bash scripts/sentry-sourcemaps.sh",
-    "deploy": "bash scripts/deploy.sh"
+    "deploy": "bash scripts/deploy.sh",
+    "check:public": "bash scripts/check-public.sh",
+    "check:text": "node scripts/check-text.mjs",
+    "check:claims": "node scripts/check-claims.mjs",
+    "check:bundle": "node scripts/check-bundle.mjs",
+    "check:banned": "bash scripts/check-banned.sh"
   },
   "dependencies": {
     "@convex-dev/static-hosting": "0.2.2",

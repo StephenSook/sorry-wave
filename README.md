@@ -54,8 +54,19 @@ npm run e2e           # Playwright smoke test against the local Convex backend
 `npm run e2e` reuses a backend and dev server that are already running. If none are running,
 Playwright starts both itself.
 
-CI runs all of the above on every push, plus a gitleaks secret scan and a check that no commit
-carries an AI co-author line.
+CI runs all of the above on every push, plus a gitleaks secret scan, a check that no commit
+carries an AI co-author line, and five guards that each prove they can fail before they run:
+
+```sh
+npm run check:public   # nothing private, no real env file, no credential-shaped string
+npm run check:text     # no em or en dashes in user-facing text and docs
+npm run check:claims   # every claimed partner and env name is used by shipped code
+npm run check:banned   # call paths this project has ruled out
+npm run check:bundle   # after a build: core JS at most 185 KB gzip, no 3D code in it
+```
+
+A separate workflow (`.github/workflows/live.yml`) runs the smoke suite against the deployed site
+every day and on demand.
 
 ## Architecture
 
@@ -77,7 +88,17 @@ What exists today:
 ## Partners used
 
 Wired today: Convex (backend and hosting), Sentry (errors, releases, source maps, uptime), Entire
-(session checkpoints).
+(session checkpoints). `scripts/check-claims.mjs` fails CI when a listed partner has no call in the
+shipped code.
+
+Considered and not used:
+
+- Supermemory: stories are structured rows that Convex already holds, and matching is by leg and
+  movement, not by meaning.
+- Daytona: the app runs no untrusted code.
+- Treg: every data source is free and needs no key.
+- Instabox: no job in the product.
+- Hedra: nothing in the product is generated media.
 
 ## License
 

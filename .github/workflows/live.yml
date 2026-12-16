@@ -1,0 +1,33 @@
+name: Live
+
+# Smoke suite against the deployed site. Needs no secrets. Runs daily and on
+# demand after each deploy (`gh workflow run live.yml`).
+on:
+  schedule:
+    - cron: "17 13 * * *"
+  workflow_dispatch:
+    inputs:
+      live_url:
+        description: Deployed site to test
+        required: false
+        default: https://moonlit-salmon-276.convex.site
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    name: Live smoke (deployed site)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Run the live suite
+        env:
+          LIVE_URL: ${{ inputs.live_url || 'https://moonlit-salmon-276.convex.site' }}
+        run: npm run e2e:live

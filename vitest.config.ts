@@ -4,6 +4,8 @@ import react from "@vitejs/plugin-react";
 export default defineConfig({
   plugins: [react()],
   test: {
+    // A run that finds no tests fails instead of passing.
+    passWithNoTests: false,
     projects: [
       {
         test: {

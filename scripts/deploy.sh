@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Production deploy: push the Convex backend, build the site with the Sentry
-# release set to the commit SHA, upload source maps to Sentry (then delete them
-# from dist/), and upload dist/ to Convex static hosting.
+# release set to the commit SHA, create and finalize that release, upload source
+# maps to Sentry (then delete them from dist/), upload dist/ to Convex static
+# hosting, mark the release as deployed to production, and run the live smoke
+# suite against the deployed site.
 #
 # Reads CONVEX_DEPLOY_KEY (production deploy key) and SENTRY_AUTH_TOKEN from the
 # environment. Never write either into a file in this repo.
@@ -24,8 +26,16 @@ export SENTRY_PROJECT="${SENTRY_PROJECT:-sorry-wave}"
 # Builds with the production VITE_CONVEX_URL, then pushes functions and schema.
 npx convex deploy --cmd "npm run build" --cmd-url-env-var-name VITE_CONVEX_URL
 
+# The release exists and is finalized before its source maps are uploaded.
+npx sentry release create "$SENTRY_ORG/$release" --project "$SENTRY_PROJECT" --finalize
 bash scripts/sentry-sourcemaps.sh dist
 
 npx @convex-dev/static-hosting deploy --skip-build --skip-convex
 
-echo "Deployed release $release."
+# Marks the release as deployed to production, so Sentry ties new issues to it.
+npx sentry release deploy "$SENTRY_ORG/$release" production
+
+# A deploy is done only when the deployed site passes the smoke suite.
+LIVE_URL="${LIVE_URL:-https://moonlit-salmon-276.convex.site}" npm run e2e:live
+
+echo "Deployed release $release; live smoke suite passed."

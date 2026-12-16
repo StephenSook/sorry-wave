@@ -50,6 +50,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      - run: node scripts/check-bundle.mjs --selftest
+      - run: node scripts/check-bundle.mjs
 
   e2e:
     # Playwright starts an anonymous local Convex backend (no account, no cloud
@@ -132,3 +134,41 @@ jobs:
       - uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  public:
+    name: Pre-publish guard
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash scripts/check-public.sh --selftest
+      - run: bash scripts/check-public.sh
+
+  text:
+    name: No em or en dashes
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - run: node scripts/check-text.mjs --selftest
+      - run: node scripts/check-text.mjs
+
+  claims:
+    name: Claims match shipped code
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - run: node scripts/check-claims.mjs --selftest
+      - run: node scripts/check-claims.mjs
+
+  banned:
+    name: Banned call paths
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash scripts/check-banned.sh --selftest
+      - run: bash scripts/check-banned.sh
