@@ -4,17 +4,19 @@ A person can tell a story without signing in. Saving it and publishing it are se
 
 ## AssemblyAI streaming
 
-1. The browser asks for a mono microphone and opens it before requesting a token
+1. Before the microphone starts, a line under the talk button says the voice goes to
+   AssemblyAI and links to /about#words (`src/components/TalkControl.tsx`).
+2. The browser asks for a mono microphone and opens it before requesting a token
    (`src/speech/stream.ts:155-160,483-516`).
-2. The token action accepts a device key hash. It sends the service key, access
+3. The token action accepts a device key hash. It sends the service key, access
    limits and session settings to the token endpoint. The request body omits
    the device hash, recording and transcript. The caller gets a short-lived token
    (`convex/speech.ts:12-16,107-145,153-164`).
-3. The browser gives the streaming client that token, a model and a list of
+4. The browser gives the streaming client that token, a model and a list of
    prompt words. It sends 16 kHz mono audio, including up to three seconds
    buffered during connection, directly to the speech service
    (`src/speech/stream.ts:17-24,145-151,359,426,521-527,562-579`).
-4. Recognized words travel back to the browser. The reducer holds partial and
+5. Recognized words travel back to the browser. The reducer holds partial and
    final turns in memory (`src/speech/stream.ts:539-541`,
    `src/speech/turns.ts:111-123,158-162`). This path does not send the returned
    transcript back as a second upload.

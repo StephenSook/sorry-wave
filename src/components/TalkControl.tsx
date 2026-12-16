@@ -10,6 +10,8 @@ import {
   type Ref,
 } from "react";
 import type { CornerLexicon } from "../../convex/parse/lexicon";
+import { Link } from "../routes/Link";
+import { paths } from "../routes/match";
 import type { MintResult } from "../../convex/speech";
 import type { Segment } from "../corner/arrow";
 import { listenForSpeech } from "../sound/signals";
@@ -184,6 +186,14 @@ export function TalkControl({
         )}
         {actions}
       </div>
+      {!state.voiceOff && !listening && (
+        <p className="text-micro text-ink-dim">
+          Your voice goes to AssemblyAI to become words.{" "}
+          <Link to={paths.words()} className="underline underline-offset-4 hover:text-ink">
+            Where it goes
+          </Link>
+        </p>
+      )}
 
       {state.typed !== "closed" && (
         <form hidden={checking} onSubmit={submit} className="flex flex-col gap-2">
