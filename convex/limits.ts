@@ -15,6 +15,8 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
   mintGlobal: { kind: "fixed window", rate: 4, period: MINUTE },
   // A daily ceiling on paid speech, whatever the per-minute limits allow.
   mintDaily: { kind: "fixed window", rate: 300, period: DAY },
+  // A site-wide brake on new rooms. Each room is a row and a scheduled expiry.
+  roomOpenGlobal: { kind: "fixed window", rate: 60, period: MINUTE },
 });
 
 /** The spend window: one day. SW_DAILY_USD_CAP is the most paid speech may cost in it. */

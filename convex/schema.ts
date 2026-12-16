@@ -123,6 +123,14 @@ export const recordFields = {
   staged: v.optional(v.object({ snapshotSha256: v.string(), ...recordValueFields })),
 };
 
+/** What an account's arrow landed on: crashes (or neighbours) that moved the same way, or none. */
+export const stamp = v.union(v.literal("MATCH"), v.literal("FIRST_HERE"));
+/**
+ * What a match count counts: crash records on file (a corner drawn with arrows), or earlier
+ * accounts in the same pile (a corner drawn with dots, whose records carry no movement).
+ */
+export const matchBasis = v.union(v.literal("records"), v.literal("neighbours"));
+
 export const roomLive = v.object({
   words: v.string(),
   fromLeg: v.optional(v.string()),
@@ -130,6 +138,12 @@ export const roomLive = v.object({
   progress: v.number(),
   engine,
   updatedAt: v.number(),
+  /** Set by accounts.add when an account lands, for every screen on the room. Words are "". */
+  landed: v.optional(
+    v.object({ accountId: v.id("accounts"), matchCount: v.number(), stamp, basis: matchBasis }),
+  ),
+  /** Set by rooms.watchdog when a voice session closed with no final turn. Words are "". */
+  ended: v.optional(v.literal("NO_FINAL_TURN")),
 });
 
 export default defineSchema({
