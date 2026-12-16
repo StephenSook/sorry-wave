@@ -31,6 +31,7 @@ type Manifest = {
   retrieved_at: string;
   row_count: number;
   flagged_count: number;
+  missing_coords_count: number;
   sha256: string;
   records_in_repo: boolean;
 };
@@ -66,6 +67,7 @@ const MANIFEST_KEYS = [
   "center_name",
   "dataset_ids",
   "flagged_count",
+  "missing_coords_count",
   "query",
   "radius_m",
   "records_in_repo",
@@ -205,6 +207,10 @@ function bakeSynth(city: keyof typeof synthCity, crashes: Row[], vehicles: Row[]
   return { ...pull, res, slug: synthCity[city].slug };
 }
 
+/** Runs recount.py on one slug of a synthetic pull and its baked output. */
+const recountSynth = (pull: { raw: string; out: string }, slug: string) =>
+  run("recount.py", ["--slug", slug, "--raw-dir", pull.raw, "--snapshots-dir", pull.out]);
+
 function walkJson(dir: string): string[] {
   const out: string[] = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -238,6 +244,7 @@ describe("Georgia manifests (records stay outside the repo)", () => {
     expect(Object.keys(m).sort()).toEqual(MANIFEST_KEYS);
     expect(m.radius_m).toBe(40);
     expect(m.flagged_count).toBe(0);
+    expect(m.missing_coords_count).toBe(0);
     expect(m.window_end <= m.retrieved_at.slice(0, 10)).toBe(true);
     expect(m.sha256).toMatch(/^[0-9a-f]{64}$/);
   });
@@ -277,6 +284,8 @@ describe.each(ARROW)("%s snapshot", (slug) => {
     expect(Object.keys(m).sort()).toEqual(MANIFEST_KEYS);
     expect(m.records_in_repo).toBe(true);
     expect(m.radius_m).toBe(40);
+    // The committed pulls hold no row without coordinates.
+    expect(m.missing_coords_count).toBe(0);
     expect(records.length).toBe(m.row_count);
     expect(records.length).toBeGreaterThan(50);
     expect(sha256(join(dir, "records.json"))).toBe(m.sha256);
@@ -416,7 +425,8 @@ describe("recount from the raw pulls agrees with the snapshots", () => {
     for (const [i, slug] of ARROW.entries()) {
       const m = manifest(slug);
       expect(lines[i]).toBe(
-        `${slug} ${m.row_count} ${m.window_start}..${m.window_end} ${m.sha256}`,
+        `${slug} ${m.row_count} ${m.window_start}..${m.window_end} ${m.sha256} ` +
+          `missing=${m.missing_coords_count}`,
       );
     }
   });
@@ -597,5 +607,106 @@ describe("arrow bakes on synthetic pulls (made-up rows, not real crashes)", () =
       ["A", true],
       ["B", false],
     ]);
+  });
+});
+
+describe("coordinates: malformed stops the bake, missing is counted (synthetic rows)", () => {
+  it.each([
+    ["nyc", "latitude", "unknown"],
+    ["chi", "latitude", "unknown"],
+    ["nyc", "latitude", "NaN"],
+    ["chi", "longitude", "Infinity"],
+    ["nyc", "latitude", "123.4"],
+    ["chi", "longitude", "-200"],
+    ["nyc", "latitude", ""],
+  ] as const)("%s bake refuses %s %j beside a valid crash", (city, field, value) => {
+    const c = synthCity[city];
+    const { res, out } = bakeSynth(
+      city,
+      [c.crash("A"), c.crash("B", { [field]: value })],
+      [c.vehicle("A", "17")],
+    );
+    expect(res.status).not.toBe(0);
+    expect(res.stderr).toMatch(/REFUSED.*(latitude|longitude)/);
+    expect(existsSync(out)).toBe(false);
+  });
+
+  it.each(["nyc", "chi"] as const)(
+    "%s counts a crash with no coordinates in the manifest and recount agrees",
+    (city) => {
+      const c = synthCity[city];
+      const noCoords = c.crash("B");
+      delete noCoords.latitude;
+      delete noCoords.longitude;
+      const baked = bakeSynth(city, [c.crash("A"), noCoords], [c.vehicle("A", "17")]);
+      expect(baked.res.stderr).toBe("");
+      expect(baked.res.status).toBe(0);
+      const dir = join(baked.out, baked.slug);
+      const records = readJson<CrashRecord[]>(join(dir, "records.json"));
+      expect(records.map((r) => r.sourceKey)).toEqual(["A"]);
+      expect(readJson<Manifest>(join(dir, "manifest.json")).missing_coords_count).toBe(1);
+      const rc = recountSynth(baked, baked.slug);
+      expect(rc.stderr).toBe("");
+      expect(rc.status).toBe(0);
+    },
+  );
+
+  it("recount refuses a raw pull with a malformed coordinate", () => {
+    const c = synthCity.nyc;
+    const baked = bakeSynth("nyc", [c.crash("A")], [c.vehicle("A", "17")]);
+    expect(baked.res.status).toBe(0);
+    writeFileSync(
+      join(baked.raw, baked.slug, "crashes.json"),
+      JSON.stringify([c.crash("A"), c.crash("B", { latitude: "unknown" })]),
+    );
+    const rc = recountSynth(baked, baked.slug);
+    expect(rc.status).toBe(1);
+    expect(rc.stderr).toMatch(/cannot recount.*latitude/);
+  });
+
+  // Synthetic GDOT box rows at the Chastain x Frey centre, not real crashes.
+  const gaRow = (id: number, x: unknown, y: unknown) =>
+    `{"ACCIDENT_ID":${id},"ACCIDENT_DATE":${Date.parse("2025-03-01T12:00:00Z")},` +
+    `"COLLISION_TYPE":"01-Angle","X":${x},"Y":${y}}`;
+  const bakeGa = (rows: string[]) => {
+    const dir = tmp();
+    const box = join(dir, "box.json");
+    writeFileSync(box, `[${rows.join(",")}]`);
+    const priv = join(dir, "private");
+    const man = join(dir, "manifests");
+    const res = run("bake_gdot.py", [
+      "--box",
+      box,
+      "--slug",
+      "ga-chastain-frey",
+      "--private-dir",
+      priv,
+      "--manifest-dir",
+      man,
+      "--retrieved-at",
+      "2026-12-16T00:00:00Z",
+    ]);
+    return { res, priv, man };
+  };
+
+  it.each([
+    ["X out of range", "500", "34.03299"],
+    ["Y not finite", "-84.57977", "NaN"],
+    ["only X missing", "null", "34.03299"],
+    ["X a boolean", "true", "34.03299"],
+  ])("bake_gdot refuses a box row with %s", (_name, x, y) => {
+    const { res, priv, man } = bakeGa([gaRow(1, -84.57977, 34.03299), gaRow(2, x, y)]);
+    expect(res.status).not.toBe(0);
+    expect(res.stderr).toMatch(/REFUSED/);
+    expect(existsSync(priv)).toBe(false);
+    expect(existsSync(man)).toBe(false);
+  });
+
+  it("bake_gdot counts a box row with no coordinates in the manifest", () => {
+    const { res, man } = bakeGa([gaRow(1, -84.57977, 34.03299), gaRow(2, "null", "null")]);
+    expect(res.stderr).toBe("");
+    expect(res.status).toBe(0);
+    const m = readJson<Manifest>(join(man, "ga-chastain-frey", "manifest.json"));
+    expect([m.row_count, m.missing_coords_count]).toEqual([1, 1]);
   });
 });

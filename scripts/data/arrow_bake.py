@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import collections
 import datetime as dt
+import math
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
@@ -27,10 +28,43 @@ SINCE_2021 = "2021-01-01"
 class Crash:
     key: str
     when: dt.datetime
-    lat: float
-    lon: float
+    # Both None when the source row has no position at all (counted, never placed).
+    lat: float | None
+    lon: float | None
     collision_type: str | None
     ped_bike: bool
+
+
+def _blank(value: Any) -> bool:
+    return value is None or (isinstance(value, str) and not value.strip())
+
+
+def _coordinate(value: Any, limit: float, name: str, what: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+        lib.fail(f"{what} has a {name} that is not a number: {value!r}")
+    try:
+        number = float(value)
+    except ValueError:
+        lib.fail(f"{what} has a {name} that is not a number: {value!r}")
+    if not math.isfinite(number) or abs(number) > limit:
+        lib.fail(f"{what} has a {name} out of range: {value!r}")
+    return number
+
+
+def read_lat_lon(row: dict[str, Any], what: str) -> tuple[float, float] | tuple[None, None]:
+    """The crash's latitude and longitude.
+
+    (None, None) when both are absent, null or blank: a genuinely missing position, which the
+    bake counts in the manifest. Anything else that is not a finite number in range (text such
+    as "unknown", NaN, a latitude past 90, one coordinate without the other) stops the bake.
+    """
+    lat_raw, lon_raw = row.get("latitude"), row.get("longitude")
+    if _blank(lat_raw) and _blank(lon_raw):
+        return None, None
+    return (
+        _coordinate(lat_raw, 90.0, "latitude", what),
+        _coordinate(lon_raw, 180.0, "longitude", what),
+    )
 
 
 @dataclass(frozen=True)
@@ -58,7 +92,7 @@ class Adapter:
     veh_order: str
     id_chunk: int
     tz: str
-    parse_crash: Callable[[dict[str, Any], ZoneInfo], Crash | None]
+    parse_crash: Callable[[dict[str, Any], ZoneInfo], Crash]
     parse_unit: Callable[[dict[str, Any]], Unit | None]
     # pedBike for one crash from its crash row and its vehicle rows. Each source has its own
     # definition (data/README.md), so the rule lives in the adapter, not in this driver.
@@ -100,7 +134,9 @@ def pull(ad: Adapter, corner: dict[str, Any], tz: ZoneInfo) -> dict[str, bytes]:
     keys = []
     for row in crashes:
         crash = ad.parse_crash(row, tz)
-        if crash and lib.geodesic_m(lat0, lon0, crash.lat, crash.lon) <= lib.RADIUS_M:
+        if crash.lat is None or crash.lon is None:
+            continue
+        if lib.geodesic_m(lat0, lon0, crash.lat, crash.lon) <= lib.RADIUS_M:
             keys.append(crash.key)
     keys = sorted(set(keys))
     print(f"  {len(crashes)} crash rows; {len(keys)} within 40 m; pulling their vehicle rows")
@@ -187,14 +223,16 @@ def build(
     records: list[dict[str, Any]] = []
     flagged = 0
     within60 = 0
+    missing = 0
     seen: set[str] = set()
     for row in crashes:
         crash = ad.parse_crash(row, tz)
-        if crash is None:
-            continue
         if crash.key in seen:
             lib.fail(f"{ad.slug}: crash key {crash.key} appears twice in the raw pull")
         seen.add(crash.key)
+        if crash.lat is None or crash.lon is None:
+            missing += 1
+            continue
         dist = lib.geodesic_m(lat0, lon0, crash.lat, crash.lon)
         if dist <= 60.0 and crash.when <= retrieved:
             within60 += 1
@@ -230,7 +268,8 @@ def build(
             }
         )
     records.sort(key=lambda r: (r["date"], r["sourceKey"]))
-    return records, flagged, {"within60": within60, "unmapped": ad.unmapped(vehicles)}
+    stats = {"within60": within60, "missing_coords": missing, "unmapped": ad.unmapped(vehicles)}
+    return records, flagged, stats
 
 
 def window_summary(records: list[dict[str, Any]], since: str | None) -> str:
@@ -247,7 +286,13 @@ def window_summary(records: list[dict[str, Any]], since: str | None) -> str:
 
 
 def manifest_for(
-    ad: Adapter, corner: dict[str, Any], records: list, flagged: int, capture: dict, sha: str
+    ad: Adapter,
+    corner: dict[str, Any],
+    records: list,
+    flagged: int,
+    missing: int,
+    capture: dict,
+    sha: str,
 ) -> dict[str, Any]:
     if not records:
         lib.fail(f"{ad.slug}: no records within 40 m; refusing to write an empty snapshot")
@@ -272,6 +317,7 @@ def manifest_for(
         "retrieved_at": capture["retrieved_at"],
         "row_count": len(records),
         "flagged_count": flagged,
+        "missing_coords_count": missing,
         "sha256": sha,
         "records_in_repo": True,
     }
@@ -303,9 +349,11 @@ def main(ad: Adapter, argv: list[str]) -> int:
     records, flagged, stats = build(ad, corner, crashes, vehicles, capture, tz)
     payload = lib.records_bytes(records)
     sha = lib.sha256_bytes(payload)
-    manifest = manifest_for(ad, corner, records, flagged, capture, sha)
+    missing = stats["missing_coords"]
+    manifest = manifest_for(ad, corner, records, flagged, missing, capture, sha)
 
     print(f"{ad.slug}: {len(records)} records within 40 m, flagged {flagged}, sha256 {sha}")
+    print(f"  crash rows with no coordinates (counted, not placed): {missing}")
     print(window_summary(records, None))
     print(window_summary(records, SINCE_2021))
     print(f"  sensitivity (not shipped): {stats['within60']} crashes within 60 m")

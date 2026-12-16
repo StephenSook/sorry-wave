@@ -51,12 +51,8 @@ PRE_CRASH = {
     "Parked": ("PARKED", False),
 }
 
-def parse_crash(row: dict[str, Any], tz: ZoneInfo) -> arrow_bake.Crash | None:
-    try:
-        lat = float(row["latitude"])
-        lon = float(row["longitude"])
-    except (KeyError, TypeError, ValueError):
-        return None
+def parse_crash(row: dict[str, Any], tz: ZoneInfo) -> arrow_bake.Crash:
+    lat, lon = arrow_bake.read_lat_lon(row, f"NYC crash {row.get('collision_id')}")
     day = str(row.get("crash_date", ""))[:10]
     clock = str(row.get("crash_time", "")).strip()
     try:

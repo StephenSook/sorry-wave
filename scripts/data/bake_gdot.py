@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import collections
 import datetime as dt
+import math
 import sys
 from pathlib import Path
 from typing import Any
@@ -58,9 +59,18 @@ def validate_box(rows: Any) -> list[dict[str, Any]]:
             lib.fail(f"box row {i} has a non-integer ACCIDENT_ID")
         if not isinstance(row["ACCIDENT_DATE"], int) or isinstance(row["ACCIDENT_DATE"], bool):
             lib.fail(f"box row {i} has a non-integer ACCIDENT_DATE")
-        for key in ("X", "Y"):
-            if row[key] is not None and not isinstance(row[key], (int, float)):
+        # Both X and Y null is a missing position: counted in the manifest, never placed.
+        # Anything else must be a finite longitude and latitude in range.
+        for key, limit in (("X", 180.0), ("Y", 90.0)):
+            value = row[key]
+            if value is None:
+                continue
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
                 lib.fail(f"box row {i} has a non-numeric {key}")
+            if not math.isfinite(value) or abs(value) > limit:
+                lib.fail(f"box row {i} has a {key} that is not finite or out of range")
+        if (row["X"] is None) != (row["Y"] is None):
+            lib.fail(f"box row {i} has only one of X and Y")
         if row["COLLISION_TYPE"] is not None and not isinstance(row["COLLISION_TYPE"], str):
             lib.fail(f"box row {i} has a non-text COLLISION_TYPE")
         if row["ACCIDENT_ID"] in seen:
@@ -135,6 +145,7 @@ def manifest_for(
     retrieved: dt.datetime,
     sha: str,
     n_box: int,
+    missing: int,
 ) -> dict[str, Any]:
     if not records:
         lib.fail(f"{slug}: no records within 40 m; refusing to write an empty snapshot")
@@ -149,6 +160,7 @@ def manifest_for(
         "retrieved_at": lib.iso_utc(retrieved),
         "row_count": len(records),
         "flagged_count": flagged,
+        "missing_coords_count": missing,
         "sha256": sha,
         "records_in_repo": False,
     }
@@ -193,7 +205,11 @@ def main(argv: list[str]) -> int:
                 }
             )
     flags.sort(key=lambda f: f["sourceKey"])
-    print(f"box rows {len(rows)}, retrieved {lib.iso_utc(retrieved)}, flagged box-wide {len(flags)}")
+    missing = sum(1 for row in rows if row["X"] is None and row["Y"] is None)
+    print(
+        f"box rows {len(rows)}, retrieved {lib.iso_utc(retrieved)}, flagged box-wide "
+        f"{len(flags)}, rows with no coordinates {missing}"
+    )
 
     outputs: list[tuple[Path, bytes]] = []
     manifests: list[tuple[Path, bytes]] = []
@@ -201,7 +217,7 @@ def main(argv: list[str]) -> int:
         records, flagged, stats = bake_corner(slug, rows, retrieved)
         payload = lib.records_bytes(records)
         sha = lib.sha256_bytes(payload)
-        manifest = manifest_for(slug, records, flagged, retrieved, sha, len(rows))
+        manifest = manifest_for(slug, records, flagged, retrieved, sha, len(rows), missing)
         types = collections.Counter(r["collisionType"] for r in records)
         print(
             f"{slug}: {len(records)} records within 40 m "

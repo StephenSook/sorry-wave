@@ -63,23 +63,56 @@ def utc_text(moment: dt.datetime) -> str:
     return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def ga_rows(box: Path, center: tuple[float, float, float]) -> tuple[list[str], dt.datetime]:
+def position(lat_raw: object, lon_raw: object, what: str) -> tuple[float, float] | None:
+    """None when both values are absent; raises ValueError for anything malformed.
+
+    The error names the field but never the value, so a Georgia row's position never reaches
+    the terminal.
+    """
+
+    def absent(v: object) -> bool:
+        return v is None or (isinstance(v, str) and v.strip() == "")
+
+    if absent(lat_raw) and absent(lon_raw):
+        return None
+    out: list[float] = []
+    for name, value, limit in (("latitude", lat_raw, 90.0), ("longitude", lon_raw, 180.0)):
+        if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+            raise ValueError(f"{what}: {name} is not a number")
+        try:
+            number = float(value)
+        except ValueError:
+            raise ValueError(f"{what}: {name} is not a number") from None
+        if not math.isfinite(number) or abs(number) > limit:
+            raise ValueError(f"{what}: {name} is not finite or out of range")
+        out.append(number)
+    return out[0], out[1]
+
+
+def ga_rows(box: Path, center: tuple[float, float, float]) -> tuple[list[str], dt.datetime, int]:
     rows = load(box)
     cutoff = dt.datetime.fromtimestamp(int(box.stat().st_mtime), UTC)
     dates = []
-    for r in rows:
-        ms, lat, lon = r.get("ACCIDENT_DATE"), r.get("Y"), r.get("X")
-        if not isinstance(ms, int) or lat is None or lon is None:
+    missing = 0
+    for i, r in enumerate(rows):
+        ms = r.get("ACCIDENT_DATE")
+        where = position(r.get("Y"), r.get("X"), f"box row {i}")
+        if where is None:
+            missing += 1
+            continue
+        if not isinstance(ms, int):
             continue
         if ms > cutoff.timestamp() * 1000:
             continue
-        if dist(center, lat, lon) <= RADIUS:
+        if dist(center, *where) <= RADIUS:
             dates.append(utc_text(dt.datetime.fromtimestamp(ms / 1000, UTC)))
-    return dates, cutoff
+    return dates, cutoff, missing
 
 
-def socrata_rows(slug: str, center: tuple[float, float, float]) -> list[str]:
-    raw = REPO / "data" / "raw" / slug
+def socrata_rows(
+    slug: str, center: tuple[float, float, float], raw_dir: Path
+) -> tuple[list[str], int]:
+    raw = raw_dir / slug
     rows = load(raw / "crashes.json")
     capture = load(raw / "capture.json")
     cutoff = dt.datetime.strptime(capture["retrieved_at"], "%Y-%m-%dT%H:%M:%SZ").replace(
@@ -91,11 +124,13 @@ def socrata_rows(slug: str, center: tuple[float, float, float]) -> list[str]:
         tz, key = ZoneInfo("America/Chicago"), "crash_record_id"
     seen = set()
     dates = []
+    missing = 0
     for r in rows:
-        try:
-            lat, lon = float(r["latitude"]), float(r["longitude"])
-        except (KeyError, TypeError, ValueError):
+        where = position(r.get("latitude"), r.get("longitude"), f"crash {r.get(key)}")
+        if where is None:
+            missing += 1
             continue
+        lat, lon = where
         if slug.startswith("nyc-"):
             hh, mm = r["crash_time"].strip().split(":")[:2]
             local = dt.datetime.fromisoformat(r["crash_date"][:10]).replace(
@@ -108,25 +143,25 @@ def socrata_rows(slug: str, center: tuple[float, float, float]) -> list[str]:
         if dist(center, lat, lon) <= RADIUS and r[key] not in seen:
             seen.add(r[key])
             dates.append(utc_text(local))
-    return dates
+    return dates, missing
 
 
-def recount(slug: str, box: Path, private_dir: Path) -> tuple[str, list[str]]:
+def recount(slug: str, args: argparse.Namespace) -> tuple[str, list[str]]:
     problems: list[str] = []
     corner = load(REPO / "data" / "corners" / f"{slug}.json")
     center = ecef(corner["center"]["lat"], corner["center"]["lon"])
     if slug.startswith("ga-"):
-        dates, _ = ga_rows(box, center)
-        records_path = private_dir / slug / "records.json"
+        dates, _, missing = ga_rows(args.box, center)
+        records_path = args.private_dir / slug / "records.json"
     else:
-        dates = socrata_rows(slug, center)
-        records_path = REPO / "data" / "snapshots" / slug / "records.json"
+        dates, missing = socrata_rows(slug, center, args.raw_dir)
+        records_path = args.snapshots_dir / slug / "records.json"
     dates.sort()
     window = f"{dates[0][:10]}..{dates[-1][:10]}" if dates else "none"
     with open(records_path, "rb") as fh:
         payload = fh.read()
     sha = hashlib.sha256(payload).hexdigest()
-    manifest = load(REPO / "data" / "snapshots" / slug / "manifest.json")
+    manifest = load(args.snapshots_dir / slug / "manifest.json")
     records = json.loads(payload)
     if len(dates) != manifest["row_count"]:
         problems.append(f"recount {len(dates)} but manifest row_count {manifest['row_count']}")
@@ -138,7 +173,12 @@ def recount(slug: str, box: Path, private_dir: Path) -> tuple[str, list[str]]:
         problems.append("records file sha256 differs from the manifest")
     if sorted(r["date"] for r in records) != dates:
         problems.append("record dates differ from the recount")
-    return f"{slug} {len(dates)} {window} {sha}", problems
+    if missing != manifest.get("missing_coords_count"):
+        problems.append(
+            f"recount found {missing} rows with no coordinates but manifest says "
+            f"{manifest.get('missing_coords_count')}"
+        )
+    return f"{slug} {len(dates)} {window} {sha} missing={missing}", problems
 
 
 def main() -> int:
@@ -147,6 +187,8 @@ def main() -> int:
     ap.add_argument("--slug", action="append", default=[])
     ap.add_argument("--box", type=Path, default=PRIVATE / "scratch-2026-12-15/thatcorner/ksu_box.json")
     ap.add_argument("--private-dir", type=Path, default=PRIVATE / "baked")
+    ap.add_argument("--raw-dir", type=Path, default=REPO / "data" / "raw")
+    ap.add_argument("--snapshots-dir", type=Path, default=REPO / "data" / "snapshots")
     args = ap.parse_args()
     slugs = SLUGS if args.all else args.slug
     if not slugs or any(s not in SLUGS for s in slugs):
@@ -155,7 +197,7 @@ def main() -> int:
     bad = False
     for slug in slugs:
         try:
-            line, problems = recount(slug, args.box, args.private_dir)
+            line, problems = recount(slug, args)
         except (OSError, ValueError, KeyError, TypeError) as exc:
             print(f"{slug}: cannot recount: {exc.__class__.__name__}: {exc}", file=sys.stderr)
             bad = True

@@ -40,6 +40,7 @@ MANIFEST_KEYS = {
     "retrieved_at",
     "row_count",
     "flagged_count",
+    "missing_coords_count",
     "sha256",
 }
 # Known answers from the research notes (data-geo.md, sections 5 and 1c). The research counted
@@ -118,6 +119,11 @@ def check_slug(
     )
     flagged_keys = {f["sourceKey"] for f in flags}
     check("no flagged row is in the records", not (flagged_keys & {r["sourceKey"] for r in records}))
+    no_position = sum(1 for b in box_by_key.values() if b.get("X") is None and b.get("Y") is None)
+    check(
+        "missing-coordinate count equals the box rows with no X and Y",
+        manifest.get("missing_coords_count") == no_position,
+    )
 
     known = KNOWN[slug]
     check(f"known answer: {known['row_count']} records", len(records) == known["row_count"])

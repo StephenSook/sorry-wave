@@ -8,7 +8,7 @@ the Python standard library only.
 
 | Path                                         | What it is                                                         |
 | -------------------------------------------- | ------------------------------------------------------------------ |
-| `snapshots/<slug>/manifest.json`             | Source, query, centre name, 40 m radius, window, count, sha256     |
+| `snapshots/<slug>/manifest.json`             | Source, query, centre, radius, window, counts, sha256              |
 | `snapshots/<slug>/records.json`              | The crash records (NYC and Chicago only, see Georgia below)        |
 | `snapshots/<slug>/verification.json`         | Georgia only: proof the private records match the manifest         |
 | `corners/<slug>.json`                        | Centre, legs with bearings, road lines in local metres, OSM credit |
@@ -39,6 +39,17 @@ No row at any of the four corners was dated after its retrieval time, so every
 `flagged_count` is 0. The row dated year 3202 that the research found is in the statewide
 GDOT layer, not in the saved Kennesaw box. A test proves the flag rule on a synthetic row
 dated year 3202 and a synthetic future row.
+
+## Coordinates
+
+A crash row whose latitude and longitude (GDOT: `Y` and `X`) are both absent, null or blank
+has no position. The bake counts it in the manifest's `missing_coords_count` and never
+places it. Any other bad position stops the bake and writes nothing: text that is not a
+number (such as `unknown`), NaN or infinity, a latitude past 90 or a longitude past 180,
+or one coordinate without the other. `missing_coords_count` is 0 at all four corners. For
+NYC and Chicago it can only count rows that came back from the server's 60 m circle
+query; that query matches on the row's location, so a crash with no location anywhere in
+the city never reaches the pull. For Georgia it counts rows in the whole saved box.
 
 ## Georgia rows stay out of this repo
 
@@ -77,8 +88,8 @@ bake stops if an id is missing or appears twice, so one vehicle can never be cou
 
 `recount.py` shares no code with the bake scripts. It measures distance a second way
 (straight-line distance between earth-centred WGS84 points) and parses dates on its own. It
-prints `slug count window sha256` and exits non-zero if anything differs from the manifest
-or the records file.
+prints `slug count window sha256 missing=N` and exits non-zero if anything differs from the
+manifest or the records file.
 
 ## Distance
 

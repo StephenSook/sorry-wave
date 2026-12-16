@@ -59,13 +59,9 @@ PED_BIKE_UNITS = {"PEDESTRIAN", "BICYCLE", "NON-MOTOR VEHICLE"}
 PED_BIKE_CRASH_TYPES = {"PEDESTRIAN", "PEDALCYCLIST"}
 
 
-def parse_crash(row: dict[str, Any], tz: ZoneInfo) -> arrow_bake.Crash | None:
-    try:
-        lat = float(row["latitude"])
-        lon = float(row["longitude"])
-    except (KeyError, TypeError, ValueError):
-        return None
-    text = str(row.get("crash_date", ""))[:19]
+def parse_crash(row: dict[str, Any], tz: ZoneInfo) -> arrow_bake.Crash:
+    lat, lon = arrow_bake.read_lat_lon(row, f"Chicago crash {row.get('crash_record_id')}")
+    text =str(row.get("crash_date", ""))[:19]
     try:
         local = dt.datetime.strptime(text, "%Y-%m-%dT%H:%M:%S").replace(tzinfo=tz)
     except ValueError:
