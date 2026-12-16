@@ -71,6 +71,7 @@ export function driver(
   gl.compile(scene, camera);
   canvas.style.opacity = "0";
   canvas.dataset.phase = "warming";
+  canvas.dataset.lidar = "off";
   let glyphCalls = 0;
   for (const mesh of view.batches)
     mesh.onBeforeRender = () => {
@@ -117,20 +118,26 @@ export function driver(
       cancelIdle = () => window.clearTimeout(id);
     }
   }
+  function failLidar() {
+    canvas.dataset.lidar = "failed";
+    stopTracking();
+    view.removeLidar();
+  }
   function attachLidar() {
     cancelIdle = undefined;
     // A press or tween can start after the request, even when the timeout fires.
     if (!lidar || !ready()) return;
     const points = lidar;
     lidar = undefined;
-    stopTracking();
     try {
       gl.compile(points, camera, scene);
     } catch {
       // Keep the road texture if the optional shader cannot compile.
-      return;
+      return failLidar();
     }
-    if (!view.addLidar(points)) return;
+    if (!view.addLidar(points)) return failLidar();
+    stopTracking();
+    canvas.dataset.lidar = "drawn";
     lidarDrawTimes = [];
     repaint();
     controls.onLidarLoaded();
@@ -144,6 +151,7 @@ export function driver(
     times.sort((a, b) => a - b);
     if ((times[1] + times[2]) / 2 > 24) {
       view.removeLidar();
+      canvas.dataset.lidar = "dropped";
       repaint();
       controls.onLidarRemoved();
     }
@@ -460,10 +468,14 @@ export function driver(
       const context = gl.getContext();
       const debug = context.getExtension("WEBGL_debug_renderer_info");
       const renderer = context.getParameter(debug?.UNMASKED_RENDERER_WEBGL ?? context.RENDERER);
-      if (isSoftwareRenderer(renderer)) return stopTracking();
+      if (isSoftwareRenderer(renderer)) {
+        canvas.dataset.lidar = "skipped";
+        return stopTracking();
+      }
+      canvas.dataset.lidar = "loading";
       void view.prepareLidar().then((points) => {
         if (disposed) return;
-        if (!points) return stopTracking();
+        if (!points) return failLidar();
         lidar = points;
         scheduleLidar();
       });
@@ -475,6 +487,7 @@ export function driver(
 
   function dispose() {
     disposed = true;
+    canvas.dataset.lidar = "off";
     cancelIdle?.();
     lidar = undefined;
     lidarDrawTimes = undefined;
