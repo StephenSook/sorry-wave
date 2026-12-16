@@ -143,7 +143,13 @@ const SCREEN_LINE = "Your words show on the big screen as you talk.";
 
 /** A stand-in for the tab window.open gives the page. */
 function stubTab() {
-  const tab = { closed: false, opener: {} as unknown, location: { href: "" }, close: vi.fn() };
+  const tab = {
+    closed: false,
+    opener: {} as unknown,
+    location: { href: "" },
+    focus: vi.fn(),
+    close: vi.fn(),
+  };
   const open = vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
   return { tab, open };
 }
@@ -504,6 +510,26 @@ describe("CornerLoop: switching input", () => {
 });
 
 describe("CornerLoop: the second screen", () => {
+  it.each(["opening", "ready"])(
+    "focuses the %s tab on a second Big screen click",
+    async (phase) => {
+      const { tab, open } = stubTab();
+      render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+      const button = await screen.findByRole("button", { name: "Big screen" });
+      fireEvent.click(button);
+      if (phase === "ready") await screen.findByText(SCREEN_LINE);
+      fireEvent.click(button);
+      await screen.findByText(SCREEN_LINE);
+      expect(open).toHaveBeenCalledOnce();
+      expect(tab.focus).toHaveBeenCalledOnce();
+      tab.closed = true;
+      const next = stubTab();
+      fireEvent.click(button);
+      await waitFor(() => expect(next.tab.location.href).toContain("/r/room1"));
+      expect(open).toHaveBeenCalledTimes(2);
+    },
+  );
+
   it.each(["Proof", "another room", "unreadable location"])(
     "stops sharing when the screen leaves for %s",
     async (destination) => {

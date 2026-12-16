@@ -193,6 +193,7 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
   const [line, setLine] = useState<string | null>(null);
   const talk = useRef<TalkHandle>(null);
   /** The person opened a second screen on this room, from this page. */
+  const openingTab = useRef<Window | null>(null);
   const [opened, setScreen] = useState<RoomScreen | null>(null);
   const screen = opened?.roomId === client.room?.roomId ? opened : null;
   /** The voice session now running started with a second screen open: its words are shared. */
@@ -402,6 +403,14 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
 
   /** Opens the room page in a new tab, as a second screen for this room. */
   const openScreen = async () => {
+    if (openingTab.current && !openingTab.current.closed) {
+      openingTab.current.focus();
+      return;
+    }
+    if (screen && checkTab()) {
+      screen.tab.focus();
+      return;
+    }
     // The tab opens inside the click, so the browser allows it; it gets the room's address
     // once the room exists.
     const tab = window.open("", "_blank");
@@ -409,6 +418,7 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
       setLine(LOOP_LINES.screenFailed);
       return;
     }
+    openingTab.current = tab;
     setLine(null);
     try {
       tab.opener = null;
@@ -419,6 +429,8 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
     } catch {
       tab.close();
       setLine(LOOP_LINES.screenFailed);
+    } finally {
+      if (openingTab.current === tab) openingTab.current = null;
     }
   };
 
