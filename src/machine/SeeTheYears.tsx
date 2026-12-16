@@ -100,7 +100,10 @@ export function SeeTheYears({ corner }: { corner: CornerSlug }) {
           visited.add(corner);
           setOpen(!open);
         }}
-        className="inline-flex min-h-11 items-center gap-3 border border-line bg-panel px-5 font-display text-button text-accent uppercase hover:border-accent disabled:text-ink-dim"
+        className={
+          "inline-flex min-h-11 items-center gap-3 border border-line bg-panel px-5 font-display text-button uppercase hover:border-accent disabled:text-ink-dim " +
+          (open ? "text-ink-dim" : "text-accent")
+        }
       >
         <svg
           aria-hidden="true"

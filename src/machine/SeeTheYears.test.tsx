@@ -22,9 +22,13 @@ it("waits for a press when core-ready has not fired", async () => {
   try {
     render(<SeeTheYears corner="chi-halsted-roosevelt" />);
     expect(loaded).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "See the years" }));
+    const toggle = screen.getByRole("button", { name: "See the years" });
+    expect(toggle).toHaveClass("text-accent");
+    fireEvent.click(toggle);
     expect(await screen.findByText("Test scene")).toBeVisible();
+    expect(toggle).toHaveClass("text-ink-dim");
     fireEvent.click(screen.getByRole("button", { name: "Hide the years" }));
+    expect(toggle).toHaveClass("text-accent");
     expect(screen.queryByText("Test scene")).toBeNull();
   } finally {
     context.mockRestore();
