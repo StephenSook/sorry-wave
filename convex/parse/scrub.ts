@@ -167,6 +167,10 @@ const TIME_LEAD = String.raw`(?<=\b(?:at|around|about|by|until|till|before|after
 // punctuation, the end, am or pm, a part of day, or a word that starts the next clause. A
 // removal label ("[time]") is not punctuation here, so scrubbing kept text again finds nothing.
 const CLOCK_END = String.raw`(?=\s*(?:[^\p{L}\p{N}\s[]|$)|\s+(?:${MERIDIEM}|o['’]?\s?clock|${PART_OF_DAY}|(?:and|when|while|i|we|he|she|they|this|so|but|or|then|yesterday|today|tonight)(?![\p{L}\p{N}_])))`;
+// After "at", "about" or "around", a place word also ends the clause: "at ten to seven on Frey
+// Road". After other leads it does not ("like five to six on the sidewalk" is a count).
+const PLACE_TIME_LEAD = String.raw`(?<=\b(?:at|about|around)\s+)`;
+const PLACE_END = String.raw`(?=\s+(?:on|near|at|by|in|crossing)(?![\p{L}\p{N}_]))`;
 
 // Spoken times. A part of day only marks the number before it as a time; it stays.
 const spokenTimes: readonly RegExp[] = [
@@ -183,6 +187,10 @@ const spokenTimes: readonly RegExp[] = [
   // a clause end after it.
   new RegExp(
     `${BEFORE}${TIME_LEAD}${CLOCK_MINUTES}\\s+(?:to|till|til|before)\\s+${HOUR_OR_DIGITS}${AFTER}${CLOCK_END}`,
+    "giu",
+  ),
+  new RegExp(
+    `${BEFORE}${PLACE_TIME_LEAD}${CLOCK_MINUTES}\\s+(?:to|till|til|before)\\s+${HOUR_OR_DIGITS}${AFTER}${PLACE_END}`,
     "giu",
   ),
   new RegExp(`${BEFORE}${HOUR_OR_DIGITS}-?ish${AFTER}`, "giu"),

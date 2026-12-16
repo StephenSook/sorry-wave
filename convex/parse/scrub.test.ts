@@ -106,6 +106,20 @@ const positiveCases: [RemovedKind, string, string, string][] = [
   ["time", "about ten after six in the morning", "about [time] in the morning", "ten after six"],
   ["time", "around twenty-five to nine", "around [time]", "twenty-five to nine"],
   ["time", "at ten to seven I was walking", "at [time] I was walking", "ten to seven"],
+  // After at, about or around, a place word after the time also ends its clause.
+  [
+    "time",
+    "It happened at twenty to seven on Frey Road.",
+    "It happened at [time] on Frey Road.",
+    "twenty to seven",
+  ],
+  ["time", "about ten to six near the corner", "about [time] near the corner", "ten to six"],
+  [
+    "time",
+    "around five to eight crossing Halsted",
+    "around [time] crossing Halsted",
+    "five to eight",
+  ],
 
   ["name", "my name is Maria Lopez", "my name is [name]", "Maria Lopez"],
   ["name", "I'm Dev", "I'm [name]", "Dev"],
@@ -216,6 +230,11 @@ const negativeCases: [RemovedKind, string][] = [
   ["time", "there were two to three, maybe more"],
   ["time", "like five to six cars were there"],
   ["time", "it was one to two blocks away"],
+  // A place word ends the clause only after at, about or around.
+  ["time", "like five to six on the sidewalk"],
+  ["time", "two to three on the corner"],
+  ["time", "it was two to three in the crosswalk"],
+  ["time", "I looked at two to three intersections"],
   ["time", "I drove past seven cars"],
   ["time", "25:99"],
   ["time", "December"],
@@ -532,6 +551,23 @@ describe("scrub", () => {
     const once = scrub("around twenty-five to nine 8am");
     expect(once.kept).toBe("around twenty-five to nine [time]");
     expect(scrub(once.kept).removed).toEqual([]);
+  });
+
+  it("removes a spoken time said before a place word, and keeps the street", () => {
+    const corner = lexiconOf("ga-chastain-frey");
+
+    expect(removedText("It happened at twenty to seven on Frey Road.", { corner })).toEqual({
+      kept: "It happened at [time] on Frey Road.",
+      removed: [["time", "twenty to seven"]],
+    });
+    expect(removedText("It happened at twenty to seven near the corner.", { corner })).toEqual({
+      kept: "It happened at [time] near the corner.",
+      removed: [["time", "twenty to seven"]],
+    });
+    for (const place of ["on", "near", "at", "by", "in", "crossing"]) {
+      const input = `It happened at ten to seven ${place} Frey.`;
+      expect(removedText(input, { corner }).removed, input).toEqual([["time", "ten to seven"]]);
+    }
   });
 
   it("removes seven digits run together as a phone, or as a plate after a plate cue", () => {
