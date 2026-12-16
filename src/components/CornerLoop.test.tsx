@@ -2,6 +2,11 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { getFunctionName } from "convex/server";
+import { convexTest } from "convex-test";
+import { api } from "../../convex/_generated/api";
+import schema from "../../convex/schema";
+import { modules } from "../../convex/test.setup";
+import { KERNEL_SHA256 } from "../kernel/artifact";
 import { ConvexError } from "convex/values";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import chicagoFile from "../../data/corners/chi-halsted-roosevelt.json";
@@ -44,12 +49,16 @@ vi.mock("../speech/stream", async (importOriginal) => {
   };
 });
 
-vi.mock("../kernel/load", () => ({
-  loadKernel: vi.fn(async () => {
-    const bytes = await readFile(join(process.cwd(), "convex/kernel/sorry_kernel.wasm"));
-    const { instance } = await WebAssembly.instantiate(bytes, {});
-    return { kernel: new SorryKernel(instance) };
-  }),
+async function testKernel() {
+  const bytes = await readFile(join(process.cwd(), "convex/kernel/sorry_kernel.wasm"));
+  const { instance } = await WebAssembly.instantiate(bytes, {});
+  return { kernel: new SorryKernel(instance), kernelHash: KERNEL_SHA256 };
+}
+vi.mock("../kernel/load", () => ({ loadKernel: vi.fn(testKernel) }));
+vi.mock("../../convex/kernel", () => ({ getKernel: testKernel }));
+vi.mock("../../convex/limits", () => ({
+  paused: () => false,
+  rateLimiter: { check: async () => ({ ok: true }), limit: async () => ({ ok: true }) },
 }));
 
 const LEGS = chicagoFile.legs;
@@ -336,18 +345,34 @@ describe("CornerLoop: tap", () => {
   });
 });
 
+// Exercise the real room and account mutations and public query in memory.
+async function roomDatabase() {
+  const db = convexTest(schema, modules);
+  const { corner } = queries["corners:pile"] as NonNullable<CornerPile>;
+  const { _id, _creationTime, ...fields } = corner;
+  void _id;
+  void _creationTime;
+  await db.run((ctx) =>
+    ctx.db.insert("corners", {
+      ...fields,
+      legs: LEGS.map(({ legId, name, bearingDeg }) => ({ legId, name, bearingDeg })),
+    }),
+  );
+  handlers["rooms:open"] = vi.fn((args) => db.mutation(api.rooms.open, args));
+  handlers["accounts:add"] = vi.fn((args) => db.mutation(api.accounts.add, args));
+  return db;
+}
+
 describe("CornerLoop: judge room", () => {
-  it("opens a judge room and says an account there adds 0 to the public count", async () => {
-    handlers["accounts:add"] = vi.fn(async () => ({
-      accountId: "acc2",
-      fromLeg: "roosevelt-w",
-      movement: "LEFT",
-      matchCount: 2,
-      stamp: "MATCH",
-      basis: "records",
-      held: false,
-    }));
-    render(<CornerLoop corner="chi-halsted-roosevelt" kind="judge" />);
+  it("counts only the public save after the judge saves with public consent", async () => {
+    const db = await roomDatabase();
+    const slug = "chi-halsted-roosevelt";
+    const refresh = async () => {
+      queries["corners:live"] = await db.query(api.corners.live, { slug });
+    };
+    await refresh();
+    const judge = <CornerLoop corner={slug} kind="judge" />;
+    const view = render(judge);
     await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
     expect(screen.getByText("Judge room. Saving here adds 0 to the public count.")).toBeVisible();
     const before = screen.getByTestId("count-line").textContent;
@@ -359,8 +384,24 @@ describe("CornerLoop: judge room", () => {
       expect(screen.getByTestId("voice-arrow")).toHaveAttribute("data-look", "landed"),
     );
     expect(handlers["rooms:open"]).toHaveBeenCalledWith(expect.objectContaining({ kind: "judge" }));
-    // The server keeps the judge pile out of neighboursPublic, so the count does not move.
+    await refresh();
+    view.rerender(<CornerLoop corner={slug} kind="judge" />);
     expect(screen.getByTestId("count-line").textContent).toBe(before);
+    expect(await db.run((ctx) => ctx.db.query("accounts").collect())).toMatchObject([
+      { pile: "judge", status: "published" },
+    ]);
+    view.unmount();
+    const main = render(<CornerLoop corner={slug} kind="public" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    await typeIt(SENTENCE);
+    fireEvent.click(screen.getByRole("button", { name: "From the west on Roosevelt Rd" }));
+    await save(true);
+    await waitFor(() =>
+      expect(screen.getByTestId("voice-arrow")).toHaveAttribute("data-look", "landed"),
+    );
+    await refresh();
+    main.rerender(<CornerLoop corner={slug} kind="public" />);
+    expect(screen.getByTestId("count-line")).toHaveTextContent(/1 neighbou?r saw/);
   });
 });
 
