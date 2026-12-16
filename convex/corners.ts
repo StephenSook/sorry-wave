@@ -9,9 +9,22 @@
 // corner holds at most a few hundred records (674 at Atlantic x Flatbush), so that is cheap.
 // When corners or accounts grow past a few thousand rows, @convex-dev/aggregate would replace
 // the two loops marked below with O(log n) counts kept in step on every write.
+//
+// Georgia rows (source "gdot") are shown only while the deployment's SW_GDOT_PUBLIC env var is
+// exactly "1". Any other value, or none, keeps them on the server: `pile` leaves them out and
+// sets rowsHidden, and `live` still counts them, so the page can say how many there are.
 import { type Infer, v } from "convex/values";
 import { query, type QueryCtx } from "./_generated/server";
 import { cornerFields, roomKind, roomLive, sourceKind, vehicle } from "./schema";
+
+// Convex functions read their deployment's environment variables through process.env.
+// Declared here because the browser typecheck reaches this file through _generated/api.
+declare const process: { env: Record<string, string | undefined> };
+
+/** The Georgia kill switch. Fails closed: only the exact value "1" shows Georgia rows. */
+function gdotRowsPublic(): boolean {
+  return process.env.SW_GDOT_PUBLIC === "1";
+}
 
 const cornerView = v.object({
   _id: v.id("corners"),
@@ -19,8 +32,8 @@ const cornerView = v.object({
   ...cornerFields,
 });
 
-/** A crash record as the page draws it: no source key, corner id or seed bookkeeping. */
-const recordView = v.object({
+/** An NYC or Chicago crash record as the page draws it: no source key, corner id or seed bookkeeping. */
+const arrowsRecordView = v.object({
   _id: v.id("records"),
   occurredAt: v.number(),
   x: v.number(),
@@ -30,6 +43,20 @@ const recordView = v.object({
   movementKey: v.optional(v.string()),
   pedBike: v.union(v.boolean(), v.null()),
 });
+
+/**
+ * A Georgia crash record: its point, its date and GDOT's own collision type, nothing else. No
+ * vehicles, pedestrian flag, movement or source key leaves the server for a Georgia row.
+ */
+const dotsRecordView = v.object({
+  _id: v.id("records"),
+  occurredAt: v.number(),
+  x: v.number(),
+  y: v.number(),
+  collisionType: v.union(v.string(), v.null()),
+});
+
+const recordView = v.union(arrowsRecordView, dotsRecordView);
 
 /** A room as the page sees it. The key hash never leaves the server. */
 const roomView = v.object({
@@ -74,10 +101,17 @@ export const list = query({
   },
 });
 
-/** The corner and its crash records, oldest first, removed records left out. Null for an unknown slug. */
+/**
+ * The corner and its crash records, oldest first, removed records left out. Null for an unknown
+ * slug. rowsHidden is true when the corner has Georgia rows that the SW_GDOT_PUBLIC switch keeps
+ * on the server; corners.live still counts them.
+ */
 export const pile = query({
   args: { slug: v.string() },
-  returns: v.union(v.null(), v.object({ corner: cornerView, records: v.array(recordView) })),
+  returns: v.union(
+    v.null(),
+    v.object({ corner: cornerView, records: v.array(recordView), rowsHidden: v.boolean() }),
+  ),
   handler: async (ctx, { slug }) => {
     const corner = await cornerBySlug(ctx, slug);
     if (corner === null) return null;
@@ -85,20 +119,34 @@ export const pile = query({
       .query("records")
       .withIndex("by_corner_date", (q) => q.eq("cornerId", corner._id))
       .collect();
+    const shown = records.filter((r) => !r.removed);
+    const gdotPublic = gdotRowsPublic();
+    const rowsHidden = !gdotPublic && shown.some((r) => r.source === "gdot");
     return {
       corner,
-      records: records
-        .filter((r) => !r.removed)
-        .map((r) => ({
-          _id: r._id,
-          occurredAt: r.occurredAt,
-          x: r.x,
-          y: r.y,
-          collisionType: r.collisionType,
-          vehicles: r.vehicles,
-          ...(r.movementKey === undefined ? {} : { movementKey: r.movementKey }),
-          pedBike: r.pedBike,
-        })),
+      rowsHidden,
+      records: shown
+        .filter((r) => gdotPublic || r.source !== "gdot")
+        .map((r) =>
+          r.source === "gdot"
+            ? {
+                _id: r._id,
+                occurredAt: r.occurredAt,
+                x: r.x,
+                y: r.y,
+                collisionType: r.collisionType,
+              }
+            : {
+                _id: r._id,
+                occurredAt: r.occurredAt,
+                x: r.x,
+                y: r.y,
+                collisionType: r.collisionType,
+                vehicles: r.vehicles,
+                ...(r.movementKey === undefined ? {} : { movementKey: r.movementKey }),
+                pedBike: r.pedBike,
+              },
+        ),
     };
   },
 });

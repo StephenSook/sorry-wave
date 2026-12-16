@@ -3,7 +3,7 @@
 // data/snapshots. Georgia rows never enter the repo, so every Georgia row here is SYNTHETIC
 // and says so in its sourceKey. Rooms and accounts are SYNTHETIC too.
 import { convexTest } from "convex-test";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import schema from "./schema";
@@ -778,8 +778,14 @@ async function addAccount(
   });
 }
 
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
 describe("corners.pile", () => {
   it("returns the right record count and sourceKind for each seeded corner", async () => {
+    // With the Georgia switch on, so the SYNTHETIC Georgia rows come back too.
+    vi.stubEnv("SW_GDOT_PUBLIC", "1");
     const t = newTest();
     await seedAll(t);
     const want: [Slug, number, "arrows" | "dots"][] = [
@@ -827,6 +833,95 @@ describe("corners.pile", () => {
     const t = newTest();
     await seedAll(t);
     expect(await t.query(api.corners.pile, { slug: "nowhere-at-all" })).toBeNull();
+  });
+});
+
+// SW_GDOT_PUBLIC is the production kill switch for Georgia rows. It fails closed: unless the
+// value is exactly "1", Georgia rows stay on the server and only their count (corners.live)
+// shows. Every Georgia row here is SYNTHETIC.
+describe("corners.pile with the SW_GDOT_PUBLIC switch", () => {
+  const GA = "ga-chastain-frey";
+
+  it("hides every Georgia row when the switch is unset, and live still counts them", async () => {
+    vi.stubEnv("SW_GDOT_PUBLIC", undefined);
+    const t = newTest();
+    await seedAll(t);
+    const pile = await t.query(api.corners.pile, { slug: GA });
+    expect(pile?.records).toEqual([]);
+    expect(pile?.rowsHidden).toBe(true);
+    expect(pile?.corner.slug).toBe(GA);
+    expect((await t.query(api.corners.live, { slug: GA }))?.recordsTotal).toBe(2);
+  });
+
+  it.each(["", "0", "true", " 1", "1 ", "01", "yes"])(
+    "still hides Georgia rows when the switch is %j",
+    async (value) => {
+      vi.stubEnv("SW_GDOT_PUBLIC", value);
+      const t = newTest();
+      await seedAll(t);
+      const pile = await t.query(api.corners.pile, { slug: GA });
+      expect(pile?.records).toEqual([]);
+      expect(pile?.rowsHidden).toBe(true);
+      expect((await t.query(api.corners.live, { slug: GA }))?.recordsTotal).toBe(2);
+    },
+  );
+
+  it('returns each Georgia row with exactly five keys when the switch is "1"', async () => {
+    vi.stubEnv("SW_GDOT_PUBLIC", "1");
+    const t = newTest();
+    await seedAll(t);
+    const pile = await t.query(api.corners.pile, { slug: GA });
+    expect(pile?.rowsHidden).toBe(false);
+    expect(pile?.records).toHaveLength(GA_SYNTHETIC_ROWS.length);
+    for (const record of pile?.records ?? []) {
+      expect(Object.keys(record).sort()).toEqual(["_id", "collisionType", "occurredAt", "x", "y"]);
+    }
+    // GDOT's own collision-type value, unaltered.
+    expect(pile?.records[0]).toEqual({
+      _id: expect.any(String),
+      occurredAt: Date.parse(GA_SYNTHETIC_ROWS[0].date),
+      x: GA_SYNTHETIC_ROWS[0].x,
+      y: GA_SYNTHETIC_ROWS[0].y,
+      collisionType: "SYNTHETIC",
+    });
+    expect(JSON.stringify(pile)).not.toContain("synthetic-ga-");
+  });
+
+  it("reports no hidden rows for a Georgia corner that has none", async () => {
+    vi.stubEnv("SW_GDOT_PUBLIC", undefined);
+    const t = newTest();
+    await seedAll(t);
+    const pile = await t.query(api.corners.pile, { slug: "ga-frey-skipspann" });
+    expect(pile?.records).toEqual([]);
+    expect(pile?.rowsHidden).toBe(false);
+  });
+
+  it("leaves NYC and Chicago rows exactly as they are, switch on or off", async () => {
+    const t = newTest();
+    await seedAll(t);
+    const read = async () => ({
+      nyc: await t.query(api.corners.pile, { slug: "nyc-atlantic-flatbush" }),
+      chi: await t.query(api.corners.pile, { slug: "chi-halsted-roosevelt" }),
+    });
+    vi.stubEnv("SW_GDOT_PUBLIC", undefined);
+    const off = await read();
+    vi.stubEnv("SW_GDOT_PUBLIC", "1");
+    const on = await read();
+
+    expect(on).toEqual(off);
+    expect(off.nyc?.rowsHidden).toBe(false);
+    expect(off.nyc?.records).toHaveLength(NYC_ROWS.length);
+    expect(off.chi?.records).toHaveLength(CHI_ROWS.length);
+    expect(Object.keys(off.nyc?.records[1] ?? {}).sort()).toEqual([
+      "_id",
+      "collisionType",
+      "movementKey",
+      "occurredAt",
+      "pedBike",
+      "vehicles",
+      "x",
+      "y",
+    ]);
   });
 });
 
