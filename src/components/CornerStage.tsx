@@ -9,6 +9,7 @@ import { playCornerDraw, playPileLight, playRecordsDrop, type Running } from "..
 import { motionMode, onMotionChange } from "../prefs/motion";
 import { cornerStreets, type CornerSlug } from "../routes/corners";
 import { countLine, HIDDEN_ROWS_LINE, MARK_LEGEND, stageLabel } from "./count";
+import { CreditLine } from "./CreditLine";
 import { RecordLayer, type RecordLayerHandle } from "./RecordLayer";
 import { RoadLabels, RoadLayer } from "./RoadLayer";
 
@@ -263,7 +264,7 @@ export function CornerStage({
             </div>
           </>
         )}
-        <RecordLayer ref={painter} points={points} matching={matching} />
+        <RecordLayer ref={painter} points={points} matching={matching} streets={labels} />
         {overlay}
         {geometry === "failed" && (
           <p className="absolute inset-0 grid place-items-center p-6 text-center text-body text-ink-dim">
@@ -301,7 +302,7 @@ export function CornerStage({
               key={line}
               className={`text-micro text-ink-dim ${i === 0 ? "max-lg:-order-1" : "lg:-mt-2.5"}`}
             >
-              {line}
+              <CreditLine text={line} />
             </li>
           ))}
         </ul>
