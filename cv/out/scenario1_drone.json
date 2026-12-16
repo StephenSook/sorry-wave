@@ -266,5 +266,7 @@
     "raw": 2338,
     "tracked": 2338,
     "conflict": 2716
-  }
+  },
+  "frozen_commit": "f4a4b24f7343775016551802e3692e100431ca0b",
+  "wall_seconds": 332.85
 }
