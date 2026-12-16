@@ -283,6 +283,33 @@ describe("CornerLoop: typed", () => {
     ]);
   });
 
+  it("clears a shared typed arrow while the replacement needs an approach", async () => {
+    const db = await roomDatabase();
+    const slug = "chi-halsted-roosevelt";
+    stubTab();
+    render(<CornerLoop corner={slug} kind="public" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    fireEvent.click(screen.getByRole("button", { name: "Big screen" }));
+    await screen.findByText(SCREEN_LINE);
+    const roomId = await db.run(async (ctx) => (await ctx.db.query("rooms").unique())!._id);
+    const live = async () => (await db.query(api.corners.live, { slug, roomId }))?.room?.live;
+    await typeIt(SENTENCE);
+    const box = screen.getByRole("textbox");
+    const form = box.closest("form")!;
+    fireEvent.click(screen.getByRole("button", { name: "From the west on Roosevelt Rd" }));
+    await waitFor(async () =>
+      expect(await live()).toMatchObject({ movement: "LEFT", words: SENTENCE }),
+    );
+
+    fireEvent.change(box, { target: { value: "A car turning right from Roosevelt" } });
+    fireEvent.submit(form);
+    await screen.findByText("Which way were they coming? Tap a street.");
+    await waitFor(async () =>
+      expect(await live()).toMatchObject({ ended: "CANCELLED", words: "" }),
+    );
+    expect(await live()).not.toHaveProperty("fromLeg");
+  });
+
   it("clears the shared typed arrow and any waiting change on Don't save", async () => {
     const db = await roomDatabase();
     const slug = "chi-halsted-roosevelt";

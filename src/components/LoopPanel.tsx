@@ -262,6 +262,7 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
   };
 
   const place = async (told: Told) => {
+    if (told.engine === "typed") client.stop("CANCELLED");
     setLine(null);
     waiting.current = told;
     const geometry = kernel ?? (await retry());
