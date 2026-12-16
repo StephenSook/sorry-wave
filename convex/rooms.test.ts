@@ -608,7 +608,7 @@ describe("live words lifetime", () => {
   const LEFT_TEXT =
     "A car on Roosevelt turning left onto Halsted almost hit me while I was walking.";
 
-  async function push(t: T, roomId: Id<"rooms">, words: string, engine: "voice" | "typed") {
+  async function push(t: T, roomId: Id<"rooms">, words: string, engine: "voice" | "typed" | "tap") {
     return await t.mutation(api.rooms.pushPartial, {
       roomId,
       keyHash: KEY,
@@ -644,6 +644,45 @@ describe("live words lifetime", () => {
     return (await t.mutation(api.rooms.open, { cornerSlug: SLUG, keyHash: KEY, kind: "public" }))
       .roomId;
   }
+
+  it("saves typed and tap accounts when the speech service is unreachable or times out", async () => {
+    vi.stubEnv("SW_PAUSE", "");
+    vi.stubEnv("SW_DAILY_USD_CAP", "5");
+    vi.stubEnv("ASSEMBLYAI_API_KEY", "test-data-only");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const slow of [false, true]) {
+      const t = setup();
+      const roomId = await openAt(t);
+      let signalStart!: () => void;
+      const started = new Promise<void>((resolve) => {
+        signalStart = resolve;
+      });
+      const request = vi.fn(async (_url: string, { signal }: RequestInit) => {
+        signalStart();
+        if (!slow) throw new TypeError("offline");
+        return new Promise<never>((_, reject) => {
+          signal?.addEventListener("abort", () => reject(new Error("timeout")));
+        });
+      });
+      vi.stubGlobal("fetch", request);
+      const mint = t.action(api.speech.mintToken, { keyHash: KEY, roomId });
+      await started;
+      if (slow) await vi.advanceTimersByTimeAsync(5000);
+      expect(await mint).toEqual({ ok: false, reason: "UPSTREAM" });
+      for (const engine of ["typed", "tap"] as const) {
+        expect(await push(t, roomId, "", engine)).toEqual({ written: true });
+        const { accountId } = await t.mutation(api.accounts.add, {
+          roomId,
+          keyHash: KEY,
+          text: LEFT_TEXT,
+          engine,
+          consent: { publicCorner: true, storeWords: false, trainingDisclosed: true },
+        });
+        expect((await roomRow(t, roomId))?.live).toMatchObject({ engine, landed: { accountId } });
+      }
+      expect(request).toHaveBeenCalledTimes(1);
+    }
+  });
 
   it("refuses partials while SW_PAUSE=1 and keeps room reads open", async () => {
     const t = setup();
