@@ -11,7 +11,11 @@ function missingInput(args: string[], missing: string, prepare: (dir: string) =>
     prepare(cwd);
     const files = () => readdirSync(cwd, { recursive: true }).sort();
     const before = files();
-    const result = spawnSync(process.execPath, args, { cwd, encoding: "utf8" });
+    const result = spawnSync(process.execPath, args, {
+      cwd,
+      encoding: "utf8",
+      env: { ...process.env, GIT_CEILING_DIRECTORIES: tmpdir() },
+    });
     expect(result.status).toBe(1);
     expect(result.stderr).toContain(missing);
     expect(result.stderr).not.toMatch(/\n\s+at /);
@@ -63,4 +67,8 @@ it("bundle guard names a missing entry file even when build stats exist", () => 
     const chunks = [{ fileName: "missing.js", isEntry: true, imports: [], modules: [] }];
     writeFileSync(join(dir, ".bundle-stats/chunks.json"), JSON.stringify(chunks));
   });
+});
+
+it("text guard gives a short error outside a Git repository", () => {
+  missingInput([resolve("scripts/check-text.mjs")], "git ls-files", () => {});
 });
