@@ -56,3 +56,4 @@ kernel/target/
 # Python bytecode from scripts/data
 __pycache__/
 *.py[cod]
+stats/.Rlib/
