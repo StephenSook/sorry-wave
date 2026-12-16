@@ -10,14 +10,27 @@
 // When corners or accounts grow past a few thousand rows, @convex-dev/aggregate would replace
 // the two loops marked below with O(log n) counts kept in step on every write.
 import { type Infer, v } from "convex/values";
+import type { Doc } from "./_generated/dataModel";
 import { query, type QueryCtx } from "./_generated/server";
 import { cornerFields, roomKind, roomLive, sourceKind, vehicle } from "./schema";
 
+/**
+ * The corner as the page sees it: its live fields only. `pending` is a snapshot the seed has
+ * staged but not finished (convex/seed.ts), so it stays on the server.
+ */
+const { pending: stagedSnapshot, ...shownCornerFields } = cornerFields;
+void stagedSnapshot;
 const cornerView = v.object({
   _id: v.id("corners"),
   _creationTime: v.number(),
-  ...cornerFields,
+  ...shownCornerFields,
 });
+
+function shownCorner(corner: Doc<"corners">): Infer<typeof cornerView> {
+  const { pending, ...shown } = corner;
+  void pending;
+  return shown;
+}
 
 /** A crash record as the page draws it: no source key, corner id or seed bookkeeping. */
 const recordView = v.object({
@@ -86,7 +99,7 @@ export const pile = query({
       .withIndex("by_corner_date", (q) => q.eq("cornerId", corner._id))
       .collect();
     return {
-      corner,
+      corner: shownCorner(corner),
       records: records
         .filter((r) => !r.removed)
         .map((r) => ({

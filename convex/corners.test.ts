@@ -752,6 +752,22 @@ describe("seed: a new snapshot is all or nothing", () => {
     expect((await allRecords(t)).every((r) => r.staged === undefined)).toBe(true);
   });
 
+  it("sends nothing of a staged snapshot's corner fields before finishRecords", async () => {
+    const t = newTest();
+    await seed(t, slug);
+    const before = await t.query(api.corners.pile, { slug });
+
+    // NEXT also drops a leg, so the staged corner differs in more than its sha256.
+    const withNext = cornerArgs(slug, NEXT);
+    const fewerLegs = { ...withNext, legs: withNext.legs.slice(1) };
+    expect((await t.mutation(internal.seed.upsertCorner, fewerLegs)).change).toBe("staged");
+    expect((await cornerRow(t, slug))?.pending?.snapshotSha256).toBe(NEXT);
+
+    const during = await t.query(api.corners.pile, { slug });
+    expect(during).toEqual(before);
+    expect(during?.corner).not.toHaveProperty("pending");
+  });
+
   it("finishes the largest corner in one mutation, writing each record at most once", async () => {
     // As many SYNTHETIC rows as the largest committed snapshot (674 at Atlantic x Flatbush). The
     // write limit allows each record one write plus the corner's, so a second write fails.
