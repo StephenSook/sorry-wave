@@ -98,7 +98,7 @@ Partner counts include each shipped file once per partner, including type import
 
 - **Browser runner user**: 1001 (SOURCED). `scripts/check-workflows.mjs RUNNER_UID`
 
-- **Browser workflow violations in the selftest**: 10 (MEASURED). `scripts/check-workflows.mjs selftest browser cases with shouldPass false`
+- **Browser workflow violations in the selftest**: 17 (MEASURED). `scripts/check-workflows.mjs selftest browser cases with shouldPass false`
 
 - **Live smoke width (px), case 1**: 390 (SOURCED). `e2e-live/smoke.spec.ts width loop`
 

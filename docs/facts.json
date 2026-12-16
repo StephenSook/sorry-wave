@@ -236,7 +236,7 @@
   },
   {
     "name": "Browser workflow violations in the selftest",
-    "value": 10,
+    "value": 17,
     "tag": "MEASURED",
     "source": "scripts/check-workflows.mjs selftest browser cases with shouldPass false"
   },
