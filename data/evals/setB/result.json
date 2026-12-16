@@ -1,0 +1,15 @@
+{
+  "set": "B",
+  "sampleSize": 300,
+  "n": 28,
+  "right": 7,
+  "refusals": 14,
+  "wrong": 7,
+  "lo": 0.1267633494220078,
+  "hi": 0.433560252407046,
+  "confidence": 95,
+  "sha256": "6dd5cb292113f9cf6e1e50c5e16921dc5a4f78ec9a626937907d4c3f0114229b",
+  "parseVersion": 1,
+  "labelStatus": "labelled by us (first pass: Codex; a second pass follows)",
+  "date": "2026-12-16"
+}
