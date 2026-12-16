@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { parseFinal, type Movement } from "../../convex/parse/grammar";
 import type { CornerLexicon } from "../../convex/parse/lexicon";
@@ -35,6 +35,16 @@ function fresh(heard: string, attempt: number): Draft {
   return { heard, attempt, gone: [], publicCorner: false, saved: false };
 }
 
+/** True when the words read as a movement that gives the confirmed arrow. */
+function agrees(
+  words: string,
+  corner: CornerLexicon,
+  matchesArrow: (reading: Movement) => boolean,
+): boolean {
+  const reading = parseFinal(words, corner);
+  return reading.kind === "movement" && matchesArrow(reading);
+}
+
 /**
  * Shows the words as they will be saved, after names and other details are scrubbed out,
  * and lets the person tap any word to remove it before they save. Nothing is stored here:
@@ -59,7 +69,9 @@ export function ConsentSheet({
   if (draft.heard !== heard) setDraft(fresh(heard, attempt));
   else if (draft.attempt !== attempt) setDraft({ ...draft, attempt, saved: false });
 
-  const { kept: scrubbed, removed } = scrub(heard, { corner });
+  // The scrub and the parses below run once per telling and per removal, not on every
+  // render: they are the heaviest work on the page while the arrow starts to move.
+  const { kept: scrubbed, removed } = useMemo(() => scrub(heard, { corner }), [heard, corner]);
   const tokens = scrubbed === "" ? [] : scrubbed.split(" ");
   const shown = tokens
     .map((word, index) => ({ word, index }))
@@ -69,11 +81,11 @@ export function ConsentSheet({
   // The kept words must still give the confirmed arrow. When the scrub alone already took
   // the words that say it (a verb read as a name), the person removed nothing that could
   // matter, so Save is not held back.
-  const agrees = (words: string) => {
-    const reading = parseFinal(words, corner);
-    return reading.kind === "movement" && matchesArrow(reading);
-  };
-  const keepsMovement = !agrees(scrubbed) || agrees(text);
+  const scrubbedAgrees = useMemo(
+    () => agrees(scrubbed, corner, matchesArrow),
+    [scrubbed, corner, matchesArrow],
+  );
+  const keepsMovement = !scrubbedAgrees || agrees(text, corner, matchesArrow);
   const canSave = !draft.saved && shown.length > 0 && keepsMovement;
   const lastGone = draft.gone.length > 0 ? tokens[draft.gone[draft.gone.length - 1]] : undefined;
 
