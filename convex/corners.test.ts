@@ -442,7 +442,7 @@ describe("seed.upsertCorner with createOnly", () => {
     expect(await allRecords(t)).toEqual(rowsBefore);
   });
 
-  it("still inserts a corner that does not exist yet, with no records", async () => {
+  it("still inserts a corner that does not exist yet, with no records, kept off the page", async () => {
     const t = newTest();
     const r = await t.mutation(internal.seed.upsertCorner, {
       ...cornerArgs("ga-frey-skipspann"),
@@ -454,6 +454,9 @@ describe("seed.upsertCorner with createOnly", () => {
       SHA["ga-frey-skipspann"],
     );
     expect(await allRecords(t)).toHaveLength(0);
+    // Its records were never seeded, so the page treats it as unknown.
+    expect(await t.query(api.corners.list, {})).toEqual([]);
+    expect(await t.query(api.corners.pile, { slug: "ga-frey-skipspann" })).toBeNull();
   });
 });
 
@@ -838,7 +841,7 @@ describe("seed: a new snapshot is all or nothing", () => {
     expect(pile?.records.map((r) => r.x).sort((a, b) => a - b)).toEqual(rows(0.5).map((r) => r.x));
   });
 
-  it("keeps a new corner's rows off the page until finishRecords", async () => {
+  it("keeps a new corner and its rows off the page until finishRecords", async () => {
     const t = newTest();
     await t.mutation(internal.seed.upsertCorner, cornerArgs(slug));
     await t.mutation(internal.seed.upsertRecords, {
@@ -847,7 +850,7 @@ describe("seed: a new snapshot is all or nothing", () => {
       fileSha256: SHA[slug],
       records: CHI_ROWS,
     });
-    expect((await t.query(api.corners.pile, { slug }))?.records).toHaveLength(0);
+    expect(await t.query(api.corners.pile, { slug })).toBeNull();
 
     await t.mutation(internal.seed.finishRecords, {
       slug,
@@ -855,6 +858,66 @@ describe("seed: a new snapshot is all or nothing", () => {
       sourceKeys: CHI_ROWS.map((r) => r.sourceKey),
     });
     expect((await t.query(api.corners.pile, { slug }))?.records).toHaveLength(3);
+  });
+
+  it("treats a corner as unknown from its first upsertCorner until its first finishRecords", async () => {
+    const t = newTest();
+    const hidden = async () => {
+      expect(await t.query(api.corners.list, {})).toEqual([]);
+      expect(await t.query(api.corners.pile, { slug })).toBeNull();
+      expect(await t.query(api.corners.live, { slug })).toBeNull();
+    };
+    await t.mutation(internal.seed.upsertCorner, cornerArgs(slug));
+    await hidden();
+    await t.mutation(internal.seed.upsertRecords, {
+      slug,
+      snapshotSha256: SHA[slug],
+      fileSha256: SHA[slug],
+      records: CHI_ROWS.slice(0, 2),
+    });
+    // The first seed stops here, as an interrupted run would: still no corner on the page.
+    await hidden();
+
+    // The next run finishes it, and only then does the corner show, with every record.
+    const rerun = await seed(t, slug);
+    expect(rerun.corner.change).toBe("unchanged");
+    expect(rerun.finish).toEqual({ removed: 0, revealed: 3, active: 3, corner: "updated" });
+    expect((await t.query(api.corners.list, {})).map((c) => c.slug)).toEqual([slug]);
+    expect((await t.query(api.corners.pile, { slug }))?.records).toHaveLength(3);
+    expect((await t.query(api.corners.live, { slug }))?.recordsTotal).toBe(3);
+    expect(await cornerRow(t, slug)).not.toHaveProperty("staging");
+  });
+
+  it("finishes an interrupted first seed onto a different snapshot, then shows it", async () => {
+    const t = newTest();
+    await t.mutation(internal.seed.upsertCorner, cornerArgs(slug));
+    await stage(t, SHA[slug], CHI_ROWS.slice(0, 1));
+    // The next run brings another snapshot before the first one ever finished.
+    const rerun = await seed(t, slug, CHI_ROWS, NEXT);
+    expect(rerun.finish.corner).toBe("updated");
+    expect((await t.query(api.corners.pile, { slug }))?.corner.snapshotSha256).toBe(NEXT);
+    expect((await t.query(api.corners.live, { slug }))?.recordsTotal).toBe(3);
+  });
+
+  it("keeps showing a corner stored without the staging field, through a new snapshot", async () => {
+    const t = newTest();
+    await seed(t, slug);
+    // Corners seeded before the field existed lack it, exactly like this one after its finish.
+    // Only `staging: true` hides a corner; an absent field never does.
+    const stored = await cornerRow(t, slug);
+    expect(stored).not.toHaveProperty("staging");
+    const shown = async () => {
+      expect((await t.query(api.corners.list, {})).map((c) => c.slug)).toEqual([slug]);
+      expect((await t.query(api.corners.pile, { slug }))?.records).toHaveLength(3);
+      expect((await t.query(api.corners.live, { slug }))?.recordsTotal).toBe(3);
+    };
+    await shown();
+    // Staging a new snapshot on it, and stopping there, leaves it shown as it was.
+    expect((await t.mutation(internal.seed.upsertCorner, cornerArgs(slug, NEXT))).change).toBe(
+      "staged",
+    );
+    await shown();
+    expect(await cornerRow(t, slug)).not.toHaveProperty("staging");
   });
 
   it("refuses a batch of the old snapshot while a new one is staged", async () => {

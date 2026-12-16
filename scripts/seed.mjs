@@ -9,7 +9,8 @@
 //    <private-dir> is SORRY_WAVE_PRIVATE_DIR or <project>/research/data (the same folder
 //    scripts/data/snapshot_lib.py uses). A missing Georgia file is skipped with a printed
 //    line: an existing corner and its rows are left exactly as they are, and only a corner
-//    that does not exist yet is created, with no records.
+//    that does not exist yet is created, with no records. Such a corner stays off the page
+//    (convex/corners.ts treats it as unknown) until a seed with its records finishes.
 // 3. Checks every file's sha256 and row count against its manifest, and every row with the
 //    same rules seed:upsertRecords applies (data/record-checks.mjs), before anything is sent.
 //    It stops at the first problem, so a bad row cannot stop a seed halfway through.

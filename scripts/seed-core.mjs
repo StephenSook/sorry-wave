@@ -207,7 +207,11 @@ export function seedCorner(run, c) {
   if (c.records === undefined) {
     // No rows to seed: never stage or change an existing corner, only create a missing one.
     const created = run("seed:upsertCorner", { ...c.cornerArgs, createOnly: true });
-    const what = created.change === "inserted" ? "inserted with no records" : "left as it is";
+    // A corner inserted here stays off the page until a seed with its records finishes.
+    const what =
+      created.change === "inserted"
+        ? "inserted with no records, kept off the page"
+        : "left as it is";
     console.log(`${c.slug}: corner ${what}; records skipped (no private file)`);
     return;
   }

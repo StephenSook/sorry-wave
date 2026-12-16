@@ -92,6 +92,13 @@ export const cornerFields = {
       retrievedAt: v.string(),
     }),
   ),
+  /**
+   * True from a corner's first seed:upsertCorner until its first seed:finishRecords. The public
+   * queries (convex/corners.ts) treat such a corner as unknown, so a first seed that stops
+   * partway never shows an empty corner. Only `true` hides a corner: corners stored before this
+   * field existed lack it and stay shown.
+   */
+  staging: v.optional(v.literal(true)),
 };
 
 /** The values a snapshot sets on a crash record. */

@@ -3,7 +3,8 @@
 // people tell their stories, so a new account never re-sends hundreds of records.
 //
 // An unknown slug gives null from `pile` and `live` (not an error), so the page can show
-// "no such corner" without an error boundary.
+// "no such corner" without an error boundary. A corner whose first seed has not finished
+// (`staging: true`, convex/seed.ts) counts as unknown everywhere: `list` leaves it out too.
 //
 // Counting: Convex has no count, so `live` reads the index ranges and counts in memory. A
 // corner holds at most a few hundred records (674 at Atlantic x Flatbush), so that is cheap.
@@ -29,10 +30,12 @@ function gdotRowsPublic(): boolean {
 
 /**
  * The corner as the page sees it: its live fields only. `pending` is a snapshot the seed has
- * staged but not finished (convex/seed.ts), so it stays on the server.
+ * staged but not finished, and `staging` marks a corner's unfinished first seed (convex/seed.ts),
+ * so both stay on the server.
  */
-const { pending: stagedSnapshot, ...shownCornerFields } = cornerFields;
+const { pending: stagedSnapshot, staging: firstSeed, ...shownCornerFields } = cornerFields;
 void stagedSnapshot;
+void firstSeed;
 const cornerView = v.object({
   _id: v.id("corners"),
   _creationTime: v.number(),
@@ -40,9 +43,18 @@ const cornerView = v.object({
 });
 
 function shownCorner(corner: Doc<"corners">): Infer<typeof cornerView> {
-  const { pending, ...shown } = corner;
+  const { pending, staging, ...shown } = corner;
   void pending;
+  void staging;
   return shown;
+}
+
+/**
+ * True while a corner's first seed has not finished. Only the exact value true hides a corner:
+ * corners stored before the field existed lack it, and they stay shown.
+ */
+function inFirstSeed(corner: Doc<"corners">): boolean {
+  return corner.staging === true;
 }
 
 /** An NYC or Chicago crash record as the page draws it: no source key, corner id or seed bookkeeping. */
@@ -89,28 +101,32 @@ const cornerSummary = v.object({
   windowEnd: v.string(),
 });
 
+/** The corner the page may see, or null: an unknown slug or a corner still in its first seed. */
 async function cornerBySlug(ctx: QueryCtx, slug: string) {
-  return await ctx.db
+  const corner = await ctx.db
     .query("corners")
     .withIndex("by_slug", (q) => q.eq("slug", slug))
     .unique();
+  return corner === null || inFirstSeed(corner) ? null : corner;
 }
 
-/** Every corner, ordered by slug. */
+/** Every corner the page may see, ordered by slug. */
 export const list = query({
   args: {},
   returns: v.array(cornerSummary),
   handler: async (ctx) => {
     const corners = await ctx.db.query("corners").withIndex("by_slug").collect();
-    return corners.map((c) => ({
-      slug: c.slug,
-      title: c.title,
-      city: c.city,
-      sourceKind: c.sourceKind,
-      judgeDoor: c.judgeDoor,
-      windowStart: c.windowStart,
-      windowEnd: c.windowEnd,
-    }));
+    return corners
+      .filter((c) => !inFirstSeed(c))
+      .map((c) => ({
+        slug: c.slug,
+        title: c.title,
+        city: c.city,
+        sourceKind: c.sourceKind,
+        judgeDoor: c.judgeDoor,
+        windowStart: c.windowStart,
+        windowEnd: c.windowEnd,
+      }));
   },
 });
 

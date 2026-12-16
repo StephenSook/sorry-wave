@@ -10,7 +10,9 @@
 // (a new record also arrives hidden), and only finishRecords copies those values into the
 // fields the page reads, shows new records and moves the corner onto the snapshot, all in one
 // transaction. A seed that stops partway leaves every shown value as it was, and the next run
-// finishes it. scripts/seed.mjs checks every row first, so a bad row cannot stop it partway.
+// finishes it. A corner's first seed is all or nothing too: upsertCorner inserts a new corner
+// with `staging: true`, which the public queries treat as unknown, and only finishRecords
+// clears it. scripts/seed.mjs checks every row first, so a bad row cannot stop it partway.
 import { ConvexError, v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
@@ -217,13 +219,14 @@ const change = v.union(
 );
 
 /**
- * Inserts a corner row, or stages a changed one. A corner that is new is inserted as it is; its
- * records stay hidden until finishRecords. On an existing corner a different snapshot (or
- * catalog entry) is only staged in `pending`, and the corner keeps its fields until
- * finishRecords; when nothing differs, any stale staging is cleared. Whenever `pending` changes,
- * every record's `staged` slot is cleared too. With `createOnly` (the
- * seed sends it when a corner's private records file is missing) an existing corner is left
- * exactly as it is, and only a missing one is inserted.
+ * Inserts a corner row, or stages a changed one. A corner that is new is inserted with
+ * `staging: true`: the page treats it as unknown, and its records stay hidden, until its first
+ * finishRecords. On an existing corner a different snapshot (or catalog entry) is only staged in
+ * `pending`, and the corner keeps its fields until finishRecords; when nothing differs, any
+ * stale staging is cleared. Whenever `pending` changes, every record's `staged` slot is cleared
+ * too. With `createOnly` (the seed sends it when a corner's private records file is missing) an
+ * existing corner is left exactly as it is, and only a missing one is inserted, with
+ * `staging: true` like any new corner, since no records arrive for it.
  */
 export const upsertCorner = internalMutation({
   args: {
@@ -269,12 +272,15 @@ export const upsertCorner = internalMutation({
     const next = cornerFieldsFor(args.slug, snapshot);
     const existing = await cornerBySlug(ctx, args.slug);
     if (existing === null) {
-      return { cornerId: await ctx.db.insert("corners", next), change: "inserted" as const };
+      const cornerId = await ctx.db.insert("corners", { ...next, staging: true });
+      return { cornerId, change: "inserted" as const };
     }
     if (args.createOnly === true) {
       return { cornerId: existing._id, change: "skipped" as const };
     }
-    const { pending, ...current } = fieldsOf(existing);
+    // `staging` is bookkeeping, not part of the snapshot: finishRecords clears it.
+    const { pending, staging, ...current } = fieldsOf(existing);
+    void staging;
     const staged = same(current, next) ? undefined : snapshot;
     if (same(pending, staged)) {
       return { cornerId: existing._id, change: "unchanged" as const };
@@ -407,7 +413,8 @@ export const upsertRecords = internalMutation({
  * Closes a corner's seed, in one transaction. Every snapshot key must already be present. Each
  * record in the snapshot takes the values staged for this snapshot and shows
  * (`removed: false`), every other record of the corner is soft-deleted, every staged slot is
- * cleared, and a staged snapshot moves into the corner's fields.
+ * cleared, and a staged snapshot moves into the corner's fields. A corner in its first seed
+ * loses its `staging` mark here, so it shows on the page only with all its records.
  *
  * Size. Convex's per-mutation limits (node_modules/convex/docs/production/state/limits.mdx,
  * "Transactions" and "Values"): 16,000 documents written, 32,000 scanned, 16 MiB read and
@@ -469,10 +476,15 @@ export const finishRecords = internalMutation({
     }
 
     const active = keys.size;
-    if (corner.pending === undefined) {
-      return { removed, revealed, active, corner: "unchanged" as const };
+    if (corner.pending !== undefined) {
+      // The snapshot's fields replace the corner's, without `staging`, so it shows from now on.
+      await ctx.db.replace("corners", corner._id, cornerFieldsFor(args.slug, corner.pending));
+      return { removed, revealed, active, corner: "updated" as const };
     }
-    await ctx.db.replace("corners", corner._id, cornerFieldsFor(args.slug, corner.pending));
-    return { removed, revealed, active, corner: "updated" as const };
+    if (corner.staging === true) {
+      await ctx.db.patch("corners", corner._id, { staging: undefined });
+      return { removed, revealed, active, corner: "updated" as const };
+    }
+    return { removed, revealed, active, corner: "unchanged" as const };
   },
 });
