@@ -115,10 +115,17 @@ function envName(job) {
   return typeof env === "string" ? env : env?.name;
 }
 
-/** Returns a list of problems; empty means the workflows pass. */
-export function checkWorkflows(dir, { playwrightVersion } = {}) {
+/**
+ * Returns a list of problems; empty means the workflows pass. When `stats` is given,
+ * it is filled with how many workflow files, jobs and uses: lines were read.
+ */
+export function checkWorkflows(dir, { playwrightVersion, stats } = {}) {
   const problems = [];
   const files = readdirSync(dir).filter((f) => /\.ya?ml$/.test(f));
+  const counts = stats ?? {};
+  counts.files = files.length;
+  counts.jobs = 0;
+  counts.uses = 0;
   if (files.length < MIN_WORKFLOWS) {
     problems.push(
       `found ${files.length} workflow files in ${dir}, expected at least ${MIN_WORKFLOWS}`,
@@ -150,6 +157,7 @@ export function checkWorkflows(dir, { playwrightVersion } = {}) {
     const secretsRead = [...text.matchAll(/secrets\.([A-Za-z0-9_]+)/g)].map((m) => m[1]);
     const jobs = Object.entries(wf.jobs ?? {});
     if (jobs.length === 0) problems.push(`${file}: has no jobs`);
+    counts.jobs += jobs.length;
     for (const [id, job] of jobs) {
       problems.push(...browserProblems(file, id, job, playwrightVersion, images));
       // A job that calls a reusable workflow cannot set timeout-minutes; the called jobs do.
@@ -220,6 +228,7 @@ export function checkWorkflows(dir, { playwrightVersion } = {}) {
   if (!ciFound) problems.push(`no workflow is named ${CI_NAME}, so ${DEPLOY_FILE} would never run`);
   if (usesChecked === 0)
     problems.push("no uses: found in any workflow, so the pin check proved nothing");
+  counts.uses = usesChecked;
   return problems;
 }
 
@@ -488,15 +497,40 @@ function selftest() {
       rmSync(dir, { recursive: true, force: true });
     }
   }
+  // The real run prints how much it read, so a walk that read nothing is visible.
+  const dir = mkdtempSync(join(tmpdir(), "check-workflows-"));
+  try {
+    writeFileSync(join(dir, "ci.yml"), GOOD_CI);
+    writeFileSync(join(dir, "live.yml"), GOOD_LIVE);
+    writeFileSync(join(dir, "deploy.yml"), `${GOOD_DEPLOY}      - uses: ${PINNED_CHECKOUT}\n`);
+    const stats = {};
+    checkWorkflows(dir, { playwrightVersion: "9.9.9", stats });
+    const want = { files: 3, jobs: 3, uses: 2 };
+    if (JSON.stringify(stats) === JSON.stringify(want)) {
+      console.log("selftest ok: the scan counts files, jobs and uses: lines");
+    } else {
+      failed += 1;
+      console.error(
+        `selftest FAILED: scan counts ${JSON.stringify(stats)}, want ${JSON.stringify(want)}`,
+      );
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
   return failed === 0;
 }
 
 if (process.argv.includes("--selftest")) {
   process.exit(selftest() ? 0 : 1);
 } else {
+  const stats = {};
   const problems = checkWorkflows(".github/workflows", {
     playwrightVersion: lockedPlaywrightVersion(),
+    stats,
   });
+  console.log(
+    `check-workflows: read ${stats.files} workflow files, ${stats.jobs} jobs, ${stats.uses} uses: lines.`,
+  );
   if (problems.length > 0) {
     for (const p of problems) console.error(`check-workflows: ${p}`);
     process.exit(1);
