@@ -3,6 +3,7 @@ import { httpAction } from "./_generated/server";
 import { api, internal } from "./_generated/api";
 import { rateLimiter } from "./limits";
 import { serveModel } from "./models";
+import { webhook as photonWebhook } from "./photonWebhook";
 
 const http = httpRouter();
 
@@ -88,5 +89,8 @@ for (const operation of ["scrub", "publish", "takedown"] as const) {
     }),
   });
 }
+
+// Text it instead: Photon's signed deliveries, served at /api/photon/webhook.
+http.route({ path: "/photon/webhook", method: "POST", handler: photonWebhook });
 
 export default http;

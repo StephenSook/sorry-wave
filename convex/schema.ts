@@ -291,4 +291,65 @@ export default defineSchema({
     trainingDisclosed: v.boolean(),
     version: v.number(),
   }).index("by_account", ["accountId"]),
+
+  // Text it instead (convex/photon*.ts). No row holds a phone number, an email or a Photon
+  // handle: a person is known only by handleKey, an HMAC of their handle with a server secret.
+
+  /** One shared iMessage line seat per person who asked for one on the site. */
+  photonSeats: defineTable({
+    /** "" while the Photon assignment is being created. */
+    assignmentId: v.string(),
+    handleKey: v.string(),
+    room: roomKind,
+    state: v.union(
+      v.literal("creating"),
+      v.literal("pending"),
+      v.literal("active"),
+      v.literal("released"),
+    ),
+    createdAt: v.number(),
+    /** Set by the first message from this seat. */
+    spaceId: v.optional(v.string()),
+    releasedAt: v.optional(v.number()),
+  })
+    .index("by_handleKey", ["handleKey"])
+    .index("by_state_createdAt", ["state", "createdAt"])
+    .index("by_room_state", ["room", "state"])
+    .index("by_space", ["spaceId"]),
+
+  /**
+   * One row per received message, kept to dedupe redeliveries and to count. `words` is the
+   * scrubbed text, held until YES, STOP or a day passes, then deleted from the row.
+   */
+  photonMessages: defineTable({
+    messageId: v.string(),
+    spaceId: v.string(),
+    kind: v.union(v.literal("text"), v.literal("voice"), v.literal("attachment")),
+    words: v.optional(v.string()),
+    voiceAttachmentId: v.optional(v.string()),
+    receivedAt: v.number(),
+  })
+    .index("by_messageId", ["messageId"])
+    .index("by_space_receivedAt", ["spaceId", "receivedAt"])
+    .index("by_receivedAt", ["receivedAt"]),
+
+  /** Where each thread stands. `draft.words` is scrubbed and held at most a day. */
+  photonThreads: defineTable({
+    spaceId: v.string(),
+    room: roomKind,
+    consentSent: v.boolean(),
+    draft: v.optional(
+      v.object({
+        words: v.string(),
+        step: v.union(v.literal("corner"), v.literal("leg"), v.literal("yes")),
+        cornerSlug: v.optional(v.string()),
+        fromLeg: v.optional(v.string()),
+        legOptions: v.optional(v.array(v.string())),
+        updatedAt: v.number(),
+      }),
+    ),
+    published: v.number(),
+  })
+    .index("by_space", ["spaceId"])
+    .index("by_draft_updatedAt", ["draft.updatedAt"]),
 });

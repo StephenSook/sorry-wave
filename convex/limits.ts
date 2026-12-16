@@ -28,6 +28,21 @@ export const CLERK_SWEEP_BATCH = 20;
 /** How often the sweep runs. */
 export const CLERK_SWEEP_MINUTES = 10;
 
+/** Text it instead: shared-line seats. The Photon project has 25; 5 stay for the judge room. */
+export const PHOTON_SEATS = { public: 20, judge: 5 } as const;
+/** A seat no one has texted from is released after this long. */
+export const PHOTON_PENDING_MS = 24 * 60 * 60 * 1000;
+/** Every seat is released after this long, texted or not. */
+export const PHOTON_SEAT_MS = 30 * 24 * 60 * 60 * 1000;
+/**
+ * Held words (scrubbed) are deleted after this long without a YES. 23 hours, because the
+ * sweep runs hourly: the consent line promises "up to a day", and the latest delete lands
+ * inside it.
+ */
+export const PHOTON_HOLD_MS = 23 * 60 * 60 * 1000;
+/** Most replies one thread gets in an hour: a guard against a loop with another bot. */
+export const PHOTON_REPLIES_PER_HOUR = 20;
+
 export const rateLimiter = new RateLimiter(components.rateLimiter, {
   // Anonymous browser timings, site-wide. Drop excess samples without blocking speech.
   timingGlobal: { kind: "token bucket", rate: 60, period: MINUTE, capacity: 30 },
@@ -92,6 +107,14 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
   //    the cost of refusing uncounted accounts, a real person's included, during a flood.
   //    Counted accounts never use this cap.
   accountHeldDaily: { kind: "fixed window", rate: ACCOUNT_HELD_DAILY_PER_PILE, period: DAY },
+  // Text it instead (convex/photonSeats.ts). The key is the device key hash, which the client
+  // chooses, so the per-device limit stops runaway loops only; the daily window and the seat
+  // cap (PHOTON_SEATS) are the backstop. Convex actions see no client IP, so there is no IP
+  // limit, and a phone number is never a key.
+  photonOptInPerDevice: { kind: "fixed window", rate: 3, period: 60 * MINUTE },
+  photonOptInDaily: { kind: "fixed window", rate: 40, period: DAY },
+  // Replies per thread, keyed on the Photon space id (PHOTON_REPLIES_PER_HOUR).
+  photonReplies: { kind: "fixed window", rate: PHOTON_REPLIES_PER_HOUR, period: 60 * MINUTE },
 });
 
 /** The spend window: one day. SW_DAILY_USD_CAP is the most paid speech may cost in it. */

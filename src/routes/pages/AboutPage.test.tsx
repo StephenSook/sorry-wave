@@ -15,6 +15,7 @@ const corner = "/c/chi-halsted-roosevelt?judge";
 afterEach(() => {
   vi.unstubAllEnvs();
   delete queries["gateway:status"];
+  delete queries["photon:status"];
 });
 
 it("replaces both placeholders with the crash and speech sources and a link to Proof", () => {
@@ -137,4 +138,24 @@ it("leaves the sample available for manual copying if clipboard access fails", a
   expect(await screen.findByText(/select.*copy/i)).toBeVisible();
   expect(screen.getByText(sample)).toBeVisible();
   expect(screen.queryByText("Copied")).toBeNull();
+});
+
+it("says where texted words go only while texting is on", () => {
+  queries["photon:status"] = { on: true };
+  const { unmount } = render(<AboutPage connected />);
+  const words = screen.getByRole("region", { name: "Where your words go" });
+  expect(words).toHaveTextContent("the chat goes through Photon, which keeps its own copy");
+  expect(words).toHaveTextContent(
+    "We keep your words with names, plates and phone numbers removed, up to a day, until you reply YES.",
+  );
+  expect(words).toHaveTextContent("For your number we keep only a coded copy.");
+  unmount();
+  for (const status of [{ on: false }, undefined]) {
+    queries["photon:status"] = status;
+    const view = render(<AboutPage connected />);
+    expect(screen.getByRole("region", { name: "Where your words go" })).not.toHaveTextContent(
+      /Photon/,
+    );
+    view.unmount();
+  }
 });

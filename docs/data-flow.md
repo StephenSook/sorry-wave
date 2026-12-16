@@ -57,11 +57,40 @@ See [AssemblyAI documentation](https://www.assemblyai.com/docs).
 6. A kept answer only marks the approaches on that street in the leg picker. The
    person still taps one, and the save carries their pick.
 
+## Text it instead (off unless `SW_PHOTON=1`)
+
+1. The corner page asks for a phone number or iMessage email. The browser sends it,
+   with the device key hash, to `photonSeats.optIn`, which normalizes it, turns it
+   into an HMAC with a server secret (`SW_PHOTON_HMAC_KEY`), and sends the number to
+   Photon to create a shared-line assignment. The seat row keeps the HMAC and the
+   assignment id. The browser gets back only the line to text
+   (`convex/photonSeats.ts`).
+2. Photon delivers each text to `POST /api/photon/webhook`. The route checks the
+   Standard Webhooks signature before it reads any field, skips our own line's
+   messages, read receipts and reactions, and scrubs names, plates and phone numbers
+   from the words, keeping every corner's street names. It stores the message id, the
+   space id and the scrubbed words, and hands the component a copy with every handle
+   and word left out (`convex/photonWebhook.ts`, `sanitizeMessage` in
+   `convex/photonText.ts`).
+3. Each turn reads the scrubbed words with the site's grammar, picks the corner from
+   the streets heard (or asks), and texts back what it read and "Reply YES". The
+   reply states the movement and street, never the person's words
+   (`convex/photonTurn.ts`).
+4. YES opens a room keyed by an HMAC of the space id and saves through `accounts.add`
+   with engine `thread`. The account keeps the scrubbed words, which the consent line
+   asks for ("YES to put them on the corner"), and the held copy is deleted. STOP
+   deletes the held words and releases the seat at Photon. An hourly cron deletes held
+   words and drafts after 23 hours, releases seats no one texted from after a day, and
+   every seat after 30 days (`convex/photonSeats.ts`, `sweep`).
+5. Photon keeps its own copy of the chat under its own terms. The component stores
+   the project API key in its config table, and its outbox holds the reply texts.
+   Voice notes get a reply asking for typed words; nothing downloads them.
+
 ## Convex rows
 
 - The browser connects through the provider in `src/main.tsx:23-31`.
   The server hosts the site and registers the rate limiter
-  (`convex/convex.config.ts:8-10`).
+  (`convex/convex.config.ts:9-11`).
 - For a token request, the limiter uses the supplied hash as a device key and
   updates usage counters (`convex/speech.ts:84-108,127-132`). It receives no audio.
   The public `speech.usage` query reads only the day's two shared counters, sessions
