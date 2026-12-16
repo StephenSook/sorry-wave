@@ -1,0 +1,125 @@
+// AssemblyAI streaming tokens. The browser never sees the API key: this action
+// mints a short-lived token that can open Real-time STT and nothing else.
+import { ConvexError, v } from "convex/values";
+import { internal } from "./_generated/api";
+import { action, internalMutation } from "./_generated/server";
+import { paused, rateLimiter } from "./limits";
+
+// The browser typecheck reaches this file through convex/_generated/api and
+// has no Node types, so the one global used here is declared locally.
+declare const process: { env: Record<string, string | undefined> };
+
+export const TOKEN_URL = "https://token.assemblyai.com/v1/token";
+export const SPEECH_MODEL = "assemblyai-stt-3-7-realtime";
+const EXPIRES_IN_SECONDS = 60;
+const MAX_SESSION_SECONDS = 180;
+const UPSTREAM_TIMEOUT_MS = 5000;
+
+// Products left out of `access` are not restricted, so every product but
+// streaming is named and turned off.
+const ACCESS = {
+  tts: { enabled: false },
+  speech_to_speech: { enabled: false },
+  llm_gateway: { enabled: false },
+  sync: { enabled: false },
+  dictation: { enabled: false },
+} as const;
+
+const KEY_HASH = /^[0-9a-f]{32,64}$/;
+
+export type MintResult =
+  | {
+      ok: true;
+      token: string;
+      expiresInSeconds: number;
+      maxSessionSeconds: number;
+      model: string;
+    }
+  | {
+      ok: false;
+      reason: "PAUSED" | "DEVICE_LIMIT" | "BUSY" | "DAILY_LIMIT" | "UPSTREAM";
+      retryAfterMs?: number;
+    };
+
+type Claim =
+  | { ok: true }
+  | { ok: false; reason: "DEVICE_LIMIT" | "BUSY" | "DAILY_LIMIT"; retryAfterMs: number };
+
+/**
+ * Takes one mint from each limit, or none: every limit is checked before any
+ * is spent, inside one transaction, so a refusal costs nothing.
+ */
+export const claimMint = internalMutation({
+  args: { keyHash: v.string() },
+  handler: async (ctx, { keyHash }): Promise<Claim> => {
+    const checks = [
+      ["mintPerDevice", "DEVICE_LIMIT", { key: keyHash }],
+      ["mintGlobal", "BUSY", {}],
+      ["mintDaily", "DAILY_LIMIT", {}],
+    ] as const;
+    for (const [name, reason, opts] of checks) {
+      const status = await rateLimiter.check(ctx, name, opts);
+      if (!status.ok) return { ok: false, reason, retryAfterMs: Math.ceil(status.retryAfter) };
+    }
+    for (const [name, , opts] of checks) await rateLimiter.limit(ctx, name, opts);
+    return { ok: true };
+  },
+});
+
+export const mintToken = action({
+  args: { keyHash: v.string() },
+  handler: async (ctx, { keyHash }): Promise<MintResult> => {
+    if (!KEY_HASH.test(keyHash)) {
+      throw new ConvexError("keyHash must be 32 to 64 lowercase hex characters");
+    }
+    if (paused()) return { ok: false, reason: "PAUSED" };
+
+    const apiKey = process.env.ASSEMBLYAI_API_KEY;
+    if (!apiKey) {
+      console.error("speech.mintToken: ASSEMBLYAI_API_KEY is not set");
+      return { ok: false, reason: "UPSTREAM" };
+    }
+
+    const claim = await ctx.runMutation(internal.speech.claimMint, { keyHash });
+    if (!claim.ok) return claim;
+
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), UPSTREAM_TIMEOUT_MS);
+    try {
+      const response = await fetch(TOKEN_URL, {
+        method: "POST",
+        headers: { authorization: apiKey, "content-type": "application/json" },
+        body: JSON.stringify({
+          product: "streaming",
+          expires_in_seconds: EXPIRES_IN_SECONDS,
+          max_session_duration_seconds: MAX_SESSION_SECONDS,
+          access: ACCESS,
+        }),
+        signal: abort.signal,
+      });
+      if (!response.ok) {
+        // Status only: the body could echo request details.
+        console.error(`speech.mintToken: token request failed with HTTP ${response.status}`);
+        return { ok: false, reason: "UPSTREAM" };
+      }
+      const body = (await response.json()) as { token?: unknown };
+      if (typeof body.token !== "string" || body.token.length === 0) {
+        console.error("speech.mintToken: token response had no token");
+        return { ok: false, reason: "UPSTREAM" };
+      }
+      return {
+        ok: true,
+        token: body.token,
+        expiresInSeconds: EXPIRES_IN_SECONDS,
+        maxSessionSeconds: MAX_SESSION_SECONDS,
+        model: SPEECH_MODEL,
+      };
+    } catch (error) {
+      const kind = error instanceof Error ? error.name : "unknown";
+      console.error(`speech.mintToken: token request did not complete (${kind})`);
+      return { ok: false, reason: "UPSTREAM" };
+    } finally {
+      clearTimeout(timer);
+    }
+  },
+});

@@ -17,6 +17,7 @@ import type * as parse_grammar from "../parse/grammar.js";
 import type * as parse_keyterms from "../parse/keyterms.js";
 import type * as parse_legs from "../parse/legs.js";
 import type * as parse_lexicon from "../parse/lexicon.js";
+import type * as speech from "../speech.js";
 
 import type {
   ApiFromModules,
@@ -34,6 +35,7 @@ declare const fullApi: ApiFromModules<{
   "parse/keyterms": typeof parse_keyterms;
   "parse/legs": typeof parse_legs;
   "parse/lexicon": typeof parse_lexicon;
+  speech: typeof speech;
 }>;
 
 /**
