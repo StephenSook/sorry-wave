@@ -40,8 +40,13 @@ const positiveCases: [RemovedKind, string, string, string][] = [
   ["plate", "my plate is 1 2 3 4 5 6 7", "my [plate]", "plate is 1 2 3 4 5 6 7"],
   ["plate", "the tag was KJH-48 21 and", "the [plate] and", "tag was KJH-48 21"],
   ["plate", "plate 1234 5678 9", "[plate] 9", "plate 1234 5678"],
+  // A short lowercase group counts between groups with digits.
+  ["plate", "The plate was 12 xy 34.", "The [plate].", "plate was 12 xy 34"],
+  ["plate", "plate 12 AB xy 34", "[plate]", "plate 12 AB xy 34"],
+  ["plate", "plate 4 xy 5 zz 6", "[plate]", "plate 4 xy 5 zz 6"],
   // Words after the digits are not groups: lowercase, context words and fillers.
   ["plate", "plate 48291 big dent", "[plate] big dent", "plate 48291"],
+  ["plate", "plate 48291 ab", "[plate] ab", "plate 48291"],
   ["plate", "the plate was 48291 I think", "the [plate] I think", "plate was 48291"],
   ["plate", "plate ABC12 OK", "[plate] OK", "plate ABC12"],
 
@@ -184,6 +189,8 @@ const negativeCases: [RemovedKind, string][] = [
   ["plate", "the license plate fell off"],
   ["plate", "bus number 12345"],
   ["plate", "plate 1234"],
+  ["plate", "the plate was 12 and 34"],
+  ["plate", "the plate was 12 or so"],
   ["phone", "404-555"],
   ["phone", "404555018"],
   ["phone", "40455501822"],
@@ -551,6 +558,33 @@ describe("scrub", () => {
         ["time", "7:15 pm"],
       ],
     });
+  });
+
+  it("removes a plate with a short lowercase group between its digit groups", () => {
+    expect(removedText("The plate was 12 xy 34.")).toEqual({
+      kept: "The [plate].",
+      removed: [["plate", "plate was 12 xy 34"]],
+    });
+    // Nothing with digits after the lowercase group: it is not part of the plate.
+    expect(removedText("plate 48291 ab")).toEqual({
+      kept: "[plate] ab",
+      removed: [["plate", "plate 48291"]],
+    });
+    expect(removedText("plate 48291 ab, 7")).toEqual({
+      kept: "[plate] ab, 7",
+      removed: [["plate", "plate 48291"]],
+    });
+    expect(removedText("plate 48291 ab 7:15 pm")).toEqual({
+      kept: "[plate] ab [time]",
+      removed: [
+        ["plate", "plate 48291"],
+        ["time", "7:15 pm"],
+      ],
+    });
+    // Letters before it are enough: the digits after it make the plate.
+    for (const input of ["plate ab cd 12", "plate AB xy 12", "plate KJH big 48"]) {
+      expect(removedText(input).removed, input).toEqual([["plate", input]]);
+    }
   });
 
   it("stops a name before the call's own corner word, with and without keepWords", () => {

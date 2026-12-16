@@ -455,7 +455,8 @@ export function scrub(
   }
 
   // One group of a plate read after its cue: digits, or letters and digits ("482", "KJH-48"),
-  // or letters said as capitals ("ABC"). A short lowercase run ("abc") counts only first.
+  // or letters said as capitals ("ABC"). A short lowercase run ("abc") counts first, or right
+  // before a group with a digit ("12 xy 34").
   function plateGroup(j: number, first: boolean): boolean {
     const word = words[j];
 
@@ -465,8 +466,12 @@ export function scrub(
     if (plateFillers.has(word.key) || fillerWords.has(word.key) || isContextWord(word)) {
       return false;
     }
+    if (word.raw === word.raw.toUpperCase()) return true;
+    if (word.raw.length > 3) return false;
+    if (first) return true;
 
-    return word.raw === word.raw.toUpperCase() || (first && word.raw.length <= 3);
+    const next = words[j + 1];
+    return next?.spaced === true && /\d/u.test(next.raw) && plateGroup(j + 1, false);
   }
 
   // After a plate cue, the plate is the longest run of groups that fits one: 5 to 8 letters
