@@ -25,15 +25,23 @@ function localDeployment(): string {
   return name;
 }
 
-/** Runs one Convex CLI command on the local deployment and returns its standard output. */
-export function localConvex(args: string[]): string {
+/**
+ * The environment for any process that talks to Convex from the e2e run: the checked local
+ * deployment, with every variable that could point it at another deployment taken out.
+ */
+export function localConvexEnv(): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env, CONVEX_DEPLOYMENT: localDeployment() };
   delete env.CONVEX_DEPLOY_KEY;
   delete env.CONVEX_SELF_HOSTED_URL;
   delete env.CONVEX_SELF_HOSTED_ADMIN_KEY;
+  return env;
+}
+
+/** Runs one Convex CLI command on the local deployment and returns its standard output. */
+export function localConvex(args: string[]): string {
   return execFileSync("npx", ["convex", ...args], {
     cwd: ROOT,
-    env,
+    env: localConvexEnv(),
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
     maxBuffer: 16 * 1024 * 1024,

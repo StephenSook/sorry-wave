@@ -4,7 +4,7 @@ import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test as setup } from "@playwright/test";
-import { ROOT, setGeorgiaRowsPublic } from "./local-convex";
+import { localConvexEnv, ROOT, setGeorgiaRowsPublic } from "./local-convex";
 
 // Seeds the local e2e backend before any spec runs.
 //
@@ -85,6 +85,7 @@ setup("seed the local backend for e2e", async () => {
 
   execFileSync("node", ["scripts/seed.mjs", "--data-dir", data, "--private-dir", privateDir], {
     cwd: ROOT,
+    env: localConvexEnv(),
     stdio: "inherit",
   });
 });
