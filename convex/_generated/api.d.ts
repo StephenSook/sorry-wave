@@ -12,6 +12,11 @@ import type * as crons from "../crons.js";
 import type * as health from "../health.js";
 import type * as http from "../http.js";
 import type * as kernel from "../kernel.js";
+import type * as limits from "../limits.js";
+import type * as parse_grammar from "../parse/grammar.js";
+import type * as parse_keyterms from "../parse/keyterms.js";
+import type * as parse_legs from "../parse/legs.js";
+import type * as parse_lexicon from "../parse/lexicon.js";
 
 import type {
   ApiFromModules,
@@ -24,6 +29,11 @@ declare const fullApi: ApiFromModules<{
   health: typeof health;
   http: typeof http;
   kernel: typeof kernel;
+  limits: typeof limits;
+  "parse/grammar": typeof parse_grammar;
+  "parse/keyterms": typeof parse_keyterms;
+  "parse/legs": typeof parse_legs;
+  "parse/lexicon": typeof parse_lexicon;
 }>;
 
 /**
@@ -54,4 +64,5 @@ export declare const internal: FilterApi<
 
 export declare const components: {
   staticHosting: import("@convex-dev/static-hosting/_generated/component.js").ComponentApi<"staticHosting">;
+  rateLimiter: import("@convex-dev/rate-limiter/_generated/component.js").ComponentApi<"rateLimiter">;
 };

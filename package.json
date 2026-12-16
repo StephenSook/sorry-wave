@@ -30,6 +30,7 @@
     "check:banned": "bash scripts/check-banned.sh"
   },
   "dependencies": {
+    "@convex-dev/rate-limiter": "0.5.0",
     "@convex-dev/static-hosting": "0.2.2",
     "@sentry/react": "11.27.0",
     "convex": "1.51.2",
