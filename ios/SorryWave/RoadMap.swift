@@ -30,6 +30,24 @@ struct RoadMap: Decodable {
     let roads: [Road]
     let legs: [Leg]
 
+    // Continue only unjoined segments heading out of the map, as in extendLooseEnds.
+    func extended(_ road: Road) -> [MapPoint] {
+        let ends = roads.flatMap { [$0.points.first, $0.points.last].compactMap { $0 } }
+        func beyond(_ end: MapPoint, _ before: MapPoint) -> MapPoint? {
+            let dx = end.x - before.x, dy = end.y - before.y
+            guard hypot(end.x, end.y) >= 30, dx * end.x + dy * end.y > 0,
+                  ends.filter({ hypot($0[0] - end.x, $0[1] - end.y) <= 1 }).count == 1
+            else { return nil }
+            let reach = 120 / hypot(dx, dy)
+            return MapPoint(x: end.x + dx * reach, y: end.y + dy * reach)
+        }
+        var points = road.points.map { MapPoint(x: $0[0], y: $0[1]) }
+        guard points.count > 1 else { return points }
+        if let tail = beyond(points[points.count - 1], points[points.count - 2]) { points.append(tail) }
+        if let head = beyond(points[0], points[1]) { points.insert(head, at: 0) }
+        return points
+    }
+
     static func load(_ slug: String) -> Self? {
         guard let url = Bundle.main.url(forResource: slug, withExtension: "json"),
               let data = try? Data(contentsOf: url),
@@ -77,7 +95,7 @@ struct CornerMap: View {
             let center = CGPoint(x: side / 2, y: side / 2)
             let roads = map.roads.map { road in
                 var path = Path()
-                let points = road.points.map { MapPoint(x: $0[0], y: $0[1]).project(side) }
+                let points = map.extended(road).map { $0.project(side) }
                 path.addLines(points)
                 return (path, road.width * scale)
             }
@@ -100,6 +118,17 @@ struct CornerMap: View {
                 context.fill(Path(ellipseIn: CGRect(x: center.x - 3, y: center.y - 3, width: 6, height: 6)),
                              with: .color(.wave))
                 return
+            }
+            for leg in map.legs {
+                var labelContext = context
+                let label = leg.id.split(separator: "-").dropLast().joined(separator: " ").capitalized
+                let a = leg.bearingDeg * .pi / 180
+                let distance = min(48 * scale, side / 2 - CGFloat(label.count) * 3.1 - 5)
+                labelContext.translateBy(x: center.x + sin(a) * distance, y: center.y - cos(a) * distance)
+                let rotation = (leg.bearingDeg + 360).truncatingRemainder(dividingBy: 180) - 90
+                labelContext.rotate(by: .degrees(rotation))
+                let name = Text(label).font(.system(size: 10, weight: .medium)).foregroundColor(.white)
+                labelContext.draw(name, at: .zero)
             }
             let spots = Spot.group(records.map { MapPoint(x: $0.x, y: $0.y) }, side: side)
             draw(spots, side: side, in: &context)
