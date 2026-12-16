@@ -742,14 +742,91 @@ describe("seed.finishRecords", () => {
   it("refuses a key list with rows that were never seeded", async () => {
     const t = newTest();
     await seed(t, "chi-halsted-roosevelt", CHI_ROWS.slice(0, 1));
-    // The first row shows from the earlier run but was not staged in this one, so it counts too.
+    // The first row already shows, unchanged, from this same snapshot, so it needs no staging.
+    // The other two were never sent at all.
     await expect(
       t.mutation(internal.seed.finishRecords, {
         slug: "chi-halsted-roosevelt",
         snapshotSha256: SHA["chi-halsted-roosevelt"],
         sourceKeys: CHI_ROWS.map((r) => r.sourceKey),
       }),
-    ).rejects.toThrow("3 snapshot record(s) were never seeded");
+    ).rejects.toThrow("2 snapshot record(s) were never seeded");
+  });
+
+  it("refuses to finish when the records it would show differ from the key count", async () => {
+    const t = newTest();
+    const slug = "chi-halsted-roosevelt";
+    await seed(t, slug);
+    // SYNTHETIC corruption: a second shown record under one of the corner's keys, from another
+    // source, so the corner would show 4 records for a 3-key snapshot.
+    await t.run(async (ctx) => {
+      const [first] = await ctx.db.query("records").collect();
+      const { _id, _creationTime, ...fields } = first;
+      void _id;
+      void _creationTime;
+      await ctx.db.insert("records", { ...fields, source: "nyc" });
+    });
+    const before = await allRecords(t);
+    await expect(
+      t.mutation(internal.seed.finishRecords, {
+        slug,
+        snapshotSha256: SHA[slug],
+        sourceKeys: CHI_ROWS.map((r) => r.sourceKey),
+      }),
+    ).rejects.toThrow("finishing would show 4 records, not the snapshot's 3; nothing was written");
+    expect(await allRecords(t)).toEqual(before);
+  });
+});
+
+describe("seed: an identical re-run writes nothing", () => {
+  it.each(["nyc-atlantic-flatbush", "chi-halsted-roosevelt"] as const)(
+    "%s: a second seed of the same snapshot reports every row unchanged and writes no document",
+    async (slug) => {
+      // convex-test reads this object at the start of every transaction, so lowering it later
+      // applies to every mutation after that.
+      const limits = { documentsWritten: 16_000 };
+      const t = convexTest({ schema, modules, transactionLimits: limits });
+      await seed(t, slug);
+      const everything = async () =>
+        await t.run(async (ctx) => ({
+          corners: await ctx.db.query("corners").collect(),
+          records: await ctx.db.query("records").collect(),
+        }));
+      const before = await everything();
+
+      limits.documentsWritten = 0;
+      // Positive control: with the limit at zero, a mutation that writes one document fails.
+      await expect(
+        t.mutation(internal.seed.upsertCorner, cornerArgs(slug, "d".repeat(64))),
+      ).rejects.toThrow("Wrote too many documents in a single function execution (limit: 0)");
+
+      const again = await seed(t, slug);
+      const n = ROWS[slug].length;
+      expect(again.corner.change).toBe("unchanged");
+      expect(again.records).toEqual({ inserted: 0, updated: 0, unchanged: n });
+      expect(again.finish).toEqual({ removed: 0, revealed: 0, active: n, corner: "unchanged" });
+      // Every document, _id and _creationTime included, is exactly as it was.
+      expect(await everything()).toEqual(before);
+    },
+  );
+
+  it("still writes a row whose values changed, and only that row", async () => {
+    const limits = { documentsWritten: 16_000 };
+    const t = convexTest({ schema, modules, transactionLimits: limits });
+    const slug = "nyc-atlantic-flatbush";
+    await seed(t, slug);
+    // SYNTHETIC: one row moved. Staging writes it once and finishing writes it once more.
+    const moved = NYC_ROWS.map((r, i) => (i === 0 ? { ...r, x: 2.5 } : r));
+    limits.documentsWritten = 1;
+    const again = await seed(t, slug, moved);
+    expect(again.records).toEqual({ inserted: 0, updated: 1, unchanged: NYC_ROWS.length - 1 });
+    expect(again.finish).toEqual({
+      removed: 0,
+      revealed: 0,
+      active: NYC_ROWS.length,
+      corner: "unchanged",
+    });
+    expect((await allRecords(t)).find((r) => r.sourceKey === NYC_ROWS[0].sourceKey)?.x).toBe(2.5);
   });
 });
 

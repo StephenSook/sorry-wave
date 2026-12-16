@@ -158,6 +158,10 @@ function main() {
 
   const run = productionRunner(key, corners);
   console.log(`seeding ${opts.deployment}`);
+  // Accepted: each corner is all or nothing, but the four are not one unit. A failure partway
+  // exits non-zero with the corners before it on the new snapshot and the rest on the old one,
+  // each consistent with its own records. Running the seed again completes it, and the corners
+  // already done write nothing (convex/seed.ts).
   for (const c of corners) seedCorner(run, c);
 }
 

@@ -357,7 +357,11 @@ export const upsertRecords = internalMutation({
     });
 
     // `updated` counts records whose shown values change when finishRecords runs; `unchanged`
-    // counts records that will show the same values. Either way only the staged slot is written.
+    // counts records that will show the same values. Only the staged slot is written, and not at
+    // all for a record that already shows these values on a corner settled on this snapshot
+    // (no snapshot pending, first seed finished): finishRecords keeps it as it is, so an
+    // identical re-run writes nothing.
+    const settled = corner.pending === undefined && corner.staging !== true;
     let inserted = 0;
     let updated = 0;
     let unchanged = 0;
@@ -383,8 +387,10 @@ export const upsertRecords = internalMutation({
       if (existing.cornerId !== corner._id) {
         throw new ConvexError(`record ${sourceKey} already belongs to another corner`);
       }
-      if (same(shownValuesOf(existing), values)) unchanged++;
+      const sameValues = same(shownValuesOf(existing), values);
+      if (sameValues) unchanged++;
       else updated++;
+      if (settled && sameValues && !existing.removed && existing.staged === undefined) continue;
       if (!same(existing.staged, staged)) {
         await ctx.db.patch("records", existing._id, { staged });
       }
@@ -427,11 +433,19 @@ export const finishRecords = internalMutation({
       .query("records")
       .withIndex("by_corner_date", (q) => q.eq("cornerId", corner._id))
       .collect();
-    // A key counts only when its record was staged by this snapshot. A record staged by another
-    // snapshot, or shown by an earlier one, does not stand in for a row this seed never sent.
+    // A key counts when its record was staged by this snapshot, or, on a corner settled on this
+    // snapshot, when its record already shows and nothing is staged on it (seed:upsertRecords
+    // skips such a record because its values are unchanged). A record staged by another
+    // snapshot, or shown on a corner moving to a new one, does not stand in for a row this seed
+    // never sent.
+    const settled = corner.pending === undefined && corner.staging !== true;
     const stagedHere = (r: Doc<"records">) =>
       keys.has(r.sourceKey) && r.staged?.snapshotSha256 === args.snapshotSha256;
-    const present = records.filter(stagedHere).length;
+    const shownHere = (r: Doc<"records">) =>
+      settled && keys.has(r.sourceKey) && !r.removed && r.staged === undefined;
+    const present = new Set(
+      records.filter((r) => stagedHere(r) || shownHere(r)).map((r) => r.sourceKey),
+    ).size;
     if (present !== keys.size) {
       throw new ConvexError(
         `${keys.size - present} snapshot record(s) were never seeded: run seed:upsertRecords first`,
@@ -440,10 +454,13 @@ export const finishRecords = internalMutation({
 
     let removed = 0;
     let revealed = 0;
+    // Counts the records that show once this finishes; checked against the key list below.
+    let active = 0;
     for (const record of records) {
       const { staged } = record;
       if (stagedHere(record) && staged !== undefined) {
         if (record.removed) revealed++;
+        active++;
         const { snapshotSha256, ...values } = staged;
         void snapshotSha256;
         await ctx.db.replace("records", record._id, {
@@ -453,13 +470,21 @@ export const finishRecords = internalMutation({
           ...values,
           removed: false,
         });
+      } else if (shownHere(record)) {
+        // Already shows this snapshot's values: no write.
+        active++;
       } else if (!record.removed || staged !== undefined) {
         if (!record.removed) removed++;
         await ctx.db.patch("records", record._id, { removed: true, staged: undefined });
       }
     }
+    if (active !== keys.size) {
+      // Throwing undoes every write above: the mutation is one transaction.
+      throw new ConvexError(
+        `finishing would show ${active} records, not the snapshot's ${keys.size}; nothing was written`,
+      );
+    }
 
-    const active = keys.size;
     if (corner.pending !== undefined) {
       // The snapshot's fields replace the corner's, without `staging`, so it shows from now on.
       await ctx.db.replace("corners", corner._id, cornerFieldsFor(args.slug, corner.pending));
