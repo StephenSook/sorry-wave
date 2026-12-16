@@ -14,7 +14,13 @@
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
-import { internalMutation, mutation, type MutationCtx, query } from "./_generated/server";
+import {
+  internalMutation,
+  mutation,
+  type MutationCtx,
+  type QueryCtx,
+  query,
+} from "./_generated/server";
 import { paused, rateLimiter } from "./limits";
 import { cornerLexicon } from "./parse/corners";
 import { scrub } from "./parse/scrub";
@@ -59,7 +65,7 @@ export function refuse(code: string, extra: Record<string, unknown> = {}): never
 
 /** The room, when `keyHash` is its owner's. Refuses a missing room or another key. */
 export async function ownedRoom(
-  ctx: { db: MutationCtx["db"] },
+  ctx: Pick<QueryCtx, "db">,
   roomId: Id<"rooms">,
   keyHash: string,
 ): Promise<Doc<"rooms">> {
@@ -241,8 +247,9 @@ export const stop = mutation({
   handler: async (ctx, { roomId, keyHash, reason }) => {
     const room = await ownedRoom(ctx, roomId, keyHash);
     const live = room.live;
-    if (live === undefined) return null;
-    const keep = reason === "STOPPED" && live.landed === undefined;
+    // A late stop can race with Save. Only an unfinished draft belongs to this session.
+    if (live === undefined || live.landed !== undefined) return null;
+    const keep = reason === "STOPPED";
     await ctx.db.patch("rooms", roomId, {
       live: {
         words: "",

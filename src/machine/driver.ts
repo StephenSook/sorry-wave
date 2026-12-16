@@ -1,0 +1,383 @@
+import { gsap } from "gsap";
+import { OrthographicCamera, Vector3 } from "three";
+import type { RootState } from "@react-three/fiber";
+import { loadKernel } from "../kernel/load";
+import { motionMode, onMotionChange } from "../prefs/motion";
+import { fit } from "./camera";
+import { dateZ, HEIGHT, monthSnap, type Glyph, type Axis } from "./glyphs";
+import { animate, mark, motion } from "./motion";
+import { buildScene, STACK_LIMIT } from "./scene";
+/** Half the date handle's height plus a small gap, in CSS pixels. */
+const HANDLE_CLEAR_PX = 36;
+
+const dateText = new Intl.DateTimeFormat("en-US", {
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
+const shortDate = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+});
+export type Controls = {
+  handle: HTMLDivElement;
+  range: HTMLInputElement;
+  rail: HTMLDivElement;
+  labels: HTMLDivElement;
+  readout: HTMLSpanElement | null;
+};
+
+export function driver(
+  { scene, gl, camera, invalidate }: RootState,
+  slug: string,
+  rows: Glyph[],
+  axis: Axis,
+  controls: Controls,
+) {
+  if (!(camera instanceof OrthographicCamera))
+    throw Error("The time view needs an orthographic camera");
+  const view = buildScene(slug, rows, axis);
+  const { u, group, slab, stem, arrow, tip } = view;
+  const { handle, rail, range } = controls;
+  function stackLabel(stack: Glyph[]) {
+    const label = document.createElement("span");
+    label.className =
+      "absolute -translate-x-1/2 rounded bg-panel px-2 font-display text-label whitespace-nowrap text-ink-body uppercase tabular-nums";
+    label.hidden = true;
+    controls.labels.append(label);
+    return { label, stack, point: new Vector3() };
+  }
+  let labels = view.stacks().map(stackLabel);
+  const canvas = gl.domElement;
+  const reduced = () => motionMode() === "reduce";
+  const pose = { tilt: reduced() ? 1 : 0, pan: 0 };
+  const clock = { time: axis.end };
+  const story = { lift: 0, opacity: 0 };
+  let target: Vector3 | undefined;
+  let warm = false,
+    frames = 0,
+    disposed = false;
+  let intro: gsap.core.Timeline | undefined;
+  let jump: gsap.core.Tween | undefined;
+  let pendingKey: string | undefined;
+  let generation = 0;
+  let kernelReady: ReturnType<typeof loadKernel> | undefined;
+  const repaint = () => invalidate();
+  scene.add(group);
+  gl.compile(scene, camera);
+  canvas.style.opacity = "0";
+  canvas.dataset.phase = "warming";
+  let glyphCalls = 0;
+  for (const mesh of view.batches)
+    mesh.onBeforeRender = () => {
+      glyphCalls++;
+    };
+
+  let skipped = false;
+  window.addEventListener("pointerdown", stopIntro, true);
+  window.addEventListener("keydown", stopIntro, true);
+  function stopIntro() {
+    if (!warm) {
+      skipped = true;
+      settle();
+      return;
+    }
+    intro?.progress(1);
+  }
+  function settle() {
+    pose.tilt = 1;
+    u.uRise.value = 1;
+    u.uSweep.value = HEIGHT;
+    canvas.dataset.phase = "settled";
+    window.removeEventListener("pointerdown", stopIntro, true);
+    window.removeEventListener("keydown", stopIntro, true);
+    repaint();
+  }
+  function start() {
+    select(pendingKey);
+    if (skipped) {
+      canvas.style.opacity = "1";
+      return;
+    }
+    if (reduced()) {
+      settle();
+      gsap.to(canvas, { opacity: 1, duration: 0.2 });
+      return;
+    }
+    canvas.style.opacity = "1";
+    canvas.dataset.phase = "tilting";
+
+    const endTilt = motion("machine.tilt"),
+      endSweep = motion("time.sweep");
+    let endRise: (() => void) | undefined;
+    intro = gsap.timeline({
+      onUpdate: repaint,
+      onComplete: () => {
+        endTilt();
+        settle();
+      },
+    });
+    intro
+      .to(pose, { tilt: 1, duration: 1.2, ease: "power3.inOut" }, 0)
+      .to(
+        u.uRise,
+        {
+          value: 1,
+          duration: 0.9,
+          ease: "none",
+          onStart: () => {
+            endRise = motion("years.rise");
+          },
+          onComplete: () => endRise?.(),
+        },
+        0.3,
+      )
+      .to(u.uSweep, { value: HEIGHT, duration: 0.8, ease: "power2.out", onComplete: endSweep }, 0);
+  }
+
+  function select(key?: string) {
+    pendingKey = key;
+    if (!warm || !view.select(key)) return;
+    controls.labels.replaceChildren();
+    labels = view.stacks(key).map(stackLabel);
+    gsap.killTweensOf(u.uBlend);
+    if (reduced()) u.uBlend.value = 1;
+    else
+      animate("pile.light", u.uBlend, {
+        value: 1,
+        duration: 0.35,
+        ease: (t: number) => 1 - Math.exp(-5 * t) * (1 - t ** 8),
+        onUpdate: repaint,
+      });
+    repaint();
+  }
+
+  async function arrive(key: string | undefined, own: boolean, initial: boolean) {
+    const ticket = ++generation;
+    gsap.killTweensOf(story);
+    story.lift = story.opacity = 0;
+    repaint();
+    if (!key) return;
+    let loaded;
+    try {
+      loaded = await (kernelReady ??= loadKernel());
+    } catch (error) {
+      kernelReady = undefined;
+      if (disposed || ticket !== generation) return;
+      throw error;
+    }
+    if (disposed || ticket !== generation || !view.trace(loaded.kernel, key)) return;
+    if ((initial && !own) || reduced()) {
+      story.lift = story.opacity = 1;
+      repaint();
+      return;
+    }
+    const end = motion("trace.rise");
+    gsap.to(story, {
+      lift: 1,
+      duration: 0.7,
+      ease: "power3.out",
+      onUpdate: repaint,
+      onComplete: own ? undefined : end,
+      onInterrupt: end,
+    });
+    if (own) {
+      gsap.to(story, {
+        opacity: 1,
+        delay: 0.7,
+        duration: 0.2,
+        onUpdate: repaint,
+        onComplete: end,
+        onInterrupt: end,
+      });
+    } else {
+      animate("neighbour.arrive", story, { opacity: 1, duration: 0.3, onUpdate: repaint });
+    }
+  }
+
+  let displayedMonth = "";
+  function showDate() {
+    const z = dateZ(axis, clock.time);
+    const month = dateText.format(clock.time);
+    if (month !== displayedMonth) {
+      displayedMonth = month;
+      const short = shortDate.format(clock.time).toUpperCase();
+      handle.textContent = short;
+      range.setAttribute("aria-valuetext", month);
+      // The handle moves continuously. The count and marks include the entire named month.
+      const d = new Date(clock.time);
+      const lastDay = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0);
+      u.uCut.value = dateZ(axis, lastDay);
+      if (controls.readout) {
+        const count = rows.reduce((n, row) => n + Number(row.occurredAt <= lastDay), 0);
+        controls.readout.textContent = `THROUGH ${short} · ${count} OF ${rows.length}`;
+      }
+    }
+    handle.dataset.time = String(Math.round(clock.time));
+    handle.style.top = 100 - (100 * z) / HEIGHT + "%";
+    hideCoveredYears(z);
+    range.value = String(Math.round(clock.time));
+    repaint();
+  }
+  // A year label the date handle sits on is hidden, so the two never print over each other.
+  let railSpan = 0;
+  function hideCoveredYears(z: number) {
+    for (const el of rail.querySelectorAll<HTMLElement>("[data-year]")) {
+      const yearZ = dateZ(axis, Date.UTC(Number(el.dataset.year), 0));
+      const apartPx = (Math.abs(yearZ - z) / HEIGHT) * railSpan;
+      el.style.visibility = railSpan > 0 && apartPx < HANDLE_CLEAR_PX ? "hidden" : "";
+    }
+  }
+  function scrub(ms: number, snap: boolean) {
+    stopIntro();
+    jump?.kill();
+    jump = undefined;
+    gsap.killTweensOf(clock);
+    if (!reduced()) {
+      target = undefined;
+      pose.pan = 0;
+    }
+    u.uPulse.value = 0;
+    handle.dataset.snapped = "false";
+    clock.time = Math.max(axis.start, Math.min(axis.end, ms));
+    const done = () => {
+      handle.dataset.snapped = "true";
+      showDate();
+    };
+    if (!snap) {
+      showDate();
+      return;
+    }
+    const time = monthSnap(axis, clock.time);
+    if (reduced()) {
+      clock.time = time;
+      done();
+      return;
+    }
+    animate("date.scrub", clock, {
+      time,
+      duration: 0.16,
+      ease: "power2.out",
+      onUpdate: showDate,
+      onComplete: done,
+    });
+  }
+  function focus(g: Glyph) {
+    stopIntro();
+    jump?.kill();
+    gsap.killTweensOf([clock, u.uPulse]);
+    select(g.key);
+    u.uFocus.value = rows.indexOf(g);
+    u.uPulse.value = 1;
+    if (reduced()) {
+      clock.time = g.occurredAt;
+      showDate();
+      return;
+    }
+    target = new Vector3(g.x, g.y, g.z);
+    pose.pan = 0;
+    const before = clock.time;
+    jump = animate("record.jump", pose, {
+      pan: 1,
+      duration: 0.42,
+      ease: "power2.inOut",
+      onUpdate: () => {
+        clock.time = before + (g.occurredAt - before) * pose.pan;
+        showDate();
+      },
+      onComplete: () => {
+        clock.time = g.occurredAt;
+        showDate();
+        gsap.to(u.uPulse, { value: 0, duration: 0.3, onUpdate: repaint });
+      },
+    });
+  }
+  showDate();
+  const stop = onMotionChange(() => {
+    if (!reduced()) return;
+    stopIntro();
+    // Finish the date change without advancing the camera, even halfway through a jump.
+    const pan = pose.pan;
+    jump?.progress(1);
+    jump = undefined;
+    pose.pan = pan;
+    for (const tween of gsap.getTweensOf([story, clock, u.uBlend, u.uPulse])) tween.progress(1);
+    repaint();
+  });
+
+  function frame(width: number, height: number) {
+    if (!(camera instanceof OrthographicCamera)) return;
+    const span = fit(camera, width, height, pose.tilt, target, pose.pan);
+    u.uZoom.value = camera.zoom;
+    u.uPixelRatio.value = gl.getPixelRatio();
+    const center = new Vector3(0, 0, u.uCut.value).project(camera);
+    const gap = ((1 + center.x) * width) / 2 - 40 * camera.zoom;
+    handle.style.setProperty("--leader", Math.max(0, gap) + "px");
+    rail.style.height = span + "px";
+    if (span !== railSpan) {
+      railSpan = span;
+      hideCoveredYears(dateZ(axis, clock.time));
+    }
+    rail.style.visibility = span > 1 ? "visible" : "hidden";
+    // Project the last visible mark again after a scrub, resize or record jump.
+    const placed: { x: number; y: number }[] = [];
+    for (const { label, stack, point } of labels) {
+      const next = stack.findIndex((g) => g.z > u.uCut.value);
+      const count = next < 0 ? stack.length : next;
+      label.hidden = u.uRise.value < 1 || count <= STACK_LIMIT;
+      if (label.hidden) continue;
+      const top = stack[count - 1];
+      point.set(top.x, top.y, top.z).project(camera);
+      const x = Math.max(76, Math.min(width - 76, ((1 + point.x) * width) / 2));
+      const anchor = ((1 - point.y) * height) / 2;
+      let y = Math.max(0, anchor - 32);
+      // Nearby stacks can project onto the same few pixels.
+      const nearby = placed.filter((p) => Math.abs(x - p.x) < 152).sort((a, b) => b.y - a.y);
+      for (const p of nearby) {
+        if (Math.abs(y - p.y) < 21) y = p.y - 22;
+      }
+      if (y < 0) y = nearby[0].y + 22;
+      placed.push({ x, y });
+      label.style.left = x + "px";
+      label.style.top = y + "px";
+      label.textContent = count + " AT ONE SPOT";
+    }
+    if (target && pose.pan === 1) {
+      const p = target.clone().project(camera);
+      canvas.dataset.target = [p.x, p.y].join(",");
+    } else delete canvas.dataset.target;
+    slab.position.z = Math.min(dateZ(axis, clock.time), u.uSweep.value) * u.uRise.value;
+    stem.visible = arrow.visible = tip.visible = clock.time >= axis.end;
+    stem.scale.y = HEIGHT * story.lift;
+    stem.position.z = stem.scale.y / 2;
+    stem.material.opacity = story.lift;
+    tip.material.opacity = arrow.material.opacity = story.opacity;
+    glyphCalls = 0;
+    gl.render(scene, camera);
+    canvas.dataset.frames = String(++frames);
+    canvas.dataset.calls = String(gl.info.render.calls);
+    canvas.dataset.glyphCalls = String(glyphCalls);
+    if (frames === 1) {
+      mark("machine.warm");
+      repaint();
+    } else if (!warm) {
+      warm = true;
+      start();
+    }
+  }
+
+  function dispose() {
+    disposed = true;
+    stop();
+    window.removeEventListener("pointerdown", stopIntro, true);
+    window.removeEventListener("keydown", stopIntro, true);
+    intro?.kill();
+    gsap.killTweensOf([canvas, story, clock, pose, u.uBlend, u.uPulse]);
+    scene.remove(group);
+    controls.labels.replaceChildren();
+    view.dispose();
+  }
+  return { frame, focus, scrub, select, arrive, dispose };
+}
+export type Driver = ReturnType<typeof driver>;

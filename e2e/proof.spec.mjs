@@ -33,3 +33,13 @@ test("the browser shows only documented numbers on the proof page", async ({ pag
   const result = scan("/proof", await main.innerText(), facts);
   expect(result.errors).toEqual([]);
 });
+
+test("the local clerk shows both test refusals on demand", async ({ page }) => {
+  await page.goto("/proof");
+  const clerk = page.getByRole("region", { name: "Corner clerk" });
+  await expect(clerk).toHaveAttribute("data-live");
+  await clerk.getByRole("button", { name: "Try a revoked key" }).click();
+  await expect(clerk).toContainText("test backend");
+  await expect(clerk.getByText('403 {"error":"clerk_key_revoked"}')).toBeVisible();
+  await expect(clerk.getByText('403 {"error":"missing story:publish"}')).toBeVisible();
+});
