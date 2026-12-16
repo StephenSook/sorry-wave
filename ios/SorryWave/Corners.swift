@@ -44,6 +44,7 @@ private struct Loading: View {
 
 struct CornerList: View {
     @State private var store = ConvexStore()
+    @State private var judge = RoomKind.initial == .judge
     @State private var corners: [CornerSummary]?
     @State private var failed = false
     @State private var attempt = 0
@@ -58,7 +59,7 @@ struct CornerList: View {
                     if let corners, !corners.isEmpty {
                         ForEach(corners) { corner in
                             NavigationLink {
-                                CornerScreen(store: store, summary: corner)
+                                CornerScreen(store: store, summary: corner, kind: judge ? .judge : .public)
                             } label: {
                                 HStack(spacing: 14) {
                                     if let map = RoadMap.load(corner.slug) {
@@ -78,6 +79,7 @@ struct CornerList: View {
                             }
                             .buttonStyle(.plain)
                         }
+                        Toggle("Judge room", isOn: $judge)
                         Text("© OpenStreetMap contributors, ODbL").font(.caption).foregroundStyle(.secondary)
                     } else {
                         Loading(failed: failed || corners != nil) { attempt += 1 }.id(attempt)
@@ -108,6 +110,9 @@ struct CornerList: View {
 struct CornerScreen: View {
     let store: ConvexStore
     let summary: CornerSummary
+    let kind: RoomKind
+    @State private var telling = false
+    @State private var saved: SavedStory?
     @State private var data: (Pile, Live)?
     @State private var failed = false
     @State private var attempt = 0
@@ -125,12 +130,17 @@ struct CornerScreen: View {
                         .foregroundStyle(Color.wave).font(.display(18))
                         .accessibilityAddTraits(.updatesFrequently)
                     if let map = RoadMap.load(summary.slug) {
-                        CornerMap(map: map, records: pile.rowsHidden ? [] : pile.records)
+                        CornerMap(map: map, records: pile.rowsHidden ? [] : pile.records,
+                                  receipt: saved?.receipt)
                     } else {
                         Text("Street map unavailable.")
                     }
                     Text(pile.rowsHidden ? "Counted, not drawn on this map." : "Each mark is a spot. The number is crashes on file there.")
                         .font(.footnote)
+                    if let saved {
+                        StoryResult(store: store, slug: summary.slug, kind: kind, saved: saved)
+                            .id(saved.receipt.accountId)
+                    }
                     let osm = "© OpenStreetMap contributors, ODbL"
                     let lines = corner.attribution + (corner.attribution.contains(osm) ? [] : [osm])
                     ForEach(lines.indices, id: \.self) { index in
@@ -144,6 +154,22 @@ struct CornerScreen: View {
             .padding(.horizontal, 20).padding(.bottom)
         }
         .background(Color.night.ignoresSafeArea())
+        .safeAreaInset(edge: .bottom) {
+            if let (pile, _) = data {
+                Button { telling = true } label: {
+                    Label(kind == .judge ? "Tell in judge room" : "Tell your story", systemImage: "plus.bubble.fill")
+                        .frame(maxWidth: 540).padding(.vertical, 5)
+                }
+                .buttonStyle(.borderedProminent).foregroundStyle(Color.night).font(.display(18))
+                .padding().background(.ultraThinMaterial)
+                .sheet(isPresented: $telling) {
+                    TellSheet(store: store, corner: pile.corner, kind: kind) {
+                        saved = $0
+                        telling = false
+                    }
+                }
+            }
+        }
         .navigationTitle(summary.city)
         .navigationBarTitleDisplayMode(.inline)
         .task(id: attempt) {

@@ -9,15 +9,20 @@
 /* Begin PBXBuildFile section */
 		0273B8ADCD35173167B32FF0 /* ga-frey-skipspann.json in Resources */ = {isa = PBXBuildFile; fileRef = CDB78D3B4B2ED6ECA7EDAD75 /* ga-frey-skipspann.json */; };
 		02D91A658A0F3686C7F20335 /* ContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E797A71A6E2CF74F17F7514A /* ContractTests.swift */; };
+		1EDF6EEC96E925BB09559C92 /* TellSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19C1F9DF542D215C4ED0E2AF /* TellSheet.swift */; };
 		23A6A35593A686E40991F56D /* saira-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 7943858C464B0B35ACA1D216 /* saira-OFL.txt */; };
 		2A83ACA611D7951680A804D1 /* Corners.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E44280C084935447693C227 /* Corners.swift */; };
 		325A29020AF9EF199B4F9B2A /* ConvexMobile in Frameworks */ = {isa = PBXBuildFile; productRef = 72F31CB3B920EA937FE36228 /* ConvexMobile */; };
+		4713D53395FD4A33CBAFA6EE /* TellTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A99F87BB782500D4ECC7500 /* TellTests.swift */; };
 		733186CC04B6635A89F428A5 /* nyc-atlantic-flatbush.json in Resources */ = {isa = PBXBuildFile; fileRef = D7631E552315E5DDB6E6364C /* nyc-atlantic-flatbush.json */; };
 		7B11E980786014CB44BB88D7 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 966B86F5FF26D42F59E357A5 /* Models.swift */; };
 		7D0274E7335E30C32A521442 /* BundleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD4037652D2DD7F5C98D2CC3 /* BundleTests.swift */; };
 		90C2EDD2A1936B5CB64D659D /* Saira-ExtraBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A393AAB741E106D7A9DB7DE8 /* Saira-ExtraBold.ttf */; };
+		9C01B3BE6B49E6C29DAF9620 /* LocalTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E4D72362176617ADAA0AF85 /* LocalTests.swift */; };
 		A2F4499CD67A1892A19D793F /* ConvexStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 857950CE22CDBF2F8E7216CD /* ConvexStore.swift */; };
 		C8AB17C90AB33E88BB20147B /* NunitoSans-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = BE0ACAF1EA56A9C2FF6961D3 /* NunitoSans-Regular.ttf */; };
+		CBC397D3CCB0A7D553C76D88 /* Room.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DAEFD4F009DBF807F6E6A39 /* Room.swift */; };
+		D1B5DECD7A28110A6AA92CBA /* StoryArrow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 583AB91DDF0D1971A5395B47 /* StoryArrow.swift */; };
 		D1EF7674F3D5F18C16B551A5 /* chi-halsted-roosevelt.json in Resources */ = {isa = PBXBuildFile; fileRef = 5253EF8861BDE22D82251F3A /* chi-halsted-roosevelt.json */; };
 		D53462298BF2F9FA693E9349 /* nunito-sans-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 77D1D07CCB46E616E40D5722 /* nunito-sans-OFL.txt */; };
 		E438857B47AA0DAE9AD7E543 /* MapTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15BF2105B02AD750790795C7 /* MapTests.swift */; };
@@ -27,6 +32,13 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		024A2BA75D18C1F26EF5B9F7 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = EC10DFAFF99E7FFC11372F72 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = EEAC7453637C6EF225807021;
+			remoteInfo = SorryWave;
+		};
 		5F075E1DB652EE0F2CA52E91 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = EC10DFAFF99E7FFC11372F72 /* Project object */;
@@ -39,12 +51,18 @@
 /* Begin PBXFileReference section */
 		0EF5B645C65B97EB290B3C3C /* SorryWaveApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SorryWaveApp.swift; sourceTree = "<group>"; };
 		15BF2105B02AD750790795C7 /* MapTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapTests.swift; sourceTree = "<group>"; };
+		1700361C56C744CB08D21BF8 /* LocalTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = LocalTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		19C1F9DF542D215C4ED0E2AF /* TellSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TellSheet.swift; sourceTree = "<group>"; };
 		230106325399ED910ABFF793 /* RoadMap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoadMap.swift; sourceTree = "<group>"; };
+		2E4D72362176617ADAA0AF85 /* LocalTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalTests.swift; sourceTree = "<group>"; };
+		3DAEFD4F009DBF807F6E6A39 /* Room.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Room.swift; sourceTree = "<group>"; };
 		5253EF8861BDE22D82251F3A /* chi-halsted-roosevelt.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "chi-halsted-roosevelt.json"; sourceTree = "<group>"; };
+		583AB91DDF0D1971A5395B47 /* StoryArrow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoryArrow.swift; sourceTree = "<group>"; };
 		5940C092866DAE24E828B8E1 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		6E44280C084935447693C227 /* Corners.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Corners.swift; sourceTree = "<group>"; };
 		77D1D07CCB46E616E40D5722 /* nunito-sans-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "nunito-sans-OFL.txt"; sourceTree = "<group>"; };
 		7943858C464B0B35ACA1D216 /* saira-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "saira-OFL.txt"; sourceTree = "<group>"; };
+		7A99F87BB782500D4ECC7500 /* TellTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TellTests.swift; sourceTree = "<group>"; };
 		8016EF9743CE716E347A3DFA /* ga-chastain-frey.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "ga-chastain-frey.json"; sourceTree = "<group>"; };
 		857950CE22CDBF2F8E7216CD /* ConvexStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConvexStore.swift; sourceTree = "<group>"; };
 		966B86F5FF26D42F59E357A5 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
@@ -78,7 +96,10 @@
 				5940C092866DAE24E828B8E1 /* Info.plist */,
 				966B86F5FF26D42F59E357A5 /* Models.swift */,
 				230106325399ED910ABFF793 /* RoadMap.swift */,
+				3DAEFD4F009DBF807F6E6A39 /* Room.swift */,
 				0EF5B645C65B97EB290B3C3C /* SorryWaveApp.swift */,
+				583AB91DDF0D1971A5395B47 /* StoryArrow.swift */,
+				19C1F9DF542D215C4ED0E2AF /* TellSheet.swift */,
 				CA6FED97E119D0A7C0F771A4 /* Fonts */,
 			);
 			path = SorryWave;
@@ -87,10 +108,19 @@
 		78EBB886405256FB73FA4720 /* Products */ = {
 			isa = PBXGroup;
 			children = (
+				1700361C56C744CB08D21BF8 /* LocalTests.xctest */,
 				FB6EC86BD967B7B2755CE184 /* SorryWave.app */,
 				9F2CCE88D6DFB8E15194A3C4 /* SorryWaveTests.xctest */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		94592A12E4C924B431256908 /* Integration */ = {
+			isa = PBXGroup;
+			children = (
+				2E4D72362176617ADAA0AF85 /* LocalTests.swift */,
+			);
+			path = Integration;
 			sourceTree = "<group>";
 		};
 		AE0236B5AE3F4BB49E8037B9 /* corners */ = {
@@ -120,6 +150,7 @@
 			isa = PBXGroup;
 			children = (
 				AE0236B5AE3F4BB49E8037B9 /* corners */,
+				94592A12E4C924B431256908 /* Integration */,
 				0C5B7ABD8F6BE0E3C078B363 /* SorryWave */,
 				CD210A8FB10858E598C4487B /* Tests */,
 				78EBB886405256FB73FA4720 /* Products */,
@@ -132,6 +163,7 @@
 				CD4037652D2DD7F5C98D2CC3 /* BundleTests.swift */,
 				E797A71A6E2CF74F17F7514A /* ContractTests.swift */,
 				15BF2105B02AD750790795C7 /* MapTests.swift */,
+				7A99F87BB782500D4ECC7500 /* TellTests.swift */,
 			);
 			path = Tests;
 			sourceTree = "<group>";
@@ -177,6 +209,24 @@
 			productReference = FB6EC86BD967B7B2755CE184 /* SorryWave.app */;
 			productType = "com.apple.product-type.application";
 		};
+		F5B27C67463BB17F85A242D0 /* LocalTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = DB2568B4658E57DA852613E4 /* Build configuration list for PBXNativeTarget "LocalTests" */;
+			buildPhases = (
+				569B2AAE5B05ADC29725921F /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				BD635A31AAA71249FB9465DB /* PBXTargetDependency */,
+			);
+			name = LocalTests;
+			packageProductDependencies = (
+			);
+			productName = LocalTests;
+			productReference = 1700361C56C744CB08D21BF8 /* LocalTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -205,6 +255,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
+				F5B27C67463BB17F85A242D0 /* LocalTests */,
 				EEAC7453637C6EF225807021 /* SorryWave */,
 				8F9FB701ABDBE69ABDB730D3 /* SorryWaveTests */,
 			);
@@ -230,6 +281,14 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		569B2AAE5B05ADC29725921F /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				9C01B3BE6B49E6C29DAF9620 /* LocalTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		6C993974A8F70CE747A2B918 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -238,7 +297,10 @@
 				2A83ACA611D7951680A804D1 /* Corners.swift in Sources */,
 				7B11E980786014CB44BB88D7 /* Models.swift in Sources */,
 				FF138FBFD26DD597EE633DD6 /* RoadMap.swift in Sources */,
+				CBC397D3CCB0A7D553C76D88 /* Room.swift in Sources */,
 				FD4566C0E4ED1262C8BE4098 /* SorryWaveApp.swift in Sources */,
+				D1B5DECD7A28110A6AA92CBA /* StoryArrow.swift in Sources */,
+				1EDF6EEC96E925BB09559C92 /* TellSheet.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -249,12 +311,18 @@
 				7D0274E7335E30C32A521442 /* BundleTests.swift in Sources */,
 				02D91A658A0F3686C7F20335 /* ContractTests.swift in Sources */,
 				E438857B47AA0DAE9AD7E543 /* MapTests.swift in Sources */,
+				4713D53395FD4A33CBAFA6EE /* TellTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		BD635A31AAA71249FB9465DB /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = EEAC7453637C6EF225807021 /* SorryWave */;
+			targetProxy = 024A2BA75D18C1F26EF5B9F7 /* PBXContainerItemProxy */;
+		};
 		C1659C9CFDBF7FCD8A3B188A /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = EEAC7453637C6EF225807021 /* SorryWave */;
@@ -291,6 +359,23 @@
 					"@loader_path/Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.stephensookra.sorrywave.tests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SorryWave.app/SorryWave";
+			};
+			name = Release;
+		};
+		74E2DC09BA895254C18F185E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.stephensookra.sorrywave.localtests;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SorryWave.app/SorryWave";
@@ -450,6 +535,23 @@
 			};
 			name = Release;
 		};
+		F9D6CF97551C490FFFC7C4F0 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.stephensookra.sorrywave.localtests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SorryWave.app/SorryWave";
+			};
+			name = Debug;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -476,6 +578,15 @@
 			buildConfigurations = (
 				BB3172258420D4096E458764 /* Debug */,
 				E7CE38DF2545FDD88C0838E8 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		DB2568B4658E57DA852613E4 /* Build configuration list for PBXNativeTarget "LocalTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F9D6CF97551C490FFFC7C4F0 /* Debug */,
+				74E2DC09BA895254C18F185E /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;

@@ -53,7 +53,23 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.stephensookra.sorrywave.tests
     dependencies:
       - target: SorryWave
+  LocalTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Integration]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.stephensookra.sorrywave.localtests
+    dependencies:
+      - target: SorryWave
 schemes:
+  SorryWaveLocal:
+    build:
+      targets:
+        SorryWave: all
+    test:
+      targets: [SorryWaveTests, LocalTests]
   SorryWave:
     build:
       targets:

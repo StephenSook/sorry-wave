@@ -68,6 +68,7 @@ struct CornerMap: View {
     let map: RoadMap
     var records: [Crash] = []
     var thumbnail = false
+    var receipt: Receipt?
 
     var body: some View {
         Canvas { context, size in
@@ -105,6 +106,12 @@ struct CornerMap: View {
         }
         .aspectRatio(1, contentMode: .fit)
         .background(Color(red: 38/255, green: 43/255, blue: 56/255))
+        .overlay {
+            if let receipt, let arrow = StoryArrow(legs: map.legs, from: receipt.fromLeg, turn: receipt.movement) {
+                Landing(arrow: arrow).id(receipt.accountId)
+                    .accessibilityLabel("Story from \(arrow.approach.name) to \(arrow.exit.name)")
+            }
+        }
         .clipShape(RoundedRectangle(cornerRadius: thumbnail ? 12 : 22))
         .accessibilityLabel("North-up map of \(map.slug), \(records.count) crashes drawn")
     }
@@ -146,5 +153,20 @@ struct CornerMap: View {
             context.fill(Path(roundedRect: box, cornerRadius: 3), with: .color(.night))
             context.draw(label, at: target)
         }
+    }
+}
+
+private struct Landing: View {
+    let arrow: StoryArrow
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
+    @State private var progress = 0.0
+
+    var body: some View {
+        GeometryReader { proxy in
+            let path = arrow.path(side: proxy.size.width).trim(from: 0, to: progress)
+            path.stroke(Color.night, style: StrokeStyle(lineWidth: 10, lineCap: .round))
+            path.stroke(Color.wave, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+        }
+        .onAppear { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.55)) { progress = 1 } }
     }
 }
