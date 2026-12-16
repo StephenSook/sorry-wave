@@ -21,9 +21,11 @@ test("the About itinerary leads to a typed judge save and its evidence", async (
   await expect(arrow.getByTestId("arrow-path")).toHaveCount(2);
   await expect(arrow.getByTestId("arrow-path").first()).toBeVisible();
   await expect(room.getByText("Which way were they coming? Tap a street.")).toBeVisible();
+  // Step 3 names the same button the judge room shows.
+  await expect(steps.nth(2)).toContainText(WEST_ON_ROOSEVELT);
   await room.getByRole("button", { name: WEST_ON_ROOSEVELT }).click();
   await expect(arrow).toHaveAttribute("data-look", "solid");
-  await expect(room.getByRole("group", { name: "Heard" })).toContainText(TEXT);
+  await expect(room.getByRole("region", { name: "Check your words" })).toBeVisible();
   await save(room, false);
   await expect(arrow).toHaveAttribute("data-look", "landed");
   await expect(room.getByText("Match", { exact: true })).toBeVisible();

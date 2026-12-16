@@ -68,10 +68,11 @@ function Section({ id, title, children }: { id: string; title: string; children:
   );
 }
 
-export function AboutPage() {
+/** `connected` is false when the build has no Convex backend; then no API commands are shown. */
+export function AboutPage({ connected }: { connected: boolean }) {
   const corner = paths.corner("chi-halsted-roosevelt");
   const room = corner.endsWith("?judge") ? corner : corner + "?judge";
-  const origin = apiOrigin();
+  const origin = connected ? apiOrigin() : null;
 
   return (
     <Page className="gap-12 text-body text-ink-body">
@@ -95,17 +96,12 @@ export function AboutPage() {
           <li>
             Tap <strong>Type it</strong>, paste the sample and tap <strong>Draw it</strong>.
             <Sample />
-            <p>Arrows show the possible turns on the corner.</p>
+            <p>It asks which way they were coming.</p>
           </li>
           <li>
-            Pick the arrow from the west, check your words and tap <strong>Save</strong>.
-            <p>
-              Match shows how many{" "}
-              <Link to={paths.about() + "#what-is-real"} className={link}>
-                crashes on file
-              </Link>{" "}
-              went the same way.
-            </p>
+            Tap <strong>From the west on Roosevelt Rd</strong>, check your words and tap{" "}
+            <strong>Save</strong>.
+            <p>It shows Match and how many crashes on file went the same way.</p>
           </li>
           <li>
             Optional. In the{" "}
@@ -119,7 +115,7 @@ export function AboutPage() {
             <Link to={paths.proof()} className={link}>
               Open Proof
             </Link>
-            {origin && <p>See crash counts, sha256 hashes and kernel parity.</p>}
+            <p>See crash counts, file hashes and kernel parity.</p>
           </li>
           <li>
             Read-only API

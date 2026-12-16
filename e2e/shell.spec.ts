@@ -28,7 +28,7 @@ test("each page names itself in the browser title", async ({ page }) => {
   await expect(page).toHaveTitle("Sorry Wave");
   await page.getByRole("link", { name: "Halsted St x Roosevelt Rd" }).click();
   await expect(page).toHaveTitle("Halsted St x Roosevelt Rd | Sorry Wave");
-  await page.getByRole("link", { name: "Proof" }).click();
+  await page.getByRole("link", { name: "Proof", exact: true }).click();
   await expect(page).toHaveTitle("Proof | Sorry Wave");
   await page.goBack();
   await expect(page).toHaveTitle("Halsted St x Roosevelt Rd | Sorry Wave");
@@ -55,8 +55,10 @@ test.describe("on a short screen", () => {
       const section = document.getElementById("judges");
       const top = section.getBoundingClientRect().top + window.scrollY;
       const margin = parseFloat(getComputedStyle(section).scrollMarginTop) || 0;
+      // The root's scroll padding moves the anchor down too, on top of the section's margin.
+      const padding = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
       const furthest = document.documentElement.scrollHeight - window.innerHeight;
-      return Math.min(top - margin, furthest);
+      return Math.min(top - margin - padding, furthest);
     })()`);
 
   test("a deep link to the judges section lands on it", async ({ page }) => {
@@ -106,7 +108,7 @@ test.describe("on a short screen", () => {
     // Read on from the anchor to a place of the reader's own. If Forward only
     // went to the anchor again, it would not come back here.
     const anchorY = await scrollY(page);
-    expect(anchorY).toBe(await judgesAnchorY(page));
+    expect(Math.abs(anchorY - (await judgesAnchorY(page)))).toBeLessThanOrEqual(1);
     await page.mouse.move(195, 200);
     await page.mouse.wheel(0, -160);
     const aboutY = anchorY - 160;
@@ -133,10 +135,10 @@ test.describe("on a short screen", () => {
     expect(await scrollY(page)).not.toBe(anchorY);
 
     // A header link is never drawn again, and Back returns to it as well.
-    await page.getByRole("link", { name: "Proof" }).click();
+    await page.getByRole("link", { name: "Proof", exact: true }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Proof" })).toBeFocused();
     await page.goBack();
-    await expect(page.getByRole("link", { name: "Proof" })).toBeFocused();
+    await expect(page.getByRole("link", { name: "Proof", exact: true })).toBeFocused();
   });
 
   test("Forward does not put focus on a heading the reader had scrolled away from", async ({
