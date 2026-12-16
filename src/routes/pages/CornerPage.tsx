@@ -39,6 +39,7 @@ function roomKind(): "public" | "judge" {
  * draw, with no records.
  */
 export function CornerPage({ corner, connected }: { corner: CornerSlug; connected: boolean }) {
+  const kind = roomKind();
   return (
     <Page className="min-h-full">
       <div className="flex flex-col gap-3">
@@ -49,8 +50,10 @@ export function CornerPage({ corner, connected }: { corner: CornerSlug; connecte
       </div>
       <CornerNav corner={corner} current="corner" />
       {connected ? (
-        <RecordsBoundary key={corner} corner={corner}>
-          <CornerLoop corner={corner} kind={roomKind()} />
+        // Keyed on the kind too: a change of kind starts a fresh loop, so a draft (and its
+        // consent) told for one room can never be saved into the other.
+        <RecordsBoundary key={`${corner}:${kind}`} corner={corner}>
+          <CornerLoop corner={corner} kind={kind} />
         </RecordsBoundary>
       ) : (
         <CornerStage key={corner} corner={corner} pile={null} live={undefined} />

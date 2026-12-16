@@ -7,6 +7,7 @@ import chicagoFile from "../../data/corners/chi-halsted-roosevelt.json";
 import { CORNER_LEXICONS } from "../../convex/parse/corners";
 import { parseFinal } from "../../convex/parse/grammar";
 import { SorryKernel } from "../kernel/api";
+import { CornerPage } from "../routes/pages/CornerPage";
 import { CornerLoop } from "./CornerLoop";
 
 // TEST DATA: the records and counts below are made up for this test. They are not real crashes.
@@ -229,6 +230,30 @@ describe("CornerLoop: judge room", () => {
     expect(handlers["rooms:open"]).toHaveBeenCalledWith(expect.objectContaining({ kind: "judge" }));
     // The server keeps the judge pile out of neighboursPublic, so the count does not move.
     expect(screen.getByTestId("count-line").textContent).toBe(before);
+  });
+});
+
+describe("CornerPage: the room kind", () => {
+  it("a draft made in a judge room never reaches a public save after the address drops ?judge", async () => {
+    window.history.replaceState(null, "", "/c/chi-halsted-roosevelt?judge&nointro");
+    const view = render(<CornerPage corner="chi-halsted-roosevelt" connected />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    await typeIt(SENTENCE);
+    fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
+    const sheet = await screen.findByRole("region", { name: "Check your words" });
+    fireEvent.click(within(sheet).getByRole("checkbox"));
+    await screen.findByRole("link", { name: "Open a second screen" });
+
+    // The corner's own link drops ?judge: from here the page writes to a public room.
+    window.history.replaceState(null, "", "/c/chi-halsted-roosevelt?nointro");
+    view.rerender(<CornerPage corner="chi-halsted-roosevelt" connected />);
+
+    expect(screen.queryByRole("region", { name: "Check your words" })).toBeNull();
+    expect(screen.queryByText(/^Judge room\./)).toBeNull();
+    expect(screen.queryByRole("link", { name: "Open a second screen" })).toBeNull();
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    expect(screen.queryByRole("region", { name: "Check your words" })).toBeNull();
+    expect(handlers["accounts:add"]).not.toHaveBeenCalled();
   });
 });
 
