@@ -35,6 +35,10 @@ beforeEach(() => {
   vi.stubEnv("ASSEMBLYAI_API_KEY", KEY);
   vi.stubEnv("SW_PAUSE", "");
   vi.stubEnv("SW_DAILY_USD_CAP", "5");
+  // The rate limiter starts each fixed window at a random point in its period when
+  // no start is configured, so a test's mints could straddle a window edge. Pin the
+  // start to "now" so every window in a test runs its full length.
+  vi.spyOn(Math, "random").mockReturnValue(0);
 });
 
 afterEach(() => {
