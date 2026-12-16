@@ -16,10 +16,12 @@ type Timings = FunctionReturnType<typeof api.timings.p50>;
 export function ConnectedProofPage() {
   const summary = useQuery(api.proof.summary);
   const timings = useQuery(api.timings.p50);
+  const gatewayStatus = useQuery(api.gateway.status);
   return (
     <ProofPage
       summary={summary}
       timings={timings}
+      modelLive={gatewayStatus?.on}
       clerk={<CornerClerk />}
       voice={<ConnectedVoiceSpend />}
     />
@@ -93,8 +95,11 @@ function apiOrigin() {
 
 const heading = "mb-4 font-display text-lg tracking-[0.15em] text-ink uppercase";
 
-/** The model street check on set B, item by item against the grammar. Off on the live site. */
-function ModelCheck() {
+/**
+ * The model street check on set B, item by item against the grammar. `live` is this
+ * deployment's switch (gateway.status); while it is unknown, the line says nothing about it.
+ */
+function ModelCheck({ live }: { live: boolean | undefined }) {
   const t = gateway.disagreement;
   const m = gateway.withModel;
   const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
@@ -102,9 +107,19 @@ function ModelCheck() {
   return (
     <div className="mt-4" data-testid="model-check">
       <p>
-        A second reader, <strong>off on the live site</strong>: {gateway.model} through
-        AssemblyAI&apos;s LLM Gateway, kept only when every word it quotes was said. On set B it
-        changed{" "}
+        A second reader
+        {live === true && (
+          <>
+            , <strong>on the live site</strong>, where it only marks streets for the person to tap
+          </>
+        )}
+        {live === false && (
+          <>
+            , <strong>off on the live site</strong>
+          </>
+        )}
+        : {gateway.model} through AssemblyAI&apos;s LLM Gateway, kept only when every word it quotes
+        was said. On set B it changed{" "}
         <strong className="font-display tabular-nums">
           {t.changed} of {m.n + m.noneN}
         </strong>{" "}
@@ -136,11 +151,14 @@ export function ProofPage({
   timings,
   clerk,
   voice,
+  modelLive,
 }: {
   clerk?: ReactNode;
   voice?: ReactNode;
   summary: Summary | null | undefined;
   timings?: Timings | null;
+  /** Whether this deployment runs the model street check; undefined while unknown. */
+  modelLive?: boolean;
 }) {
   if (!summary)
     return (
@@ -232,7 +250,7 @@ export function ProofPage({
           {(score.falseLo * 100).toFixed(1)}% to {(score.falseHi * 100).toFixed(1)}%).
         </p>
         <Digest hash={score.sha256} />
-        <ModelCheck />
+        <ModelCheck live={modelLive} />
         <p className="mt-2 text-sm text-ink-dim">
           Set A (NHTSA CISS) dropped: its public crash files carry no{" "}
           <a

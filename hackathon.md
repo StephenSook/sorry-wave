@@ -11,9 +11,9 @@
 - **Partner stack:** convex, sentry, assemblyai, workos, entire
 - **Convex features:** schema, indexes, queries, mutations, actions, HTTP actions, a cron (the clerk sweep), scheduled functions, realtime queries, two registered components
 - **Auth:** none for visitors; the corner clerk holds a WorkOS organization API key on the server and checks its permission on every call
-- **AI models:** AssemblyAI streaming speech-to-text, `assemblyai-stt-3-7-realtime`; `gemini-2.5-flash-lite` through AssemblyAI's LLM Gateway to suggest the street a voice telling came along, off on the live site unless `SW_GATEWAY=1`
+- **AI models:** AssemblyAI streaming speech-to-text, `assemblyai-stt-3-7-realtime`; `gemini-2.5-flash-lite` through AssemblyAI's LLM Gateway to suggest the street a voice telling came along, on the live site since 2026-12-16 (`SW_GATEWAY=1`)
 - **Started:** 2026-12-15T19:27:23Z
-- **Last updated:** 2026-12-16T16:42:34Z
+- **Last updated:** 2026-12-16T17:01:57Z
 
 ## Partner evidence
 
@@ -24,6 +24,9 @@
 - **Entire:** coding sessions are recorded as checkpoints in a separate private repository; public commits carry an `Entire-Checkpoint` id (`.entire/settings.json`)
 
 ## Log
+
+### 2026-12-16 - the model street check is on
+The check went live on the production deployment after the review fixes merged and main passed every check. A smoke run straight after the switch sent four real sentences through the live action: three recorded spoken tellings that never say which street the car came along were refused, and "A car coming down on Frey was turning right" came back as Frey and right. The day's spend counter rose by 1,225 micro-dollars for the four reservations, about 306 each. /about showed the model paragraph in a fresh tab, so the page reads the switch live. /proof now reads the same switch instead of saying the check is off.
 
 ### 2026-12-16 - three fixes from a second model's review
 A review of the voice-loop suggestion by a second model family found three real problems, each with a reproduction. The model was sent every turn of the voice session, while /about said one turn: /about and the data flow now say it sees what was said since Tell what happened. The browser asked the model even when every option lay on one street, where a street answer cannot help: it now asks only across streets. And a check answer could mark an old pick that stayed on screen after the person started talking again: a new voice session now voids it. /about also says the AssemblyAI account is set not to train on the audio, from its Data Controls page, and the data flow notes that the same page lists a 30-day deletion that its docs page does not.
