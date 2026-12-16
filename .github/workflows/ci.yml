@@ -175,7 +175,8 @@ jobs:
   claims:
     name: Claims match shipped code
     runs-on: ubuntu-24.04
-    timeout-minutes: 3
+    # npm ci for the facts checks adds about 40 s to the 13 s measured run.
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
@@ -189,6 +190,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh repo view "$GITHUB_REPOSITORY" --json description --jq .description > "$RUNNER_TEMP/about.txt"
       - run: node scripts/check-claims.mjs --about-file "$RUNNER_TEMP/about.txt"
+      - run: npm ci
+      - run: npm run facts -- --check
+      - run: npm run check:facts
 
   banned:
     name: Banned call paths

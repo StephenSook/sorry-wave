@@ -1,0 +1,119 @@
+# Sorry Wave facts
+
+Run `npm run facts` to update both files. Run `npm run facts -- --check` and `npm run check:facts` to check them.
+
+MEASURED values come from a local calculation. SOURCED values come from the named field. NOT VERIFIED entries quote existing copy without supporting results.
+
+Partner counts include each shipped file once per partner, including type imports and CLI calls. They do not measure live requests.
+
+- **Snapshot corners**: 4 (MEASURED). `data/corners/*.json file count`
+
+- **Routed corners**: 3 (MEASURED). `src/routes/corners.ts CORNER_SLUGS length`
+
+- **chi-halsted-roosevelt crash records**: 384 (MEASURED). `data/snapshots/chi-halsted-roosevelt/records.json rows with hypot(x, y) <= data/snapshots/chi-halsted-roosevelt/manifest.json radius_m`
+
+- **chi-halsted-roosevelt radius (m)**: 40 (SOURCED). `data/snapshots/chi-halsted-roosevelt/manifest.json radius_m`
+
+- **chi-halsted-roosevelt first date**: 2015-08-29 (SOURCED). `data/snapshots/chi-halsted-roosevelt/manifest.json window_start`
+
+- **chi-halsted-roosevelt last date**: 2026-11-18 (SOURCED). `data/snapshots/chi-halsted-roosevelt/manifest.json window_end`
+
+- **ga-chastain-frey crash records**: 113 (SOURCED). `data/snapshots/ga-chastain-frey/manifest.json row_count (private rows)`
+
+- **ga-chastain-frey radius (m)**: 40 (SOURCED). `data/snapshots/ga-chastain-frey/manifest.json radius_m`
+
+- **ga-chastain-frey first date**: 2023-12-18 (SOURCED). `data/snapshots/ga-chastain-frey/manifest.json window_start`
+
+- **ga-chastain-frey last date**: 2026-11-17 (SOURCED). `data/snapshots/ga-chastain-frey/manifest.json window_end`
+
+- **ga-frey-skipspann crash records**: 45 (SOURCED). `data/snapshots/ga-frey-skipspann/manifest.json row_count (private rows)`
+
+- **ga-frey-skipspann radius (m)**: 40 (SOURCED). `data/snapshots/ga-frey-skipspann/manifest.json radius_m`
+
+- **ga-frey-skipspann first date**: 2024-01-10 (SOURCED). `data/snapshots/ga-frey-skipspann/manifest.json window_start`
+
+- **ga-frey-skipspann last date**: 2026-11-08 (SOURCED). `data/snapshots/ga-frey-skipspann/manifest.json window_end`
+
+- **nyc-atlantic-flatbush crash records**: 674 (MEASURED). `data/snapshots/nyc-atlantic-flatbush/records.json rows with hypot(x, y) <= data/snapshots/nyc-atlantic-flatbush/manifest.json radius_m`
+
+- **nyc-atlantic-flatbush radius (m)**: 40 (SOURCED). `data/snapshots/nyc-atlantic-flatbush/manifest.json radius_m`
+
+- **nyc-atlantic-flatbush first date**: 2012-07-03 (SOURCED). `data/snapshots/nyc-atlantic-flatbush/manifest.json window_start`
+
+- **nyc-atlantic-flatbush last date**: 2026-12-04 (SOURCED). `data/snapshots/nyc-atlantic-flatbush/manifest.json window_end`
+
+- **Generated speech, not human recordings: takes**: 228 (MEASURED). `fixtures/speech/*.json rows count`
+
+- **Generated speech, not human recordings: voices**: 19 (MEASURED). `fixtures/speech/*.json rows distinct voice`
+
+- **Generated speech, not human recordings: right movement**: 228 (MEASURED). `fixtures/speech/*.json rows where convex/parse/grammar.ts parseFinal(heard, CORNER_LEXICONS[corner]).movement equals expect`
+
+- **Generated speech, not human recordings: noisy takes**: 114 (MEASURED). `fixtures/speech/*.json rows where noise is true`
+
+- **Convex files**: 14 (MEASURED). `npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)`
+  - `convex/convex.config.ts`
+  - `convex/corners.ts`
+  - `convex/crons.ts`
+  - `convex/health.ts`
+  - `convex/http.ts`
+  - `convex/kernel.ts`
+  - `convex/limits.ts`
+  - `convex/schema.ts`
+  - `convex/seed.ts`
+  - `convex/speech.ts`
+  - `scripts/deploy.sh`
+  - `scripts/seed-core.mjs`
+  - `src/App.tsx`
+  - `src/main.tsx`
+
+- **AssemblyAI files**: 3 (MEASURED). `npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)`
+  - `convex/speech.ts`
+  - `src/speech/stream.ts`
+  - `src/speech/turns.ts`
+
+- **Sentry files**: 3 (MEASURED). `npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)`
+  - `scripts/sentry-sourcemaps.sh`
+  - `src/main.tsx`
+  - `src/sentry.ts`
+
+- **WorkOS files**: 0 (MEASURED). `npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)`
+
+- **Documented guards with selftests**: 5 (MEASURED). `README.md check commands matched to package.json scripts and .github/workflows/ci.yml --selftest steps`
+
+- **Self-hosted typefaces**: 2 (MEASURED). `src/styles/fonts.css Fontsource URLs`
+
+- **Health internal actions**: 1 (MEASURED). `convex/health.ts internalAction declarations`
+
+- **Browser image digests**: 1 (MEASURED). `.github/workflows/{ci,live,deploy}.yml distinct image digests`
+
+- **Deploy secrets**: 2 (MEASURED). `.github/workflows/deploy.yml distinct secret references`
+
+- **Minimum hashed asset cache (years)**: 1 (MEASURED). `e2e-live/smoke.spec.ts minimum max-age in seconds divided by seconds in a 365-day year`
+
+- **Allowed console errors**: 0 (MEASURED). `e2e-live/smoke.spec.ts expected errors array length`
+
+- **Missing page label**: 404 (SOURCED). `src/routes/pages/NotFoundPage.tsx Eyebrow`
+
+- **Reported apt mirror status**: 403 (SOURCED). `scripts/check-workflows.mjs apt mirror comment (no run log)`
+
+- **Browser runner user**: 1001 (SOURCED). `scripts/check-workflows.mjs RUNNER_UID`
+
+- **Browser workflow violations in the selftest**: 17 (MEASURED). `scripts/check-workflows.mjs selftest browser cases with shouldPass false`
+
+- **Live smoke width (px), case 1**: 390 (SOURCED). `e2e-live/smoke.spec.ts width loop`
+
+- **Live smoke width (px), case 2**: 1360 (SOURCED). `e2e-live/smoke.spec.ts width loop`
+
+- **The backend now exports additional queries**: one public query (NOT VERIFIED). `README.md`
+
+- **The backend now exports additional mutations**: one internal mutation (NOT VERIFIED). `README.md`
+
+- **No saved mutation run**: 2 planted in the real files (NOT VERIFIED). `hackathon.md`
+
+- **No matching deploy test report**: 10 planted violations, each caught (NOT VERIFIED). `hackathon.md`
+
+- **No saved live run**: passes 3 of 3 on the live URL (NOT VERIFIED). `hackathon.md`
+
+- **No saved control run**: fails 2 of 3 against a deployment with no site (NOT VERIFIED). `hackathon.md`
+
+- **The starter home spec contains a browser test and an HTTP test**: one Playwright smoke test (NOT VERIFIED). `hackathon.md`

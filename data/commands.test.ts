@@ -26,8 +26,11 @@ function missingInput(args: string[], missing: string, prepare: (dir: string) =>
 }
 
 it("seed names the missing data directory without a module stack trace", () => {
-  missingInput(["scripts/seed.mjs", "--dry-run"], "data/corners", (dir) => {
-    cpSync(resolve("scripts/seed.mjs"), join(dir, "scripts/seed.mjs"));
+  missingInput(["scripts/seed.mjs", "--dry-run"], "missing corner folder", (dir) => {
+    // The seed and the modules it imports, but no data/corners folder.
+    for (const file of ["scripts/seed.mjs", "scripts/seed-core.mjs", "data/record-checks.mjs"]) {
+      cpSync(resolve(file), join(dir, file));
+    }
   });
 });
 
