@@ -170,9 +170,10 @@ function focusWithoutScroll(target: Element | null): boolean {
   return document.activeElement === target;
 }
 
-/** Whether any part of an element is inside the window. */
+/** Whether any part of an element is inside the window. A zero-size box is never on screen. */
 function onScreen(element: Element): boolean {
   const box = element.getBoundingClientRect();
+  if (box.width <= 0 || box.height <= 0) return false;
   return (
     box.bottom > 0 && box.top < window.innerHeight && box.right > 0 && box.left < window.innerWidth
   );

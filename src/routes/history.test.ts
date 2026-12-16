@@ -295,6 +295,18 @@ describe("focus", () => {
       expect(h1).toHaveFocus();
     });
 
+    it("does not count a zero-size control inside the window as on screen", async () => {
+      const h1 = heading();
+      const a = link("/proof");
+      click(a);
+      settle();
+      a.getBoundingClientRect = () => new DOMRect(100, 100, 0, 0);
+      place(h1, 40);
+      await go("back");
+      expect(h1).toHaveFocus();
+      expect(a).not.toHaveFocus();
+    });
+
     it("counts a control that is partly in the window as on screen", async () => {
       heading();
       const a = link("/proof");
