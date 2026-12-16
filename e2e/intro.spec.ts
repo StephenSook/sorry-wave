@@ -107,6 +107,37 @@ test.describe("the intro", () => {
     expect(dashed).toBe(0);
   });
 
+  test("turning reduced motion on part way through finishes both motions at once", async ({
+    page,
+  }) => {
+    await page.clock.install();
+    await page.clock.pauseAt(Date.now() + 1_000);
+    await page.goto("/c/chi-halsted-roosevelt");
+    await expect(page.getByTestId("record-layer")).not.toHaveAttribute("data-records", "0");
+    for (let i = 0; i < 200; i++) {
+      if ((await motions(page)).some((m) => m.name === "corner.draw")) break;
+      await page.clock.runFor(16);
+    }
+    await page.clock.runFor(160);
+    const before = await motions(page);
+    expect(before.find((m) => m.name === "corner.draw")?.endedAt).toBeNull();
+
+    // The page clock stays still, so only the switch can end the motions. The browser sends the
+    // media change on its next rendering step.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect
+      .poll(async () => (await motions(page)).map((m) => [m.name, m.endedAt !== null]))
+      .toEqual([
+        ["corner.draw", true],
+        ["records.drop", true],
+      ]);
+    const dashed = await page
+      .locator("[data-road]")
+      .evaluateAll((els) => els.filter((el) => el.getAttribute("style")?.includes("dash")).length);
+    expect(dashed).toBe(0);
+    expect(await paintedPixels(page)).toBeGreaterThan(0);
+  });
+
   test("reduced motion fades both end states in over 150 ms", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/c/chi-halsted-roosevelt");

@@ -91,6 +91,8 @@ export interface RecordPainter {
 export interface Running {
   /** Stops the motion. A motion stopped before its end leaves no entry in the probe. */
   kill(): void;
+  /** Jumps the motion to its end state now, as if it had run to the end. */
+  finish(): void;
 }
 
 function forget(entry: MotionEntry | null): void {
@@ -112,8 +114,9 @@ export function playCornerDraw(
   );
   const paths = [...roads, ...kerbs].filter((p): p is SVGPathElement => p !== null);
   let entry: MotionEntry | null = null;
+  let tl: gsap.core.Timeline | null = null;
   const ctx = gsap.context(() => {
-    const tl = gsap.timeline({
+    const timeline = gsap.timeline({
       onStart: () => {
         entry = motionStart(CORNER_DRAW.name);
       },
@@ -122,8 +125,9 @@ export function playCornerDraw(
         if (entry !== null) motionEnd(entry);
       },
     });
+    tl = timeline;
     if (mode === "reduce") {
-      tl.fromTo(
+      timeline.fromTo(
         stage.querySelectorAll("[data-fade]"),
         { opacity: 0 },
         { opacity: 1, duration: REDUCED_FADE_MS / 1000, ease: "none" },
@@ -134,8 +138,8 @@ export function playCornerDraw(
     roads.forEach((road, i) => {
       const pair = [road, kerbs[i]].filter((p) => p !== null);
       const at = (i * CORNER_DRAW.staggerMs) / 1000;
-      tl.set(pair, { opacity: 1 }, at);
-      tl.fromTo(
+      timeline.set(pair, { opacity: 1 }, at);
+      timeline.fromTo(
         pair,
         { drawSVG: "0%" },
         { drawSVG: "100%", duration: CORNER_DRAW.durationMs / 1000, ease: CORNER_DRAW.ease },
@@ -143,7 +147,7 @@ export function playCornerDraw(
       );
     });
     const total = cornerDrawMs(roads.length) / 1000;
-    tl.fromTo(
+    timeline.fromTo(
       stage.querySelectorAll("[data-decor]"),
       { opacity: 0 },
       { opacity: 1, duration: Math.min(0.4, total), ease: "power1.out" },
@@ -156,6 +160,9 @@ export function playCornerDraw(
     kill: () => {
       forget(entry);
       ctx.revert();
+    },
+    finish: () => {
+      tl?.progress(1);
     },
   };
 }
@@ -194,6 +201,9 @@ export function playRecordsDrop(
     kill: () => {
       tween.kill();
       forget(entry);
+    },
+    finish: () => {
+      tween.progress(1);
     },
   };
 }

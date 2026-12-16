@@ -10,7 +10,7 @@ import {
   type RecordPainter,
   type Running,
 } from "../motion/timeline";
-import { motionMode } from "../prefs/motion";
+import { motionMode, onMotionChange } from "../prefs/motion";
 import type { CornerSlug } from "../routes/corners";
 import { countLine, GEORGIA_BANNER } from "./count";
 import { RecordLayer } from "./RecordLayer";
@@ -68,33 +68,53 @@ export function CornerStage({
   const records = pile?.rowsHidden === true ? undefined : pile?.records;
   const points = useMemo<Pt[]>(() => (records ?? []).map((r) => [r.x, r.y] as const), [records]);
 
-  const [intro] = useState(introMode);
+  // Read once; a later switch to reduced motion only ever finishes motions, never restarts them.
+  const [startIntro] = useState(introMode);
+  const intro = useRef<Intro>(startIntro);
   const stageRef = useRef<HTMLDivElement>(null);
   const painter = useRef<RecordPainter>(null);
   /** When records.drop may start (performance.now() ms); null until corner.draw has begun. */
   const dropFrom = useRef<number | null>(null);
   const dropped = useRef(false);
   const dropping = useRef<Running | null>(null);
+  const drawing = useRef<Running | null>(null);
 
   useEffect(() => {
     resetProbe();
   }, []);
 
+  // Reduced motion turned on part way: every running motion jumps to its end state, and any
+  // motion still to come runs as the reduced fade.
+  useEffect(
+    () =>
+      onMotionChange(() => {
+        if (motionMode() !== "reduce" || intro.current !== "full") return;
+        intro.current = "reduce";
+        if (dropFrom.current !== null) dropFrom.current = performance.now();
+        drawing.current?.finish();
+        dropping.current?.finish();
+      }),
+    [],
+  );
+
   // M1 corner.draw, as soon as the roads are in the page and before they first paint.
   useLayoutEffect(() => {
     const stage = stageRef.current;
+    const mode = intro.current;
     if (!stage || roads.length === 0) return;
-    if (intro === "none") {
+    if (mode === "none") {
       dropFrom.current = 0;
       return;
     }
-    const draw = playCornerDraw(stage, intro);
+    const draw = playCornerDraw(stage, mode);
+    drawing.current = draw;
     dropFrom.current = draw.dropFrom;
     return () => {
       dropFrom.current = null;
+      drawing.current = null;
       draw.kill();
     };
-  }, [roads, intro]);
+  }, [roads]);
 
   // A running drop stops only when the drawing itself changes or goes.
   useLayoutEffect(
@@ -102,7 +122,7 @@ export function CornerStage({
       dropping.current?.kill();
       dropping.current = null;
     },
-    [roads, intro],
+    [roads],
   );
 
   // M2 records.drop, once M1 is far enough along and the records are here. It runs after the
@@ -111,13 +131,14 @@ export function CornerStage({
   // after the drop has run are drawn at once, with no new motion.
   useLayoutEffect(() => {
     const from = dropFrom.current;
+    const mode = intro.current;
     if (from === null || painter.current === null || points.length === 0) return;
     if (dropping.current !== null) return;
-    if (intro === "none" || dropped.current) {
+    if (mode === "none" || dropped.current) {
       painter.current.settle();
       return;
     }
-    dropping.current = playRecordsDrop(points.length, intro, from - performance.now(), {
+    dropping.current = playRecordsDrop(points.length, mode, from - performance.now(), {
       drop: (t) => painter.current?.drop(t),
       fade: (a) => painter.current?.fade(a),
       settle: () => {
@@ -126,7 +147,7 @@ export function CornerStage({
         painter.current?.settle();
       },
     });
-  }, [roads, points, intro]);
+  }, [roads, points]);
 
   // bb:core-ready: the first frame that shows the roads, once the records query has answered.
   const answered = pile !== undefined;
