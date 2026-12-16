@@ -77,6 +77,7 @@ BUCKET = "https://s3-us-west-2.amazonaws.com/usgs-lidar-public"
 RESOURCES_URL = (
     "https://raw.githubusercontent.com/hobu/usgs-lidar/master/boundaries/resources.geojson"
 )
+ALLOWED_PREFIXES = (BUCKET + "/", "https://raw.githubusercontent.com/hobu/usgs-lidar/")
 USER_AGENT = "sorry-wave-lidar-bake/0.1 (urllib; public USGS 3DEP data)"
 LICENCE = "USGS 3DEP, public domain"
 
@@ -322,6 +323,10 @@ def fetch(url: str, what: str, timeout: float = 120.0) -> bytes:
         req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
+                # A redirect may only land on the two hosts this script reads.
+                final = resp.geturl()
+                if not final.startswith(ALLOWED_PREFIXES):
+                    lib.fail(f"{what}: redirected off the allowed hosts to {final}")
                 return resp.read()
         except urllib.error.HTTPError as exc:
             if exc.code < 500:
@@ -333,6 +338,17 @@ def fetch(url: str, what: str, timeout: float = 120.0) -> bytes:
             time.sleep(2.0 * attempt)
     lib.fail(f"{what}: {TRIES} tries failed, last {last} ({url})")
     raise AssertionError("unreachable")
+
+
+RESOURCE_NAME = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
+
+
+def safe_resource(name: object) -> str:
+    """The resource list is third-party data: its names become URL paths, so only plain
+    names (letters, digits, underscore, hyphen) are accepted, never '/', '..', '?', '#' or '%'."""
+    if not isinstance(name, str) or not RESOURCE_NAME.match(name):
+        lib.fail(f"resource name {name!r} is not a plain EPT resource name")
+    return name
 
 
 def check_laz(body: bytes, what: str) -> bytes:
@@ -516,7 +532,7 @@ def bake_corner(slug: str, features: list[Any], command: str) -> tuple[bytes | N
         )
         return None, manifest
 
-    resource = picked["name"]
+    resource = safe_resource(picked["name"])
     base = f"{BUCKET}/{resource}"
     ept_url = f"{base}/ept.json"
     ept = fetch_json(ept_url, f"ept.json of {resource}")

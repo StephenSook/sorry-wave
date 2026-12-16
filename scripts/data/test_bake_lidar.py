@@ -120,8 +120,12 @@ class LazCheckTest(unittest.TestCase):
 
     def test_fetch_laz_refuses_html_served_with_200(self) -> None:
         class Reply:
-            def __init__(self, body: bytes) -> None:
+            def __init__(self, body: bytes, url: str = bl.BUCKET + "/X/ept-data/0-0-0-0.laz") -> None:
                 self.body = body
+                self.url = url
+
+            def geturl(self) -> str:
+                return self.url
 
             def __enter__(self) -> "Reply":
                 return self
@@ -136,6 +140,20 @@ class LazCheckTest(unittest.TestCase):
         with mock.patch.object(bl.urllib.request, "urlopen", return_value=html):
             with self.assertRaises(lib.BakeError):
                 bl.fetch_laz("https://example.invalid/0-0-0-0.laz", "node 0-0-0-0")
+
+        # A body that is valid LAZ is still refused when a redirect left the allowed hosts.
+        moved = Reply(b"LASF" + b"\x00" * 8, "https://attacker.invalid/x.laz")
+        with mock.patch.object(bl.urllib.request, "urlopen", return_value=moved):
+            with self.assertRaises(lib.BakeError):
+                bl.fetch_laz(bl.BUCKET + "/X/ept-data/0-0-0-0.laz", "node 0-0-0-0")
+
+
+class ResourceNameTest(unittest.TestCase):
+    def test_only_plain_names_become_url_paths(self) -> None:
+        self.assertEqual(bl.safe_resource("GA_Statewide_B2_2018"), "GA_Statewide_B2_2018")
+        for bad in ("../x", "a/b", "a?b", "a#b", "a%2Fb", "", None, 7, "a" * 129):
+            with self.assertRaises(lib.BakeError):
+                bl.safe_resource(bad)
 
 
 class ManifestFormatTest(unittest.TestCase):
