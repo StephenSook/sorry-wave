@@ -169,6 +169,11 @@ const personFollowers = new Set(
 // After "and", these mark the words before it as a subject: "Maria and I waved".
 const subjectPronouns = new Set(["i", "we", "he", "she", "they", "you"]);
 
+// Verbs a person takes and a car, a sign or a plate does not, for a companion after "with".
+const companionVerbs = new Set(
+  `walked walks crossed crosses said says told yelled screamed waved stepped`.trim().split(/\s+/u),
+);
+
 // A single word that is a vehicle model ("Camry was speeding") is not a name either.
 const modelWords = new Set(
   Object.values(VEHICLE_MODELS).flatMap((models) => models.filter((m) => !m.includes(" "))),
@@ -717,31 +722,61 @@ export function scrub(
     // "with Frey Smith and we crossed". The person's verb after the name that ends a place
     // after "near" or "by" does not apply here.
     if (word.key === "with" && cueOnly[i + 1] && companionAfterWith(i + 1)) {
+      // The name keeps its capitalized words after the second, up to four words, by the same
+      // rule as removeName ("with Frey Lee SMITH"). It stops at a person's verb or a pronoun
+      // ("WITH FREY SMITH AND WE CROSSED") and at a line break.
       let last = i + 2;
-      while (last - (i + 1) < 3 && nameFollower(last + 1)) last++;
+      while (
+        last - (i + 1) < 3 &&
+        words[last + 1]?.spaced &&
+        sameLine(last, last + 1) &&
+        !cornerWords.has(words[last + 1].key) &&
+        !personFollowers.has(words[last + 1].key) &&
+        !subjectPronouns.has(words[last + 1].key) &&
+        nameCandidate(last + 1)
+      ) {
+        last++;
+      }
       remove("name", words[i + 1].start, words[last].end);
     }
   }
 
+  function sameLine(a: number, b: number): boolean {
+    return !/[\n\r]/u.test(text.slice(words[a].end, words[b].start));
+  }
+
+  // A person's verb that a car or a thing does not take, or "and" with a pronoun after it:
+  // "with Frey SMITH and we crossed", "with Barrett Horn walked". "turned" or "was" is not
+  // enough here ("A CAR WITH HALSTED PLATES TURNED LEFT").
+  function personOnlyNext(j: number): boolean {
+    const word = words[j];
+    if (!word?.spaced) return false;
+    if (word.key === "and") {
+      const after = words[j + 1];
+      return after !== undefined && after.spaced && subjectPronouns.has(after.key);
+    }
+    return companionVerbs.has(word.key);
+  }
+
   // The corner word at j, after "with", starts a companion's name when a name-like word follows
-  // it ("with Frey Smith"), or an ordinary capitalized word and then a person's verb ("with
-  // Halsted Grace crossed"). An ordinary word with no verb after it ("with UIC Police decals")
-  // keeps the place.
+  // it on the same line ("with Frey Smith", "with Halsted Grace crossed"). A capitalized word in
+  // capitals, an opening word or a vehicle model ("with Frey SMITH", "with Barrett Horn", "with
+  // Roosevelt Sierra") counts only before a verb only a person takes. A pronoun, a contraction
+  // like "I've", a context word ("Car", "Police") or a word with no such verb after it ("with
+  // UIC Police decals", "WITH HALSTED PLATES TURNED") keeps the place.
   function companionAfterWith(j: number): boolean {
-    if (nameFollower(j + 1)) return true;
     const second = words[j + 1];
+    if (second === undefined || !second.spaced || !sameLine(j, j + 1)) return false;
+    if (nameFollower(j + 1)) return true;
+
     return (
-      second !== undefined &&
-      second.spaced &&
-      available(second.start, second.end) &&
-      /^\p{L}[\p{L}\p{M}'’-]*$/u.test(second.raw) &&
-      isCapitalized(second) &&
-      second.raw !== second.raw.toUpperCase() &&
+      nameCandidate(j + 1) &&
       !cornerWords.has(second.key) &&
-      !streetSuffixes.has(second.key) &&
-      !openingWords.has(second.key) &&
-      !modelWords.has(second.key) &&
-      actsNext(j + 2)
+      !subjectPronouns.has(second.key) &&
+      second.key !== "it" &&
+      !/^i'/u.test(second.key) &&
+      !personFollowers.has(second.key) &&
+      personOnlyNext(j + 2)
     );
   }
 

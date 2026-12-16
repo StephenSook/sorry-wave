@@ -594,6 +594,38 @@ describe("scrub", () => {
       "with KSU Smith and we crossed when a car turning left onto Chastain almost hit me",
       "KSU Smith",
     ],
+    // A third word stays with the name, whatever its case.
+    [
+      "ga-chastain-frey",
+      "with Frey Lee SMITH and we crossed when a car turning left almost hit me",
+      "Frey Lee SMITH",
+    ],
+    [
+      "ga-chastain-frey",
+      "with Barrett Lee Horn when a car turning left almost hit me",
+      "Barrett Lee Horn",
+    ],
+    [
+      "chi-halsted-roosevelt",
+      "with Roosevelt James Sierra and we crossed when a car turning left almost hit me",
+      "Roosevelt James Sierra",
+    ],
+    // A second word in capitals, an opening word or a model, before a verb only a person takes.
+    [
+      "ga-chastain-frey",
+      "with Frey SMITH and we crossed when a car turning left almost hit me",
+      "Frey SMITH",
+    ],
+    [
+      "ga-chastain-frey",
+      "with Barrett Horn and we crossed when a car turning left almost hit me",
+      "Barrett Horn",
+    ],
+    [
+      "chi-halsted-roosevelt",
+      "with Roosevelt Sierra walked across when a car turning left almost hit me",
+      "Roosevelt Sierra",
+    ],
   ])("removes a companion named after 'with' at %s: %s", (slug, rest, name) => {
     const input = `I was walking ${rest}`;
     expect(removedText(input, { corner: lexiconOf(slug) })).toEqual({
@@ -606,8 +638,37 @@ describe("scrub", () => {
     ["ga-chastain-frey", "I was walking with Frey and a car turning left almost hit me"],
     ["ga-chastain-frey", "a truck with Frey Road dirt on it turned left"],
     ["chi-halsted-roosevelt", "a car with UIC Police decals"],
+    // A car's verb is not enough after a word in capitals.
+    ["chi-halsted-roosevelt", "A CAR WITH HALSTED PLATES TURNED LEFT"],
+    // A contraction or a pronoun after the street starts the next clause.
+    [
+      "chi-halsted-roosevelt",
+      "At the junction with Halsted I've got the walk signal and a car turns left onto Roosevelt",
+    ],
+    ["chi-halsted-roosevelt", "At the junction with Halsted WE crossed and a car turned left"],
   ])("keeps the corner's place after 'with' at %s: %s", (slug, input) => {
     expect(scrub(input, { corner: lexiconOf(slug) })).toEqual({ kept: input, removed: [] });
+  });
+
+  it.each(["Car", "He", "Someone", "Honda"])(
+    "keeps the street after 'with' at a line break before %s",
+    (next) => {
+      const input = `I was crossing Roosevelt at the corner with Halsted\n${next} turned left onto Roosevelt`;
+      const { kept, removed } = scrub(input, { corner: lexiconOf("chi-halsted-roosevelt") });
+      expect(removed).toEqual([]);
+      expect(kept).toBe(input.replace("\n", " "));
+    },
+  );
+
+  it("reads every word of an all-capitals telling with the same rule", () => {
+    const corner = lexiconOf("ga-chastain-frey");
+    const input =
+      "I WAS WALKING WITH FREY SMITH AND WE CROSSED WHEN A CAR TURNING LEFT ALMOST HIT ME";
+
+    expect(removedText(input, { corner })).toEqual({
+      kept: input.replace("FREY SMITH", "[name]"),
+      removed: [["name", "FREY SMITH"]],
+    });
   });
 
   it("removes a name that starts with the corner's street after a place cue", () => {
