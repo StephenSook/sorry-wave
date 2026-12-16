@@ -7,7 +7,7 @@ import result from "../../../data/evals/setB/result.json";
 import manifest from "../../../data/snapshots/chi-halsted-roosevelt/manifest.json";
 import { KERNEL_SHA256 } from "../../kernel/artifact";
 import { ALLOWED } from "../../telemetry";
-import { ProofPage } from "./ProofPage";
+import { ProofPage, VoiceSpend } from "./ProofPage";
 
 const { useQuery, demo } = vi.hoisted(() => ({ useQuery: vi.fn(), demo: vi.fn() }));
 vi.mock("convex/react", () => ({ useQuery, useAction: () => demo }));
@@ -189,4 +189,34 @@ it("shows live clerk events and requests fresh answers on each click", async () 
   await within(section).findByRole("alert");
   expect(demo).toHaveBeenCalledTimes(2);
   expect(section).not.toHaveTextContent("clerk_key_revoked");
+});
+
+it("shows voice sessions and their worst-case charge against the daily cap", () => {
+  const view = render(<VoiceSpend usage={undefined} />);
+  expect(screen.getByRole("status")).toHaveTextContent("Loading...");
+  view.rerender(
+    <VoiceSpend
+      usage={{ sessions: 3, sessionLimit: 300, chargedMicroUsd: 126_000, capMicroUsd: 20_000_000 }}
+    />,
+  );
+  const section = screen.getByRole("region", { name: "Voice spend" });
+  const list = within(section).getByRole("list");
+  // Live readings: the proof spec's documented-numbers check leaves them out.
+  expect(list).toHaveAttribute("data-live");
+  expect(
+    within(list)
+      .getAllByRole("listitem")
+      .map((li) => li.textContent),
+  ).toEqual(["3 of 300 voice sessions", "$0.13 of the $20.00 daily cap"]);
+  expect(section).toHaveTextContent("charged when its token is claimed, at the most it can cost");
+});
+
+it("says paid voice is off when no daily cap is set", () => {
+  render(
+    <VoiceSpend
+      usage={{ sessions: 0, sessionLimit: 300, chargedMicroUsd: null, capMicroUsd: null }}
+    />,
+  );
+  expect(screen.getByText("Paid voice is off: no daily cap is set.")).toHaveAttribute("data-live");
+  expect(screen.queryByRole("list")).toBeNull();
 });
