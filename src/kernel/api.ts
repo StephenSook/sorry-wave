@@ -1,0 +1,219 @@
+// Typed wrappers over the geometry kernel's wasm exports (kernel/src/lib.rs).
+//
+// Framework-free on purpose: the browser loader (src/kernel/load.ts), the Convex function
+// (convex/kernel.ts) and the tests all wrap the same instance with this one class, so the
+// two runtimes cannot drift apart in how they call the kernel.
+
+export const ABI_VERSION = 1;
+
+/** Turn classes, as `sw_classify_turn` returns them. */
+export const TURN = { STRAIGHT: 0, LEFT: 1, RIGHT: 2, U_TURN: 3 } as const;
+export type Turn = (typeof TURN)[keyof typeof TURN];
+
+/** Returned by `legForHeading` and `snapMovement` when there is no leg. */
+export const UNPLACED = -1;
+/** Returned by `classifyTurn` for an out-of-range leg. */
+export const TURN_INVALID = 255;
+/** Returned by `movementKey` when the leg and turn cannot form a key. */
+export const KEY_INVALID = 0xffff_ffff;
+/** Size of one record in the kernel's buffer: x f32, y f32, from_leg i8, turn u8, flags u16. */
+export const RECORD_BYTES = 12;
+
+/** One movement record in local metres around the corner centre. */
+export interface KernelRecord {
+  x: number;
+  y: number;
+  /** Approach leg index, or -1 when the record was not placed on a leg. */
+  fromLeg: number;
+  /** A `TURN` value, or any larger value for a record that is not a turn. */
+  turn: number;
+  /** Carried for the caller; the kernel does not read it. */
+  flags: number;
+}
+
+interface KernelExports {
+  memory: WebAssembly.Memory;
+  sw_abi_version(): number;
+  sw_buf_ptr(): number;
+  sw_buf_cap(): number;
+  sw_set_origin(lat0: number, lon0: number): void;
+  sw_to_local_x(lon: number): number;
+  sw_to_local_y(lat: number): number;
+  sw_bearing(x0: number, y0: number, x1: number, y1: number): number;
+  sw_legs_load(n: number): number;
+  sw_leg_for_heading(headingDeg: number): number;
+  sw_classify_turn(fromLeg: number, toLeg: number): number;
+  sw_snap_movement(fromLeg: number, turn: number): number;
+  sw_movement_key(fromLeg: number, turn: number): number;
+  sw_arc_path(fromLeg: number, toLeg: number, laneOffsetM: number, nPts: number): number;
+  sw_records_load(n: number): number;
+  sw_within_radius(x: number, y: number, rM: number): number;
+  sw_count_same_movement(key: number): number;
+  sw_match_same_movement(key: number): number;
+  sw_pile_layout(key: number, spacingM: number): number;
+}
+
+/** Every function the kernel exports, plus `memory`. */
+export const EXPORT_NAMES = [
+  "memory",
+  "sw_abi_version",
+  "sw_buf_ptr",
+  "sw_buf_cap",
+  "sw_set_origin",
+  "sw_to_local_x",
+  "sw_to_local_y",
+  "sw_bearing",
+  "sw_legs_load",
+  "sw_leg_for_heading",
+  "sw_classify_turn",
+  "sw_snap_movement",
+  "sw_movement_key",
+  "sw_arc_path",
+  "sw_records_load",
+  "sw_within_radius",
+  "sw_count_same_movement",
+  "sw_match_same_movement",
+  "sw_pile_layout",
+] as const satisfies readonly (keyof KernelExports)[];
+
+/**
+ * One kernel instance. Not safe to share between concurrent callers: the kernel keeps one
+ * set of legs and records, and every call reuses one scratch buffer.
+ */
+export class SorryKernel {
+  readonly #e: KernelExports;
+
+  constructor(instance: WebAssembly.Instance) {
+    const exports = instance.exports as Record<string, unknown>;
+    // typeof and "in" checks, not instanceof: the instance can come from another realm
+    // (the Convex runtime, a test VM), where instanceof against this realm's classes fails.
+    for (const name of EXPORT_NAMES) {
+      const value = exports[name];
+      const ok =
+        name === "memory"
+          ? typeof value === "object" && value !== null && "buffer" in value
+          : typeof value === "function";
+      if (!ok) throw new Error(`kernel export ${name} is missing or has the wrong type`);
+    }
+    this.#e = exports as unknown as KernelExports;
+    const abi = this.#e.sw_abi_version();
+    if (abi !== ABI_VERSION) {
+      throw new Error(`kernel ABI version ${abi}, expected ${ABI_VERSION}`);
+    }
+  }
+
+  get abiVersion(): number {
+    return this.#e.sw_abi_version();
+  }
+
+  /** Scratch buffer size in bytes. */
+  get bufferBytes(): number {
+    return this.#e.sw_buf_cap() >>> 0;
+  }
+
+  #view(): DataView {
+    // A fresh view per call: a view on a detached buffer would silently read zeros.
+    return new DataView(this.#e.memory.buffer, this.#e.sw_buf_ptr() >>> 0, this.bufferBytes);
+  }
+
+  #readF32Pairs(n: number): Float32Array {
+    const view = this.#view();
+    const out = new Float32Array(n * 2);
+    for (let i = 0; i < out.length; i++) out[i] = view.getFloat32(i * 4, true);
+    return out;
+  }
+
+  #readU32s(n: number): Uint32Array {
+    const view = this.#view();
+    const out = new Uint32Array(n);
+    for (let i = 0; i < n; i++) out[i] = view.getUint32(i * 4, true);
+    return out;
+  }
+
+  setOrigin(lat0: number, lon0: number): void {
+    this.#e.sw_set_origin(lat0, lon0);
+  }
+
+  /** Local metres around the origin: x east, y north. */
+  toLocal(lat: number, lon: number): { x: number; y: number } {
+    return { x: this.#e.sw_to_local_x(lon), y: this.#e.sw_to_local_y(lat) };
+  }
+
+  /** Compass bearing in degrees, 0 north, clockwise, in [0, 360). NaN for non-finite input. */
+  bearing(x0: number, y0: number, x1: number, y1: number): number {
+    return this.#e.sw_bearing(x0, y0, x1, y1);
+  }
+
+  /** Loads outward leg bearings in degrees. Returns the count, or -1 when refused. */
+  loadLegs(bearings: readonly number[]): number {
+    if (bearings.length * 4 > this.bufferBytes) return -1;
+    const view = this.#view();
+    bearings.forEach((b, i) => view.setFloat32(i * 4, b, true));
+    return this.#e.sw_legs_load(bearings.length);
+  }
+
+  /** Approach leg for a travel heading, or `UNPLACED`. */
+  legForHeading(headingDeg: number): number {
+    return this.#e.sw_leg_for_heading(headingDeg);
+  }
+
+  /** A `TURN` value, or `TURN_INVALID`. */
+  classifyTurn(fromLeg: number, toLeg: number): number {
+    return this.#e.sw_classify_turn(fromLeg, toLeg) >>> 0;
+  }
+
+  /** Exit leg for a turn from `fromLeg`, or `UNPLACED` when the corner has no such exit. */
+  snapMovement(fromLeg: number, turn: number): number {
+    return this.#e.sw_snap_movement(fromLeg, turn);
+  }
+
+  /** `fromLeg << 8 | turn`, or `KEY_INVALID`. */
+  movementKey(fromLeg: number, turn: number): number {
+    return this.#e.sw_movement_key(fromLeg, turn) >>> 0;
+  }
+
+  /** Arrow path as interleaved x, y pairs. Empty when the kernel refuses the input. */
+  arcPath(fromLeg: number, toLeg: number, laneOffsetM: number, nPts: number): Float32Array {
+    return this.#readF32Pairs(this.#e.sw_arc_path(fromLeg, toLeg, laneOffsetM, nPts) >>> 0);
+  }
+
+  /** Loads movement records. Returns the count, or -1 when there are too many. */
+  loadRecords(records: readonly KernelRecord[]): number {
+    if (records.length * RECORD_BYTES > this.bufferBytes) return -1;
+    const view = this.#view();
+    records.forEach((r, i) => {
+      const o = i * RECORD_BYTES;
+      view.setFloat32(o, r.x, true);
+      view.setFloat32(o + 4, r.y, true);
+      view.setInt8(o + 8, r.fromLeg);
+      view.setUint8(o + 9, r.turn);
+      view.setUint16(o + 10, r.flags, true);
+    });
+    return this.#e.sw_records_load(records.length);
+  }
+
+  /** Indices of loaded records within `rM` metres of (x, y), boundary included. */
+  withinRadius(x: number, y: number, rM: number): Uint32Array {
+    return this.#readU32s(this.#e.sw_within_radius(x, y, rM) >>> 0);
+  }
+
+  countSameMovement(key: number): number {
+    return this.#e.sw_count_same_movement(key) >>> 0;
+  }
+
+  /** Indices of loaded records with this movement key, in load order. */
+  matchSameMovement(key: number): Uint32Array {
+    return this.#readU32s(this.#e.sw_match_same_movement(key) >>> 0);
+  }
+
+  /** One pile position (x, y pair) per record with this key, in load order. */
+  pileLayout(key: number, spacingM: number): Float32Array {
+    return this.#readF32Pairs(this.#e.sw_pile_layout(key, spacingM) >>> 0);
+  }
+}
+
+/** Lowercase hex SHA-256 of some bytes, with Web Crypto (browser, Node and Convex). */
+export async function sha256Hex(bytes: ArrayBuffer): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  return Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("");
+}

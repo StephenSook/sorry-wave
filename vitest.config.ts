@@ -1,5 +1,21 @@
-import { defineConfig } from "vitest/config";
+import { readFile } from "node:fs/promises";
+import { defineConfig, type Plugin } from "vitest/config";
 import react from "@vitejs/plugin-react";
+
+// convex-test loads convex/kernel.ts, which imports a .wasm file. The Convex bundler turns
+// that import into a WebAssembly.Module; this does the same under Vitest, from the bytes.
+const wasmModule: Plugin = {
+  name: "wasm-module",
+  enforce: "pre",
+  async load(id) {
+    if (!id.endsWith(".wasm")) return null;
+    const base64 = (await readFile(id)).toString("base64");
+    return [
+      `const bytes = Uint8Array.from(atob("${base64}"), (c) => c.charCodeAt(0));`,
+      "export default new WebAssembly.Module(bytes);",
+    ].join("\n");
+  },
+};
 
 export default defineConfig({
   plugins: [react()],
@@ -8,11 +24,19 @@ export default defineConfig({
     passWithNoTests: false,
     projects: [
       {
+        plugins: [wasmModule],
         test: {
           name: "convex",
           include: ["convex/**/*.test.ts"],
           environment: "edge-runtime",
           server: { deps: { inline: ["convex-test"] } },
+        },
+      },
+      {
+        test: {
+          name: "kernel",
+          include: ["kernel/*.test.ts"],
+          environment: "node",
         },
       },
       {
