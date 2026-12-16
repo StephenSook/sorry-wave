@@ -133,7 +133,7 @@
   },
   {
     "name": "Convex files",
-    "value": 21,
+    "value": 23,
     "tag": "MEASURED",
     "source": "npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)",
     "files": [
@@ -150,6 +150,7 @@
       "convex/schema.ts",
       "convex/seed.ts",
       "convex/speech.ts",
+      "convex/timings.ts",
       "scripts/deploy.sh",
       "scripts/seed-core.mjs",
       "src/App.tsx",
@@ -157,7 +158,8 @@
       "src/components/CornerStage.tsx",
       "src/components/RoomScreen.tsx",
       "src/main.tsx",
-      "src/room/useRoomClient.ts"
+      "src/room/useRoomClient.ts",
+      "src/routes/pages/ProofPage.tsx"
     ]
   },
   {
@@ -169,10 +171,20 @@
   },
   {
     "name": "Sentry files",
-    "value": 3,
+    "value": 9,
     "tag": "MEASURED",
     "source": "npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)",
-    "files": ["scripts/sentry-sourcemaps.sh", "src/main.tsx", "src/sentry.ts"]
+    "files": [
+      "scripts/sentry-sourcemaps.sh",
+      "src/components/Feedback.tsx",
+      "src/feedback.ts",
+      "src/main.tsx",
+      "src/replay.ts",
+      "src/sentry.ts",
+      "src/speech/stream.ts",
+      "src/speech/trace.ts",
+      "src/telemetry.ts"
+    ]
   },
   {
     "name": "WorkOS files",

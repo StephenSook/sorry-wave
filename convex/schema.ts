@@ -1,6 +1,10 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
+import { ALLOWED } from "../src/telemetry";
+
+export const timingName = v.union(...ALLOWED.timings.map((name) => v.literal(name)));
+
 // Shared validators. The corner functions reuse them for their argument and return types, so
 // a shape changes in one place.
 
@@ -85,6 +89,8 @@ export const cornerFields = {
   eraNotes: v.optional(v.string()),
   /** The sha256 in the snapshot manifest the records were seeded from. */
   snapshotSha256: v.string(),
+  /** Older seeds kept this only while the snapshot was pending. */
+  retrievedAt: v.optional(v.string()),
   windowStart: v.string(),
   windowEnd: v.string(),
   attribution: v.array(v.string()),
@@ -191,6 +197,9 @@ export const roomLive = v.object({
 });
 
 export default defineSchema({
+  timings: defineTable({ name: timingName, samples: v.array(v.number()) }).index("by_name", [
+    "name",
+  ]),
   healthChecks: defineTable({
     checkedAt: v.number(),
     source: v.string(),

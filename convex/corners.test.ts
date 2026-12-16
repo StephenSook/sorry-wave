@@ -23,6 +23,7 @@ import {
 } from "../data/record-checks.mjs";
 import { maneuver, vehicle } from "./schema";
 import { movementKeyOf, snapshotRecord, upsertCornerArgs } from "./seed";
+import { localDate } from "./localDate";
 
 type Row = {
   sourceKey: string;
@@ -200,7 +201,8 @@ const CHI_ROWS: Row[] = [
 /** SYNTHETIC Georgia rows: invented for this test, not GDOT data. Dots only, no vehicles. */
 const GA_SYNTHETIC_ROWS: Row[] = [1, 2].map((n) => ({
   collisionType: "SYNTHETIC",
-  date: `2025-0${n}-15T12:00:00Z`,
+  // 21:40 Eastern on the 15th, which is 02:40 UTC on the 16th: the page must show the 15th.
+  date: `2025-0${n}-16T02:40:00Z`,
   pedBike: null,
   sourceKey: `synthetic-ga-${n}`,
   vehicles: [],
@@ -283,10 +285,11 @@ async function seedInBatches(t: T, slug: Slug, rows: Row[], sha: string) {
 }
 
 /** A snapshot row as corners.pile shows it, without the _id. */
+/** A Chicago row as corners.pile shows it: its local Chicago date, never a time of day. */
 function viewOf(row: Row) {
   const movementKey = movementKeyOf(row.vehicles);
   return {
-    occurredAt: Date.parse(row.date),
+    date: localDate(Date.parse(row.date), "America/Chicago"),
     x: row.x,
     y: row.y,
     collisionType: row.collisionType,
@@ -1214,7 +1217,7 @@ describe("seed: a new snapshot is all or nothing", () => {
     const pileAfter = await t.query(api.corners.pile, { slug });
     expect(pileAfter?.corner.snapshotSha256).toBe(NEXT);
     expect(withoutIds(pileAfter?.records)).toEqual(
-      next.map(viewOf).sort((a, b) => a.occurredAt - b.occurredAt),
+      [...next].sort((a, b) => Date.parse(a.date) - Date.parse(b.date)).map(viewOf),
     );
     expect((await allRecords(t)).every((r) => r.staged === undefined)).toBe(true);
   });
@@ -1547,10 +1550,11 @@ describe("corners.pile", () => {
     await seed(t, "chi-halsted-roosevelt", [...CHI_ROWS].reverse());
     const pile = await t.query(api.corners.pile, { slug: "chi-halsted-roosevelt" });
     expect(pile?.corner.title).toBe("Halsted St x Roosevelt Rd");
-    expect(pile?.records.map((r) => r.occurredAt)).toEqual(CHI_ROWS.map((r) => Date.parse(r.date)));
+    // Local Chicago dates: the second row is 23:00 Central on the 23rd, 04:00 UTC on the 24th.
+    expect(pile?.records.map((r) => r.date)).toEqual(["2015-08-29", "2015-09-23", "2015-09-25"]);
     expect(pile?.records[0]).toEqual({
       _id: expect.any(String),
-      occurredAt: Date.UTC(2015, 7, 29, 19, 50),
+      date: "2015-08-29",
       x: 6.86,
       y: 10.9,
       collisionType: "REAR END",
@@ -1567,7 +1571,7 @@ describe("corners.pile", () => {
     await seed(t, "chi-halsted-roosevelt", CHI_ROWS.slice(0, 2), "e".repeat(64));
     const pile = await t.query(api.corners.pile, { slug: "chi-halsted-roosevelt" });
     expect(pile?.records).toHaveLength(2);
-    expect(pile?.records.map((r) => r.occurredAt)).not.toContain(Date.parse(CHI_ROWS[2].date));
+    expect(pile?.records.map((r) => r.date)).not.toContain("2015-09-25");
   });
 
   it("returns null for a slug that is not a seeded corner", async () => {
@@ -1615,12 +1619,14 @@ describe("corners.pile with the SW_GDOT_PUBLIC switch", () => {
     expect(pile?.rowsHidden).toBe(false);
     expect(pile?.records).toHaveLength(GA_SYNTHETIC_ROWS.length);
     for (const record of pile?.records ?? []) {
-      expect(Object.keys(record).sort()).toEqual(["_id", "collisionType", "occurredAt", "x", "y"]);
+      expect(Object.keys(record).sort()).toEqual(["_id", "collisionType", "date", "x", "y"]);
+      // The local date only, as plain text: no time of day leaves the server.
+      expect(record.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     }
     // GDOT's own collision-type value, unaltered.
     expect(pile?.records[0]).toEqual({
       _id: expect.any(String),
-      occurredAt: Date.parse(GA_SYNTHETIC_ROWS[0].date),
+      date: "2025-01-15",
       x: GA_SYNTHETIC_ROWS[0].x,
       y: GA_SYNTHETIC_ROWS[0].y,
       collisionType: "SYNTHETIC",
@@ -1656,8 +1662,8 @@ describe("corners.pile with the SW_GDOT_PUBLIC switch", () => {
     expect(Object.keys(off.nyc?.records[1] ?? {}).sort()).toEqual([
       "_id",
       "collisionType",
+      "date",
       "movementKey",
-      "occurredAt",
       "pedBike",
       "vehicles",
       "x",

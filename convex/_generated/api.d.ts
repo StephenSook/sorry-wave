@@ -24,6 +24,7 @@ import type * as proof from "../proof.js";
 import type * as rooms from "../rooms.js";
 import type * as seed from "../seed.js";
 import type * as speech from "../speech.js";
+import type * as timings from "../timings.js";
 
 import type {
   ApiFromModules,
@@ -48,6 +49,7 @@ declare const fullApi: ApiFromModules<{
   rooms: typeof rooms;
   seed: typeof seed;
   speech: typeof speech;
+  timings: typeof timings;
 }>;
 
 /**

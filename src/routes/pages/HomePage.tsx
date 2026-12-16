@@ -1,3 +1,4 @@
+import { Feedback } from "../../components/Feedback";
 import { CornerName } from "../../components/CornerName";
 import { Page } from "../../components/Page";
 import { Eyebrow, PageHeading } from "../../components/PageHeading";
@@ -60,6 +61,7 @@ export function HomePage({ health }: { health: Health }) {
 
       <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-2 border-t border-line pt-4">
         <HealthStatus health={health} />
+        <Feedback />
         <Link
           to={paths.judges()}
           className="inline-flex min-h-11 items-center font-display text-label text-ink-body uppercase underline-offset-4 hover:text-ink hover:underline"

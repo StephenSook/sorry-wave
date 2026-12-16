@@ -132,6 +132,15 @@ describe("rooms.open", () => {
   const openAs = (t: T, keyHash: string, kind: "public" | "judge" = "public") =>
     t.mutation(api.rooms.open, { cornerSlug: SLUG, keyHash, kind });
 
+  it("refuses public and judge room opens while SW_PAUSE=1", async () => {
+    const t = setup();
+    await seedCorner(t);
+    vi.stubEnv("SW_PAUSE", "1");
+    expect(await refusal(openAs(t, KEY))).toBe("PAUSED");
+    expect(await refusal(openAs(t, KEY, "judge"))).toBe("PAUSED");
+    expect(await t.run((ctx) => ctx.db.query("rooms").collect())).toEqual([]);
+  });
+
   it("refuses the 11th open from one device inside 10 minutes while a second device still opens", async () => {
     const t = setup();
     await seedCorner(t);
@@ -599,7 +608,7 @@ describe("live words lifetime", () => {
   const LEFT_TEXT =
     "A car on Roosevelt turning left onto Halsted almost hit me while I was walking.";
 
-  async function push(t: T, roomId: Id<"rooms">, words: string, engine: "voice" | "typed") {
+  async function push(t: T, roomId: Id<"rooms">, words: string, engine: "voice" | "typed" | "tap") {
     return await t.mutation(api.rooms.pushPartial, {
       roomId,
       keyHash: KEY,
@@ -635,6 +644,80 @@ describe("live words lifetime", () => {
     return (await t.mutation(api.rooms.open, { cornerSlug: SLUG, keyHash: KEY, kind: "public" }))
       .roomId;
   }
+
+  it("saves typed and tap accounts when the speech service is unreachable or times out", async () => {
+    vi.stubEnv("SW_PAUSE", "");
+    vi.stubEnv("SW_DAILY_USD_CAP", "5");
+    vi.stubEnv("ASSEMBLYAI_API_KEY", "test-data-only");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const slow of [false, true]) {
+      const t = setup();
+      const roomId = await openAt(t);
+      let signalStart!: () => void;
+      const started = new Promise<void>((resolve) => {
+        signalStart = resolve;
+      });
+      const request = vi.fn(async (_url: string, { signal }: RequestInit) => {
+        signalStart();
+        if (!slow) throw new TypeError("offline");
+        return new Promise<never>((_, reject) => {
+          signal?.addEventListener("abort", () => reject(new Error("timeout")));
+        });
+      });
+      vi.stubGlobal("fetch", request);
+      const mint = t.action(api.speech.mintToken, { keyHash: KEY, roomId });
+      await started;
+      if (slow) await vi.advanceTimersByTimeAsync(5000);
+      expect(await mint).toEqual({ ok: false, reason: "UPSTREAM" });
+      for (const engine of ["typed", "tap"] as const) {
+        expect(await push(t, roomId, "", engine)).toEqual({ written: true });
+        const { accountId } = await t.mutation(api.accounts.add, {
+          roomId,
+          keyHash: KEY,
+          text: LEFT_TEXT,
+          engine,
+          consent: { publicCorner: true, storeWords: false, trainingDisclosed: true },
+        });
+        expect((await roomRow(t, roomId))?.live).toMatchObject({ engine, landed: { accountId } });
+      }
+      expect(request).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("refuses partials while SW_PAUSE=1 and keeps room reads open", async () => {
+    const t = setup();
+    const roomId = await openAt(t);
+    vi.stubEnv("SW_PAUSE", "1");
+    expect(await refusal(push(t, roomId, "a car turning left", "voice"))).toBe("PAUSED");
+    expect(await pendingClears(t)).toBe(0);
+    expect(await t.query(api.rooms.current, { roomId, keyHash: KEY })).toMatchObject({
+      _id: roomId,
+      live: null,
+    });
+    expect((await t.query(api.corners.live, { slug: SLUG, roomId }))?.room?._id).toBe(roomId);
+  });
+
+  it("refuses account adds while SW_PAUSE=1 without saving an account or consent", async () => {
+    const t = setup();
+    const roomId = await openAt(t);
+    await push(t, roomId, "a car on Roosevelt turning left", "typed");
+    vi.stubEnv("SW_PAUSE", "1");
+    const save = () =>
+      t.mutation(api.accounts.add, {
+        roomId,
+        keyHash: KEY,
+        text: LEFT_TEXT,
+        engine: "typed",
+        consent: { publicCorner: true, storeWords: false, trainingDisclosed: true },
+      });
+    expect(await refusal(save())).toBe("PAUSED");
+    expect(await t.run((ctx) => ctx.db.query("accounts").collect())).toEqual([]);
+    expect(await t.run((ctx) => ctx.db.query("consents").collect())).toEqual([]);
+    await after(t, LIVE_WORDS_MS + 1000);
+    expect((await roomRow(t, roomId))?.live?.words).toBe("");
+    vi.stubEnv("SW_PAUSE", "0");
+    expect((await save()).held).toBe(false);
+  });
 
   it("clears the words the moment the person stops, and keeps the leg and turn for the save", async () => {
     const t = setup();

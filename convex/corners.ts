@@ -17,6 +17,7 @@
 import { type Infer, v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { query, type QueryCtx } from "./_generated/server";
+import { localDate, zoneOfCity } from "./localDate";
 import { cornerFields, roomKind, roomLive, sourceKind, vehicle } from "./schema";
 
 // Convex functions read their deployment's environment variables through process.env.
@@ -68,10 +69,13 @@ function inFirstSeed(corner: Doc<"corners">): boolean {
   return corner.staging === true;
 }
 
-/** An NYC or Chicago crash record as the page draws it: no source key, corner id or seed bookkeeping. */
+/**
+ * An NYC or Chicago crash record as the page draws it: no source key, corner id or seed
+ * bookkeeping, and its local date as text, never a time of day.
+ */
 const arrowsRecordView = v.object({
   _id: v.id("records"),
-  occurredAt: v.number(),
+  date: v.string(),
   x: v.number(),
   y: v.number(),
   collisionType: v.union(v.string(), v.null()),
@@ -86,7 +90,7 @@ const arrowsRecordView = v.object({
  */
 const dotsRecordView = v.object({
   _id: v.id("records"),
-  occurredAt: v.number(),
+  date: v.string(),
   x: v.number(),
   y: v.number(),
   collisionType: v.union(v.string(), v.null()),
@@ -172,6 +176,7 @@ export const pile = query({
       .withIndex("by_corner_date", (q) => q.eq("cornerId", corner._id))
       .collect();
     const shown = records.filter((r) => !r.removed);
+    const zone = zoneOfCity(corner.city);
     const gdotPublic = gdotRowsPublic();
     const rowsHidden = !gdotPublic && shown.some((r) => r.source === "gdot");
     return {
@@ -183,14 +188,14 @@ export const pile = query({
           r.source === "gdot"
             ? {
                 _id: r._id,
-                occurredAt: r.occurredAt,
+                date: localDate(r.occurredAt, zone),
                 x: r.x,
                 y: r.y,
                 collisionType: r.collisionType,
               }
             : {
                 _id: r._id,
-                occurredAt: r.occurredAt,
+                date: localDate(r.occurredAt, zone),
                 x: r.x,
                 y: r.y,
                 collisionType: r.collisionType,
