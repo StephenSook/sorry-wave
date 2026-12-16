@@ -1,0 +1,69 @@
+{
+  "slug": "ga-chastain-frey",
+  "checked_at": "2026-12-16T04:36:23Z",
+  "private_file": "research/data/baked/ga-chastain-frey/records.json (outside the git repo)",
+  "manifest_file_sha256": "3bfa4ab18fd87545e34f0be9705f406752b0b0ee04dd26b16646f7171d85cd80",
+  "sha256": "42badfed6105fdeb3a82710a4acc511762cba54654a4db284ac0abd231217fbd",
+  "row_count": 113,
+  "window_start": "2023-12-18",
+  "window_end": "2026-11-17",
+  "checks": [
+    {
+      "name": "manifest has every field",
+      "pass": true
+    },
+    {
+      "name": "radius is 40 m",
+      "pass": true
+    },
+    {
+      "name": "sha256 of the private file equals the manifest",
+      "pass": true
+    },
+    {
+      "name": "row count equals the manifest",
+      "pass": true
+    },
+    {
+      "name": "every record has exactly the record fields",
+      "pass": true
+    },
+    {
+      "name": "no record carries PEDESTRIAN or FIRST_HARMFUL_EVENT",
+      "pass": true
+    },
+    {
+      "name": "dots only: no record has vehicles",
+      "pass": true
+    },
+    {
+      "name": "every point within 40 m (local metres)",
+      "pass": true
+    },
+    {
+      "name": "no record is dated after retrieval",
+      "pass": true
+    },
+    {
+      "name": "window equals the first and last record dates",
+      "pass": true
+    },
+    {
+      "name": "every record exists in the saved box file with the same date",
+      "pass": true
+    },
+    {
+      "name": "no flagged row is in the records",
+      "pass": true
+    },
+    {
+      "name": "known answer: 113 records",
+      "pass": true
+    },
+    {
+      "name": "known answer: dates 2023-12-18 to 2026-11-17",
+      "pass": true
+    }
+  ],
+  "all_pass": true
+}
