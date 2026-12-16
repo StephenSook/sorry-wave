@@ -35,6 +35,7 @@ it("says where spoken and typed words go, before the judge steps", () => {
   const words = screen.getByRole("region", { name: "Where your words go" });
   expect(words).toHaveAttribute("id", "words");
   expect(words).toHaveTextContent("Your voice goes to AssemblyAI to become words.");
+  expect(words).toHaveTextContent("AssemblyAI is set not to train on it.");
   expect(words).toHaveTextContent("We don't store your audio.");
   const judges = screen.getByRole("region", { name: "For judges" });
   expect(words.compareDocumentPosition(judges) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -46,7 +47,7 @@ it("names the model only while this deployment runs the check", () => {
   let words = screen.getByRole("region", { name: "Where your words go" });
   expect(words).toHaveTextContent(MODEL);
   expect(words).toHaveTextContent(
-    "It sees that turn's words and the corner's street names, nothing else.",
+    "It sees what you said since you tapped Tell what happened, and the corner's street names, nothing else.",
   );
   expect(words).toHaveTextContent("You still tap the street.");
   expect(words).toHaveTextContent("Typed words are not sent to AssemblyAI or the model.");

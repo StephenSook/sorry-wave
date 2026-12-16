@@ -1,4 +1,4 @@
-// The model street check: one spoken turn, read a second time by a language model through
+// The model street check: one spoken telling, read a second time by a language model through
 // AssemblyAI's LLM Gateway, and kept only if convex/parse/gatewayCheck.ts finds every word
 // it quotes in the turn. Off unless SW_GATEWAY=1. It never blocks the arrow: anything but a
 // checked proposal inside GATEWAY_TIMEOUT_MS leaves the grammar's arrow as it is.

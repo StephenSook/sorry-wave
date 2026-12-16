@@ -77,12 +77,15 @@ function Section({ id, title, children }: { id: string; title: string; children:
 function Words({ model }: { model: boolean }) {
   return (
     <>
-      <p>Your voice goes to AssemblyAI to become words. We don&apos;t store your audio.</p>
+      <p>
+        Your voice goes to AssemblyAI to become words. AssemblyAI is set not to train on it. We
+        don&apos;t store your audio.
+      </p>
       {model && (
         <p>
           When the words leave more than one street, a model reached through AssemblyAI may suggest
-          one. It sees that turn&apos;s words and the corner&apos;s street names, nothing else. You
-          still tap the street.
+          one. It sees what you said since you tapped Tell what happened, and the corner&apos;s
+          street names, nothing else. You still tap the street.
         </p>
       )}
       <p>
