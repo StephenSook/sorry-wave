@@ -164,6 +164,11 @@ export function CornerStage({
     const mode = intro.current;
     if (delay === null || painter.current === null || points.length === 0) return;
     if (dropping.current !== null) return;
+    // A shared movement can light before the roads load. Do not paint over it on arrival.
+    if (matching !== null) {
+      dropped.current = true;
+      return;
+    }
     if (mode === "none" || dropped.current) {
       painter.current.settle();
       return;
@@ -178,7 +183,7 @@ export function CornerStage({
         painter.current?.settle();
       },
     });
-  }, [roads, points]);
+  }, [roads, points, matching]);
 
   // M5 pile.light, in the same commit as the land, so its first frame follows within a tick.
   const lightId = light?.id ?? null;

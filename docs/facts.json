@@ -205,7 +205,7 @@
   },
   {
     "name": "Convex files",
-    "value": 27,
+    "value": 28,
     "tag": "MEASURED",
     "source": "npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)",
     "files": [
@@ -219,6 +219,7 @@
       "convex/http.ts",
       "convex/kernel.ts",
       "convex/limits.ts",
+      "convex/models.ts",
       "convex/proof.ts",
       "convex/rooms.ts",
       "convex/schema.ts",

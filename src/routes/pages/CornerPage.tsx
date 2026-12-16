@@ -4,6 +4,7 @@ import { CornerName } from "../../components/CornerName";
 import { CornerStage } from "../../components/CornerStage";
 import { Page } from "../../components/Page";
 import { Eyebrow, PageHeading } from "../../components/PageHeading";
+import { TableView } from "../../components/TableView";
 import { SeeTheYears } from "../../machine/SeeTheYears";
 import { cornerRegion, type CornerSlug } from "../corners";
 import { useJudgeRoom } from "../judgeRoom";
@@ -58,6 +59,7 @@ export function CornerPage({ corner, connected }: { corner: CornerSlug; connecte
       )}
       {/* The lazy 3D history: it loads only after the core page is ready (bb:core-ready). */}
       {connected ? <SeeTheYears key={corner} corner={corner} /> : null}
+      <TableView corner={corner} />
     </Page>
   );
 }

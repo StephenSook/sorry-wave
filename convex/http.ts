@@ -2,6 +2,7 @@ import { httpRouter } from "convex/server";
 import { httpAction } from "./_generated/server";
 import { api, internal } from "./_generated/api";
 import { rateLimiter } from "./limits";
+import { serveModel } from "./models";
 
 const http = httpRouter();
 
@@ -58,6 +59,9 @@ const publicApi = httpAction(async (ctx, request): Promise<Response> => {
 http.route({ pathPrefix: "/corners/", method: "GET", handler: publicApi });
 http.route({ path: "/proof", method: "GET", handler: publicApi });
 http.route({ path: "/stats", method: "GET", handler: publicApi });
+
+// AR models with the content types AR Quick Look and Scene Viewer expect (convex/models.ts).
+http.route({ pathPrefix: "/models/", method: "GET", handler: serveModel });
 
 for (const operation of ["scrub", "publish", "takedown"] as const) {
   http.route({
