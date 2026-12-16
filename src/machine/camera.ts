@@ -22,14 +22,8 @@ export function fit(
   camera.lookAt(0, 0, HEIGHT / 2);
   camera.updateMatrixWorld();
   const span = 86 * c + HEIGHT * s;
-  let lo = 0,
-    hi = Math.max(width, height) / 80;
-  for (let i = 0; i < 16; i++) {
-    const mid = (lo + hi) / 2;
-    if (mid * 86 <= width * 0.94 && mid * span <= height * 0.9) lo = mid;
-    else hi = mid;
-  }
-  camera.zoom = lo;
+  const zoom = Math.min((width * 0.96) / 86, (height * 0.95) / span);
+  camera.zoom = zoom;
   camera.left = -width / 2;
   camera.right = width / 2;
   camera.top = height / 2;
@@ -38,9 +32,9 @@ export function fit(
   if (target && pan) {
     const p = target.clone().project(camera);
     const overflow = (n: number) => (Math.abs(n) > 0.7 ? n - Math.sign(n) * 0.69 : 0);
-    camera.translateX((overflow(p.x) * width * pan) / (2 * lo));
-    camera.translateY((overflow(p.y) * height * pan) / (2 * lo));
+    camera.translateX((overflow(p.x) * width * pan) / (2 * zoom));
+    camera.translateY((overflow(p.y) * height * pan) / (2 * zoom));
     camera.updateMatrixWorld();
   }
-  return HEIGHT * s * lo;
+  return HEIGHT * s * zoom;
 }

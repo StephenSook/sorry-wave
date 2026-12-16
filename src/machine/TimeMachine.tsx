@@ -171,7 +171,7 @@ function History({ pile, live, ...props }: Props & { pile: HistoryPile; live: Li
       </div>
       <div className="lg:flex">
         <div className="relative min-w-0 flex-1">
-          <div className="h-[clamp(21rem,56dvh,39rem)] pl-20 sm:pl-24">
+          <div className="h-[clamp(24rem,78dvh,48rem)] pl-20 sm:pl-24">
             <Canvas
               orthographic
               frameloop="demand"

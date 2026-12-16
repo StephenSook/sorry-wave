@@ -3,6 +3,16 @@ import { it, expect } from "vitest";
 import { fit } from "./camera";
 import { HEIGHT } from "./glyphs";
 
+it("uses the taller view while leaving space at both edges", () => {
+  const camera = new OrthographicCamera();
+  fit(camera, 640, 624, 1);
+  const angle = (58 * Math.PI) / 180;
+  const span = 86 * Math.cos(angle) + HEIGHT * Math.sin(angle);
+  expect((camera.zoom * span) / 624).toBeCloseTo(0.95);
+  fit(camera, 260, 624, 1);
+  expect((camera.zoom * 86) / 260).toBeCloseTo(0.96);
+});
+
 it.each([
   [328, 430],
   [960, 490],
