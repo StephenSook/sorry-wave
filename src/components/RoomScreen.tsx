@@ -1,0 +1,82 @@
+import { useQuery } from "convex/react";
+import { api } from "../../convex/_generated/api";
+import type { Id } from "../../convex/_generated/dataModel";
+import { moveFor, type ArrowEngine } from "../corner/arrow";
+import { useLandSignal } from "../corner/useLandSignal";
+import type { PlacedMove } from "../kernel/place";
+import { useKernel } from "../kernel/useKernel";
+import type { CornerSlug } from "../routes/corners";
+import { CornerStage } from "./CornerStage";
+import { Stamp } from "./Stamp";
+import { matchLine } from "./matchLine";
+import { VoiceArrow } from "./VoiceArrow";
+
+const ARROW_ENGINES: readonly string[] = ["voice", "typed", "tap", "replay"];
+
+/**
+ * A second screen on a room: the corner with whatever the room's owner is telling, as they
+ * tell it. Words and the arrow follow each room update; a land lights the pile and shows the
+ * stamp, with the public count from the same update. It writes nothing.
+ */
+export function RoomScreen({ corner, room }: { corner: CornerSlug; room: string }) {
+  const pile = useQuery(api.corners.pile, { slug: corner });
+  const live = useQuery(api.corners.live, { slug: corner, roomId: room as Id<"rooms"> });
+  const kernel = useKernel();
+  const legs = pile?.corner.legs ?? null;
+  const roomView = live?.room;
+  const now = roomView?.live ?? null;
+  const landed = now?.landed;
+
+  let move: PlacedMove | null = null;
+  if (kernel && legs && now?.fromLeg !== undefined && now.movement !== undefined) {
+    move = moveFor(kernel, legs, now.fromLeg, now.movement);
+  }
+  const engine = now && ARROW_ENGINES.includes(now.engine) ? (now.engine as ArrowEngine) : null;
+  const movementKey = move && now?.movement ? `${move.fromLeg}:${now.movement}` : null;
+  useLandSignal(corner, landed && movementKey ? landed.accountId : null, movementKey);
+
+  const line =
+    roomView === null ? "This room is gone." : roomView?.expired ? "This room has ended." : null;
+
+  const aside = (
+    <div data-testid="room-screen" className="flex flex-col gap-4">
+      {line && <p className="text-body text-ink">{line}</p>}
+      {landed && (
+        <div role="status" className="flex flex-col items-start gap-2">
+          <Stamp kind={landed.stamp} />
+          {landed.stamp === "MATCH" && (
+            <p className="text-body text-ink">{matchLine(landed.matchCount, landed.basis)}</p>
+          )}
+        </div>
+      )}
+      {now && !landed && now.words !== "" && (
+        <p
+          data-testid="room-words"
+          className="text-[1.125rem] leading-[1.35] font-medium text-ink sm:text-[1.25rem]"
+        >
+          {now.words}
+        </p>
+      )}
+    </div>
+  );
+
+  return (
+    <CornerStage
+      corner={corner}
+      pile={pile}
+      live={live ?? undefined}
+      overlay={
+        move &&
+        engine && (
+          <VoiceArrow
+            moves={[move]}
+            look={landed ? "landed" : now && now.progress >= 0.8 ? "solid" : "draft"}
+            engine={engine}
+          />
+        )
+      }
+      aside={aside}
+      light={landed && movementKey ? { id: landed.accountId, movementKey } : null}
+    />
+  );
+}
