@@ -123,11 +123,21 @@ export const add = mutation({
     ) {
       refuse("BAD_INPUT");
     }
-    const limit = await rateLimiter.limit(ctx, "accountAddPerDevice", { key: args.keyHash });
-    if (!limit.ok) refuse("SLOW_DOWN", { retryAfterMs: Math.ceil(limit.retryAfter) });
+    // Flood limits, in order: this device, this corner, the site (see limits.ts). A refusal
+    // rolls the whole mutation back, so an earlier bucket keeps nothing from a refused add.
+    const pileName = room.kind === "judge" ? "judge" : "public";
+    const mine = await rateLimiter.limit(ctx, "accountAddPerDevice", { key: args.keyHash });
+    if (!mine.ok) refuse("SLOW_DOWN", { retryAfterMs: Math.ceil(mine.retryAfter) });
 
     const corner = await ctx.db.get("corners", room.cornerId);
     if (corner === null) refuse("NO_CORNER");
+    const here = await rateLimiter.limit(ctx, "accountAddPerCorner", {
+      key: `${pileName}:${corner.slug}`,
+    });
+    if (!here.ok) refuse("CORNER_BUSY", { retryAfterMs: Math.ceil(here.retryAfter) });
+    const site = await rateLimiter.limit(ctx, "accountDaily", { key: pileName });
+    if (!site.ok) refuse("BUSY", { retryAfterMs: Math.ceil(site.retryAfter) });
+
     const lexicon = cornerLexicon(corner.slug);
     if (lexicon === undefined) refuse("NO_CORNER");
 
@@ -164,7 +174,6 @@ export const add = mutation({
     }
 
     // 3. What moved the same way.
-    const pileName = room.kind === "judge" ? "judge" : "public";
     const movementKey = `${move.fromLeg}:${movement}`;
     let matchCount: number;
     let basis: "records" | "neighbours";

@@ -9,6 +9,7 @@ import rateLimiter from "@convex-dev/rate-limiter/test";
 import { ConvexError } from "convex/values";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "./_generated/api";
+import { ACCOUNT_DAILY_PER_PILE, rateLimiter as limits } from "./limits";
 import type { Doc, Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { modules } from "./test.setup";
@@ -20,6 +21,8 @@ const GA = "ga-chastain-frey";
 const GA_SHA = "42badfed6105fdeb3a82710a4acc511762cba54654a4db284ac0abd231217fbd";
 const KEY = "a".repeat(64);
 const OTHER_KEY = "b".repeat(64);
+/** TEST DATA device key hashes, one per number, as a person rotating keys would send. */
+const device = (i: number) => (i + 1).toString(16).padStart(64, "0");
 const NOW = Date.UTC(2026, 11, 17, 15, 0);
 
 /** TEST DATA. Parses as a car from Roosevelt turning right onto Halsted (either approach). */
@@ -251,10 +254,13 @@ describe("accounts.add: rooms and piles", () => {
     const t = setup();
     await seedChicago(t);
     const roomId = await openRoom(t);
+    // One a minute, so the corner's own cap (3 a minute) is never what refuses.
     for (let i = 0; i < 5; i++) {
+      vi.setSystemTime(NOW + i * 61_000);
       await claim(t, roomId, "roosevelt-w", "LEFT");
       await add(t, roomId, LEFT_TEXT);
     }
+    vi.setSystemTime(NOW + 5 * 61_000);
     await claim(t, roomId, "roosevelt-w", "LEFT");
     const sixth = await refusalData(add(t, roomId, LEFT_TEXT));
     expect(sixth.code).toBe("SLOW_DOWN");
@@ -295,6 +301,91 @@ describe("accounts.add: rooms and piles", () => {
         basis: "records",
       },
     });
+  });
+});
+
+describe("accounts.add: flood limits", () => {
+  /** One TEST DATA account from a new device key in a new public room at the corner. */
+  async function addAs(
+    t: T,
+    keyHash: string,
+    slug: string = CHI,
+    kind: "public" | "judge" = "public",
+  ) {
+    const roomId = await openRoom(t, kind, keyHash, slug);
+    if (slug === CHI) await claim(t, roomId, "roosevelt-w", "LEFT", keyHash);
+    return add(t, roomId, slug === CHI ? LEFT_TEXT : GA_TEXT, PUBLIC, { keyHash });
+  }
+
+  /** Uses up what is left of the site's daily public bucket, as a long flood would. */
+  async function useUpPublicDaily(t: T, alreadyAdded: number) {
+    await t.run(async (ctx) => {
+      const used = await limits.limit(ctx, "accountDaily", {
+        key: "public",
+        count: ACCOUNT_DAILY_PER_PILE - alreadyAdded,
+      });
+      if (!used.ok) throw new Error("test setup: the daily bucket was already in use");
+    });
+  }
+
+  it("one person rotating device keys hits the corner's cap, and a second corner still accepts", async () => {
+    const t = setup();
+    await seedChicago(t);
+    await seedGeorgia(t);
+    for (let i = 0; i < 3; i++) await addAs(t, device(i));
+    const fourth = await refusalData(addAs(t, device(3)));
+    expect(fourth.code).toBe("CORNER_BUSY");
+    expect(fourth.retryAfterMs).toBeGreaterThan(0);
+    expect(await neighboursPublic(t)).toBe(3);
+
+    expect(await addAs(t, device(4), GA)).toMatchObject({ basis: "neighbours" });
+    expect(await neighboursPublic(t, GA)).toBe(1);
+    vi.setSystemTime(NOW + 61_000);
+    await addAs(t, device(5));
+    expect(await neighboursPublic(t)).toBe(4);
+  });
+
+  it("refuses public accounts site-wide once the daily bucket is used up, and the corner is named first", async () => {
+    const t = setup();
+    await seedChicago(t);
+    await seedGeorgia(t);
+    for (let i = 0; i < 3; i++) await addAs(t, device(i));
+    await useUpPublicDaily(t, 3);
+    // Chicago is over its own cap too: the corner's refusal comes before the site's.
+    expect(await refusal(addAs(t, device(3)))).toBe("CORNER_BUSY");
+    // Georgia is under its cap, so only the site's bucket refuses it.
+    const site = await refusalData(addAs(t, device(4), GA));
+    expect(site.code).toBe("BUSY");
+    expect(site.retryAfterMs).toBeGreaterThan(0);
+    expect(await neighboursPublic(t, GA)).toBe(0);
+  });
+
+  it("a judge room still accepts once the public corner and daily buckets are used up", async () => {
+    const t = setup();
+    await seedChicago(t);
+    for (let i = 0; i < 3; i++) await addAs(t, device(i));
+    await useUpPublicDaily(t, 3);
+    expect(await refusal(addAs(t, device(3)))).toBe("CORNER_BUSY");
+    const judged = await addAs(t, device(4), CHI, "judge");
+    expect(judged).toMatchObject({ fromLeg: "roosevelt-w", movement: "LEFT" });
+    expect((await accountRows(t)).filter((a) => a.pile === "judge")).toHaveLength(1);
+    expect(await neighboursPublic(t)).toBe(3);
+  });
+
+  it("a device over its own limit is told so first, even when its corner is full", async () => {
+    const t = setup();
+    await seedChicago(t);
+    const roomId = await openRoom(t);
+    for (let i = 0; i < 5; i++) {
+      vi.setSystemTime(NOW + i * 61_000);
+      await claim(t, roomId, "roosevelt-w", "LEFT");
+      await add(t, roomId, LEFT_TEXT);
+    }
+    vi.setSystemTime(NOW + 5 * 61_000);
+    for (let i = 0; i < 3; i++) await addAs(t, device(i));
+    await claim(t, roomId, "roosevelt-w", "LEFT");
+    expect(await refusal(add(t, roomId, LEFT_TEXT))).toBe("SLOW_DOWN");
+    expect(await refusal(addAs(t, device(3)))).toBe("CORNER_BUSY");
   });
 });
 
@@ -367,11 +458,14 @@ describe("accounts.add: match counts", () => {
     await seedChicago(t);
     const live = await t.query(api.corners.live, { slug: CHI });
     const roomId = await openRoom(t);
+    let minute = 0;
     for (const [text, movement] of [
       [LEFT_TEXT, "LEFT"],
       [RIGHT_TEXT, "RIGHT"],
     ] as const) {
       for (const leg of ["roosevelt-w", "roosevelt-e"]) {
+        // One a minute, under the corner's cap of 3 a minute.
+        vi.setSystemTime(NOW + minute++ * 61_000);
         await claim(t, roomId, leg, movement);
         const onFile = live?.byMovement[`${leg}:${movement}`] ?? 0;
         expect(await add(t, roomId, text)).toMatchObject({
