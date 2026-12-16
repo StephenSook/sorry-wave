@@ -1,7 +1,7 @@
 # Sorry Wave
 
 A student who nearly got hit crossing to class says what happened out loud. The story lands on
-the real corner, beside every crash already on record there and every neighbour's story.
+the real corner, beside every crash already on record there and every neighbor's story.
 
 Status: early build. Today the app is a page that shows whether the Convex backend answers.
 
@@ -96,7 +96,7 @@ What exists today:
   about page and a 404. A corner page draws that corner (below); the room, stories, proof and
   about pages are still frames that say what will go there.
 - `src/styles/`: the design tokens (`tokens.css`, with the measured contrast of every text
-  colour), and the two typefaces, Saira and Nunito Sans. The fonts are self-hosted from
+  color), and the two typefaces, Saira and Nunito Sans. The fonts are self-hosted from
   exact-pinned Fontsource packages: weight axis only, latin subset only.
 - `src/components/`: the header, with a sound switch (off until the reader turns it on) and a
   motion switch (starts from the system's reduced-motion setting). No sound plays yet. Also the

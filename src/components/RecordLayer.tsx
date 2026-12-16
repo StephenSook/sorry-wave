@@ -11,11 +11,14 @@ import {
   groupSpots,
   MARK_LINE_PX,
   MARK_RADIUS_PX,
+  spotCountLabels,
   spotMergeM,
   VIEW_HALF_M,
   viewPercent,
+  type LegLabel,
   type Pt,
   type Spot,
+  type SpotCountLabel,
 } from "../corner/geometry";
 import { canvasFrame, markLit } from "../motion/probe";
 import { dropAt, RING_ALPHA, type LightFrame, type RecordPainter } from "../motion/timeline";
@@ -24,8 +27,7 @@ import { spotsLabel } from "./count";
 const MAX_DPR = 2;
 /** The glow over a lit mark is this many times as wide as its ring. */
 const GLOW_WIDTH = 3;
-/** Spot counts sit a little smaller than the street names. */
-const COUNT_FONT_SIZE = "clamp(9px, 2.5cqi, 12px)";
+const NO_STREETS: readonly LegLabel[] = [];
 
 /** The record layer's handle: the painter, plus how many marks the drop animates. */
 export interface RecordLayerHandle extends RecordPainter {
@@ -118,9 +120,12 @@ function render(
 /**
  * Every crash on file, on a 2D canvas over the roads, each where the record places it. Records
  * whose marks would overlap at the drawing's size share one mark, a spot, and a spot holding 2
- * or more shows its count beside it, so a pile of hundreds never reads as one crash. Marks sit
- * on positions the records give and are never spread out. Georgia records are the same marks:
- * dots only, never a direction.
+ * or more shows its count beside it, so a pile of hundreds never reads as one crash. Each count
+ * takes the place spotCountLabels gives it, clear of every mark, every other count and every
+ * street name in `streets`, at the size that rule measured. A small count with no clear place
+ * stays in the page, hidden, and still counts in the drawing's text alternative. Marks sit on
+ * positions the records give and are never spread out. Georgia records are the same marks: dots
+ * only, never a direction.
  *
  * `matching` says, record by record, which moved the same way as a person's landed arrow:
  * light() then draws those lit and the rest dimmed (pile.light), each set in its own spots.
@@ -128,10 +133,12 @@ function render(
 export function RecordLayer({
   points,
   matching,
+  streets = NO_STREETS,
   ref,
 }: {
   points: Pt[];
   matching?: readonly boolean[] | null;
+  streets?: readonly LegLabel[];
   ref?: Ref<RecordLayerHandle>;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -155,6 +162,23 @@ export function RecordLayer({
     };
   }, [points, matching, widthPx]);
   const litRef = useRef(lit);
+  const allLabels = useMemo(
+    () => spotCountLabels(spots, widthPx, streets),
+    [spots, widthPx, streets],
+  );
+  // Lit, only the lit spots carry counts. The dimmed marks are still marks a count keeps
+  // clear of, so they go in with a count of 1, which gives them no label of their own.
+  const litLabels = useMemo(
+    () =>
+      lit
+        ? spotCountLabels(
+            [...lit.match, ...lit.rest.map((s) => ({ ...s, count: 1 }))],
+            widthPx,
+            streets,
+          ).slice(0, lit.match.length)
+        : [],
+    [lit, widthPx, streets],
+  );
   const litCount = matching?.filter(Boolean).length ?? 0;
   /** Counts show once the marks have settled, not while they drop; lit, only the lit ones. */
   const [counted, setCounted] = useState<"none" | "all" | "lit">("none");
@@ -237,7 +261,12 @@ export function RecordLayer({
   }, []);
 
   const n = points.length;
-  const labelled = counted === "lit" ? (lit?.match ?? []) : counted === "all" ? spots : [];
+  const labelled: [Spot, SpotCountLabel | null][] =
+    counted === "lit" && lit
+      ? lit.match.map((s, i) => [s, litLabels[i] ?? null])
+      : counted === "all"
+        ? spots.map((s, i) => [s, allLabels[i] ?? null])
+        : [];
   return (
     <>
       <canvas
@@ -260,26 +289,30 @@ export function RecordLayer({
       />
       {labelled.length > 0 && (
         <div className="pointer-events-none absolute inset-0" aria-hidden="true">
-          {labelled
-            .filter((s) => s.count > 1)
-            .map((s) => {
-              const at = viewPercent(s.x, s.y);
-              return (
-                <span
-                  key={`${s.x},${s.y}`}
-                  data-spot-count={s.count}
-                  className="absolute bg-bg/80 px-[0.3em] leading-[1.3] font-sans text-ink tabular-nums whitespace-nowrap"
-                  style={{
-                    fontSize: COUNT_FONT_SIZE,
-                    left: `${at.left}%`,
-                    top: `${at.top}%`,
-                    transform: `translate(${MARK_RADIUS_PX + 2}px, -110%)`,
-                  }}
-                >
-                  {s.count}
-                </span>
-              );
-            })}
+          {labelled.map(([s, label]) => {
+            if (label === null) return null;
+            const at = viewPercent(s.x, s.y);
+            const place = label.place === "hidden" ? null : label.place;
+            return (
+              <span
+                key={`${s.x},${s.y}`}
+                data-spot-count={s.count}
+                hidden={place === null}
+                className="absolute bg-bg/80 text-center font-sans text-ink tabular-nums whitespace-nowrap"
+                style={{
+                  fontSize: `${label.fontPx}px`,
+                  width: `${label.w}px`,
+                  height: `${label.h}px`,
+                  lineHeight: `${label.h}px`,
+                  left: `${at.left}%`,
+                  top: `${at.top}%`,
+                  ...(place && { transform: `translate(${place.dx}px, ${place.dy}px)` }),
+                }}
+              >
+                {s.count}
+              </span>
+            );
+          })}
         </div>
       )}
     </>
