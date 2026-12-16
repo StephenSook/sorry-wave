@@ -38,10 +38,10 @@ export function CornerPage({ corner, connected }: { corner: CornerSlug; connecte
   const { judge } = useJudgeRoom(corner);
   const kind = judge ? "judge" : "public";
   return (
-    <Page className="min-h-full">
-      <div className="flex flex-col gap-3">
+    <Page className="min-h-full max-lg:gap-3 max-lg:pt-4 short-wide:grid short-wide:grid-cols-[44%_minmax(0,1fr)] short-wide:items-start short-wide:gap-x-5 short-wide:pt-2">
+      <div className="flex flex-col gap-1 lg:gap-3">
         <Eyebrow>{cornerRegion(corner)}</Eyebrow>
-        <PageHeading>
+        <PageHeading className="text-title max-lg:text-xl max-lg:tracking-wide">
           <CornerName corner={corner} />
         </PageHeading>
       </div>

@@ -32,6 +32,20 @@ test("Tap it retries a failed geometry download on the same page", async ({ page
   expect(loads).toBe(2);
 });
 
+test("the review sheet removes an introduced name and keeps the turn and street", async ({
+  page,
+}) => {
+  await openCorner(page, "&judge");
+  await typeAndDraw(page, `${TEXT} I was with my friend Ran and a dog.`);
+  await page.getByRole("button", { name: WEST_ON_ROOSEVELT }).click();
+  const kept = page.getByRole("group", { name: "Kept" });
+  await expect(kept.getByRole("button")).toHaveText(
+    `${TEXT} I was with my friend [name] and a dog.`.split(" "),
+  );
+  await kept.getByRole("button", { name: "Remove dog." }).click();
+  await expect(kept.getByRole("button", { name: "Remove dog." })).toHaveCount(0);
+});
+
 test("removing a correction blocks Save until Undo", async ({ page }) => {
   await openCorner(page, "&judge");
   await typeAndDraw(page, "A car turning left almost hit me, sorry, my right");
