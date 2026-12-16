@@ -29,13 +29,14 @@ CORNERS_DIR = DATA_DIR / "corners"
 SNAPSHOTS_DIR = DATA_DIR / "snapshots"
 RAW_DIR = DATA_DIR / "raw"
 
-# Georgia rows stay outside the git repo until GDOT answers about reuse terms.
+# Georgia rows stay outside the git repo.
 # The checkout sits at <project>/app or <project>/wt/<lane>; the private folder is
 # <project>/research. Override with SORRY_WAVE_PRIVATE_DIR when the layout differs.
 _PROJECT_ROOT = REPO_ROOT.parent.parent if REPO_ROOT.parent.name == "wt" else REPO_ROOT.parent
 PRIVATE_DIR = Path(os.environ.get("SORRY_WAVE_PRIVATE_DIR", _PROJECT_ROOT / "research" / "data"))
 PRIVATE_BAKED_DIR = PRIVATE_DIR / "baked"
-DEFAULT_GDOT_BOX = PRIVATE_DIR / "scratch-2026-12-15" / "thatcorner" / "ksu_box.json"
+# GDOT Crash Data Dashboard export: Raw Data tab, County = Cobb, no date filter.
+DEFAULT_GDOT_EXPORT = PRIVATE_DIR / "gdot-dashboard-2026-12-16" / "cobb-collisions.csv"
 
 RADIUS_M = 40.0
 LEG_RADIUS_M = 45.0
@@ -55,8 +56,8 @@ MANEUVERS = (
     "OTHER",
 )
 
-# Corner table. Georgia centres are fixed: they are the exact points the research queried the
-# GDOT server with, so the known counts (113 and 45) are reproducible. NYC and Chicago centres
+# Corner table. Georgia centres are fixed: they are the exact points the research first queried
+# GDOT with, and every Georgia count since uses the same points. NYC and Chicago centres
 # are derived from OpenStreetMap by bake_osm.py (centroid of the nodes the two streets share);
 # the seed point only scopes the Overpass query.
 CORNERS: dict[str, dict[str, Any]] = {

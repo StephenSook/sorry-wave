@@ -25,15 +25,17 @@ export const CHICAGO_DATASET_NOTE =
   "Data are shown as is from the electronic crash reporting system (E-Crash) at CPD, excluding any personally identifiable information. Data from E-Crash are available for some police districts in 2015, but citywide data are not available until September 2017.";
 
 /**
- * Georgia: GDOT GeoPI crashes layer 3. Its copyright text names GDOT and states no licence.
- * The rows are never committed. scripts/seed-prod.mjs seeds them into production Convex from
- * the private copy outside this repo, and convex/corners.ts shows them only while the
- * SW_GDOT_PUBLIC switch is exactly "1". Every place the dots appear carries this credit. It
- * names the snapshot by the UTC date of the manifest's retrieved_at, so the date is never
- * typed by hand.
+ * Georgia: GDOT's public Crash Data Dashboard, the source GDOT's Crash Reporting Unit named on
+ * 2026-12-16 ("you will need to credit GDOT for the data"). The dashboard says it is "not
+ * designed to provide specific details (precise location ...)" for an individual crash, so the
+ * credit says the dots' locations are approximate. The rows are never committed.
+ * scripts/seed-prod.mjs seeds them into production Convex from the private copy outside this
+ * repo, and convex/corners.ts shows them only while the SW_GDOT_PUBLIC switch is exactly "1".
+ * Every place the dots appear carries this credit. It names the download by the UTC date of the
+ * manifest's retrieved_at, so the date is never typed by hand.
  */
 export function gdotCredit(retrievedAt: string): string {
-  return `Source: Georgia DOT GeoPI crash data, snapshot ${snapshotDay(retrievedAt)}`;
+  return `Source: Georgia DOT Crash Data Dashboard, downloaded ${snapshotDay(retrievedAt)}. Locations are approximate.`;
 }
 
 /**

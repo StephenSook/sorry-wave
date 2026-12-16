@@ -3,7 +3,10 @@ import { expect, test } from "@playwright/test";
 // Fresh public tabs. Georgia uses the seed's test data.
 for (const [slug, source] of [
   ["chi-halsted-roosevelt", /^Crash data: City of Chicago/],
-  ["ga-chastain-frey", /^Source: Georgia DOT GeoPI crash data, snapshot \d{4}-\d{2}-\d{2}$/],
+  [
+    "ga-chastain-frey",
+    /^Source: Georgia DOT Crash Data Dashboard, downloaded \d{4}-\d{2}-\d{2}\. Locations are approximate\.$/,
+  ],
 ] as const) {
   for (const size of [
     { width: 390, height: 844 },

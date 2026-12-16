@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Re-read the private Georgia records and record that they match the committed manifests.
 
-Georgia records live outside the repo until GDOT answers about reuse terms, so CI cannot see
-them. Run this locally after every Georgia bake. For each Georgia slug it re-reads the private
-records.json, recomputes its sha256 and row count, re-checks every record and the known
-answers against the saved box file, and only then writes
-data/snapshots/<slug>/verification.json. Any failed check exits non-zero and writes nothing.
+Georgia records live outside the repo, so CI cannot see them. Run this locally after every
+Georgia bake. For each Georgia slug it re-reads the private records.json, recomputes its sha256
+and row count, re-checks every record against the saved GDOT Crash Data Dashboard export and
+against known answers, and only then writes data/snapshots/<slug>/verification.json. Any
+failed check exits non-zero and writes nothing.
 
 This script is never part of `npm test`. Standard library only.
 
@@ -16,7 +16,6 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import datetime as dt
 import math
 import sys
 from pathlib import Path
@@ -24,11 +23,11 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import bake_gdot as bg  # noqa: E402
 import snapshot_lib as lib  # noqa: E402
 
-GA_SLUGS = ["ga-chastain-frey", "ga-frey-skipspann"]
+GA_SLUGS = bg.GA_SLUGS
 RECORD_KEYS = {"sourceKey", "date", "x", "y", "collisionType", "vehicles", "pedBike"}
-FORBIDDEN = {"PEDESTRIAN", "FIRST_HARMFUL_EVENT"}
 MANIFEST_KEYS = {
     "source",
     "dataset_ids",
@@ -43,19 +42,20 @@ MANIFEST_KEYS = {
     "missing_coords_count",
     "sha256",
 }
-# Known answers from the research notes (data-geo.md, sections 5 and 1c). The research counted
-# with the GDOT server's own distance query; the bake uses WGS84 geodesic distance.
+# Known answers from a separate count of the same export (2026-12-16): pyproj's WGS84 geodesic
+# instead of the bake's Vincenty, its own CSV read and its own time conversion. Windows are UTC
+# days, as the records store them.
 KNOWN = {
-    "ga-chastain-frey": {"row_count": 113, "first": "2023-12-18", "last": "2026-11-17"},
-    # The known row's own values (time, collision type, vehicle and injury counts) are a
-    # Georgia record's details, so they live beside the private records, never in the repo.
-    "ga-frey-skipspann": {"row_count": 45, "row_file": "known-row.json"},
+    "ga-chastain-frey": {"row_count": 226, "first": "2021-01-13", "last": "2025-12-20"},
+    "ga-frey-skipspann": {"row_count": 98, "first": "2021-02-04", "last": "2025-12-18"},
 }
 
 
 def check_slug(
     slug: str,
-    box_by_key: dict[str, dict[str, Any]],
+    export_by_key: dict[str, list[str]],
+    at: dict[str, int],
+    missing: int,
     flags: list[dict[str, Any]],
     private: Path,
     capture: dict[str, Any],
@@ -78,11 +78,19 @@ def check_slug(
     def check(name: str, ok: bool) -> None:
         checks.append((name, bool(ok)))
 
+    def same_as_export(r: dict[str, Any]) -> bool:
+        cells = export_by_key.get(r.get("sourceKey"))
+        if cells is None:
+            return False
+        when = bg.local_when(cells[at[bg.DATE_COL]], cells[at[bg.TIME_COL]])
+        kind = cells[at[bg.TYPE_COL]].strip() or None
+        return when is not None and lib.iso_utc(when) == r["date"] and kind == r["collisionType"]
+
     sha = lib.sha256_bytes(data)
     retrieved = lib.parse_iso_utc(manifest.get("retrieved_at", ""))
     check("manifest has every field", MANIFEST_KEYS <= set(manifest))
     check(
-        "retrieval time equals the one saved with the box (not the file clock)",
+        "retrieval time equals the one saved with the export (not the file clock)",
         manifest.get("retrieved_at") == capture.get("retrieved_at"),
     )
     check("radius is 40 m", manifest.get("radius_m") == 40)
@@ -92,11 +100,8 @@ def check_slug(
         "every record has exactly the record fields",
         all(isinstance(r, dict) and set(r) == RECORD_KEYS for r in records),
     )
-    check(
-        "no record carries PEDESTRIAN or FIRST_HARMFUL_EVENT",
-        all(not (FORBIDDEN & set(r)) for r in records),
-    )
     check("dots only: no record has vehicles", all(r.get("vehicles") == [] for r in records))
+    check("no record carries a pedestrian or cyclist flag", all(r.get("pedBike") is None for r in records))
     check(
         "every point within 40 m (local metres)",
         all(math.hypot(r["x"], r["y"]) <= 40.0 for r in records),
@@ -113,48 +118,22 @@ def check_slug(
         and manifest.get("window_end") == dates[-1][:10],
     )
     check(
-        "every record exists in the saved box file with the same date",
-        all(
-            r["sourceKey"] in box_by_key
-            and lib.iso_utc(
-                dt.datetime.fromtimestamp(
-                    box_by_key[r["sourceKey"]]["ACCIDENT_DATE"] / 1000, dt.timezone.utc
-                )
-            )
-            == r["date"]
-            for r in records
-        ),
+        "every record is a row of the saved export with the same time and collision type",
+        all(same_as_export(r) for r in records),
     )
     flagged_keys = {f["sourceKey"] for f in flags}
     check("no flagged row is in the records", not (flagged_keys & {r["sourceKey"] for r in records}))
-    no_position = sum(1 for b in box_by_key.values() if b.get("X") is None and b.get("Y") is None)
     check(
-        "missing-coordinate count equals the box rows with no X and Y",
-        manifest.get("missing_coords_count") == no_position,
+        "missing-coordinate count equals the export rows with no latitude and longitude",
+        manifest.get("missing_coords_count") == missing,
     )
 
     known = KNOWN[slug]
     check(f"known answer: {known['row_count']} records", len(records) == known["row_count"])
-    if "first" in known:
-        check(
-            f"known answer: dates {known['first']} to {known['last']}",
-            bool(dates) and dates[0][:10] == known["first"] and dates[-1][:10] == known["last"],
-        )
-    if "row_file" in known:
-        row_path = private / slug / known["row_file"]
-        if not row_path.is_file():
-            lib.fail(f"{slug}: private known-answer row missing: {row_path}")
-        want = lib.read_json_file(row_path, f"{slug} known-answer row")
-        hits = [
-            r
-            for r in records
-            if r["date"] == want["date"]
-            and r["collisionType"] == want["type"]
-            and box_by_key.get(r["sourceKey"], {}).get("VEHICLES") == want["vehicles"]
-            and box_by_key.get(r["sourceKey"], {}).get("INJURIES") == want["injuries"]
-        ]
-        # The check name stays generic: the public verification file must not repeat the row.
-        check("known answer: the private known row appears exactly once", len(hits) == 1)
+    check(
+        f"known answer: dates {known['first']} to {known['last']}",
+        bool(dates) and dates[0][:10] == known["first"] and dates[-1][:10] == known["last"],
+    )
 
     verification = {
         "slug": slug,
@@ -173,21 +152,23 @@ def check_slug(
 
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--box", type=Path, default=lib.DEFAULT_GDOT_BOX)
+    ap.add_argument("--export", type=Path, default=lib.DEFAULT_GDOT_EXPORT)
     ap.add_argument("--private-dir", type=Path, default=lib.PRIVATE_BAKED_DIR)
     args = ap.parse_args(argv)
 
-    if not args.box.is_file():
-        lib.fail(f"box file not found: {args.box}")
-    box_bytes = args.box.read_bytes()
-    box = lib.parse_json_body(box_bytes, "GDOT box file")
-    if not isinstance(box, list) or not all(isinstance(r, dict) for r in box):
-        lib.fail("box file must be a JSON list of objects")
-    capture_file = args.box.with_name(f"{args.box.stem}.capture.json")
-    capture = lib.read_json_file(capture_file, "GDOT box capture record")
-    if not isinstance(capture, dict) or capture.get("box_sha256") != lib.sha256_bytes(box_bytes):
-        lib.fail(f"the capture record {capture_file} does not match the box file's sha256")
-    box_by_key = {str(r.get("ACCIDENT_ID")): r for r in box}
+    if not args.export.is_file():
+        lib.fail(f"export file not found: {args.export}")
+    raw = args.export.read_bytes()
+    header, rows = bg.read_export(raw)
+    capture_file = bg.capture_path(args.export)
+    capture = lib.read_json_file(capture_file, "GDOT export capture record")
+    if not isinstance(capture, dict) or capture.get("file_sha256") != lib.sha256_bytes(raw):
+        lib.fail(f"the capture record {capture_file} does not match the export's sha256")
+    at = {name: i for i, name in enumerate(header)}
+    export_by_key: dict[str, list[str]] = {}
+    for cells in rows:
+        export_by_key.setdefault(bg.row_key(cells), cells)
+    missing = sum(1 for i, cells in enumerate(rows) if bg.position(cells, at, i) is None)
     flags = lib.read_json_file(args.private_dir / "gdot-flags.json", "GDOT flags list")
     if not isinstance(flags, list):
         lib.fail("GDOT flags list is not a list")
@@ -195,7 +176,9 @@ def main(argv: list[str]) -> int:
     outputs: list[tuple[Path, bytes]] = []
     failed = False
     for slug in GA_SLUGS:
-        verification, checks = check_slug(slug, box_by_key, flags, args.private_dir, capture)
+        verification, checks = check_slug(
+            slug, export_by_key, at, missing, flags, args.private_dir, capture
+        )
         for name, ok in checks:
             print(f"{slug}: {'PASS' if ok else 'FAIL'} {name}")
         if not verification["all_pass"]:

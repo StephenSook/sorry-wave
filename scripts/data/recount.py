@@ -32,11 +32,13 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import csv
 import datetime as dt
 import hashlib
 import json
 import math
 import os
+import struct
 import sys
 from pathlib import Path
 from typing import Any
@@ -194,49 +196,70 @@ def lookup(table: dict[str, list[str]], value: str) -> str:
     return "OTHER"
 
 
-def ga_cutoff(box: Path) -> dt.datetime:
-    """The time the box was pulled, from the capture record saved beside it.
+def ga_cutoff(export: Path) -> dt.datetime:
+    """The time the export was downloaded, from the capture record saved beside it.
 
     Never the file's modified time: a copy or a touch moves that.
     """
-    with open(box, "rb") as fh:
-        box_sha = hashlib.sha256(fh.read()).hexdigest()
-    record = load(box.with_name(box.stem + ".capture.json"))
-    if not isinstance(record, dict) or record.get("box_sha256") != box_sha:
-        raise ValueError("the box capture record does not match the box file's sha256")
+    with open(export, "rb") as fh:
+        file_sha = hashlib.sha256(fh.read()).hexdigest()
+    record = load(export.with_name(export.stem + ".capture.json"))
+    if not isinstance(record, dict) or record.get("file_sha256") != file_sha:
+        raise ValueError("the export capture record does not match the export file's sha256")
     return parse_utc(record["retrieved_at"])
 
 
+def ga_key(cells: list[str]) -> str:
+    """The key the bake gives a GDOT export row, typed again from data/README.md: "gdd-" and
+    the first 20 hex digits of SHA-256 over each cell's UTF-8 bytes, each preceded by its
+    length as 4 big-endian bytes, in file column order."""
+    digest = hashlib.sha256()
+    for cell in cells:
+        raw = cell.encode("utf-8")
+        digest.update(struct.pack(">I", len(raw)) + raw)
+    return "gdd-" + digest.hexdigest()[:20]
+
+
 def ga_expected(
-    box: Path, corner: dict[str, Any]
+    export: Path, corner: dict[str, Any]
 ) -> tuple[dict[str, dict[str, Any]], dt.datetime, int]:
-    rows = load(box)
-    cutoff = ga_cutoff(box)
-    cutoff_ms = cutoff.timestamp() * 1000
+    cutoff = ga_cutoff(export)
+    georgia = ZoneInfo("America/New_York")
+    with open(export, encoding="utf-8-sig", newline="") as fh:
+        table = list(csv.reader(fh))
+    if not table:
+        raise ValueError("the export is empty")
+    col = {name.strip(): i for i, name in enumerate(table[0])}
     center = ecef(corner["center"]["lat"], corner["center"]["lon"])
     expected: dict[str, dict[str, Any]] = {}
-    seen: set[str] = set()
+    inside: set[str] = set()
     missing = 0
-    for i, r in enumerate(rows):
-        key = str(r.get("ACCIDENT_ID"))
-        if key in seen:
-            raise ValueError(f"box row {i}: an ACCIDENT_ID appears twice")
-        seen.add(key)
-        where = position(r.get("Y"), r.get("X"), f"box row {i}")
+    for i, cells in enumerate(table[1:]):
+        if len(cells) != len(table[0]):
+            raise ValueError(f"export row {i} has the wrong number of cells")
+        where = position(cells[col["Latitude"]], cells[col["Longitude"]], f"export row {i}")
         if where is None:
             missing += 1
             continue
-        ms = r.get("ACCIDENT_DATE")
-        if not isinstance(ms, int) or isinstance(ms, bool) or ms < 0 or ms > cutoff_ms:
-            continue
         if dist(center, *where) > RADIUS:
             continue
+        key = ga_key(cells)
+        if key in inside:
+            raise ValueError(f"export row {i}: two rows inside the radius are exact copies")
+        inside.add(key)
+        clock = cells[col["Time"]].strip()
+        if len(clock) != 8 or clock[2] != ":" or clock[5] != ":":
+            continue
+        local = dt.datetime.fromisoformat(f"{cells[col['Date']]}T{clock}").replace(tzinfo=georgia)
+        if local > cutoff:
+            continue
         x, y = plan_xy(corner["center"], *where)
+        kind = cells[col["Manner of Collision (Crash Level)"]].strip()
         expected[key] = {
-            "date": utc_text(dt.datetime.fromtimestamp(ms / 1000, UTC)),
+            "date": utc_text(local),
             "x": x,
             "y": y,
-            "collisionType": r.get("COLLISION_TYPE"),
+            "collisionType": kind if kind else None,
             "pedBike": None,
             "vehicles": [],
         }
@@ -388,7 +411,7 @@ def recount(slug: str, args: argparse.Namespace) -> tuple[str, list[str]]:
     corner = load(REPO / "data" / "corners" / f"{slug}.json")
     private = slug.startswith("ga-")
     if private:
-        expected, cutoff, missing = ga_expected(args.box, corner)
+        expected, cutoff, missing = ga_expected(args.export, corner)
         records_path = args.private_dir / slug / "records.json"
     else:
         expected, cutoff, missing = socrata_expected(slug, corner, args.raw_dir)
@@ -429,7 +452,9 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--all", action="store_true")
     ap.add_argument("--slug", action="append", default=[])
-    ap.add_argument("--box", type=Path, default=PRIVATE / "scratch-2026-12-15/thatcorner/ksu_box.json")
+    ap.add_argument(
+        "--export", type=Path, default=PRIVATE / "gdot-dashboard-2026-12-16" / "cobb-collisions.csv"
+    )
     ap.add_argument("--private-dir", type=Path, default=PRIVATE / "baked")
     ap.add_argument("--raw-dir", type=Path, default=REPO / "data" / "raw")
     ap.add_argument("--snapshots-dir", type=Path, default=REPO / "data" / "snapshots")

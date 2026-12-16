@@ -23,8 +23,8 @@ All counts use a 40 m radius around the centre.
 
 | Slug                    | Source               | Records | Window                   | Vehicles placed on a leg |
 | ----------------------- | -------------------- | ------- | ------------------------ | ------------------------ |
-| `ga-chastain-frey`      | GDOT GeoPI layer 3   | 113     | 2023-12-18 to 2026-11-17 | none (dots only)         |
-| `ga-frey-skipspann`     | GDOT GeoPI layer 3   | 45      | 2024-01-10 to 2026-11-08 | none (dots only)         |
+| `ga-chastain-frey`      | GDOT Crash Data Dash | 226     | 2021-01-13 to 2025-12-20 | none (dots only)         |
+| `ga-frey-skipspann`     | GDOT Crash Data Dash | 98      | 2021-02-04 to 2025-12-18 | none (dots only)         |
 | `nyc-atlantic-flatbush` | NYC Open Data, NYPD  | 674     | 2012-07-03 to 2026-12-04 | 707 of 1338 (52.8%)      |
 | `chi-halsted-roosevelt` | City of Chicago, CPD | 384     | 2015-08-29 to 2026-11-18 | 725 of 780 (92.9%)       |
 
@@ -40,60 +40,92 @@ joined to the snapshot on `collision_id`, split on the crash's local date, a fie
 when it is not blank. `nyc-era.test.ts` recounts all of this. Chicago notes that citywide
 data starts in September 2017 (see `CHICAGO_DATASET_NOTE` in `attribution.ts`).
 
-No row at any of the four corners was dated after its retrieval time, so every
-`flagged_count` is 0. The row dated year 3202 that the research found is in the statewide
-GDOT layer, not in the saved Kennesaw box. A test proves the flag rule on a synthetic row
-dated year 3202 and a synthetic future row.
+No row at any of the four corners was dated after its retrieval time or lacked a time of
+day, so every `flagged_count` is 0. Tests prove the flag rules on synthetic rows dated year
+3202, dated after retrieval, and with no time.
 
 ## Coordinates
 
-A crash row whose latitude and longitude (GDOT: `Y` and `X`) are both absent, null or blank
+A crash row whose latitude and longitude are both absent, null or blank
 has no position. The bake counts it in the manifest's `missing_coords_count` and never
 places it. Any other bad position stops the bake and writes nothing: text that is not a
 number (such as `unknown`), NaN or infinity, a latitude past 90 or a longitude past 180,
 or one coordinate without the other. `missing_coords_count` is 0 at all four corners. For
 NYC and Chicago it can only count rows that came back from the server's 60 m circle
 query; that query matches on the row's location, so a crash with no location anywhere in
-the city never reaches the pull. For Georgia it counts rows in the whole saved box.
+the city never reaches the pull. For Georgia it counts rows in the whole saved export.
 
 ## Georgia rows stay out of this repo
 
-The GDOT GeoPI crash layer names GDOT and states no licence. So the rows are never committed,
-and the site shows as little of them as it can:
+The source is GDOT's public Crash Data Dashboard
+(https://gdot.aashtowaresafety.net/crash-data-dashboard), the portal GDOT's Crash Reporting
+Unit named on 2026-12-16 when asked about reuse. Its answer: GeoPI, the map layer the first
+Georgia snapshots came from, "is not intended as a crash data interface", and "you will need
+to credit GDOT for the data". The export is the dashboard's Raw Data tab (the Collisions
+Dataset) downloaded as CSV with the county filter set to Cobb and the date filter removed:
+127,856 rows, 2021-01-01 to 2025-12-31. The dashboard holds about the last five years, so
+these snapshots stop at 2025.
+
+Two notes on the dashboard itself apply to every Georgia dot:
+
+- It says it is "not designed to provide specific details (precise location, detailed crash
+  reports, or specific crash statistics) for an individual crash". The credit says the
+  locations are approximate.
+- It carries the federal notice that, under 23 U.S.C. 407, these records may not be used as
+  evidence in a court case for damages arising at a location they name.
+
+The rows are never committed, and the site shows as little of them as it can:
 
 1. `bake_gdot.py` writes Georgia `records.json` outside the repo, to
-   `research/data/baked/<slug>/records.json`, and refuses any folder inside the repo.
+   `research/data/baked/<slug>/records.json`, and refuses any folder inside the repo. The
+   export and its capture record stay outside the repo too.
 2. Only the manifest and `verification.json` are committed.
 3. `verify_private.py` re-reads the private records and checks them: sha256, count, fields,
-   no vehicles, 40 m, dates, and the known answers. Only then does it write
-   `verification.json`. It is never part of `npm test`. Run it by hand after every Georgia
-   bake.
-4. Georgia records are dots only: `vehicles` is always empty and `pedBike` is `null`. The
-   GDOT `PEDESTRIAN` and `FIRST_HARMFUL_EVENT` fields are never written anywhere.
-5. The time the box was pulled is saved beside it, outside the repo, in
-   `<box stem>.capture.json` with the box's sha256. The first bake of a box needs
+   no vehicles, 40 m, dates, each record against its export row, and the known answers (226
+   and 98, from a separate count of the same export with pyproj's geodesic). Only then does
+   it write `verification.json`. It is never part of `npm test`. Run it by hand after every
+   Georgia bake.
+4. Georgia records are dots only: `vehicles` is always empty and `pedBike` is `null`. Only
+   Date, Time, Latitude, Longitude and Manner of Collision reach a record. Injury, driver,
+   agency and every other column stay in the private export.
+5. The export has no crash ID. A record's `sourceKey` is `gdd-` and the first 20 hex digits
+   of a SHA-256 over every cell of its row, in file column order, each cell's UTF-8 bytes
+   preceded by their length as 4 big-endian bytes. Two rows with every cell equal cannot be
+   told apart: the export has 223 such groups across Cobb County, none within 40 m of either
+   corner. They are listed in the private `gdot-flags.json`, and one inside a corner's radius
+   stops the bake.
+6. Date and Time are Georgia local time. The bake converts them to UTC with the
+   America/New_York zone, so a crash late in the evening has the next day's UTC date.
+7. The time the export was downloaded is saved beside it, outside the repo, in
+   `<export stem>.capture.json` with the export's sha256. The first bake of an export needs
    `--retrieved-at` and writes that record. Every later bake, `recount.py` and
-   `verify_private.py` read the time from the record, never from the box file's modified
-   time, which a copy or a touch can move. A bake stops if `--retrieved-at` disagrees with
-   the record, or if the box changed and no new time is given. NYC and Chicago already keep
-   their time in `raw/<slug>/capture.json`.
-6. Production gets the rows from the private copy, never from the repo:
+   `verify_private.py` read the time from the record, never from the file's modified time,
+   which a copy or a touch can move. A bake stops if `--retrieved-at` disagrees with the
+   record, or if the export changed and no new time is given. NYC and Chicago keep their time
+   in `raw/<slug>/capture.json`.
+8. Production gets the rows from the private copy, never from the repo:
    `npm run seed:prod -- --deployment NAME`, with that deployment's production deploy key in
    `CONVEX_DEPLOY_KEY` (set in the shell, never in a file). `scripts/seed-prod.mjs` refuses
    before any call when a private file is missing, when the number of records files under
    `<private-dir>/baked` differs from the number of Georgia manifests, or when any sha256,
    row count or row check fails. It prints counts only. Run it with `--dry-run` first: that
    checks everything and sends nothing.
-7. Georgia rows leave the server only while the deployment's `SW_GDOT_PUBLIC` env var is
+9. Georgia rows leave the server only while the deployment's `SW_GDOT_PUBLIC` env var is
    exactly `1` (`npx convex env set SW_GDOT_PUBLIC 1`). Any other value, or none, keeps them
    there: `corners.pile` leaves them out and sets `rowsHidden`, and `corners.live` still
    counts them. A shown row carries its point, its date and GDOT's own collision type, and
    nothing else. The page shows the type through `src/corner/collisionLabel.ts`, which picks
    the words and never changes the stored value.
-8. Every place that shows the dots must show the credit
-   `Source: Georgia DOT GeoPI crash data, snapshot 2026-12-16`. The seed puts it in the
-   corner's `attribution`. Its date is the UTC day of the manifest's `retrieved_at`
-   (`gdotCredit` in `attribution.ts`), never typed by hand.
+10. Every place that shows the dots must show the credit
+    `Source: Georgia DOT Crash Data Dashboard, downloaded 2026-12-16. Locations are approximate.`
+    The seed puts it in the corner's `attribution`. Its date is the UTC day of the manifest's
+    `retrieved_at` (`gdotCredit` in `attribution.ts`), never typed by hand.
+
+The dashboard and the earlier GeoPI layer are the same GDOT records. Over the window both
+cover at Chastain x Frey (2023-12-18 to 2025-12-31), 80 of GeoPI's 89 crashes match a
+dashboard crash to the minute with the same collision type, a median 3.1 m apart; the rest
+sit near the 40 m edge. Switching dropped GeoPI's 2026 rows (24 and 14), which the dashboard
+does not yet hold.
 
 ## Rebuild
 
@@ -104,8 +136,9 @@ python3 scripts/data/bake_nyc.py                   # pull NYC (9 s between reque
 python3 scripts/data/bake_chicago.py               # pull Chicago (9 s between requests), build
 python3 scripts/data/bake_nyc.py --from-raw        # rebuild NYC from raw/, no network
 python3 scripts/data/bake_chicago.py --from-raw    # rebuild Chicago from raw/, no network
-python3 scripts/data/bake_gdot.py                  # Georgia, from the private box file
+python3 scripts/data/bake_gdot.py                  # Georgia, from the private GDOT export
 python3 scripts/data/verify_private.py             # Georgia, local check, writes verification.json
+python3 -I scripts/data/test_bake_gdot.py          # Georgia bake tests, synthetic rows only
 python3 scripts/data/recount.py --all              # independent recount of every slug
 ```
 
@@ -127,7 +160,9 @@ each records file should hold, then compares the two record by record. It checks
   in order, with each vehicle's `leg` (its own leg rule, worked in whole tenths of a degree),
   `maneuver` and `onRed`;
 - each manifest's count, window, sha256, `retrieved_at` (against the raw capture) and
-  `missing_coords_count`.
+  `missing_coords_count`;
+- Georgia: each row's key, typed again from rule 5 under Georgia above, and its local time
+  converted to UTC by its own code.
 
 It refuses a raw pull with a repeated crash key, a repeated or missing vehicle id, or a
 malformed coordinate. It prints `slug count window sha256 missing=N` and exits non-zero on
@@ -144,10 +179,9 @@ A crash is in a snapshot when its WGS84 geodesic distance to the centre is 40 m 
 `y = dLat * 110540`. That flat formula reads a little short at these latitudes, so every
 point drawn is within 40 m of the centre.
 
-The flat formula is not used to pick crashes. Used alone, it puts one more crash inside
-40 m at Frey x Skip Spann (46 rather than 45) because that crash sits about 40.07 m away by
-geodesic. The geodesic counts (113 and 45) match the GDOT server's own distance query from
-the research.
+The flat formula is not used to pick crashes, because it would let points a few
+centimetres past 40 m in. The Georgia geodesic counts (226 and 98) match a separate count of
+the same export with pyproj's WGS84 geodesic.
 
 ## Legs
 
@@ -169,7 +203,7 @@ A leg is one road leaving the corner. The legs come from OpenStreetMap through O
    vehicle's heading is a direction of travel, not a position beside a median.
 
 For NYC and Chicago the centre is the centroid of the OSM nodes the two streets share. For
-the two Georgia corners the centre is the fixed point the research used for its GDOT
+the two Georgia corners the centre is the fixed point the research first used for its GDOT
 queries.
 
 | Corner              | Leg                | bearingDeg | Cut positions | Azimuths     |
@@ -243,7 +277,7 @@ Maneuvers:
 
 `onRed: true` is set for the "on Red" NYC values and for Chicago TURNING ON RED (which does
 not say which way the vehicle turned). NYC files no collision type, so its `collisionType`
-is `null`. Chicago's is `first_crash_type`; Georgia's is GDOT `COLLISION_TYPE`.
+is `null`. Chicago's is `first_crash_type`; Georgia's is the dashboard's Manner of Collision.
 
 `pedBike` means a different thing in each city, because the two sources file different
 things:
@@ -298,8 +332,9 @@ python3.13 -m venv ../lidar-venv   # any folder outside the repo
 - NYC: NYC Open Data, NYPD. The datasets state no licence; nyc.gov terms of use apply.
 - Chicago: City of Chicago Data Portal. Any app built on it must show the disclaimer in
   `attribution.ts` (`CHICAGO_DISCLAIMER`).
-- Georgia: Georgia Department of Transportation, GDOT GeoPI crash data. The layer states no
-  licence. Show `gdotCredit` from `attribution.ts` wherever Georgia dots appear.
+- Georgia: Georgia Department of Transportation, Crash Data Dashboard. GDOT asks for credit
+  and gives no set wording; it states no licence. Show `gdotCredit` from `attribution.ts`
+  wherever Georgia dots appear. The 23 U.S.C. 407 notice above applies.
 - Corner files are derived from OpenStreetMap data, (c) OpenStreetMap contributors, under
   the Open Database License 1.0 (https://www.openstreetmap.org/copyright). The derived
   corner files are shared under the same licence.

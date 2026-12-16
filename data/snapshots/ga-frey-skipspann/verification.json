@@ -1,19 +1,19 @@
 {
   "slug": "ga-frey-skipspann",
-  "checked_at": "2026-12-16T05:12:34Z",
+  "checked_at": "2026-12-16T16:26:40Z",
   "private_file": "research/data/baked/ga-frey-skipspann/records.json (outside the git repo)",
-  "manifest_file_sha256": "06d48ae9e7a3d41c39580a7ce484c707753c81ec8ff20770cdad9f8cf10ab461",
-  "sha256": "7ae449b9938401db42b5055483537f8f59a747fb8bd3de154906295f8cabda79",
-  "row_count": 45,
-  "window_start": "2024-01-10",
-  "window_end": "2026-11-08",
+  "manifest_file_sha256": "30ef44454df90960285d28ccb7bc8ff75bda9b9a83d6b18d81f8febaa578598d",
+  "sha256": "502d0488766273c7e916dc6bb8e289f10f4215698d8b54231b9207150159847c",
+  "row_count": 98,
+  "window_start": "2021-02-04",
+  "window_end": "2025-12-18",
   "checks": [
     {
       "name": "manifest has every field",
       "pass": true
     },
     {
-      "name": "retrieval time equals the one saved with the box (not the file clock)",
+      "name": "retrieval time equals the one saved with the export (not the file clock)",
       "pass": true
     },
     {
@@ -33,11 +33,11 @@
       "pass": true
     },
     {
-      "name": "no record carries PEDESTRIAN or FIRST_HARMFUL_EVENT",
+      "name": "dots only: no record has vehicles",
       "pass": true
     },
     {
-      "name": "dots only: no record has vehicles",
+      "name": "no record carries a pedestrian or cyclist flag",
       "pass": true
     },
     {
@@ -53,7 +53,7 @@
       "pass": true
     },
     {
-      "name": "every record exists in the saved box file with the same date",
+      "name": "every record is a row of the saved export with the same time and collision type",
       "pass": true
     },
     {
@@ -61,15 +61,15 @@
       "pass": true
     },
     {
-      "name": "missing-coordinate count equals the box rows with no X and Y",
+      "name": "missing-coordinate count equals the export rows with no latitude and longitude",
       "pass": true
     },
     {
-      "name": "known answer: 45 records",
+      "name": "known answer: 98 records",
       "pass": true
     },
     {
-      "name": "known answer: the private known row appears exactly once",
+      "name": "known answer: dates 2021-02-04 to 2025-12-18",
       "pass": true
     }
   ],

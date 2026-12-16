@@ -568,7 +568,12 @@ describe("scripts/seed-prod.mjs real run (fake npx)", () => {
         .flatMap((c) => c.args.records as object[]);
       expect(sent).toEqual(g.rows[slug]);
       const corner = calls.find((c) => c.fn === "seed:upsertCorner" && c.args.slug === slug);
-      expect(corner?.args.retrievedAt).toBe("2026-12-16T01:12:30Z");
+      // The seed passes the manifest's own retrieval time, never a time of its own.
+      const manifest = JSON.parse(
+        readFileSync(join(g.data, "snapshots", slug, "manifest.json"), "utf8"),
+      ) as { retrieved_at: string };
+      expect(corner?.args.retrievedAt).toBe(manifest.retrieved_at);
+      expect(manifest.retrieved_at).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
       expect(corner?.args.createOnly).toBeUndefined();
       // The snapshot is bound to exactly the keys finishRecords is then given.
       const keys = g.rows[slug].map((r) => (r as { sourceKey: string }).sourceKey);
