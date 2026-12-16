@@ -1,10 +1,12 @@
 import {
   useEffect,
   useId,
+  useImperativeHandle,
   useState,
   useSyncExternalStore,
   type FormEvent,
   type ReactNode,
+  type Ref,
 } from "react";
 import type { CornerLexicon } from "../../convex/parse/lexicon";
 import type { MintResult } from "../../convex/speech";
@@ -45,6 +47,13 @@ export interface TalkControlProps {
   segments?: ReadonlyMap<number, Segment>;
   /** Other ways in (tap, a recorded example), shown beside the talk and type buttons. */
   actions?: ReactNode;
+  /** Lets the caller end voice when the person picks one of those other ways in. */
+  ref?: Ref<TalkHandle>;
+}
+
+export interface TalkHandle {
+  /** Ends a voice session that is starting or live. Anything it still sends is ignored. */
+  stopVoice(): void;
 }
 
 function serverNotice(stamp: ServerStamp): Notice {
@@ -73,6 +82,7 @@ export function TalkControl({
   start = startSpeech,
   segments,
   actions,
+  ref,
 }: TalkControlProps) {
   const [store] = useState(() => createTalkStore({ corner, onMovement, onPartial }));
   const state = useSyncExternalStore(store.subscribe, store.getState);
@@ -83,6 +93,7 @@ export function TalkControl({
     store.setHandlers({ corner, onMovement, onPartial });
   }, [store, corner, onMovement, onPartial]);
   useEffect(() => () => store.dispose(), [store]);
+  useImperativeHandle(ref, () => ({ stopVoice: () => store.stop() }), [store]);
 
   const status = state.speech.status;
   const listening = status === "connecting" || status === "live";

@@ -7,6 +7,8 @@ import chicagoFile from "../../data/corners/chi-halsted-roosevelt.json";
 import { CORNER_LEXICONS } from "../../convex/parse/corners";
 import { parseFinal } from "../../convex/parse/grammar";
 import { SorryKernel } from "../kernel/api";
+import type { StartSpeech } from "../speech/stream";
+import { fakeVoice, OK_MINT, turnOf, type FakeVoice } from "../test/speechFakes";
 import { CornerPage } from "../routes/pages/CornerPage";
 import { CornerLoop } from "./CornerLoop";
 
@@ -20,6 +22,24 @@ vi.mock("convex/react", () => ({
   useMutation: (ref: unknown) => handlers[getFunctionName(ref as never)],
   useAction: (ref: unknown) => handlers[getFunctionName(ref as never)],
 }));
+
+// The real startSpeech, with the fake microphone and SDK in place of the browser's.
+const fakeSpeech = vi.hoisted(() => ({ voice: null as FakeVoice | null }));
+vi.mock("../speech/stream", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../speech/stream")>();
+  return {
+    ...real,
+    startSpeech: (options: StartSpeech) => {
+      const voice = fakeSpeech.voice;
+      if (voice === null) throw new Error("test setup: no fake voice");
+      return real.startSpeech({
+        ...options,
+        openMic: voice.openMic,
+        loadSdk: async () => voice.sdk,
+      });
+    },
+  };
+});
 
 vi.mock("../kernel/load", () => ({
   loadKernel: async () => {
@@ -226,6 +246,35 @@ describe("CornerLoop: judge room", () => {
     expect(handlers["rooms:open"]).toHaveBeenCalledWith(expect.objectContaining({ kind: "judge" }));
     // The server keeps the judge pile out of neighboursPublic, so the count does not move.
     expect(screen.getByTestId("count-line").textContent).toBe(before);
+  });
+});
+
+describe("CornerLoop: switching input", () => {
+  it("Tap it while listening stops the microphone and the stream, and a late turn changes nothing", async () => {
+    const voice = fakeVoice();
+    const micClose = vi.fn(async () => {});
+    voice.openMic.mockImplementation(async () => ({ sampleRate: 48_000, close: micClose }));
+    fakeSpeech.voice = voice;
+    handlers["speech:mintToken"] = vi.fn(async () => OK_MINT);
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Tell what happened" }));
+    });
+    await screen.findByText("Listening");
+    act(() => voice.turn(turnOf(0, "A car on Roosevelt", false)));
+
+    act(() => {
+      fireEvent.click(screen.getByRole("button", { name: "Tap it" }));
+      // A turn the socket was already sending when the person switched.
+      voice.turn(turnOf(0, "A car on Roosevelt turning left onto Halsted", false));
+    });
+    await waitFor(() => expect(micClose).toHaveBeenCalledTimes(1));
+    expect(voice.closes).toHaveLength(1);
+    expect(screen.getByText("Tap the street they came along.")).toBeVisible();
+    expect(screen.queryByTestId("voice-arrow")).toBeNull();
+    expect(screen.queryByText("Roosevelt")).toBeNull();
+    expect(screen.getByRole("button", { name: "Tell what happened" })).toBeVisible();
   });
 });
 

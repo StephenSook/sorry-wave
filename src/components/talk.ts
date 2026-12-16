@@ -195,6 +195,11 @@ export interface TalkStore {
   press(voice: VoiceStart): void;
   /** A typed account. It replaces any voice session still running. */
   submitTyped(text: string): void;
+  /**
+   * The person chose another way in (tap, a recorded example). Ends a voice session that is
+   * starting or live, and nothing it still sends reaches the state or the handlers.
+   */
+  stop(): void;
   /** The "Type it" button. Opening is all it does: an open box stays open. */
   openTyped(): void;
   /** Releases the microphone if a session is open. */
@@ -215,6 +220,24 @@ export function createTalkStore(first: TalkHandlers): TalkStore {
   };
 
   const active = () => state.speech.status === "connecting" || state.speech.status === "live";
+
+  /**
+   * Ends the current session for good: its events stop reaching dispatch first, then the
+   * abort releases the microphone and the paid stream. A turn the socket was still sending
+   * (stream.ts lets one through while it shuts down) is dropped here.
+   */
+  const detach = () => {
+    const held = controller;
+    controller = undefined;
+    held?.abort();
+  };
+
+  /** Ends a starting or live session and clears its words, as if it never started. */
+  const endSession = () => {
+    const wasActive = active();
+    detach();
+    if (wasActive) set({ ...state, speech: initialSpeech(SPEECH_MODEL), reported: true });
+  };
 
   /** Reports a finished voice session once: its Movement, or why it did not land. */
   const finish = () => {
@@ -269,11 +292,8 @@ export function createTalkStore(first: TalkHandlers): TalkStore {
     submitTyped(text) {
       const heard = text.trim();
       if (heard === "") return;
-      if (active()) {
-        // The typed account wins; the voice session's words are dropped.
-        set({ ...state, reported: true });
-        controller?.abort();
-      }
+      // The typed account wins; the voice session ends and its words are dropped.
+      endSession();
       const outcome = outcomeOf(heard, handlers.corner);
       if (outcome.kind === "movement") {
         set({ ...state, reported: true, missed: undefined, landed: "typed" });
@@ -282,11 +302,12 @@ export function createTalkStore(first: TalkHandlers): TalkStore {
         set({ ...state, missed: outcome.missed, landed: undefined });
       }
     },
+    stop: endSession,
     openTyped() {
       if (state.typed === "closed") set({ ...state, typed: "asked" });
     },
     dispose() {
-      controller?.abort();
+      detach();
     },
   };
 }

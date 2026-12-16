@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { cornerLexicon } from "../../convex/parse/corners";
 import {
@@ -37,7 +37,7 @@ import { ConsentSheet } from "./ConsentSheet";
 import type { CornerPile, StageLight } from "./CornerStage";
 import { LegPicker } from "./LegPicker";
 import { textOf } from "./talk";
-import { TalkControl, type ServerStamp } from "./TalkControl";
+import { TalkControl, type ServerStamp, type TalkHandle } from "./TalkControl";
 import { VoiceArrow, type ArrowLook } from "./VoiceArrow";
 
 /** One account as told: how, the exact words, and the grammar's reading of them. */
@@ -162,6 +162,7 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
   const client = useRoomClient(corner, kind);
   const [step, setStep] = useState<Step>({ kind: "idle" });
   const [line, setLine] = useState<string | null>(null);
+  const talk = useRef<TalkHandle>(null);
   const keyterms = useMemo(() => (lexicon ? keytermsFor(lexicon) : []), [lexicon]);
   const legs = pile?.corner.legs ?? null;
   const ready = kernel !== null && legs !== null && legs.length > 0 && lexicon !== undefined;
@@ -439,6 +440,7 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
       )}
       {lexicon && (
         <TalkControl
+          ref={talk}
           corner={lexicon}
           keyterms={keyterms}
           mint={client.mint}
@@ -452,6 +454,8 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
                 type="button"
                 disabled={!ready}
                 onClick={() => {
+                  // Another way in: the microphone and the paid stream stop first.
+                  talk.current?.stopVoice();
                   setLine(null);
                   setStep({ kind: "tap-leg" });
                 }}
@@ -460,7 +464,14 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
                 Tap it
               </button>
               {replay && (
-                <button type="button" onClick={() => void playReplay()} className={TEXT_BUTTON}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    talk.current?.stopVoice();
+                    void playReplay();
+                  }}
+                  className={TEXT_BUTTON}
+                >
                   Play a real account
                 </button>
               )}

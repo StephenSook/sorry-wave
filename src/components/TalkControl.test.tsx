@@ -295,3 +295,29 @@ describe("TalkControl: loop pieces", () => {
     expect(screen.getByRole("button", { name: "Tap it" })).toBeVisible();
   });
 });
+
+describe("TalkControl: switching input", () => {
+  it("a typed account stops the voice session, and a late voice turn changes nothing", async () => {
+    const voice = fakeVoice();
+    const micClose = vi.fn(async () => {});
+    voice.openMic.mockImplementation(async () => ({ sampleRate: 48_000, close: micClose }));
+    const onPartial = vi.fn<NonNullable<TalkControlProps["onPartial"]>>();
+    const { onMovement } = renderTalk(voice, { onPartial });
+    await pressTalk();
+    act(() => voice.turn(turnOf(0, "a car", false)));
+    expect(onPartial).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Type it" }));
+    act(() => {
+      typeAndSubmit(SENTENCE);
+      // A turn the socket was already sending, delivered during the shutdown.
+      voice.turn(turnOf(0, "a car turning left almost hit me", true));
+    });
+    await waitFor(() => expect(micClose).toHaveBeenCalledTimes(1));
+    expect(voice.closes).toHaveLength(1);
+    expect(onPartial).toHaveBeenCalledTimes(1);
+    expect(onMovement).toHaveBeenCalledTimes(1);
+    expect(onMovement.mock.calls[0][1]).toBe("typed");
+    expect(screen.getByRole("button", { name: "Tell what happened" })).toBeVisible();
+  });
+});
