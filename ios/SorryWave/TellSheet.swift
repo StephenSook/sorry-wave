@@ -12,12 +12,12 @@ struct TellSheet: View {
     let store: ConvexStore
     let corner: Corner
     let kind: RoomKind
+    let session: TellSession
     let finish: (SavedStory) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
-    @State private var voice = Voice()
-    @State private var engine = Engine.typed
+    private var voice: Voice { session.voice }
     @State private var text = ""
     @State private var draft: Draft?
     @State private var publish = false
@@ -74,7 +74,7 @@ struct TellSheet: View {
                                     message = nil
                                     voice.start(store: store, corner: corner, kind: kind)
                                 } label: {
-                                    Label("Speak your story", systemImage: "mic.fill")
+                                    Label("Talk", systemImage: "mic.fill")
                                 }.buttonStyle(.bordered)
                             }
                             TextField("What happened? Include the street and turn.", text: $text, axis: .vertical)
@@ -111,6 +111,7 @@ struct TellSheet: View {
             }
         }
         .interactiveDismissDisabled(busy)
+        .onAppear { editing = session.focusInput }
         .onDisappear { voice.cancel() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { voice.cancel() }
@@ -121,12 +122,12 @@ struct TellSheet: View {
         .onChange(of: voice.phase) { _, phase in
             if phase == .idle {
                 text = voice.words
-                engine = text.isEmpty ? .typed : .voice
+                session.engine = text.isEmpty ? .typed : .voice
                 message = voice.issue
             }
         }
         .onChange(of: text) { _, value in
-            if value.isEmpty { engine = .typed }
+            if value.isEmpty { session.engine = .typed }
         }
     }
 
@@ -145,12 +146,12 @@ struct TellSheet: View {
             defer { busy = false }
             do {
                 let room: Room
-                if engine == .voice, let opened = voice.takeRoom() {
+                if session.engine == .voice, let opened = voice.takeRoom() {
                     room = opened
                 } else {
                     room = try await store.open(slug: corner.slug, kind: kind)
                 }
-                draft = try await store.review(text, in: room, engine: engine)
+                draft = try await store.review(text, in: room, engine: session.engine)
             } catch {
                 message = Refusal.read(error)?.message ?? "Could not load a preview. Try again."
             }
