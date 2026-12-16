@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { CORNER_LEXICONS, cornerLexicon } from "./corners";
 import { FAULT_PHRASES, scrub, VEHICLE_MAKES, VEHICLE_MODELS } from "./scrub";
 import type { RemovedKind } from "./scrub";
 
@@ -26,6 +27,12 @@ const positiveCases: [RemovedKind, string, string, string][] = [
   ["plate", "plate abc1234", "[plate]", "plate abc1234"],
   ["plate", "AB123", "[plate]", "AB123"],
   ["plate", "AB123456", "[plate]", "AB123456"],
+  // A plate cue word makes a number alone enough, and reaches past a few filler words.
+  ["plate", "The plate was 1234567.", "The [plate].", "plate was 1234567"],
+  ["plate", "plate number 1234567", "[plate]", "plate number 1234567"],
+  ["plate", "my license plate is 1234567", "my [plate]", "license plate is 1234567"],
+  ["plate", "the tag was 482 9915", "the [plate]", "tag was 482 9915"],
+  ["plate", "Tag: 48291", "[plate]", "Tag: 48291"],
 
   ["phone", "call 404-555-0182", "call [phone]", "404-555-0182"],
   ["phone", "call (404) 555 0182", "call [phone]", "(404) 555 0182"],
@@ -33,6 +40,10 @@ const positiveCases: [RemovedKind, string, string, string][] = [
   ["phone", "call +1 404 555 0182", "call [phone]", "+1 404 555 0182"],
   ["phone", "call 404.555.0182", "call [phone]", "404.555.0182"],
   ["phone", "call (404)555-0182", "call [phone]", "(404)555-0182"],
+  // Seven-digit local numbers, said without an area code.
+  ["phone", "Call 555-0142.", "Call [phone].", "555-0142"],
+  ["phone", "call 555 0142", "call [phone]", "555 0142"],
+  ["phone", "call 555.0142", "call [phone]", "555.0142"],
 
   ["time", "at 8:42", "at [time]", "8:42"],
   ["time", "at 8:42 pm", "at [time]", "8:42 pm"],
@@ -46,6 +57,26 @@ const positiveCases: [RemovedKind, string, string, string][] = [
   ["time", "on December 3, 2026", "on [time]", "December 3, 2026"],
   ["time", "on 12/03/2026", "on [time]", "12/03/2026"],
   ["time", "on 2026-12-03", "on [time]", "2026-12-03"],
+  // Spoken times. A part of day ("in the morning", "tonight") only marks the number as a
+  // time; it is as coarse as "Monday morning", so it stays.
+  ["time", "It happened at seven thirty.", "It happened at [time].", "seven thirty"],
+  ["time", "at seven fifteen", "at [time]", "seven fifteen"],
+  ["time", "at seven forty-five", "at [time]", "seven forty-five"],
+  ["time", "at ten oh five", "at [time]", "ten oh five"],
+  ["time", "around seven o'clock", "around [time]", "seven o'clock"],
+  ["time", "around 7 o’clock", "around [time]", "7 o’clock"],
+  ["time", "at eight pm", "at [time]", "eight pm"],
+  ["time", "at Nine AM", "at [time]", "Nine AM"],
+  ["time", "at seven thirty pm", "at [time]", "seven thirty pm"],
+  ["time", "it was seven in the morning", "it was [time] in the morning", "seven"],
+  ["time", "like nine at night", "like [time] at night", "nine"],
+  ["time", "at 7 in the morning", "at [time] in the morning", "7"],
+  ["time", "at seven tonight", "at [time] tonight", "seven"],
+  ["time", "around six last night", "around [time] last night", "six"],
+  ["time", "at sevenish", "at [time]", "sevenish"],
+  ["time", "at seven-ish", "at [time]", "seven-ish"],
+  ["time", "half past seven", "[time]", "half past seven"],
+  ["time", "a quarter to eight", "a [time]", "quarter to eight"],
 
   ["name", "my name is Maria Lopez", "my name is [name]", "Maria Lopez"],
   ["name", "I'm Dev", "I'm [name]", "Dev"],
@@ -57,6 +88,20 @@ const positiveCases: [RemovedKind, string, string, string][] = [
   ["name", "I saw María López", "I saw [name]", "María López"],
   ["name", "my friend Anne-Marie Jones", "my friend [name]", "Anne-Marie Jones"],
   ["name", "I saw Sean O'Connor", "I saw [name]", "Sean O'Connor"],
+  // A capitalized pair at the start of a sentence is a name too.
+  ["name", "Jordan Lee crossed the street.", "[name] crossed the street.", "Jordan Lee"],
+  ["name", "Tom Baker turned left", "[name] turned left", "Tom Baker"],
+  ["name", "I stopped. Tom Baker turned left", "I stopped. [name] turned left", "Tom Baker"],
+  ["name", "Okay. Maria Lopez was there", "Okay. [name] was there", "Maria Lopez"],
+  // A third capitalized word stays with the name it follows.
+  ["name", "I saw Maria Lopez Garcia", "I saw [name]", "Maria Lopez Garcia"],
+  ["name", "Maria Lopez Garcia crossed", "[name] crossed", "Maria Lopez Garcia"],
+  // An ordinary first word of a sentence is not part of the name after it.
+  ["name", "Dude Maria Lopez crossed", "Dude [name] crossed", "Maria Lopez"],
+  // One word that starts a sentence is a name when a person's verb follows it.
+  ["name", "Jordan crossed the street.", "[name] crossed the street.", "Jordan"],
+  ["name", "I yelled. Maria was walking", "I yelled. [name] was walking", "Maria"],
+  ["name", "Jordan and I were crossing", "[name] and I were crossing", "Jordan"],
 
   ["fault", "a drunk driver turned", "a [fault] turned", "drunk driver"],
   ["fault", "he was drunk", "he was [fault]", "drunk"],
@@ -93,24 +138,52 @@ const negativeCases: [RemovedKind, string][] = [
   ["plate", "ABCDEF"],
   ["plate", "1234567"],
   ["plate", "a truck on Route 41"],
+  ["plate", "the plate was bent"],
+  ["plate", "the license plate fell off"],
+  ["plate", "bus number 12345"],
+  ["plate", "plate 1234"],
   ["phone", "404-555"],
   ["phone", "404555018"],
   ["phone", "40455501822"],
+  ["phone", "1234 5678"],
+  ["phone", "555-01423"],
   ["time", "Monday morning"],
   ["time", "Friday night"],
   ["time", "at noon"],
   ["time", "at night"],
   ["time", "at 8"],
+  ["time", "at seven"],
+  ["time", "seven cars ran the light"],
+  ["time", "two of them"],
+  ["time", "no one at night stops here"],
+  ["time", "every one in the morning"],
+  ["time", "two thirty-year-olds"],
+  ["time", "I saw seven yesterday"],
+  ["time", "Route 1 at night"],
   ["time", "25:99"],
   ["time", "December"],
   ["name", "I'm walking"],
   ["name", "I am driving"],
   ["name", "my friend is crossing"],
   ["name", "I saw Jordan"],
-  ["name", "Tom Baker turned left"],
-  ["name", "I stopped. Tom Baker turned left"],
   ["name", "I saw Frey Road"],
   ["name", "I was on Martin Luther King Boulevard"],
+  // Ordinary first words of a sentence, and street or landmark words of any corner.
+  ["name", "Literally almost hit me."],
+  ["name", "Yeah, I was walking"],
+  ["name", "Okay Halsted was packed."],
+  ["name", "Traffic was bad. Somebody honked."],
+  ["name", "Halsted was packed."],
+  ["name", "at Chastain and Frey Lighter ran the red"],
+  ["name", "Barclays Center was packed."],
+  ["name", "By Barclays Center at Atlantic and Flatbush"],
+  ["name", "I crossed Chastain Frey near Barrett Lakes"],
+  ["name", "Kennesaw State traffic was bad"],
+  ["name", "UIC kids were crossing"],
+  ["name", "Skip Spann was backed up at Frey"],
+  ["name", "I crossed Skip Spann near KSU"],
+  ["name", "Walking was scary"],
+  ["name", "Camry was speeding"],
   ["fault", "speeding"],
   ["fault", "a speeding driver"],
   ["fault", "I dropped my phone"],
@@ -160,6 +233,107 @@ describe("scrub", () => {
 
   it.each(negativeCases)("keeps the %s lookalike %s", (_kind, input) => {
     expect(scrub(input)).toEqual({ kept: input, removed: [] });
+  });
+
+  it.each([
+    "Halsted",
+    "Roosevelt",
+    "Frey",
+    "Chastain",
+    "Atlantic",
+    "Flatbush",
+    "Barclays",
+    "UIC",
+    "KSU",
+    "So",
+    "Crossing",
+    "This",
+    "Um",
+    "Bro",
+    "I",
+  ])("never removes %s at the start of a sentence or before a street", (word) => {
+    const input = `${word} was right there. We crossed at ${word} Roosevelt. ${word} Frey Maria.`;
+
+    expect(scrub(input)).toEqual({ kept: input, removed: [] });
+  });
+
+  // The three examples from the second-model review, word for word.
+  it("removes a name that starts a sentence", () => {
+    expect(scrub("Jordan Lee crossed the street.")).toEqual({
+      kept: "[name] crossed the street.",
+      removed: [{ kind: "name", span: [0, 10] }],
+    });
+  });
+
+  it("removes a plate made only of digits when a plate word is near it", () => {
+    expect(scrub("The plate was 1234567.")).toEqual({
+      kept: "The [plate].",
+      removed: [{ kind: "plate", span: [4, 21] }],
+    });
+  });
+
+  it("removes a local phone number and a spoken time", () => {
+    const input = "Call 555-0142. It happened at seven thirty.";
+    const { kept, removed } = scrub(input);
+
+    expect(kept).toBe("Call [phone]. It happened at [time].");
+    expect(removed.map(({ kind, span }) => [kind, input.slice(...span)])).toEqual([
+      ["phone", "555-0142"],
+      ["time", "seven thirty"],
+    ]);
+  });
+
+  // False-positive guard: every speech fixture sentence (said and heard) keeps every street
+  // and landmark word of its own corner, with and without keepWords. The fixtures are
+  // generated speech that names no person, plate, phone or time.
+  it("removes no street or landmark word from any speech fixture sentence", () => {
+    type FixtureRow = { corner: string; said: string; heard: string };
+    const files = import.meta.glob<{ about: string; rows: FixtureRow[] }>(
+      "../../fixtures/speech/*.json",
+      { eager: true, import: "default" },
+    );
+    const offenders: string[] = [];
+    let sentences = 0;
+    let streetWordsSeen = 0;
+
+    expect(Object.keys(files).length).toBeGreaterThanOrEqual(3);
+    for (const fixture of Object.values(files)) {
+      expect(fixture.about).toMatch(/^Generated speech, not human\./);
+      for (const row of fixture.rows) {
+        const lexicon = cornerLexicon(row.corner);
+        expect(lexicon, row.corner).toBeDefined();
+        if (!lexicon) continue;
+        const phrases = [...lexicon.streets.flatMap((s) => s.variants), ...lexicon.landmarks];
+        const words = [...new Set(phrases.flatMap((p) => p.toLowerCase().split(/\s+/u)))];
+        const patterns = words.map(
+          (w) => new RegExp(`(?<![\\p{L}\\p{N}])${w}(?![\\p{L}\\p{N}])`, "iu"),
+        );
+
+        for (const sentence of [row.said, row.heard]) {
+          sentences++;
+          for (const pattern of patterns) {
+            if (pattern.test(sentence)) streetWordsSeen++;
+          }
+          for (const opts of [undefined, { keepWords: phrases }]) {
+            for (const { kind, span } of scrub(sentence, opts).removed) {
+              const text = sentence.slice(...span);
+              if (patterns.some((p) => p.test(text))) {
+                offenders.push(`${row.corner} ${kind} "${text}" in: ${sentence}`);
+              }
+            }
+          }
+        }
+      }
+    }
+
+    expect(offenders).toEqual([]);
+    // 228 rows today, said and heard, at three of the four corners. The fourth (Frey and
+    // Skip Spann) has no fixture rows yet; its words have their own lookalike cases.
+    expect(sentences).toBeGreaterThanOrEqual(456);
+    const corners = new Set(Object.values(files).flatMap((f) => f.rows.map((r) => r.corner)));
+    expect(corners.size).toBeGreaterThanOrEqual(3);
+    for (const corner of corners) expect(Object.keys(CORNER_LEXICONS)).toContain(corner);
+    expect(streetWordsSeen).toBeGreaterThan(456);
   });
 
   it("protects consecutive capitalized street names and multiword landmarks", () => {
