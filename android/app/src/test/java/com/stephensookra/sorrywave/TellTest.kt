@@ -1,0 +1,46 @@
+package com.stephensookra.sorrywave
+
+import kotlinx.serialization.json.Json
+import org.junit.Assert.*
+import org.junit.Test
+
+class TellTest {
+    @Test fun debugStartsInJudgeAndOnlyThatRoomsKindDeterminesThePile() {
+        assertEquals("judge", roomKind(BuildConfig.DEBUG))
+        assertEquals("public", roomKind(false))
+        val preview = Preview(Room("id", "judge", "corner", "device"), "raw", "kept", "typed")
+        val args = preview.saveArgs(true, "frey-n")
+        assertEquals("id", args["roomId"])
+        assertEquals("raw", args["text"])
+        assertFalse("words" in args)
+        assertFalse("pile" in args)
+        assertEquals("frey-n", args["fromLeg"])
+        assertEquals(mapOf("storeWords" to true, "publicCorner" to true, "trainingDisclosed" to false),
+            args["consent"])
+        val private = preview.saveArgs(false, null)
+        assertFalse("fromLeg" in private)
+        assertEquals(false, (private["consent"] as Map<*, *>)["publicCorner"])
+    }
+
+    @Test fun onlyAcceptCurrentWordsForThisRoomAndEngine() {
+        val current = Json.decodeFromString<Current>("""{"_id":"r","kind":"judge","cornerSlug":"here",
+            "expiresAt":100,"expired":false,"live":{"words":"kept exactly","engine":"voice",
+            "progress":1,"updatedAt":50}}""")
+        val room = Room("r", "judge", "here", "device")
+        assertEquals("kept exactly", current.wordsFor(room, "voice"))
+        assertNull(current.wordsFor(room.copy(kind = "public"), "voice"))
+        assertNull(current.wordsFor(room.copy(slug = "there"), "voice"))
+        assertNull(current.wordsFor(room, "typed"))
+        assertNull(current.copy(expired = true).wordsFor(room, "voice"))
+        assertNull(current.copy(live = null).wordsFor(room, "voice"))
+    }
+
+    @Test fun placeOnlyAnAvailableExit() {
+        val legs = listOf(Leg("e","East",68.2), Leg("se","Southeast",149.3),
+            Leg("sw","Southwest",234.8), Leg("nw","Northwest",319.2))
+        assertEquals("nw", exitLeg(legs, "e", Turn.RIGHT)?.legId)
+        assertEquals("sw", exitLeg(legs, "e", Turn.STRAIGHT)?.legId)
+        assertEquals("e", exitLeg(legs, "e", Turn.U_TURN)?.legId)
+        assertNull(exitLeg(legs.take(1), "e", Turn.LEFT))
+    }
+}
