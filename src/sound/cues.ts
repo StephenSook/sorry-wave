@@ -47,6 +47,24 @@ export function enableSound(create = () => new AudioContext()) {
   visibilityChanged();
 }
 
+/**
+ * A Sound choice saved on an earlier visit cannot start audio by itself: browsers allow it
+ * only inside a press. Make the context at the first press or key anywhere on the page.
+ */
+export function enableOnNextPress(create?: () => AudioContext) {
+  const events = ["pointerdown", "keydown"] as const;
+  const stop = () => {
+    for (const name of events) document.removeEventListener(name, start, true);
+  };
+  function start() {
+    stop();
+    enableSound(create);
+  }
+  if (context) return () => {};
+  for (const name of events) document.addEventListener(name, start, true);
+  return stop;
+}
+
 export function disableSound() {
   document.removeEventListener("visibilitychange", visibilityChanged);
   silence();

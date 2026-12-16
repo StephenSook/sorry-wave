@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useSound } from "../prefs/sound";
-import { enableSound } from "../sound/cues";
+import { enableOnNextPress, enableSound } from "../sound/cues";
 import { listenForLandings } from "../sound/signals";
 import { STATE_WORD, TOGGLE, stateWord } from "./toggleStyle";
 
@@ -30,7 +30,13 @@ function SoundIcon({ on }: { on: boolean }) {
 export function SoundToggle() {
   const [on, setOn] = useSound();
   useEffect(() => {
-    if (on) return listenForLandings();
+    if (!on) return;
+    const stopWaiting = enableOnNextPress();
+    const stopListening = listenForLandings();
+    return () => {
+      stopWaiting();
+      stopListening();
+    };
   }, [on]);
   const toggle = () => {
     if (!on) enableSound();

@@ -40,6 +40,21 @@ function land() {
   window.dispatchEvent(new CustomEvent(ARROW_LAND_EVENT));
 }
 
+it("a saved Sound choice waits for the first press anywhere before it makes a context", () => {
+  setSound(true);
+  render(<UnconfiguredApp />);
+  land();
+  expect(FakeAudio.constructed).not.toHaveBeenCalled();
+  fireEvent.pointerDown(document.body);
+  expect(FakeAudio.constructed).toHaveBeenCalledOnce();
+  const audio: FakeAudio = FakeAudio.constructed.mock.calls[0][0];
+  land();
+  expect(audio.starts).toEqual([392]);
+  fireEvent.keyDown(document.body, { key: "a" });
+  expect(FakeAudio.constructed).toHaveBeenCalledOnce();
+  setSound(false);
+});
+
 it("creates one context on the Sound press and follows each land and first lit frame", () => {
   render(<UnconfiguredApp />);
   land();
