@@ -167,7 +167,7 @@ describe("CornerStage", () => {
     expect(screen.queryByText(/Georgia records/)).toBeNull();
     expect(screen.getByTestId("stage")).toContainElement(screen.getByTestId("credits"));
     expect(screen.getByTestId("credits")).toHaveTextContent(
-      "Source: Georgia DOT GeoPI crash data, snapshot 2026-12-16",
+      "Source: Georgia DOT Crash Data Dashboard, downloaded 2026-12-16. Locations are approximate.",
     );
   });
 

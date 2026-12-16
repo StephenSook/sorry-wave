@@ -1,198 +1,282 @@
 #!/usr/bin/env python3
-"""Bake the Georgia (GDOT) crash snapshots from the saved box file. Standard library only.
+"""Bake the Georgia (GDOT) crash snapshots from a GDOT Crash Data Dashboard export.
 
-GDOT rows do NOT enter the git repo until GDOT answers about reuse terms. This script writes:
+Standard library only.
+
+The source is GDOT's public Crash Data Dashboard (https://gdot.aashtowaresafety.net/
+crash-data-dashboard), the portal GDOT's Crash Reporting Unit pointed us to on 2026-12-16 in
+place of the GeoPI map layer. The export is the dashboard's Raw Data tab ("Collisions Dataset")
+downloaded with the county filter set to Cobb and the date filter removed.
+
+The rows stay out of the git repo. This script writes:
 - <private-dir>/<slug>/records.json  (outside the repo; dots only, no vehicles, no arrows)
-- <private-dir>/gdot-flags.json      (every future-dated or unusable row in the box, excluded)
+- <private-dir>/gdot-flags.json      (every row in the export that cannot be used, and why)
 - <manifest-dir>/<slug>/manifest.json (committed: source, query, window, count, sha256)
-- <box stem>.capture.json beside the box (outside the repo; first bake only): the time the box
-  was pulled and the box's sha256, so the time never comes from the file's modified time
+- <export stem>.capture.json beside the export (outside the repo; first bake only): the time the
+  export was downloaded and its sha256, so the time never comes from the file's modified time
 
-The GDOT fields PEDESTRIAN and FIRST_HARMFUL_EVENT are never written to any output.
+Only Date, Time, Latitude, Longitude and Manner of Collision reach the records. Injury, driver,
+agency and every other column stay in the private export.
+
+The export has no crash ID, so each row's key is a hash of all its cells (see row_key). Two
+rows with every cell equal cannot be told apart; a pair like that inside a corner's radius
+stops the bake, because it could be one crash listed twice or two crashes.
 
 Usage:
-  python3 scripts/data/bake_gdot.py                       # both Georgia corners, default paths
-  python3 scripts/data/bake_gdot.py --box F --private-dir P --manifest-dir M --slug S
+  python3 scripts/data/bake_gdot.py --retrieved-at 2026-12-16T16:17:00Z   # first bake
+  python3 scripts/data/bake_gdot.py                                       # later bakes
+  python3 scripts/data/bake_gdot.py --export F --private-dir P --manifest-dir M --slug S
 """
 
 from __future__ import annotations
 
 import argparse
 import collections
+import csv
 import datetime as dt
+import hashlib
+import io
 import math
+import re
 import sys
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import snapshot_lib as lib  # noqa: E402
 
 GA_SLUGS = ["ga-chastain-frey", "ga-frey-skipspann"]
-LAYER = "GeoPI/GEOPI_APP/MapServer/3"
-LAYER_URL = f"https://enterprisegis.dot.ga.gov/hosting/rest/services/{LAYER}"
-def box_query(n_rows: int) -> str:
+DASHBOARD_URL = "https://gdot.aashtowaresafety.net/crash-data-dashboard#/"
+DATASET = "GDOT Crash Data Dashboard, Collisions Dataset (Raw Data tab)"
+LOCAL_TZ = ZoneInfo("America/New_York")
+DATE_COL, TIME_COL = "Date", "Time"
+LAT_COL, LON_COL = "Latitude", "Longitude"
+TYPE_COL = "Manner of Collision (Crash Level)"
+REQUIRED = (DATE_COL, TIME_COL, LAT_COL, LON_COL, TYPE_COL)
+DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
+TIME_RE = re.compile(r"\d{2}:\d{2}:\d{2}")
+
+
+def export_query(n_rows: int) -> str:
     return (
-        f"{LAYER_URL}/query with geometry=-84.60,34.02,-84.56,34.05, "
-        "geometryType=esriGeometryEnvelope, inSR=4326, spatialRel=esriSpatialRelIntersects, "
-        "where=1=1, outFields=ACCIDENT_ID,ACCIDENT_DATE,PEDESTRIAN,COLLISION_TYPE,"
-        "LOCATION_OF_IMPACT,INJURIES,FATALITIES,VEHICLES,X,Y, orderByFields=OBJECTID, "
-        f"paged 2000 rows at a time ({n_rows} rows in the saved box file). "
-        "Then kept locally: WGS84 geodesic distance to the centre at most 40 m, and a crash "
-        "date no later than the retrieval time. Only ACCIDENT_ID, ACCIDENT_DATE, "
-        "COLLISION_TYPE, X and Y reach the records."
+        f"{DASHBOARD_URL} Raw Data tab, filter County (Geolocated for use in Dashboards) = "
+        "Cobb, default date filter removed, Download (the Collisions Dataset as CSV, "
+        f"{n_rows} rows in the saved export). Then kept locally: WGS84 geodesic distance to the "
+        "centre at most 40 m, a time of day present, and a crash time no later than the "
+        "retrieval time. Date and Time are Georgia local time, converted to UTC. Only Date, "
+        "Time, Latitude, Longitude and Manner of Collision (Crash Level) reach the records."
     )
-REQUIRED = ("ACCIDENT_ID", "ACCIDENT_DATE", "COLLISION_TYPE", "X", "Y")
-MAX_MS = 253402300799000  # 9999-12-31T23:59:59Z
 
 
-def validate_box(rows: Any) -> list[dict[str, Any]]:
-    if not isinstance(rows, list) or not rows:
-        lib.fail("box file must be a non-empty JSON list")
-    seen: set[int] = set()
-    for i, row in enumerate(rows):
-        if not isinstance(row, dict):
-            lib.fail(f"box row {i} is not an object")
-        for key in REQUIRED:
-            if key not in row:
-                lib.fail(f"box row {i} lacks {key}")
-        if not isinstance(row["ACCIDENT_ID"], int) or isinstance(row["ACCIDENT_ID"], bool):
-            lib.fail(f"box row {i} has a non-integer ACCIDENT_ID")
-        if not isinstance(row["ACCIDENT_DATE"], int) or isinstance(row["ACCIDENT_DATE"], bool):
-            lib.fail(f"box row {i} has a non-integer ACCIDENT_DATE")
-        # Both X and Y null is a missing position: counted in the manifest, never placed.
-        # Anything else must be a finite longitude and latitude in range.
-        for key, limit in (("X", 180.0), ("Y", 90.0)):
-            value = row[key]
-            if value is None:
-                continue
-            if isinstance(value, bool) or not isinstance(value, (int, float)):
-                lib.fail(f"box row {i} has a non-numeric {key}")
-            if not math.isfinite(value) or abs(value) > limit:
-                lib.fail(f"box row {i} has a {key} that is not finite or out of range")
-        if (row["X"] is None) != (row["Y"] is None):
-            lib.fail(f"box row {i} has only one of X and Y")
-        if row["COLLISION_TYPE"] is not None and not isinstance(row["COLLISION_TYPE"], str):
-            lib.fail(f"box row {i} has a non-text COLLISION_TYPE")
-        if row["ACCIDENT_ID"] in seen:
-            lib.fail(f"box row {i} repeats ACCIDENT_ID {row['ACCIDENT_ID']}")
-        seen.add(row["ACCIDENT_ID"])
-    return rows
+def row_key(cells: list[str]) -> str:
+    """The row's key: "gdd-" and the first 20 hex digits of a SHA-256 over every cell.
 
-
-CAPTURE_NOTE = (
-    "Written by bake_gdot.py from --retrieved-at the first time this box was baked. Later "
-    "bakes, recount.py and verify_private.py read the retrieval time from here, never from "
-    "the box file's modified time, which a copy or a touch can change."
-)
-
-
-def capture_path(box: Path) -> Path:
-    """The box's capture record: <box stem>.capture.json in the box's own folder."""
-    return box.with_name(f"{box.stem}.capture.json")
-
-
-def resolve_retrieved(
-    box: Path, box_bytes: bytes, n_rows: int, given: str | None
-) -> tuple[dt.datetime, bytes | None]:
-    """The time the box was pulled, and a new capture record to write (None to keep the old).
-
-    The time comes from the capture record saved with the box. The first bake of a box has no
-    record, so it needs --retrieved-at and writes one. A box whose bytes differ from the record
-    is a new pull: it needs --retrieved-at too, and its record is replaced.
+    Each cell, in file column order and exactly as written, is hashed as its UTF-8 bytes
+    preceded by their length as a 4-byte big-endian number. A length prefix, never a joining
+    character, so ("ab", "c") and ("a", "bc") give different keys.
     """
-    path = capture_path(box)
-    box_sha = lib.sha256_bytes(box_bytes)
-    stated = lib.parse_iso_utc(given) if given else None
-    if path.is_file():
-        cap = lib.read_json_file(path, "GDOT box capture record")
-        if not isinstance(cap, dict) or not all(
-            isinstance(cap.get(k), str) for k in ("retrieved_at", "box_sha256")
-        ):
-            lib.fail(f"box capture record {path} lacks retrieved_at or box_sha256")
-        saved = lib.parse_iso_utc(cap["retrieved_at"])
-        if cap["box_sha256"] == box_sha:
-            if stated is not None and stated != saved:
-                lib.fail(
-                    f"--retrieved-at {given} disagrees with the retrieval time saved for "
-                    f"this box ({cap['retrieved_at']}, in {path})"
-                )
-            return saved, None
-        if stated is None:
-            lib.fail(
-                f"the box file changed since its retrieval time was saved in {path}; "
-                "give --retrieved-at for the new pull"
-            )
-    elif stated is None:
-        lib.fail(f"no saved retrieval time for this box ({path}); give --retrieved-at")
-    assert stated is not None
-    record = {
-        "retrieved_at": lib.iso_utc(stated),
-        "box_sha256": box_sha,
-        "row_count": n_rows,
-        "note": CAPTURE_NOTE,
-    }
-    return stated, lib.pretty_bytes(record)
+    h = hashlib.sha256()
+    for cell in cells:
+        data = cell.encode("utf-8")
+        h.update(len(data).to_bytes(4, "big"))
+        h.update(data)
+    return "gdd-" + h.hexdigest()[:20]
 
 
-def flag_reason(row: dict[str, Any], retrieved_ms: int) -> str | None:
-    ms = row["ACCIDENT_DATE"]
-    if ms > MAX_MS or ms < 0:
-        return "date outside the calendar range"
-    if ms > retrieved_ms:
-        return "dated after the snapshot was retrieved"
-    if row["X"] is None or row["Y"] is None:
-        return "no coordinates"
+def local_when(date_text: str, time_text: str) -> dt.datetime | None:
+    """A row's Georgia local date and time as a UTC moment.
+
+    None when the time of day is blank or not HH:MM:SS. A date that is not YYYY-MM-DD is
+    refused: every row in the export has one, so a bad date means a bad file.
+    """
+    if not DATE_RE.fullmatch(date_text):
+        lib.fail("an export row has a Date that is not YYYY-MM-DD")
+    if not TIME_RE.fullmatch(time_text.strip()):
+        return None
+    try:
+        local = dt.datetime.strptime(f"{date_text} {time_text.strip()}", "%Y-%m-%d %H:%M:%S")
+    except ValueError:
+        return None
+    return local.replace(tzinfo=LOCAL_TZ).astimezone(dt.timezone.utc)
+
+
+def read_export(raw: bytes) -> tuple[list[str], list[list[str]]]:
+    """The export's header (each name stripped) and its rows. Refuses anything malformed."""
+    head = raw.lstrip()[:1]
+    if not head:
+        lib.fail("the export is empty")
+    if head == b"<":
+        lib.fail("the export is HTML, not CSV")
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        lib.fail("the export is not UTF-8")
+    reader = csv.reader(io.StringIO(text, newline=""))
+    try:
+        header = [name.strip() for name in next(reader)]
+    except StopIteration:
+        lib.fail("the export has no header row")
+    if len(set(header)) != len(header):
+        lib.fail("the export repeats a column name")
+    for name in REQUIRED:
+        if name not in header:
+            lib.fail(f"the export lacks the column {name!r}")
+    rows = []
+    for i, cells in enumerate(reader):
+        if len(cells) != len(header):
+            lib.fail(f"export row {i} has {len(cells)} cells, not {len(header)}")
+        rows.append(cells)
+    if not rows:
+        lib.fail("the export has no rows")
+    return header, rows
+
+
+def position(cells: list[str], at: dict[str, int], i: int) -> tuple[float, float] | None:
+    """(lat, lon), or None when both are blank. Anything else malformed is refused.
+
+    The message names the row number and field, never the value, so a Georgia position never
+    reaches the terminal.
+    """
+    lat_text, lon_text = cells[at[LAT_COL]].strip(), cells[at[LON_COL]].strip()
+    if not lat_text and not lon_text:
+        return None
+    out = []
+    for name, text, limit in ((LAT_COL, lat_text, 90.0), (LON_COL, lon_text, 180.0)):
+        try:
+            value = float(text)
+        except ValueError:
+            lib.fail(f"export row {i}: {name} is not a number")
+        if not math.isfinite(value) or abs(value) > limit:
+            lib.fail(f"export row {i}: {name} is not finite or out of range")
+        out.append(value)
+    return out[0], out[1]
+
+
+def flag_reason(cells: list[str], at: dict[str, int], retrieved: dt.datetime) -> str | None:
+    when = local_when(cells[at[DATE_COL]], cells[at[TIME_COL]])
+    if when is None:
+        return "no time of day"
+    if when > retrieved:
+        return "dated after the export was retrieved"
     return None
 
 
-def raw_date_text(ms: int) -> str:
-    if 0 <= ms <= MAX_MS:
-        return lib.iso_utc(dt.datetime.fromtimestamp(ms / 1000, dt.timezone.utc))
-    return f"epoch ms {ms}"
+def file_flags(
+    header: list[str], rows: list[list[str]], retrieved: dt.datetime
+) -> list[dict[str, str]]:
+    """Every row in the export that cannot be used, by key and reason. Private: never committed."""
+    at = {name: i for i, name in enumerate(header)}
+    counts = collections.Counter(row_key(cells) for cells in rows)
+    flags = []
+    copied: set[str] = set()
+    for cells in rows:
+        key = row_key(cells)
+        if counts[key] > 1:
+            if key not in copied:
+                copied.add(key)
+                flags.append({"sourceKey": key, "reason": "exact copy of another row"})
+            continue
+        reason = flag_reason(cells, at, retrieved)
+        if reason is not None:
+            flags.append({"sourceKey": key, "reason": reason})
+    flags.sort(key=lambda f: (f["reason"], f["sourceKey"]))
+    return flags
 
 
 def bake_corner(
-    slug: str, rows: list[dict[str, Any]], retrieved: dt.datetime
-) -> tuple[list[dict[str, Any]], int, dict[str, Any]]:
+    slug: str, header: list[str], rows: list[list[str]], retrieved: dt.datetime
+) -> tuple[list[dict[str, Any]], int]:
+    """The corner's records within 40 m, and how many rows within 40 m were flagged."""
     lat0, lon0 = lib.CORNERS[slug]["fixed_center"]
-    retrieved_ms = int(retrieved.timestamp() * 1000)
+    at = {name: i for i, name in enumerate(header)}
     records: list[dict[str, Any]] = []
+    inside: set[str] = set()
     flagged = 0
-    sens: dict[int, int] = {40: 0, 60: 0}
-    for row in rows:
-        reason = flag_reason(row, retrieved_ms)
-        if row["X"] is None or row["Y"] is None:
+    for i, cells in enumerate(rows):
+        where = position(cells, at, i)
+        if where is None:
             continue
-        dist = lib.geodesic_m(lat0, lon0, row["Y"], row["X"])
-        if dist > 60.0:
+        if lib.geodesic_m(lat0, lon0, where[0], where[1]) > lib.RADIUS_M:
             continue
-        if reason is not None:
-            if dist <= lib.RADIUS_M:
-                flagged += 1
+        key = row_key(cells)
+        if key in inside:
+            lib.fail(
+                f"{slug}: two rows inside the radius have every cell equal; they cannot be "
+                "counted as one crash or as two without a crash ID"
+            )
+        inside.add(key)
+        if flag_reason(cells, at, retrieved) is not None:
+            flagged += 1
             continue
-        for r in sens:
-            if dist <= r:
-                sens[r] += 1
-        if dist > lib.RADIUS_M:
-            continue
-        x, y = lib.local_xy(lat0, lon0, row["Y"], row["X"])
-        when = dt.datetime.fromtimestamp(row["ACCIDENT_DATE"] / 1000, dt.timezone.utc)
+        when = local_when(cells[at[DATE_COL]], cells[at[TIME_COL]])
+        assert when is not None
+        x, y = lib.local_xy(lat0, lon0, where[0], where[1])
+        kind = cells[at[TYPE_COL]].strip()
         records.append(
             {
-                "sourceKey": str(row["ACCIDENT_ID"]),
+                "sourceKey": key,
                 "date": lib.iso_utc(when),
                 "x": round(x, 2),
                 "y": round(y, 2),
-                "collisionType": row["COLLISION_TYPE"],
+                "collisionType": kind or None,
                 "vehicles": [],
                 "pedBike": None,
             }
         )
     records.sort(key=lambda r: (r["date"], r["sourceKey"]))
-    stats = {"sensitivity": sens}
-    return records, flagged, stats
+    return records, flagged
+
+
+CAPTURE_NOTE = (
+    "Written by bake_gdot.py from --retrieved-at the first time this export was baked. Later "
+    "bakes, recount.py and verify_private.py read the retrieval time from here, never from the "
+    "export file's modified time, which a copy or a touch can change."
+)
+
+
+def capture_path(export: Path) -> Path:
+    """The export's capture record: <export stem>.capture.json in the export's own folder."""
+    return export.with_name(f"{export.stem}.capture.json")
+
+
+def resolve_retrieved(
+    export: Path, raw: bytes, n_rows: int, given: str | None
+) -> tuple[dt.datetime, bytes | None]:
+    """The time the export was downloaded, and a new capture record to write (None to keep)."""
+    path = capture_path(export)
+    sha = lib.sha256_bytes(raw)
+    stated = lib.parse_iso_utc(given) if given else None
+    if path.is_file():
+        cap = lib.read_json_file(path, "GDOT export capture record")
+        if not isinstance(cap, dict) or not all(
+            isinstance(cap.get(k), str) for k in ("retrieved_at", "file_sha256")
+        ):
+            lib.fail(f"export capture record {path} lacks retrieved_at or file_sha256")
+        saved = lib.parse_iso_utc(cap["retrieved_at"])
+        if cap["file_sha256"] == sha:
+            if stated is not None and stated != saved:
+                lib.fail(
+                    f"--retrieved-at {given} disagrees with the retrieval time saved for this "
+                    f"export ({cap['retrieved_at']}, in {path})"
+                )
+            return saved, None
+        if stated is None:
+            lib.fail(
+                f"the export changed since its retrieval time was saved in {path}; give "
+                "--retrieved-at for the new download"
+            )
+    elif stated is None:
+        lib.fail(f"no saved retrieval time for this export ({path}); give --retrieved-at")
+    assert stated is not None
+    record = {
+        "retrieved_at": lib.iso_utc(stated),
+        "file_sha256": sha,
+        "row_count": n_rows,
+        "note": CAPTURE_NOTE,
+    }
+    return stated, lib.pretty_bytes(record)
 
 
 def manifest_for(
@@ -201,15 +285,15 @@ def manifest_for(
     flagged: int,
     retrieved: dt.datetime,
     sha: str,
-    n_box: int,
+    n_rows: int,
     missing: int,
 ) -> dict[str, Any]:
     if not records:
         lib.fail(f"{slug}: no records within 40 m; refusing to write an empty snapshot")
     return {
-        "source": "Georgia Department of Transportation (GDOT), GeoPI crashes layer 3",
-        "dataset_ids": [LAYER],
-        "query": box_query(n_box),
+        "source": "Georgia Department of Transportation (GDOT), Crash Data Dashboard",
+        "dataset_ids": [DATASET],
+        "query": export_query(n_rows),
         "center_name": lib.CORNERS[slug]["center_name"],
         "radius_m": int(lib.RADIUS_M),
         "window_start": records[0]["date"][:10],
@@ -225,15 +309,15 @@ def manifest_for(
 
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--box", type=Path, default=lib.DEFAULT_GDOT_BOX)
+    ap.add_argument("--export", type=Path, default=lib.DEFAULT_GDOT_EXPORT)
     ap.add_argument("--slug", action="append", default=[])
     ap.add_argument("--private-dir", type=Path, default=lib.PRIVATE_BAKED_DIR)
     ap.add_argument("--manifest-dir", type=Path, default=lib.SNAPSHOTS_DIR)
     ap.add_argument(
         "--retrieved-at",
         help=(
-            "ISO UTC time the box was pulled. Needed on the first bake of a box; it is then "
-            "saved in <box stem>.capture.json and read from there"
+            "ISO UTC time the export was downloaded. Needed on the first bake of an export; it "
+            "is then saved in <export stem>.capture.json and read from there"
         ),
     )
     args = ap.parse_args(argv)
@@ -242,39 +326,29 @@ def main(argv: list[str]) -> int:
     for slug in slugs:
         if slug not in GA_SLUGS:
             lib.fail(f"{slug!r} is not a Georgia slug")
-    if not args.box.is_file():
-        lib.fail(f"box file not found: {args.box}")
-    if args.private_dir.resolve().is_relative_to(lib.REPO_ROOT.resolve()):
+    if not args.export.is_file():
+        lib.fail(f"export file not found: {args.export}")
+    repo = lib.REPO_ROOT.resolve()
+    if args.private_dir.resolve().is_relative_to(repo):
         lib.fail("refusing to write Georgia records inside the git repo")
-    if capture_path(args.box).resolve().is_relative_to(lib.REPO_ROOT.resolve()):
-        lib.fail("refusing to keep a Georgia box or its capture record inside the git repo")
-    box_bytes = args.box.read_bytes()
-    rows = validate_box(lib.parse_json_body(box_bytes, "GDOT box file"))
-    retrieved, capture = resolve_retrieved(args.box, box_bytes, len(rows), args.retrieved_at)
+    if capture_path(args.export).resolve().is_relative_to(repo):
+        lib.fail("refusing to keep a Georgia export or its capture record inside the git repo")
+    raw = args.export.read_bytes()
+    header, rows = read_export(raw)
+    retrieved, capture = resolve_retrieved(args.export, raw, len(rows), args.retrieved_at)
 
-    retrieved_ms = int(retrieved.timestamp() * 1000)
-    flags = []
-    for row in rows:
-        reason = flag_reason(row, retrieved_ms)
-        if reason is not None:
-            flags.append(
-                {
-                    "sourceKey": str(row["ACCIDENT_ID"]),
-                    "rawDate": raw_date_text(row["ACCIDENT_DATE"]),
-                    "reason": reason,
-                }
-            )
-    flags.sort(key=lambda f: f["sourceKey"])
-    missing = sum(1 for row in rows if row["X"] is None and row["Y"] is None)
+    at = {name: i for i, name in enumerate(header)}
+    missing = sum(1 for i, cells in enumerate(rows) if position(cells, at, i) is None)
+    flags = file_flags(header, rows, retrieved)
     print(
-        f"box rows {len(rows)}, retrieved {lib.iso_utc(retrieved)}, flagged box-wide "
+        f"export rows {len(rows)}, retrieved {lib.iso_utc(retrieved)}, flagged file-wide "
         f"{len(flags)}, rows with no coordinates {missing}"
     )
 
     outputs: list[tuple[Path, bytes]] = []
     manifests: list[tuple[Path, bytes]] = []
     for slug in slugs:
-        records, flagged, stats = bake_corner(slug, rows, retrieved)
+        records, flagged = bake_corner(slug, header, rows, retrieved)
         payload = lib.records_bytes(records)
         sha = lib.sha256_bytes(payload)
         manifest = manifest_for(slug, records, flagged, retrieved, sha, len(rows), missing)
@@ -284,13 +358,12 @@ def main(argv: list[str]) -> int:
             f"({manifest['window_start']} to {manifest['window_end']}), flagged {flagged}, "
             f"sha256 {sha}"
         )
-        print(f"  sensitivity (not shipped): 60 m count {stats['sensitivity'][60]}")
         print(f"  collision types: {dict(types.most_common())}")
         outputs.append((args.private_dir / slug / "records.json", payload))
         manifests.append((args.manifest_dir / slug / "manifest.json", lib.pretty_bytes(manifest)))
     outputs.append((args.private_dir / "gdot-flags.json", lib.pretty_bytes(flags)))
     if capture is not None:
-        outputs.append((capture_path(args.box), capture))
+        outputs.append((capture_path(args.export), capture))
     lib.write_all_atomic(outputs + manifests)
     for path, _ in outputs + manifests:
         print(f"wrote {path}")

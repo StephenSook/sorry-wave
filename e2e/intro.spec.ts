@@ -378,7 +378,8 @@ test.describe("Georgia", () => {
   test.describe.configure({ mode: "serial" });
   test.afterAll(() => setGeorgiaRowsPublic(false));
 
-  const GA_CREDIT = /^Source: Georgia DOT GeoPI crash data, snapshot \d{4}-\d{2}-\d{2}$/;
+  const GA_CREDIT =
+    /^Source: Georgia DOT Crash Data Dashboard, downloaded \d{4}-\d{2}-\d{2}\. Locations are approximate\.$/;
 
   test("rows hidden: no dots, and one plain count line", async ({ page }) => {
     setGeorgiaRowsPublic(false);

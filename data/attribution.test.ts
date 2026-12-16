@@ -12,10 +12,10 @@ describe("gdotCredit", () => {
   it("is the exact Georgia credit, dated by the UTC day of retrieved_at", () => {
     // 01:12:30 UTC on 16 December is still 15 December in Georgia; the credit uses UTC.
     expect(gdotCredit("2026-12-16T01:12:30Z")).toBe(
-      "Source: Georgia DOT GeoPI crash data, snapshot 2026-12-16",
+      "Source: Georgia DOT Crash Data Dashboard, downloaded 2026-12-16. Locations are approximate.",
     );
     expect(gdotCredit("2027-03-01T23:59:59Z")).toBe(
-      "Source: Georgia DOT GeoPI crash data, snapshot 2027-03-01",
+      "Source: Georgia DOT Crash Data Dashboard, downloaded 2027-03-01. Locations are approximate.",
     );
   });
 
@@ -24,7 +24,7 @@ describe("gdotCredit", () => {
       const file = join(ROOT, "data", "snapshots", slug, "manifest.json");
       const manifest = JSON.parse(readFileSync(file, "utf8")) as { retrieved_at: string };
       expect(gdotCredit(manifest.retrieved_at)).toBe(
-        "Source: Georgia DOT GeoPI crash data, snapshot 2026-12-16",
+        "Source: Georgia DOT Crash Data Dashboard, downloaded 2026-12-16. Locations are approximate.",
       );
     }
   });
@@ -33,7 +33,8 @@ describe("gdotCredit", () => {
     const file = join(ROOT, "data", "snapshots", "ga-chastain-frey", "manifest.json");
     const manifest = JSON.parse(readFileSync(file, "utf8")) as { retrieved_at: string };
     const readme = readFileSync(join(ROOT, "data", "README.md"), "utf8");
-    const quoted = readme.match(/`(Source: Georgia DOT GeoPI crash data, snapshot [^`]*)`/g) ?? [];
+    const quoted =
+      readme.match(/`(Source: Georgia DOT Crash Data Dashboard, downloaded [^`]*)`/g) ?? [];
     expect(quoted).toEqual([`\`${gdotCredit(manifest.retrieved_at)}\``]);
   });
 

@@ -244,7 +244,8 @@ function cornerArgs(slug: Slug, snapshotSha256: string = SHA[slug], rows: Row[] 
 }
 
 /** The Georgia credit for the committed snapshots: the UTC date of their retrieved_at. */
-const GA_CREDIT = "Source: Georgia DOT GeoPI crash data, snapshot 2026-12-16";
+const GA_CREDIT =
+  "Source: Georgia DOT Crash Data Dashboard, downloaded 2026-12-16. Locations are approximate.";
 
 const newTest = () => convexTest(schema, modules);
 type T = ReturnType<typeof newTest>;
@@ -413,7 +414,7 @@ describe("seed.upsertCorner", () => {
       sourceKeys: GA_SYNTHETIC_ROWS.map((r) => r.sourceKey),
     });
     expect((await cornerRow(t, "ga-chastain-frey"))?.attribution).toEqual([
-      "Source: Georgia DOT GeoPI crash data, snapshot 2027-01-05",
+      "Source: Georgia DOT Crash Data Dashboard, downloaded 2027-01-05. Locations are approximate.",
       OSM_CREDIT,
     ]);
   });

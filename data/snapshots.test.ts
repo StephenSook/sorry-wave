@@ -208,19 +208,30 @@ function bakeSynth(city: keyof typeof synthCity, crashes: Row[], vehicles: Row[]
   return { ...pull, res, slug: synthCity[city].slug };
 }
 
-// Synthetic GDOT box rows at the Chastain x Frey centre. Made up, not real crashes.
-const gaRow = (id: number, x: unknown, y: unknown, when = "2025-03-01T12:00:00Z") =>
-  `{"ACCIDENT_ID":${id},"ACCIDENT_DATE":${Date.parse(when)},` +
-  `"COLLISION_TYPE":"01-Angle","X":${x},"Y":${y}}`;
+// Synthetic GDOT Crash Data Dashboard export rows at the Chastain x Frey centre. Made up, not
+// real crashes. `when` is Georgia local time, as the export writes it; "null" leaves a cell blank.
+const GA_HEADER = [
+  "# Serious Injuries",
+  "Date",
+  "Time",
+  "Manner of Collision (Crash Level) ",
+  "Latitude",
+  "Longitude",
+];
+const csvCell = (v: unknown) => `"${(v === "null" ? "" : String(v)).replace(/"/g, '""')}"`;
+const gaRow = (id: number, lon: unknown, lat: unknown, when = "2025-03-01 07:00:00") => {
+  const [date, time] = when.split(" ");
+  return [id, date, time, "Angle Crash", lat, lon].map(csvCell).join(",");
+};
 
 function gaBox(rows: string[]) {
   const dir = tmp();
-  const box = join(dir, "box.json");
-  writeFileSync(box, `[${rows.join(",")}]`);
+  const csv = join(dir, "export.csv");
+  writeFileSync(csv, [GA_HEADER.map(csvCell).join(","), ...rows].join("\n") + "\n");
   return {
     dir,
-    box,
-    capture: join(dir, "box.capture.json"),
+    csv,
+    capture: join(dir, "export.capture.json"),
     priv: join(dir, "private"),
     man: join(dir, "manifests"),
   };
@@ -228,8 +239,8 @@ function gaBox(rows: string[]) {
 
 const runGdot = (b: ReturnType<typeof gaBox>, extra: string[] = []) =>
   run("bake_gdot.py", [
-    "--box",
-    b.box,
+    "--export",
+    b.csv,
     "--slug",
     "ga-chastain-frey",
     "--private-dir",
@@ -259,16 +270,18 @@ describe("Georgia manifests (records stay outside the repo)", () => {
     expect(manifest(slug).records_in_repo).toBe(false);
   });
 
-  it("Chastain x Frey: 113 records, 2023-12-18 to 2026-11-17", () => {
+  // Known answers from a separate count of the same GDOT export (pyproj geodesic, its own
+  // CSV read and time conversion), stated as UTC days like the records.
+  it("Chastain x Frey: 226 records, 2021-01-13 to 2025-12-20", () => {
     const m = manifest("ga-chastain-frey");
-    expect(m.row_count).toBe(113);
-    expect([m.window_start, m.window_end]).toEqual(["2023-12-18", "2026-11-17"]);
+    expect(m.row_count).toBe(226);
+    expect([m.window_start, m.window_end]).toEqual(["2021-01-13", "2025-12-20"]);
   });
 
-  it("Frey x Skip Spann: 45 records, 2024-01-10 to 2026-11-08", () => {
+  it("Frey x Skip Spann: 98 records, 2021-02-04 to 2025-12-18", () => {
     const m = manifest("ga-frey-skipspann");
-    expect(m.row_count).toBe(45);
-    expect([m.window_start, m.window_end]).toEqual(["2024-01-10", "2026-11-08"]);
+    expect(m.row_count).toBe(98);
+    expect([m.window_start, m.window_end]).toEqual(["2021-02-04", "2025-12-18"]);
   });
 
   it.each(GA)("%s manifest has every field, radius 40, and no flagged rows", (slug) => {
@@ -487,15 +500,15 @@ describe("the bake scripts refuse bad input and write nothing", () => {
     expect(existsSync(out)).toBe(false);
   });
 
-  it("bake_gdot refuses a malformed box file and writes no records or manifest", () => {
+  it("bake_gdot refuses an export without the columns it needs and writes nothing", () => {
     const dir = tmp();
-    const box = join(dir, "box.json");
-    writeFileSync(box, JSON.stringify([{ ACCIDENT_ID: 1, X: -84.58 }]));
+    const csv = join(dir, "export.csv");
+    writeFileSync(csv, '"Date","Latitude"\n"2025-03-01","34.03299"\n');
     const priv = join(dir, "private");
     const man = join(dir, "manifests");
     const res = run("bake_gdot.py", [
-      "--box",
-      box,
+      "--export",
+      csv,
       "--private-dir",
       priv,
       "--manifest-dir",
@@ -509,59 +522,37 @@ describe("the bake scripts refuse bad input and write nothing", () => {
     expect(existsSync(man)).toBe(false);
   });
 
-  it("bake_gdot flags a year-3202 row and a future row and keeps them out of records", () => {
-    // Synthetic fixture rows at the Chastain x Frey centre, not real crashes.
-    const dir = tmp();
-    const box = join(dir, "box.json");
-    const at = (iso: string) => Date.parse(iso);
-    const row = (id: number, ms: number) => ({
-      ACCIDENT_ID: id,
-      ACCIDENT_DATE: ms,
-      PEDESTRIAN: "N",
-      COLLISION_TYPE: "01-Angle",
-      LOCATION_OF_IMPACT: null,
-      INJURIES: 0,
-      FATALITIES: 0,
-      VEHICLES: 2,
-      X: -84.57977,
-      Y: 34.03299,
-    });
-    writeFileSync(
-      box,
-      JSON.stringify([
-        row(1, at("2025-03-01T12:00:00Z")),
-        row(2, at("3202-01-05T12:00:00Z")),
-        row(3, at("2027-06-01T12:00:00Z")),
-      ]),
-    );
-    const priv = join(dir, "private");
-    const man = join(dir, "manifests");
-    const res = run("bake_gdot.py", [
-      "--box",
-      box,
-      "--slug",
-      "ga-chastain-frey",
-      "--private-dir",
-      priv,
-      "--manifest-dir",
-      man,
-      "--retrieved-at",
-      "2026-12-16T00:00:00Z",
+  it("bake_gdot flags a year-3202 row, a future row and a row with no time, and keeps them out", () => {
+    // Synthetic export rows at the Chastain x Frey centre, not real crashes.
+    const b = gaBox([
+      gaRow(1, -84.57977, 34.03299, "2025-03-01 07:00:00"),
+      gaRow(2, -84.57977, 34.03299, "3202-01-05 07:00:00"),
+      gaRow(3, -84.57977, 34.03299, "2027-06-01 08:00:00"),
+      gaRow(4, -84.57977, 34.03299, "2025-04-01 "),
     ]);
+    const res = runGdot(b, ["--retrieved-at", "2026-12-16T00:00:00Z"]);
     expect(res.stderr).toBe("");
     expect(res.status).toBe(0);
-    const records = readJson<CrashRecord[]>(join(priv, "ga-chastain-frey", "records.json"));
-    expect(records.map((r) => r.sourceKey)).toEqual(["1"]);
+    const records = readJson<CrashRecord[]>(join(b.priv, "ga-chastain-frey", "records.json"));
+    expect(records).toHaveLength(1);
+    expect(records[0].date).toBe("2025-03-01T12:00:00Z");
+    expect(records[0].collisionType).toBe("Angle Crash");
     expect(records[0].vehicles).toEqual([]);
     expect(Object.keys(records[0]).sort()).toEqual(RECORD_KEYS);
-    const flags = readJson<{ sourceKey: string; rawDate: string }[]>(join(priv, "gdot-flags.json"));
-    expect(flags.map((f) => f.sourceKey)).toEqual(["2", "3"]);
-    expect(flags[0].rawDate.startsWith("3202-")).toBe(true);
-    const m = readJson<Manifest>(join(man, "ga-chastain-frey", "manifest.json"));
+    const flags = readJson<{ sourceKey: string; reason: string }[]>(
+      join(b.priv, "gdot-flags.json"),
+    );
+    expect(flags.map((f) => f.reason).sort()).toEqual([
+      "dated after the export was retrieved",
+      "dated after the export was retrieved",
+      "no time of day",
+    ]);
+    expect(flags.every((f) => /^gdd-[0-9a-f]{20}$/.test(f.sourceKey))).toBe(true);
+    const m = readJson<Manifest>(join(b.man, "ga-chastain-frey", "manifest.json"));
     expect(m.row_count).toBe(1);
-    expect(m.flagged_count).toBe(2);
-    expect(readFileSync(join(priv, "ga-chastain-frey", "records.json"), "utf8")).not.toMatch(
-      /PEDESTRIAN/,
+    expect(m.flagged_count).toBe(3);
+    expect(readFileSync(join(b.priv, "ga-chastain-frey", "records.json"), "utf8")).not.toMatch(
+      /Serious Injuries/,
     );
   });
 });
@@ -702,11 +693,11 @@ describe("coordinates: malformed stops the bake, missing is counted (synthetic r
   };
 
   it.each([
-    ["X out of range", "500", "34.03299"],
-    ["Y not finite", "-84.57977", "NaN"],
-    ["only X missing", "null", "34.03299"],
-    ["X a boolean", "true", "34.03299"],
-  ])("bake_gdot refuses a box row with %s", (_name, x, y) => {
+    ["longitude out of range", "500", "34.03299"],
+    ["latitude not finite", "-84.57977", "NaN"],
+    ["only longitude missing", "null", "34.03299"],
+    ["longitude not a number", "true", "34.03299"],
+  ])("bake_gdot refuses an export row with %s", (_name, x, y) => {
     const { res, priv, man } = bakeGa([gaRow(1, -84.57977, 34.03299), gaRow(2, x, y)]);
     expect(res.status).not.toBe(0);
     expect(res.stderr).toMatch(/REFUSED/);
@@ -714,7 +705,7 @@ describe("coordinates: malformed stops the bake, missing is counted (synthetic r
     expect(existsSync(man)).toBe(false);
   });
 
-  it("bake_gdot counts a box row with no coordinates in the manifest", () => {
+  it("bake_gdot counts an export row with no coordinates in the manifest", () => {
     const { res, man } = bakeGa([gaRow(1, -84.57977, 34.03299), gaRow(2, "null", "null")]);
     expect(res.stderr).toBe("");
     expect(res.status).toBe(0);
@@ -723,34 +714,34 @@ describe("coordinates: malformed stops the bake, missing is counted (synthetic r
   });
 });
 
-describe("Georgia retrieval time is saved with the box, not read from its file clock", () => {
-  // Synthetic box: one crash before the pull (Dec 1) and one after it (Dec 2). The box file's
-  // modified time is then moved to Dec 3, as a copy or a touch would do.
+describe("Georgia retrieval time is saved with the export, not read from its file clock", () => {
+  // Synthetic export: one crash before the download (Dec 1) and one after it (Dec 2). The
+  // file's modified time is then moved to Dec 3, as a copy or a touch would do.
   const PULLED = "2026-12-01T00:00:00Z";
   const twoRows = () =>
     gaBox([
-      gaRow(1, -84.57977, 34.03299, "2025-03-01T12:00:00Z"),
-      gaRow(2, -84.57977, 34.03299, "2026-12-02T12:00:00Z"),
+      gaRow(1, -84.57977, 34.03299, "2025-03-01 07:00:00"),
+      gaRow(2, -84.57977, 34.03299, "2026-12-02 07:00:00"),
     ]);
   const touch = (path: string) => {
     const later = new Date("2026-12-03T00:00:00Z");
     utimesSync(path, later, later);
   };
 
-  it("the first bake saves the retrieval time beside the box", () => {
+  it("the first bake saves the retrieval time beside the export", () => {
     const b = twoRows();
     const res = runGdot(b, ["--retrieved-at", PULLED]);
     expect(res.stderr).toBe("");
     expect(res.status).toBe(0);
-    const capture = readJson<{ retrieved_at: string; box_sha256: string }>(b.capture);
+    const capture = readJson<{ retrieved_at: string; file_sha256: string }>(b.capture);
     expect(capture.retrieved_at).toBe(PULLED);
-    expect(capture.box_sha256).toBe(sha256(b.box));
+    expect(capture.file_sha256).toBe(sha256(b.csv));
   });
 
   it("a rebake after the file clock moved keeps the original time and count", () => {
     const b = twoRows();
     expect(runGdot(b, ["--retrieved-at", PULLED]).status).toBe(0);
-    touch(b.box);
+    touch(b.csv);
     const res = runGdot(b);
     expect(res.stderr).toBe("");
     expect(res.status).toBe(0);
@@ -761,12 +752,12 @@ describe("Georgia retrieval time is saved with the box, not read from its file c
   it("recount uses the saved time, so it still agrees after the file clock moved", () => {
     const b = twoRows();
     expect(runGdot(b, ["--retrieved-at", PULLED]).status).toBe(0);
-    touch(b.box);
+    touch(b.csv);
     const rc = run("recount.py", [
       "--slug",
       "ga-chastain-frey",
-      "--box",
-      b.box,
+      "--export",
+      b.csv,
       "--private-dir",
       b.priv,
       "--snapshots-dir",
@@ -793,10 +784,13 @@ describe("Georgia retrieval time is saved with the box, not read from its file c
     expect(existsSync(b.priv)).toBe(false);
   });
 
-  it("bake_gdot refuses a box that changed since its time was saved", () => {
+  it("bake_gdot refuses an export that changed since its time was saved", () => {
     const b = twoRows();
     expect(runGdot(b, ["--retrieved-at", PULLED]).status).toBe(0);
-    writeFileSync(b.box, `[${gaRow(1, -84.57977, 34.03299)}]`);
+    writeFileSync(
+      b.csv,
+      [GA_HEADER.map(csvCell).join(","), gaRow(1, -84.57977, 34.03299)].join("\n"),
+    );
     const res = runGdot(b);
     expect(res.status).not.toBe(0);
     expect(res.stderr).toMatch(/REFUSED.*changed/);
