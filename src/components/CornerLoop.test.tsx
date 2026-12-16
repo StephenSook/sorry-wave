@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import chicagoFile from "../../data/corners/chi-halsted-roosevelt.json";
 import { CORNER_LEXICONS } from "../../convex/parse/corners";
 import { parseFinal } from "../../convex/parse/grammar";
+import * as cornerFiles from "../corner/cornerFiles";
 import { SorryKernel } from "../kernel/api";
 import { PUSH_EVERY_MS } from "../room/pusher";
 import * as replay from "../speech/replay";
@@ -821,6 +822,90 @@ describe("CornerLoop: the second screen", () => {
     expect(handlers["rooms:pushPartial"]).toHaveBeenCalledTimes(pushes);
     expect(handlers["accounts:add"]).not.toHaveBeenCalled();
   });
+});
+
+describe("CornerPage: movement links", () => {
+  const path = "/c/chi-halsted-roosevelt";
+
+  it("reopens the tapped pile and count without saving or landing a second account", async () => {
+    const view = render(<ConnectedApp />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    const entry = history.state;
+    const length = history.length;
+    fireEvent.click(screen.getByRole("button", { name: "Tap it" }));
+    fireEvent.click(screen.getByRole("button", { name: "From the west on Roosevelt Rd" }));
+    fireEvent.click(screen.getByRole("button", { name: "Left" }));
+    expect(location.search).not.toContain("move");
+    await save(false);
+    await waitFor(() =>
+      expect(screen.getByTestId("record-layer")).toHaveAttribute("data-lit", "2"),
+    );
+    const count = screen.getByText("Same way as 2 on file").textContent!;
+    expect(location.search).toBe("?move=roosevelt-w%3ALEFT&nointro");
+    expect(history.state).toEqual(entry);
+    expect(history.length).toBe(length);
+    view.unmount();
+
+    render(<ConnectedApp />);
+    expect(await screen.findByText(count)).toBeVisible();
+    await waitFor(() =>
+      expect(screen.getByTestId("record-layer")).toHaveAttribute("data-lit", "2"),
+    );
+    expect(handlers["accounts:add"]).toHaveBeenCalledTimes(1);
+    expect(lands).toHaveLength(1);
+    expect(screen.getByTestId("loop")).not.toHaveAttribute("data-account");
+    fireEvent.click(screen.getByRole("button", { name: "Tap it" }));
+    expect(location.search).toBe("?nointro");
+    expect(screen.getByTestId("record-layer")).not.toHaveAttribute("data-lit");
+  });
+
+  it("keeps the selected pile when the roads arrive after the records", async () => {
+    const roads = await cornerFiles.loadCornerGeometry("chi-halsted-roosevelt");
+    let finish!: () => void;
+    vi.spyOn(cornerFiles, "loadCornerGeometry").mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = () => resolve(roads);
+      }),
+    );
+    history.replaceState(null, "", path + "?nointro&move=halsted-n:STRAIGHT");
+    render(<ConnectedApp />);
+    await waitFor(() =>
+      expect(screen.getByTestId("record-layer")).toHaveAttribute("data-lit", "1"),
+    );
+    await act(async () => finish());
+    expect(screen.getByTestId("record-layer")).toHaveAttribute("data-lit", "1");
+    expect(screen.getByText("Same way as 1 on file")).toBeVisible();
+  });
+
+  it("waits for this corner's records and keeps the movement when leaving judge mode", async () => {
+    const pile = queries["corners:pile"];
+    queries["corners:pile"] = undefined;
+    history.replaceState(null, "", path + "?judge&move=roosevelt-w:LEFT");
+    const view = render(<ConnectedApp />);
+    await screen.findByText(/^Judge room\./);
+    expect(screen.queryByText(/Same way as/)).toBeNull();
+    queries["corners:pile"] = pile;
+    view.rerender(<ConnectedApp />);
+    expect(await screen.findByText("Same way as 2 on file")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Leave judge room" }));
+    expect(location.search).toBe("?move=roosevelt-w%3ALEFT");
+    expect(screen.queryByText(/^Judge room\./)).toBeNull();
+    expect(await screen.findByText("Same way as 2 on file")).toBeVisible();
+    expect(handlers["rooms:open"]).not.toHaveBeenCalled();
+  });
+
+  it.each(["<script>", "atlantic-se:LEFT", "halsted-n:constructor"])(
+    "ignores %s without showing the input or lighting any records",
+    async (move) => {
+      history.replaceState(null, "", path + "?move=" + move);
+      render(<ConnectedApp />);
+      await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+      expect(document.body.textContent).not.toContain(move);
+      expect(screen.queryByText(/Same way as/)).toBeNull();
+      expect(screen.getByTestId("record-layer")).not.toHaveAttribute("data-lit");
+      expect(handlers["rooms:open"]).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe("CornerPage: the room kind", () => {

@@ -6,6 +6,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
 import { cornerLexicon } from "../../convex/parse/corners";
@@ -34,9 +35,11 @@ import { countSameMovements, type MovementRecord } from "../kernel/movements";
 import type { PlacedMove } from "../kernel/place";
 import { useKernelLoader } from "../kernel/useKernel";
 import { useLandSignal } from "../corner/useLandSignal";
+import { cornerPath, parseMovement, replaceMovement } from "../corner/urlState";
 import type { RoomKind } from "../room/device";
 import { refusalCode, useRoomClient, type RoomRef } from "../room/useRoomClient";
 import type { CornerSlug } from "../routes/corners";
+import { subscribe } from "../routes/history";
 import { matchRoute, paths } from "../routes/match";
 import { hasReplay, loadReplay, play } from "../speech/replay";
 import type { Consent } from "./consent";
@@ -489,11 +492,25 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
   const landedId = step.kind === "landed" ? step.id : null;
   const landedKey = step.kind === "landed" ? `${step.move.fromLeg}:${step.movement}` : null;
   useLandSignal(corner, landedId, landedKey);
+
+  // A link lights records without creating an account or signaling a new land.
+  const search = useSyncExternalStore(subscribe, () => window.location.search);
+  const sharedKey = step.kind === "idle" && legs ? parseMovement(search, legs) : null;
+  const sharedStamp = useMemo<ServerStamp | undefined>(() => {
+    if (!sharedKey || !pile || pile.rowsHidden || pile.corner.sourceKind !== "arrows") return;
+    const count = pile.records.filter(
+      (r) => "movementKey" in r && r.movementKey === sharedKey,
+    ).length;
+    return count > 0 ? { kind: "MATCH", count, basis: "records" } : { kind: "FIRST_HERE" };
+  }, [pile, sharedKey]);
+  const lightKey = landedKey ?? sharedKey;
+  const path = cornerPath(corner, legs ?? [], lightKey);
   useLayoutEffect(() => {
-    onLight(
-      landedId !== null && landedKey !== null ? { id: landedId, movementKey: landedKey } : null,
-    );
-  }, [landedId, landedKey, onLight]);
+    if (step.kind !== "idle") replaceMovement(path);
+  }, [step.kind, path]);
+  useLayoutEffect(() => {
+    onLight(lightKey ? { id: landedId ?? lightKey, movementKey: lightKey } : null);
+  }, [landedId, lightKey, onLight]);
 
   const arrow = arrowOf(step);
   const tappable =
@@ -632,7 +649,7 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
               Big screen
             </button>
           }
-          stamp={step.kind === "landed" ? step.stamp : undefined}
+          stamp={step.kind === "landed" ? step.stamp : sharedStamp}
           segments={step.kind === "live" ? step.segments : undefined}
           actions={
             <>
