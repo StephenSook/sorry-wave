@@ -30,6 +30,7 @@ targets:
       path: SorryWave/Info.plist
       properties:
         CFBundleDisplayName: Sorry Wave
+        UIAppFonts: [Saira-ExtraBold.ttf, NunitoSans-Regular.ttf]
         ConvexDeploymentURL: https://moonlit-salmon-276.convex.cloud
         UILaunchScreen: {}
         UIApplicationSceneManifest:

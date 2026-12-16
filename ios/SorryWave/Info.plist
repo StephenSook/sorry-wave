@@ -22,6 +22,11 @@
 	<string>1</string>
 	<key>ConvexDeploymentURL</key>
 	<string>https://moonlit-salmon-276.convex.cloud</string>
+	<key>UIAppFonts</key>
+	<array>
+		<string>Saira-ExtraBold.ttf</string>
+		<string>NunitoSans-Regular.ttf</string>
+	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

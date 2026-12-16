@@ -9,7 +9,10 @@ enum Deployment {
 struct SorryWaveApp: App {
     var body: some Scene {
         WindowGroup {
-            Text("Sorry Wave")
+            CornerList()
+                .preferredColorScheme(.dark)
+                .tint(.wave)
+                .font(.bodyText)
         }
     }
 }
