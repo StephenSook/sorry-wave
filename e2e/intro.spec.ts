@@ -183,12 +183,22 @@ test.describe("crash data credits", () => {
     ["nyc-atlantic-flatbush", /NYC Open Data/],
     ["chi-halsted-roosevelt", /City of Chicago/],
   ] as const) {
-    test(`${slug} shows its stored credit beside the drawing`, async ({ page }) => {
-      await page.setViewportSize({ width: 1440, height: 900 });
-      await page.goto(`/c/${slug}?nointro`);
-      await expect(page.getByTestId("credits").getByText(credit).first()).toBeInViewport();
-      await expect(page.getByTestId("credits")).toContainText("OpenStreetMap");
-    });
+    for (const size of [
+      { width: 1440, height: 900 },
+      { width: 390, height: 664 },
+      { width: 844, height: 390 },
+    ]) {
+      test(`${slug} at ${size.width}x${size.height} shows its stored credit on the first screen`, async ({
+        page,
+      }) => {
+        await page.setViewportSize(size);
+        await page.goto(`/c/${slug}?nointro`);
+        await expect(page.getByTestId("credits").getByText(credit).first()).toBeInViewport({
+          ratio: 1,
+        });
+        await expect(page.getByTestId("credits")).toContainText("OpenStreetMap");
+      });
+    }
   }
 });
 
@@ -275,9 +285,15 @@ test.describe("Georgia", () => {
     expect(await paintedPixels(page)).toBeGreaterThan(0);
   });
 
+  // 390x664 is a phone with Safari's bars showing; 844x390 is a phone on its side; 1000x700
+  // and 768x1024 are a narrow window and a tablet.
   for (const size of [
     { width: 1440, height: 900 },
     { width: 390, height: 844 },
+    { width: 390, height: 664 },
+    { width: 844, height: 390 },
+    { width: 1000, height: 700 },
+    { width: 768, height: 1024 },
   ]) {
     test(`rows shown at ${size.width}x${size.height}: dots only, credit on screen`, async ({
       page,

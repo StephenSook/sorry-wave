@@ -199,7 +199,7 @@ export function CornerStage({
   return (
     <section
       aria-label="Corner drawing"
-      className="flex flex-col gap-6 lg:flex-row lg:items-start lg:gap-10"
+      className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-10"
     >
       <div
         ref={stageRef}
@@ -230,7 +230,9 @@ export function CornerStage({
         )}
       </div>
 
-      <div className="flex min-w-0 flex-col gap-4 lg:max-w-sm lg:pt-1">
+      {/* Below lg this column dissolves into the section, so its first credit line can sit
+          above the drawing: on the first screen on a phone, upright or on its side. */}
+      <div className="contents lg:flex lg:min-w-0 lg:max-w-sm lg:flex-col lg:gap-4 lg:pt-1">
         <p data-testid="count-line" className="min-h-[2lh] text-body text-ink text-pretty">
           {count ?? (recordsLost ? RECORDS_FAILED_LINE : null)}
         </p>
@@ -243,14 +245,14 @@ export function CornerStage({
           </p>
         )}
         {hidden && <p className="text-micro text-ink-body">{HIDDEN_ROWS_LINE}</p>}
-        {/* The list lays out as its lines. On a phone the first line, the crash data's own
-            credit, sits right under the drawing, so it shows on the first screen with the dots;
-            any longer notice follows the count. */}
+        {/* The list lays out as its lines. Below lg the first line, the crash data's own
+            credit, sits above the drawing, so it shows on the first screen with the dots; any
+            longer notice follows the count. */}
         <ul data-testid="credits" role="list" className="contents">
           {credits.map((line, i) => (
             <li
               key={line}
-              className={`text-micro text-ink-dim ${i === 0 ? "max-lg:order-first" : "lg:-mt-2.5"}`}
+              className={`text-micro text-ink-dim ${i === 0 ? "max-lg:-order-1" : "lg:-mt-2.5"}`}
             >
               {line}
             </li>
