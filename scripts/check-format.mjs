@@ -13,7 +13,6 @@ const result = spawnSync(
 );
 // GitHub's runner turns on color, which renders the prefix as "[<ESC>[34mdebug<ESC>[39m]", so
 // color is turned off and any color codes left are stripped before matching. Both streams are read.
-// eslint-disable-next-line no-control-regex
 const plain = (line) => line.replace(/\u001b\[[0-9;]*m/g, "");
 let count = 0;
 for (const [text, print] of [
