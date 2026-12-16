@@ -68,8 +68,8 @@ See [AssemblyAI documentation](https://www.assemblyai.com/docs).
    from the site changes an existing seat or its thread; a thread keeps the room of
    its first text. If Photon's answer to the create
    is lost, the seat stays "creating", and the next ask renews it and resends the same
-   idempotency key. A room's daily limit is spent only when Photon creates a seat
-   (`convex/photonSeats.ts`).
+   idempotency key. Each ask takes one of the room's daily slots, given back if
+   Photon refuses the create (`convex/photonSeats.ts`).
 2. Photon delivers each text to `POST /api/photon/webhook`. The route checks the
    Standard Webhooks signature before it reads any field, skips our own line's
    messages, read receipts, reactions and any message without the receiving line, and

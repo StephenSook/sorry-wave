@@ -856,11 +856,8 @@ describe("photon seats", () => {
         handleKey: `${i}`.padStart(64, "e"),
         room: "public",
       });
-      // A create Photon accepted uses up the window; releasing the seat gives back the place.
-      if (c.ok) {
-        await t.mutation(internal.photonSeats.settle, { seatId: c.seatId, assignmentId: `a${i}` });
-        await t.mutation(internal.photonSeats.markReleased, { seatId: c.seatId });
-      }
+      // Each ask takes a slot; releasing the seat gives back the place, not the slot.
+      if (c.ok) await t.mutation(internal.photonSeats.markReleased, { seatId: c.seatId });
     }
     expect(await optIn(t)).toEqual({ ok: false, reason: "BUSY" });
     expect(await optIn(t, HANDLE, "judge", "b".repeat(64))).toMatchObject({ ok: true });

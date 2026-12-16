@@ -169,8 +169,8 @@ async function seatsInUse(ctx: MutationCtx, room: "public" | "judge"): Promise<n
  * number is not proof of being them, so no ask from the site changes a seat or its thread.
  * The one exception is a "creating" seat whose earlier create got no answer: a retry renews
  * its 30 minutes, so the sweep cannot remove it while the retry is with Photon. The daily limit
- * is only checked here and used up when Photon creates the seat (created), so a refusal from
- * Photon does not spend it.
+ * is taken here, in the same transaction as the seat cap, so concurrent asks cannot pass it;
+ * when Photon refuses the create, drop gives the slot back.
  */
 export const claim = internalMutation({
   args: { keyHash: v.string(), handleKey: v.string(), room: roomKind },
@@ -197,7 +197,7 @@ export const claim = internalMutation({
     }
     if ((await seatsInUse(ctx, room)) >= PHOTON_SEATS[room])
       return { ok: false as const, reason: "FULL" as const };
-    const daily = await rateLimiter.check(ctx, "photonOptInDaily", { key: room });
+    const daily = await rateLimiter.limit(ctx, "photonOptInDaily", { key: room });
     if (!daily.ok) return { ok: false as const, reason: "BUSY" as const };
     const seatId = await ctx.db.insert("photonSeats", {
       assignmentId: "",
@@ -210,18 +210,12 @@ export const claim = internalMutation({
   },
 });
 
-/**
- * Records a created assignment on its seat. A "creating" seat becomes pending and uses up one
- * of the room's daily creates; a seat already texted from keeps its state.
- */
+/** Records a created assignment on its seat. A seat already texted from keeps its state. */
 async function created(ctx: MutationCtx, seat: Doc<"photonSeats">, assignmentId: string) {
   await ctx.db.patch("photonSeats", seat._id, {
     assignmentId,
     ...(seat.state === "creating" ? { state: "pending" as const } : {}),
   });
-  if (seat.state === "creating") {
-    await rateLimiter.limit(ctx, "photonOptInDaily", { key: seat.room });
-  }
 }
 
 /** Records the assignment. False when the seat is gone, so its line is not handed out. */
@@ -236,12 +230,18 @@ export const settle = internalMutation({
   },
 });
 
+/**
+ * Photon refused the create, so nothing exists there: the seat is removed and its daily slot
+ * given back. Only optIn calls this, and only on a 4xx answer.
+ */
 export const drop = internalMutation({
   args: { seatId: v.id("photonSeats") },
   returns: v.null(),
   handler: async (ctx, { seatId }) => {
     const seat = await ctx.db.get("photonSeats", seatId);
-    if (seat?.state === "creating") await ctx.db.delete("photonSeats", seatId);
+    if (seat?.state !== "creating") return null;
+    await ctx.db.delete("photonSeats", seatId);
+    await rateLimiter.credit(ctx, "photonOptInDaily", { key: seat.room });
     return null;
   },
 });
