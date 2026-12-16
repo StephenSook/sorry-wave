@@ -27,7 +27,7 @@ export function CornerContext({ corner }: { corner: CornerSlug }) {
           onClick={() => setOpen(!open)}
           className="group inline-flex min-h-11 items-center gap-3 text-left font-display text-button leading-snug text-accent uppercase hover:text-ink"
         >
-          What KSU and the county already know
+          What KSU already knows
           <span
             aria-hidden="true"
             className="size-2 shrink-0 rotate-45 border-r-2 border-b-2 group-aria-expanded:rotate-225"

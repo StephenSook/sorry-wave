@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { CORNER_SLUGS } from "../routes/corners";
 import { CornerContext } from "./CornerContext";
 
-const name = "What KSU and the county already know";
+const name = "What KSU already knows";
 const closing =
   "Sorry Wave adds what those studies cannot count: the near misses people tell here.";
 
