@@ -1,0 +1,236 @@
+---
+output:
+  html_document:
+    self_contained: true
+    theme: null
+    highlight: null
+    mathjax: null
+    template: report.template
+    css: report.css
+    section_divs: false
+    md_extensions: -smart
+    fig_width: 6
+    fig_height: 2.7
+---
+
+```{r root, include=FALSE}
+knitr::opts_knit$set(root.dir = normalizePath(".."))
+knitr::opts_chunk$set(echo = FALSE, error = FALSE, dev.args = list(type = "cairo"))
+```
+
+```{r setup, include=FALSE}
+source("stats/counts.R")
+source("stats/models.R")
+source("stats/display.R")
+report <- report_data()
+ny <- report$corners[[1]]
+chi <- report$corners[[2]]
+citywide <- report$chicagoCitywide
+change <- report$nycChanges
+ga <- report$georgia
+versions <- vapply(c("rmarkdown", "knitr", "jsonlite"), function(p) {
+  paste(p, packageVersion(p))
+}, "")
+```
+
+<div class="brand">Sorry Wave / Crash records</div>
+
+# Which way were people going?
+
+We could place an arrow on **`r percent(ny$assigned / ny$total)`** of NYC records and
+**`r percent(chi$assigned / chi$total)`** of Chicago records.
+Without trip counts, we cannot tell which way was safer.
+
+<section>
+
+## Crashes per year
+
+Each bar counts all records for a full calendar year. The Poisson model estimates how that count changed each year.
+A ratio below 1 means a decrease. This describes a pattern and cannot tell us the cause.
+
+<div class="grid">
+<div class="nyc">
+
+### Atlantic x Flatbush, NYC
+
+**`r ny$total` records** · `r ny$start` to `r ny$end`
+
+```{r nyc-bars, fig.alt="Annual crash counts in Brooklyn. Exact counts follow in the yearly table."}
+annual_plot(ny, report$corners, "#ffd21f")
+```
+
+**`r span(ny$annual$year)`** · Partial years excluded: `r paste(ny$partial, collapse = " and ")`.
+
+Yearly ratio **`r ratio(ny$trend)`**.
+
+Most common arrow: **`r leading(ny)`**.
+
+</div>
+<div class="chi">
+
+### Halsted x Roosevelt, Chicago
+
+**`r chi$total` records** · `r chi$start` to `r chi$end`
+
+```{r chi-bars, fig.alt="Annual crash counts in Chicago. Exact counts follow in the yearly table."}
+annual_plot(chi, report$corners, "#8faaf2")
+```
+
+**`r span(chi$annual$year)`** · Partial years excluded: `r paste(chi$partial, collapse = " and ")`.
+
+Yearly ratio **`r ratio(chi$trend)`**.
+
+Most common arrow: **`r leading(chi)`**.
+
+</div>
+</div>
+
+**Chicago coverage matters.** `r tail(strsplit(credit("CHICAGO_DATASET_NOTE"), ". ", fixed = TRUE)[[1]], 1)`
+Using only `r span(citywide$years)` gives **`r ratio(citywide)`** per year.
+`r if (sign(log(citywide$ratio)) != sign(log(chi$trend$ratio))) "The estimates point in different directions."`
+
+<details>
+<summary>See yearly counts</summary>
+
+```{r years, results='asis'}
+years <- merge(ny$annual, chi$annual, by = "year", all = TRUE)
+names(years) <- c("Year", "NYC", "Chicago")
+options(knitr.kable.NA = "n/a")
+show_table(years)
+```
+
+</details>
+</section>
+
+<section>
+
+## Before and after the NYC street changes
+
+NYC DOT added a rubber island in `r report$eras$date[1]` and refuge islands in `r report$eras$date[2]`.
+We leave both change years out of this comparison.
+
+<div class="scroll" tabindex="0" role="region" aria-label="Before and after counts">
+
+```{r periods, results='asis'}
+periods <- list(change$before, change$after)
+show_table(data.frame(
+  Period = c("Before", "After"),
+  Years = vapply(periods, function(p) span(p$years), ""),
+  Crashes = vapply(periods, function(p) p$count, 0),
+  "Per year" = vapply(periods, function(p) sprintf("%.2f", p$rate), ""),
+  check.names = FALSE
+))
+```
+
+</div>
+
+After divided by before: **`r ratio(change)`**. This comparison is **not causal: traffic, reporting and other changes are not controlled**.
+
+</section>
+
+<section>
+
+## Do the counts match?
+
+<div class="scroll" tabindex="0" role="region" aria-label="Corner totals">
+
+```{r totals, results='asis'}
+show_table(data.frame(
+  Corner = c("NYC", "Chicago", ga$slug), R = c(ny$total, chi$total, rep("n/a", nrow(ga))),
+  Facts = c(ny$published, chi$published, ga$published),
+  Match = c(match_text(c(ny$match, chi$match)), rep("Private", nrow(ga)))
+))
+```
+
+</div>
+
+R counts records inside each corner's radius. Georgia rows are private, so only published totals appear here.
+`r if (all(is.na(c(ny$movements$match, chi$movements$match)))) "The fact sheet has no movement counts to compare."`
+
+</section>
+
+<section>
+
+## Movements and pedestrian or cyclist records
+
+Each crash counts once. We use the first vehicle with a known approach and a straight path, turn or U-turn.
+"From" gives the street and compass side. Unassigned means no vehicle qualified.
+
+Each share uses **all crashes at that corner**. The Wilson 95% interval shows uncertainty around that share.
+Missing directions can still distort it. Fisher's exact test checks whether flag rates vary across assigned movements.
+It leaves out empty rows and unassigned crashes. A small p-value means differences this large would be unusual if all flag rates were equal.
+
+### Atlantic x Flatbush
+
+**Flagged: `r ny$pedBike` of `r ny$total`.** NYC records a pedestrian or cyclist injury or death.
+We cannot count all involvement. Many early records lack directions.
+
+`r show_test(ny)`
+
+<div class="scroll" tabindex="0" role="region" aria-label="NYC movement counts and shares">
+
+```{r nyc-movements, results='asis'}
+show_movements(ny)
+```
+
+</div>
+
+### Halsted x Roosevelt
+
+**Flagged: `r chi$pedBike` of `r chi$total`.** Chicago records involvement even without injury.
+It includes other non-motor vehicles. The cities' flags measure different things.
+
+`r show_test(chi)`
+
+<div class="scroll" tabindex="0" role="region" aria-label="Chicago movement counts and shares">
+
+```{r chi-movements, results='asis'}
+show_movements(chi)
+```
+
+</div>
+</section>
+
+<aside>
+
+## How this was made
+
+R `r as.character(getRversion())` · `r paste(versions, collapse = " · ")`
+
+R checked each `records.json` against its manifest's SHA-256, radius and dates.
+Approaches come from `data/corners/`. Published counts come from `docs/facts.json`.
+
+```{r inputs, results='asis'}
+for (slug in names(report$corners)) {
+  x <- report$corners[[slug]]
+  cat(sprintf("<p>data/snapshots/%s/records.json (%d m)<br><code>%s</code></p>\n",
+              slug, x$radius, x$sha256))
+}
+```
+
+Yearly intervals use the Poisson slope and its standard error. The before and after interval uses an exact Poisson test.
+The models assume independent crashes. Changes in reporting and unusually variable years can make the intervals too narrow.
+
+From the repository root, run `Rscript stats/render.R`.
+
+<details>
+<summary>Sources and notices</summary>
+
+`r credit("NYC_CREDIT")`
+
+`r credit("CHICAGO_CREDIT")`
+
+`r credit("CHICAGO_DISCLAIMER")`
+
+Georgia DOT GeoPI · [`r credit("OSM_CREDIT")`](https://www.openstreetmap.org/copyright)
+
+NYC DOT dates come from the Sorry Wave era notes in `src/machine/a11y.tsx`, preserved in `stats/nyc-eras.txt`.
+
+</details>
+</aside>
+
+```{r export, include=FALSE}
+dir.create("stats/out", showWarnings = FALSE)
+jsonlite::write_json(report, "stats/out/summary.json", auto_unbox = TRUE, pretty = TRUE,
+                     digits = 10, na = "null")
+```
