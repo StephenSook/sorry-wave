@@ -145,9 +145,15 @@ test.describe("the intro", () => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/c/chi-halsted-roosevelt");
     const [draw, drop] = await bothMotions(page);
+    // The end time is read on the frame after the tween ends, so a loaded runner adds a
+    // frame or two. The ceiling only has to tell the 150 ms fade from the full motion,
+    // so CI gets more slack, and the full lengths for this corner must stay above it.
+    const ceiling = 150 + (process.env.CI ? 150 : 50);
+    expect(expectedDrawMs(await roadCount(page))).toBeGreaterThan(ceiling);
+    expect(expectedDropMs(await marksDrawn(page))).toBeGreaterThan(ceiling);
     for (const m of [draw, drop]) {
       expect(lasted(m)).toBeGreaterThanOrEqual(150 * 0.85);
-      expect(lasted(m)).toBeLessThanOrEqual(150 + 50);
+      expect(lasted(m)).toBeLessThanOrEqual(ceiling);
     }
     const dashed = await page
       .locator("[data-road]")
