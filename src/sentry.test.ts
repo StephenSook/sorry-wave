@@ -1,5 +1,5 @@
 import * as Sentry from "@sentry/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { clearSensitive, initSentry, registerSensitive } from "./sentry";
 
 const SENTENCE = "my plate is ABC1234";
@@ -22,12 +22,14 @@ function startWithCapture(): string[] {
 }
 
 afterEach(async () => {
+  vi.unstubAllEnvs();
   clearSensitive();
   await Sentry.close(2000);
 });
 
 describe("initSentry", () => {
   it("does nothing without a DSN", () => {
+    vi.stubEnv("VITE_SENTRY_DSN", "");
     expect(initSentry(undefined)).toBe(false);
     expect(initSentry("")).toBe(false);
     expect(Sentry.getClient()).toBeUndefined();
