@@ -4,6 +4,7 @@ import { VIEW_HALF_M, viewPercent } from "../corner/geometry";
 import type { PlacedMove } from "../kernel/place";
 import { lerpArc, playArrowFollow, playArrowLand, type Running } from "../motion/timeline";
 import { motionMode } from "../prefs/motion";
+import { play } from "../sound/cues";
 
 /** A draft follows words the speech model may still change; solid is settled; landed is saved. */
 export type ArrowLook = "draft" | "solid" | "landed";
@@ -82,6 +83,7 @@ export function VoiceArrow({
       shown.current = to.map((a) => [...a]);
       return;
     }
+    play("tick");
     const from = shown.current;
     const mode = motionMode();
     const step = (t: number) => {

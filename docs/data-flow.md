@@ -104,3 +104,12 @@ label their events `bypass`.
 The documentation links are starting points. This was an offline source review.
 Vendor terms page not checked for any service. I did not verify retention,
 training, network logs, account settings or the deployed build.
+
+## AR models
+
+"See it on your table" shows only on phones that can open AR. An iPhone opens
+`/api/models/<corner>.usdz` in AR Quick Look; an Android phone hands
+`/api/models/<corner>-ar.glb` to Google's Scene Viewer app, which downloads it. The route
+reads the same file from the static site and returns it with a model content type
+(`convex/models.ts`). The models hold roads, the lidar ground and the crash records on file;
+no story, account or device data goes into them or into the request.

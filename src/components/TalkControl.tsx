@@ -11,6 +11,7 @@ import {
 import type { CornerLexicon } from "../../convex/parse/lexicon";
 import type { MintResult } from "../../convex/speech";
 import type { Segment } from "../corner/arrow";
+import { listenForSpeech } from "../sound/signals";
 import { startSpeech } from "../speech/stream";
 import { LiveWords } from "./LiveWords";
 import { matchLine } from "./matchLine";
@@ -116,6 +117,7 @@ export function TalkControl({
     store.setHandlers({ corner, onMovement, onPartial, onStart, onStop });
   }, [store, corner, onMovement, onPartial, onStart, onStop]);
   useEffect(() => () => store.dispose(), [store]);
+  useEffect(() => listenForSpeech(store), [store]);
   useImperativeHandle(ref, () => ({ stopVoice: () => store.stop() }), [store]);
 
   const status = state.speech.status;

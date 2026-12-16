@@ -226,19 +226,28 @@ test("drag follows the pointer and snaps to a month, then jump keeps the record 
     expect(Math.abs((await handle.boundingBox())!.y - rect.y - offset)).toBeLessThan(2);
   }
   await page.mouse.up();
+  // The snap is a 160 ms tween. Time it with the page's own clock (pointerup to the first
+  // data-snapped="true"), not with Playwright's polling: under load a poll's round trip
+  // can land just before a snap that took 204 ms and fail a 250 ms wait. Locally the bound
+  // is 250 ms; shared CI runners add scheduling noise, so there it is 400 ms, which still
+  // fails a snap that never comes or one three times too slow.
+  const snapBoundMs = process.env.CI ? 400 : 250;
+  let upToSnapMs: number | null;
   try {
-    await expect(handle).toHaveAttribute("data-snapped", "true", { timeout: 250 });
+    await expect(handle).toHaveAttribute("data-snapped", "true", { timeout: 2000 });
   } finally {
     const drag = await page.evaluate(
       () =>
         (window as unknown as { __drag: { upAt?: number; snappedAt?: number; loaf: unknown[] } })
           .__drag,
     );
+    upToSnapMs =
+      drag.upAt !== undefined && drag.snappedAt !== undefined
+        ? Math.round(drag.snappedAt - drag.upAt)
+        : null;
     const description = JSON.stringify({
-      upToSnapMs:
-        drag.upAt !== undefined && drag.snappedAt !== undefined
-          ? Math.round(drag.snappedAt - drag.upAt)
-          : null,
+      upToSnapMs,
+      boundMs: snapBoundMs,
       longFrames: drag.loaf,
       lidar: await canvas(page).getAttribute("data-lidar"),
     });
@@ -246,6 +255,8 @@ test("drag follows the pointer and snaps to a month, then jump keeps the record 
     // Printed so the CI log carries it without opening the HTML report.
     console.log("drag snap", description);
   }
+  expect(upToSnapMs).not.toBeNull();
+  expect(upToSnapMs!).toBeLessThanOrEqual(snapBoundMs);
   expect(new Date(Number(await handle.getAttribute("data-time"))).getUTCDate()).toBe(1);
   await page.getByRole("button", { name: "Records", exact: true }).click();
   await page.getByRole("table").getByRole("button").first().click();

@@ -1,4 +1,7 @@
+import { useEffect } from "react";
 import { useSound } from "../prefs/sound";
+import { enableOnNextPress, enableSound } from "../sound/cues";
+import { listenForLandings } from "../sound/signals";
 import { STATE_WORD, TOGGLE, stateWord } from "./toggleStyle";
 
 const BARS_ON = [5, 11, 15, 9, 4];
@@ -26,8 +29,21 @@ function SoundIcon({ on }: { on: boolean }) {
 /** Sound is off until the reader turns it on. The choice is saved on this device. */
 export function SoundToggle() {
   const [on, setOn] = useSound();
+  useEffect(() => {
+    if (!on) return;
+    const stopWaiting = enableOnNextPress();
+    const stopListening = listenForLandings();
+    return () => {
+      stopWaiting();
+      stopListening();
+    };
+  }, [on]);
+  const toggle = () => {
+    if (!on) enableSound();
+    setOn(!on);
+  };
   return (
-    <button type="button" aria-pressed={on} onClick={() => setOn(!on)} className={TOGGLE}>
+    <button type="button" aria-pressed={on} onClick={toggle} className={TOGGLE}>
       <SoundIcon on={on} />
       <span className="sr-only sm:not-sr-only">Sound</span>
       <span aria-hidden="true" className={`min-w-[2.2em] ${STATE_WORD} ${stateWord(on)}`}>
