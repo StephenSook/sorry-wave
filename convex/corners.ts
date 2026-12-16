@@ -213,6 +213,7 @@ export const pile = query({
  * - recordsTotal: crash records not removed.
  * - neighboursPublic: published accounts in the public pile. Judge-room accounts sit in the
  *   judge pile, so they never add to it.
+ * - latestMovement: only the movement of the newest published public account, for the trace.
  * - byMovement: crash records (not removed) per movementKey; records with no movementKey count
  *   only in recordsTotal.
  * - room: absent when no roomId is given; null when the room is gone or belongs to another
@@ -222,6 +223,7 @@ export const pile = query({
 const liveView = v.object({
   recordsTotal: v.number(),
   neighboursPublic: v.number(),
+  latestMovement: v.optional(v.string()),
   byMovement: v.record(v.string(), v.number()),
   room: v.optional(v.union(roomView, v.null())),
 });
@@ -256,9 +258,19 @@ export const live = query({
         q.eq("cornerId", corner._id).eq("pile", "public").eq("status", "published"),
       )
       .collect();
+    // The index already holds only published accounts in the public pile.
     const neighboursPublic = publicPile.length;
+    let latest: Doc<"accounts"> | undefined;
+    for (const account of publicPile) {
+      if (!latest || account._creationTime > latest._creationTime) latest = account;
+    }
 
-    const counts = { recordsTotal, neighboursPublic, byMovement };
+    const counts = {
+      recordsTotal,
+      neighboursPublic,
+      byMovement,
+      ...(latest ? { latestMovement: latest.movementKey } : {}),
+    };
     if (roomId === undefined) return counts;
     const room = await ctx.db.get("rooms", roomId);
     if (room === null || room.cornerId !== corner._id) return { ...counts, room: null };

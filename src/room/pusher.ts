@@ -1,6 +1,6 @@
 // Sends the words so far, and the arrow read from them, to the room (rooms.pushPartial) at
 // most about once a second, so every screen on the room can follow. The newest value always
-// goes out in the end. Sending is best effort: a failed send is dropped, never thrown, and the
+// goes out in the end while connected. Sending is best effort: a failed send is dropped, never thrown, and the
 // next one carries the newest words anyway.
 import type { Maneuver } from "../../convex/parse/grammar";
 
@@ -24,7 +24,7 @@ export interface PartialPush {
 
 export interface Pusher {
   /** The newest words. Sent now when a second has passed, else at the end of the second. */
-  push(partial: PartialPush): void;
+  push(partial: PartialPush, connected?: () => boolean): void;
   /** Sends this value now, replacing any waiting one. True once the room has it. */
   flush(partial: PartialPush): Promise<boolean>;
   /** Drops any waiting value. */
@@ -35,7 +35,7 @@ export function createPusher(
   send: (partial: PartialPush) => Promise<{ written: boolean }>,
 ): Pusher {
   let lastSentAt = Number.NEGATIVE_INFINITY;
-  let pending: PartialPush | null = null;
+  let pending: { partial: PartialPush; connected?: () => boolean } | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const sendSafely = async (partial: PartialPush): Promise<boolean> => {
@@ -52,7 +52,7 @@ export function createPusher(
     if (pending === null) return;
     const next = pending;
     pending = null;
-    void sendSafely(next);
+    if (!next.connected || next.connected()) void sendSafely(next.partial);
   };
 
   const cancel = () => {
@@ -62,8 +62,8 @@ export function createPusher(
   };
 
   return {
-    push(partial) {
-      pending = partial;
+    push(partial, connected) {
+      pending = { partial, connected };
       if (timer !== undefined) return;
       const wait = lastSentAt + PUSH_EVERY_MS - Date.now();
       if (wait <= 0) sendPending();

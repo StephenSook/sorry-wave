@@ -3,7 +3,7 @@
 A student who nearly got hit crossing to class says what happened out loud. The story lands on
 the real corner, beside every crash already on record there and every neighbor's story.
 
-Status: early build. Today the app is a page that shows whether the Convex backend answers.
+Status: early build. Open a seeded corner and select "See the years" to explore crashes by date.
 
 ## Live app
 
@@ -95,6 +95,9 @@ What exists today:
   page, a page for each of three corners with a room view and a stories view, a proof page, an
   about page and a 404. A corner page draws that corner (below); the room, stories, proof and
   about pages are still frames that say what will go there.
+- `src/machine/`: the optional WebGL2 view. Drag the date or use the month slider. Open Records
+  for a table of dates and movements. The view listens for `bb:arrow-land` on `window` with
+  `detail: { slug, movementKey }` when a story lands.
 - `src/styles/`: the design tokens (`tokens.css`, with the measured contrast of every text
   color), and the two typefaces, Saira and Nunito Sans. The fonts are self-hosted from
   exact-pinned Fontsource packages: weight axis only, latin subset only.
@@ -136,6 +139,8 @@ Considered and not used:
 - Treg: every data source is free and needs no key.
 - Instabox: no job in the product.
 - Hedra: nothing in the product is generated media.
+
+**Credits**: [three.js](https://threejs.org/) (MIT), including the [clipping example](https://threejs.org/examples/#webgl_clipping) for the moving plane idea. The space-time cube follows Torsten Hagerstrand's time geography in GIS.
 
 ## License
 

@@ -1,3 +1,10 @@
+/* Put the drawing beside the heading and controls on a phone held sideways. */
+@custom-variant short-wide {
+  @media (width >= 40rem) and (height <= 36rem) {
+    @slot;
+  }
+}
+
 @layer base {
   :root {
     color-scheme: dark;

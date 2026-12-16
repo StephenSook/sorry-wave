@@ -247,8 +247,9 @@ export const stop = mutation({
   handler: async (ctx, { roomId, keyHash, reason }) => {
     const room = await ownedRoom(ctx, roomId, keyHash);
     const live = room.live;
-    if (live === undefined) return null;
-    const keep = reason === "STOPPED" && live.landed === undefined;
+    // A late stop can race with Save. Only an unfinished draft belongs to this session.
+    if (live === undefined || live.landed !== undefined) return null;
+    const keep = reason === "STOPPED";
     await ctx.db.patch("rooms", roomId, {
       live: {
         words: "",
