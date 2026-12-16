@@ -1,0 +1,1161 @@
+// Tests for the corner seed (convex/seed.ts) and the corner queries (convex/corners.ts). The
+// NYC and Chicago rows below are copied word for word from the committed snapshots in
+// data/snapshots. Georgia rows never enter the repo, so every Georgia row here is SYNTHETIC
+// and says so in its sourceKey. Rooms and accounts are SYNTHETIC too.
+import { convexTest } from "convex-test";
+import { describe, expect, it } from "vitest";
+import { api, internal } from "./_generated/api";
+import type { Doc, Id } from "./_generated/dataModel";
+import schema from "./schema";
+import { modules } from "./test.setup";
+import {
+  CHICAGO_DISCLAIMER,
+  CHICAGO_CREDIT,
+  GDOT_CREDIT,
+  NYC_CREDIT,
+  OSM_CREDIT,
+} from "../data/attribution";
+import {
+  MANEUVERS,
+  RECORD_FIELDS,
+  recordsProblem,
+  VEHICLE_FIELDS,
+} from "../data/record-checks.mjs";
+import { maneuver, vehicle } from "./schema";
+import { movementKeyOf, snapshotRecord } from "./seed";
+
+type Row = {
+  sourceKey: string;
+  date: string;
+  x: number;
+  y: number;
+  collisionType: string | null;
+  vehicles: {
+    leg: string | null;
+    maneuver:
+      | "STRAIGHT"
+      | "LEFT"
+      | "RIGHT"
+      | "U_TURN"
+      | "STOPPED"
+      | "LANE_CHANGE"
+      | "BACKING"
+      | "PARKED"
+      | "OTHER";
+    onRed?: boolean;
+  }[];
+  pedBike: boolean | null;
+};
+
+// Manifest sha256 values from data/snapshots/<slug>/manifest.json.
+const SHA = {
+  "nyc-atlantic-flatbush": "86354d0d66bb9c31482889835dfe5b652262dc1406b0fa3c418069cb16532710",
+  "chi-halsted-roosevelt": "7748f1ebc4bdbd3782e37495af9053e2724c7b9542ed4e71374f96e2720c7b3b",
+  "ga-chastain-frey": "42badfed6105fdeb3a82710a4acc511762cba54654a4db284ac0abd231217fbd",
+  "ga-frey-skipspann": "7ae449b9938401db42b5055483537f8f59a747fb8bd3de154906295f8cabda79",
+} as const;
+type Slug = keyof typeof SHA;
+
+// Legs and city from data/corners/<slug>.json; windows from the manifests.
+const CORNER_FILES: Record<
+  Slug,
+  { city: string; windowStart: string; windowEnd: string; legs: [string, string, number][] }
+> = {
+  "nyc-atlantic-flatbush": {
+    city: "Brooklyn, NY",
+    windowStart: "2012-07-03",
+    windowEnd: "2026-12-04",
+    legs: [
+      ["atlantic-se", "Atlantic Avenue", 117.0],
+      ["flatbush-se", "Flatbush Avenue", 151.2],
+      ["atlantic-nw", "Atlantic Avenue", 296.8],
+      ["flatbush-nw", "Flatbush Avenue", 332.8],
+    ],
+  },
+  "chi-halsted-roosevelt": {
+    city: "Chicago, IL",
+    windowStart: "2015-08-29",
+    windowEnd: "2026-11-18",
+    legs: [
+      ["roosevelt-e", "West Roosevelt Road", 89.1],
+      ["halsted-s", "South Halsted Street", 178.8],
+      ["roosevelt-w", "West Roosevelt Road", 268.8],
+      ["halsted-n", "South Halsted Street", 359.1],
+    ],
+  },
+  "ga-chastain-frey": {
+    city: "Kennesaw, GA",
+    windowStart: "2023-12-18",
+    windowEnd: "2026-11-17",
+    legs: [
+      ["chastain-e", "Chastain Road", 68.2],
+      ["barrett-lakes-se", "Barrett Lakes Boulevard", 149.3],
+      ["chastain-sw", "Chastain Road", 234.8],
+      ["frey-nw", "Frey Road", 319.2],
+    ],
+  },
+  "ga-frey-skipspann": {
+    city: "Kennesaw, GA",
+    windowStart: "2024-01-10",
+    windowEnd: "2026-11-08",
+    legs: [
+      ["frey-n", "Frey Road", 1.6],
+      ["skip-spann-e", "Skip Spann Connector", 83.1],
+      ["frey-sw", "Frey Road", 205.4],
+    ],
+  },
+};
+
+/** Three real rows from data/snapshots/nyc-atlantic-flatbush/records.json. */
+const NYC_ROWS: Row[] = [
+  {
+    collisionType: null,
+    date: "2012-07-03T21:05:00Z",
+    pedBike: false,
+    sourceKey: "a0e58c014a914bc6e91fa25e11c043d4",
+    vehicles: [
+      { leg: null, maneuver: "OTHER" },
+      { leg: null, maneuver: "OTHER" },
+    ],
+    x: 1.98,
+    y: -1.55,
+  },
+  {
+    collisionType: null,
+    date: "2016-09-11T22:04:00Z",
+    pedBike: true,
+    sourceKey: "6375e63e4c5b2d86d3065f0460d6c1b1",
+    vehicles: [{ leg: "atlantic-nw", maneuver: "LEFT" }],
+    x: 1.8,
+    y: -1.82,
+  },
+  {
+    collisionType: null,
+    date: "2021-02-06T06:13:00Z",
+    pedBike: false,
+    sourceKey: "5133bc7766d9a8257f654a0e119e5c72",
+    vehicles: [
+      { leg: "atlantic-se", maneuver: "STRAIGHT" },
+      { leg: null, maneuver: "OTHER" },
+    ],
+    x: 1.8,
+    y: -1.82,
+  },
+];
+
+/** The first three rows of data/snapshots/chi-halsted-roosevelt/records.json. */
+const CHI_ROWS: Row[] = [
+  {
+    collisionType: "REAR END",
+    date: "2015-08-29T19:50:00Z",
+    pedBike: false,
+    sourceKey:
+      "bfba95b2d298ddef796d372999614f62eb9269e3c29b60f4a3ce6b0493b894769d2e6e6d7feb613af96da94bf0c84973c32319a7e214e455b96640dc73c5d699",
+    vehicles: [
+      { leg: "roosevelt-w", maneuver: "OTHER" },
+      { leg: "roosevelt-w", maneuver: "STRAIGHT" },
+      { leg: "roosevelt-w", maneuver: "STOPPED" },
+    ],
+    x: 6.86,
+    y: 10.9,
+  },
+  {
+    collisionType: "REAR END",
+    date: "2015-09-24T04:00:00Z",
+    pedBike: false,
+    sourceKey:
+      "c8234d80e2efd0cfc915ae0659ef8be240ee038aa446e73a093bb746092e797928a49cc881752ef7832a90c92dc49532c72d6f59a86cd8815813fd45c8f86cdb",
+    vehicles: [
+      { leg: "halsted-s", maneuver: "STRAIGHT" },
+      { leg: "halsted-s", maneuver: "STRAIGHT" },
+    ],
+    x: 12.2,
+    y: -24.99,
+  },
+  {
+    collisionType: "TURNING",
+    date: "2015-09-25T18:30:00Z",
+    pedBike: false,
+    sourceKey:
+      "db699e1687e7bac60ee25258e890f3e86a1b39a23d176d7f478173b8a01d7a56cce4472fd5bc15559a4dd146e97b2eab1b86119eb6ac2852ac0a976bc951d6e6",
+    vehicles: [
+      { leg: "roosevelt-w", maneuver: "LEFT" },
+      { leg: "roosevelt-w", maneuver: "STRAIGHT" },
+    ],
+    x: -4.72,
+    y: 10.68,
+  },
+];
+
+/** SYNTHETIC Georgia rows: invented for this test, not GDOT data. Dots only, no vehicles. */
+const GA_SYNTHETIC_ROWS: Row[] = [1, 2].map((n) => ({
+  collisionType: "SYNTHETIC",
+  date: `2025-0${n}-15T12:00:00Z`,
+  pedBike: null,
+  sourceKey: `synthetic-ga-${n}`,
+  vehicles: [],
+  x: n,
+  y: -n,
+}));
+
+const ROWS: Record<Slug, Row[]> = {
+  "nyc-atlantic-flatbush": NYC_ROWS,
+  "chi-halsted-roosevelt": CHI_ROWS,
+  "ga-chastain-frey": GA_SYNTHETIC_ROWS,
+  "ga-frey-skipspann": [],
+};
+
+function cornerArgs(slug: Slug, snapshotSha256: string = SHA[slug]) {
+  const file = CORNER_FILES[slug];
+  return {
+    slug,
+    city: file.city,
+    radiusM: 40,
+    legs: file.legs.map(([legId, name, bearingDeg]) => ({ legId, name, bearingDeg })),
+    snapshotSha256,
+    windowStart: file.windowStart,
+    windowEnd: file.windowEnd,
+  };
+}
+
+const newTest = () => convexTest(schema, modules);
+type T = ReturnType<typeof newTest>;
+
+/** One full seed of a corner, the way scripts/seed.mjs runs it. */
+async function seed(t: T, slug: Slug, rows: Row[] = ROWS[slug], sha: string = SHA[slug]) {
+  const corner = await t.mutation(internal.seed.upsertCorner, cornerArgs(slug, sha));
+  const records = await t.mutation(internal.seed.upsertRecords, {
+    slug,
+    snapshotSha256: sha,
+    fileSha256: sha,
+    records: rows,
+  });
+  const finish = await t.mutation(internal.seed.finishRecords, {
+    slug,
+    snapshotSha256: sha,
+    sourceKeys: rows.map((r) => r.sourceKey),
+  });
+  return { corner, records, finish };
+}
+
+/** A full seed in batches of 500 rows, as scripts/seed.mjs sends them. Returns the finish. */
+async function seedInBatches(t: T, slug: Slug, rows: Row[], sha: string) {
+  await t.mutation(internal.seed.upsertCorner, cornerArgs(slug, sha));
+  for (let at = 0; at < rows.length; at += 500) {
+    await t.mutation(internal.seed.upsertRecords, {
+      slug,
+      snapshotSha256: sha,
+      fileSha256: sha,
+      records: rows.slice(at, at + 500),
+    });
+  }
+  return await t.mutation(internal.seed.finishRecords, {
+    slug,
+    snapshotSha256: sha,
+    sourceKeys: rows.map((r) => r.sourceKey),
+  });
+}
+
+/** A snapshot row as corners.pile shows it, without the _id. */
+function viewOf(row: Row) {
+  const movementKey = movementKeyOf(row.vehicles);
+  return {
+    occurredAt: Date.parse(row.date),
+    x: row.x,
+    y: row.y,
+    collisionType: row.collisionType,
+    vehicles: row.vehicles,
+    ...(movementKey === undefined ? {} : { movementKey }),
+    pedBike: row.pedBike,
+  };
+}
+
+/** Pile records without their _id, for comparing values. */
+function withoutIds<R extends { _id: unknown }>(records: R[] | undefined) {
+  return records?.map(({ _id, ...values }) => (void _id, values));
+}
+
+async function allRecords(t: T) {
+  return await t.run(async (ctx) => await ctx.db.query("records").collect());
+}
+
+async function cornerRow(t: T, slug: string) {
+  return await t.run(
+    async (ctx) =>
+      await ctx.db
+        .query("corners")
+        .withIndex("by_slug", (q) => q.eq("slug", slug))
+        .unique(),
+  );
+}
+
+/** The sourceKeys a page can see: records not soft-deleted, sorted. */
+async function shownKeys(t: T) {
+  return (await allRecords(t))
+    .filter((r) => !r.removed)
+    .map((r) => r.sourceKey)
+    .sort();
+}
+
+describe("seed.upsertCorner", () => {
+  it("stores the title, sourceKind, judge door and credits for each corner", async () => {
+    const t = newTest();
+    for (const slug of Object.keys(SHA) as Slug[]) await seed(t, slug);
+    const corners = await t.run(async (ctx) => await ctx.db.query("corners").collect());
+    const bySlug = Object.fromEntries(corners.map((c) => [c.slug, c]));
+
+    expect(bySlug["nyc-atlantic-flatbush"]).toMatchObject({
+      title: "Atlantic Ave x Flatbush Ave",
+      city: "Brooklyn, NY",
+      sourceKind: "arrows",
+      judgeDoor: false,
+      radiusM: 40,
+      snapshotSha256: SHA["nyc-atlantic-flatbush"],
+      attribution: [NYC_CREDIT, OSM_CREDIT],
+    });
+    expect(bySlug["chi-halsted-roosevelt"]).toMatchObject({
+      title: "Halsted St x Roosevelt Rd",
+      city: "Chicago, IL",
+      sourceKind: "arrows",
+      judgeDoor: true,
+      attribution: [CHICAGO_CREDIT, CHICAGO_DISCLAIMER, OSM_CREDIT],
+    });
+    expect(bySlug["ga-chastain-frey"]).toMatchObject({
+      title: "Chastain Rd x Frey Rd",
+      sourceKind: "dots",
+      judgeDoor: false,
+      attribution: [GDOT_CREDIT, OSM_CREDIT],
+    });
+    expect(bySlug["ga-frey-skipspann"]).toMatchObject({
+      title: "Frey Rd x Skip Spann Connector",
+      sourceKind: "dots",
+      judgeDoor: false,
+    });
+    expect(corners.filter((c) => c.judgeDoor).map((c) => c.slug)).toEqual([
+      "chi-halsted-roosevelt",
+    ]);
+    expect(bySlug["chi-halsted-roosevelt"].legs.map((l) => l.legId)).toEqual([
+      "roosevelt-e",
+      "halsted-s",
+      "roosevelt-w",
+      "halsted-n",
+    ]);
+  });
+
+  it("refuses a slug that is not one of the four corners", async () => {
+    const t = newTest();
+    await expect(
+      t.mutation(internal.seed.upsertCorner, {
+        ...cornerArgs("nyc-atlantic-flatbush"),
+        slug: "nowhere-at-all",
+      }),
+    ).rejects.toThrow('unknown corner slug "nowhere-at-all"');
+  });
+
+  it("reports unchanged on a second identical call and stages a snapshot that moves", async () => {
+    const t = newTest();
+    const first = await t.mutation(internal.seed.upsertCorner, cornerArgs("chi-halsted-roosevelt"));
+    const second = await t.mutation(
+      internal.seed.upsertCorner,
+      cornerArgs("chi-halsted-roosevelt"),
+    );
+    const moved = await t.mutation(
+      internal.seed.upsertCorner,
+      cornerArgs("chi-halsted-roosevelt", "f".repeat(64)),
+    );
+    expect([first.change, second.change, moved.change]).toEqual([
+      "inserted",
+      "unchanged",
+      "staged",
+    ]);
+    expect(new Set([first.cornerId, second.cornerId, moved.cornerId]).size).toBe(1);
+    // The corner keeps its snapshot until finishRecords closes the new one.
+    expect((await cornerRow(t, "chi-halsted-roosevelt"))?.snapshotSha256).toBe(
+      SHA["chi-halsted-roosevelt"],
+    );
+  });
+});
+
+describe("seed.upsertCorner with createOnly", () => {
+  // The seed sends createOnly when a corner's private records file is missing.
+  it("leaves an existing corner and its rows untouched, even for another snapshot", async () => {
+    const t = newTest();
+    await seed(t, "ga-chastain-frey");
+    const cornerBefore = await cornerRow(t, "ga-chastain-frey");
+    const rowsBefore = await allRecords(t);
+
+    const r = await t.mutation(internal.seed.upsertCorner, {
+      ...cornerArgs("ga-chastain-frey", "b".repeat(64)),
+      windowEnd: "2026-12-31",
+      createOnly: true,
+    });
+
+    expect(r).toEqual({ cornerId: cornerBefore?._id, change: "skipped" });
+    expect(await cornerRow(t, "ga-chastain-frey")).toEqual(cornerBefore);
+    expect(await allRecords(t)).toEqual(rowsBefore);
+  });
+
+  it("still inserts a corner that does not exist yet, with no records", async () => {
+    const t = newTest();
+    const r = await t.mutation(internal.seed.upsertCorner, {
+      ...cornerArgs("ga-frey-skipspann"),
+      createOnly: true,
+    });
+
+    expect(r.change).toBe("inserted");
+    expect((await cornerRow(t, "ga-frey-skipspann"))?.snapshotSha256).toBe(
+      SHA["ga-frey-skipspann"],
+    );
+    expect(await allRecords(t)).toHaveLength(0);
+  });
+});
+
+describe("seed.upsertRecords", () => {
+  it("refuses a snapshot whose sha256 differs from its manifest, and writes nothing", async () => {
+    const t = newTest();
+    await t.mutation(internal.seed.upsertCorner, cornerArgs("nyc-atlantic-flatbush"));
+    await expect(
+      t.mutation(internal.seed.upsertRecords, {
+        slug: "nyc-atlantic-flatbush",
+        snapshotSha256: SHA["nyc-atlantic-flatbush"],
+        fileSha256: "e".repeat(64),
+        records: NYC_ROWS,
+      }),
+    ).rejects.toThrow("does not match its manifest");
+    expect(await allRecords(t)).toHaveLength(0);
+  });
+
+  it("refuses records from a snapshot other than the one the corner holds", async () => {
+    const t = newTest();
+    await t.mutation(internal.seed.upsertCorner, cornerArgs("nyc-atlantic-flatbush"));
+    const other = "e".repeat(64);
+    await expect(
+      t.mutation(internal.seed.upsertRecords, {
+        slug: "nyc-atlantic-flatbush",
+        snapshotSha256: other,
+        fileSha256: other,
+        records: NYC_ROWS,
+      }),
+    ).rejects.toThrow("was seeded from snapshot");
+    expect(await allRecords(t)).toHaveLength(0);
+  });
+
+  it("refuses records for a corner that was never seeded", async () => {
+    const t = newTest();
+    await expect(
+      t.mutation(internal.seed.upsertRecords, {
+        slug: "nyc-atlantic-flatbush",
+        snapshotSha256: SHA["nyc-atlantic-flatbush"],
+        fileSha256: SHA["nyc-atlantic-flatbush"],
+        records: NYC_ROWS,
+      }),
+    ).rejects.toThrow('no corner "nyc-atlantic-flatbush"');
+  });
+
+  it("is idempotent by sourceKey: a second run adds no rows and changes none", async () => {
+    const t = newTest();
+    const first = await seed(t, "chi-halsted-roosevelt");
+    const before = await allRecords(t);
+    const second = await seed(t, "chi-halsted-roosevelt");
+    const after = await allRecords(t);
+
+    expect(first.records).toEqual({ inserted: 3, updated: 0, unchanged: 0 });
+    expect(second.records).toEqual({ inserted: 0, updated: 0, unchanged: 3 });
+    expect(second.finish).toEqual({ removed: 0, revealed: 0, active: 3, corner: "unchanged" });
+    expect(second.corner.change).toBe("unchanged");
+    expect(after).toEqual(before);
+  });
+
+  it("updates a changed row in place, keeping its id", async () => {
+    const t = newTest();
+    await seed(t, "nyc-atlantic-flatbush");
+    const before = await allRecords(t);
+    const moved = NYC_ROWS.map((r, i) => (i === 0 ? { ...r, x: 2.5 } : r));
+    const again = await seed(t, "nyc-atlantic-flatbush", moved);
+    const after = await allRecords(t);
+
+    expect(again.records).toEqual({ inserted: 0, updated: 1, unchanged: 2 });
+    expect(after.map((r) => r._id)).toEqual(before.map((r) => r._id));
+    expect(after.find((r) => r.sourceKey === NYC_ROWS[0].sourceKey)?.x).toBe(2.5);
+  });
+
+  it("stores the crash time, source and movementKey of each row", async () => {
+    const t = newTest();
+    await seed(t, "chi-halsted-roosevelt");
+    await seed(t, "nyc-atlantic-flatbush");
+    const rows = await allRecords(t);
+    const byKey = Object.fromEntries(rows.map((r) => [r.sourceKey, r]));
+
+    const chiFirst = byKey[CHI_ROWS[0].sourceKey];
+    expect(chiFirst.source).toBe("chicago");
+    expect(chiFirst.occurredAt).toBe(Date.UTC(2015, 7, 29, 19, 50));
+    // The first vehicle went OTHER, so the second (STRAIGHT) names the movement.
+    expect(chiFirst.movementKey).toBe("roosevelt-w:STRAIGHT");
+    expect(byKey[CHI_ROWS[2].sourceKey].movementKey).toBe("roosevelt-w:LEFT");
+    expect(byKey[NYC_ROWS[0].sourceKey].source).toBe("nyc");
+    expect(byKey[NYC_ROWS[0].sourceKey].movementKey).toBeUndefined();
+    expect(byKey[NYC_ROWS[1].sourceKey].movementKey).toBe("atlantic-nw:LEFT");
+    expect(rows.every((r) => r.removed === false)).toBe(true);
+  });
+
+  it("refuses vehicles on a dots corner", async () => {
+    const t = newTest();
+    await t.mutation(internal.seed.upsertCorner, cornerArgs("ga-chastain-frey"));
+    const withVehicle: Row = {
+      ...GA_SYNTHETIC_ROWS[0],
+      vehicles: [{ leg: "frey-nw", maneuver: "LEFT" }],
+    };
+    await expect(
+      t.mutation(internal.seed.upsertRecords, {
+        slug: "ga-chastain-frey",
+        snapshotSha256: SHA["ga-chastain-frey"],
+        fileSha256: SHA["ga-chastain-frey"],
+        records: [withVehicle],
+      }),
+    ).rejects.toThrow("dots corner");
+  });
+
+  it("refuses a vehicle on a leg the corner does not have", async () => {
+    const t = newTest();
+    await t.mutation(internal.seed.upsertCorner, cornerArgs("nyc-atlantic-flatbush"));
+    const offCorner: Row = { ...NYC_ROWS[1], vehicles: [{ leg: "halsted-n", maneuver: "LEFT" }] };
+    await expect(
+      t.mutation(internal.seed.upsertRecords, {
+        slug: "nyc-atlantic-flatbush",
+        snapshotSha256: SHA["nyc-atlantic-flatbush"],
+        fileSha256: SHA["nyc-atlantic-flatbush"],
+        records: [offCorner],
+      }),
+    ).rejects.toThrow('unknown leg "halsted-n"');
+  });
+
+  it("refuses more than 500 rows in one call", async () => {
+    const t = newTest();
+    await t.mutation(internal.seed.upsertCorner, cornerArgs("ga-chastain-frey"));
+    const many: Row[] = Array.from({ length: 501 }, (_, i) => ({
+      ...GA_SYNTHETIC_ROWS[0],
+      sourceKey: `synthetic-ga-many-${i}`,
+    }));
+    await expect(
+      t.mutation(internal.seed.upsertRecords, {
+        slug: "ga-chastain-frey",
+        snapshotSha256: SHA["ga-chastain-frey"],
+        fileSha256: SHA["ga-chastain-frey"],
+        records: many,
+      }),
+    ).rejects.toThrow("at most 500 records");
+  });
+
+  it("refuses a date that is not a UTC timestamp", async () => {
+    const t = newTest();
+    await t.mutation(internal.seed.upsertCorner, cornerArgs("ga-chastain-frey"));
+    await expect(
+      t.mutation(internal.seed.upsertRecords, {
+        slug: "ga-chastain-frey",
+        snapshotSha256: SHA["ga-chastain-frey"],
+        fileSha256: SHA["ga-chastain-frey"],
+        records: [{ ...GA_SYNTHETIC_ROWS[0], date: "15 Jan 2025" }],
+      }),
+    ).rejects.toThrow("bad date");
+  });
+});
+
+describe("seed: the pre-check refuses every row the mutation refuses", () => {
+  const slug = "chi-halsted-roosevelt";
+  const legIds = new Set(CORNER_FILES[slug].legs.map(([legId]) => legId));
+  const precheck = (row: unknown) => recordsProblem([row], { sourceKind: "arrows", legIds });
+  /** Sends one row to seed:upsertRecords on a fresh corner; resolves with what was written. */
+  async function send(row: unknown) {
+    const t = newTest();
+    await t.mutation(internal.seed.upsertCorner, cornerArgs(slug));
+    const result = await t.mutation(internal.seed.upsertRecords, {
+      slug,
+      snapshotSha256: SHA[slug],
+      fileSha256: SHA[slug],
+      records: [row as Row],
+    });
+    return { result, rows: await allRecords(t) };
+  }
+
+  it("accepts the unbroken row in both", async () => {
+    expect(precheck(CHI_ROWS[1])).toBeUndefined();
+    expect((await send(CHI_ROWS[1])).result.inserted).toBe(1);
+  });
+
+  it("checks the same fields and maneuvers the validators name", () => {
+    // When this fails, a validator changed: change recordsProblem to match, then these lists.
+    expect(Object.keys(snapshotRecord.fields)).toEqual([...RECORD_FIELDS]);
+    expect(Object.keys(vehicle.fields)).toEqual([...VEHICLE_FIELDS]);
+    expect(vehicle.fields.onRed.isOptional).toBe("optional");
+    expect(maneuver.members.map((m) => m.value)).toEqual([...MANEUVERS]);
+  });
+
+  // Each case breaks one field of a committed Chicago row; the broken values are SYNTHETIC.
+  it.each([
+    ["vehicles null", { vehicles: null }],
+    ["vehicles that are an object", { vehicles: {} }],
+    ["a vehicle that is null", { vehicles: [null] }],
+    ["a vehicle missing maneuver", { vehicles: [{ leg: "halsted-s" }] }],
+    ["an unknown maneuver", { vehicles: [{ leg: "halsted-s", maneuver: "DRIFTING" }] }],
+    ["a vehicle missing leg", { vehicles: [{ maneuver: "LEFT" }] }],
+    ["a leg that is a number", { vehicles: [{ leg: 3, maneuver: "LEFT" }] }],
+    ["onRed that is not a boolean", { vehicles: [{ leg: null, maneuver: "LEFT", onRed: "y" }] }],
+    ["a vehicle field the schema lacks", { vehicles: [{ leg: null, maneuver: "LEFT", n: 1 }] }],
+    ["sourceKey that is not a string", { sourceKey: 7 }],
+    ["date that is not a string", { date: 1440877800000 }],
+    ["x that is not a number", { x: "6.86" }],
+    ["collisionType that is a number", { collisionType: 4 }],
+    ["pedBike that is a string", { pedBike: "no" }],
+    ["pedBike missing", { pedBike: undefined }],
+    ["a row field the schema lacks", { note: "synthetic" }],
+  ])("refuses %s in the pre-check and in the mutation", async (_name, change) => {
+    const row = { ...CHI_ROWS[1], ...change };
+    expect(precheck(row)).toBeDefined();
+    await expect(send(row)).rejects.toThrow();
+  });
+});
+
+describe("seed.finishRecords", () => {
+  it("soft-deletes rows the snapshot no longer has, and a later seed restores them", async () => {
+    const t = newTest();
+    await seed(t, "chi-halsted-roosevelt");
+    const shorter = await seed(t, "chi-halsted-roosevelt", CHI_ROWS.slice(0, 2));
+    expect(shorter.finish).toEqual({ removed: 1, revealed: 0, active: 2, corner: "unchanged" });
+    const dropped = (await allRecords(t)).find((r) => r.sourceKey === CHI_ROWS[2].sourceKey);
+    expect(dropped?.removed).toBe(true);
+
+    // The upsert keeps the dropped row hidden; finishRecords shows it again.
+    const restored = await seed(t, "chi-halsted-roosevelt");
+    expect(restored.records).toEqual({ inserted: 0, updated: 0, unchanged: 3 });
+    expect(restored.finish).toEqual({ removed: 0, revealed: 1, active: 3, corner: "unchanged" });
+    expect((await allRecords(t)).every((r) => !r.removed)).toBe(true);
+  });
+
+  it("refuses a key list with rows that were never seeded", async () => {
+    const t = newTest();
+    await seed(t, "chi-halsted-roosevelt", CHI_ROWS.slice(0, 1));
+    // The first row shows from the earlier run but was not staged in this one, so it counts too.
+    await expect(
+      t.mutation(internal.seed.finishRecords, {
+        slug: "chi-halsted-roosevelt",
+        snapshotSha256: SHA["chi-halsted-roosevelt"],
+        sourceKeys: CHI_ROWS.map((r) => r.sourceKey),
+      }),
+    ).rejects.toThrow("3 snapshot record(s) were never seeded");
+  });
+});
+
+describe("seed: a new snapshot is all or nothing", () => {
+  const slug = "chi-halsted-roosevelt";
+  const NEXT = "a".repeat(64);
+  /** SYNTHETIC: a Chicago row moved onto a leg the corner does not have, under a new key. */
+  const badRow: Row = {
+    ...CHI_ROWS[2],
+    sourceKey: "synthetic-bad-leg",
+    vehicles: [{ leg: "nowhere", maneuver: "LEFT" }],
+  };
+
+  it("leaves the corner on its old snapshot and rows when a batch fails midway", async () => {
+    const t = newTest();
+    await seed(t, slug, CHI_ROWS.slice(0, 2));
+    const oldKeys = CHI_ROWS.slice(0, 2)
+      .map((r) => r.sourceKey)
+      .sort();
+
+    await t.mutation(internal.seed.upsertCorner, cornerArgs(slug, NEXT));
+    await t.mutation(internal.seed.upsertRecords, {
+      slug,
+      snapshotSha256: NEXT,
+      fileSha256: NEXT,
+      records: [CHI_ROWS[2]],
+    });
+    await expect(
+      t.mutation(internal.seed.upsertRecords, {
+        slug,
+        snapshotSha256: NEXT,
+        fileSha256: NEXT,
+        records: [badRow],
+      }),
+    ).rejects.toThrow('unknown leg "nowhere"');
+    // finishRecords never runs.
+
+    expect((await cornerRow(t, slug))?.snapshotSha256).toBe(SHA[slug]);
+    expect(await shownKeys(t)).toEqual(oldKeys);
+    expect((await t.query(api.corners.pile, { slug }))?.records).toHaveLength(2);
+  });
+
+  it("converges when the seed runs again with good data", async () => {
+    const t = newTest();
+    await seed(t, slug, CHI_ROWS.slice(0, 2));
+    await t.mutation(internal.seed.upsertCorner, cornerArgs(slug, NEXT));
+    await t.mutation(internal.seed.upsertRecords, {
+      slug,
+      snapshotSha256: NEXT,
+      fileSha256: NEXT,
+      records: [CHI_ROWS[2]],
+    });
+
+    const rerun = await seed(t, slug, CHI_ROWS, NEXT);
+    expect(rerun.corner.change).toBe("unchanged");
+    expect(rerun.records).toEqual({ inserted: 0, updated: 0, unchanged: 3 });
+    expect(rerun.finish).toEqual({ removed: 0, revealed: 1, active: 3, corner: "updated" });
+    const corner = await cornerRow(t, slug);
+    expect(corner?.snapshotSha256).toBe(NEXT);
+    expect(corner?.pending).toBeUndefined();
+    expect(await shownKeys(t)).toEqual(CHI_ROWS.map((r) => r.sourceKey).sort());
+
+    const again = await seed(t, slug, CHI_ROWS, NEXT);
+    expect(again.corner.change).toBe("unchanged");
+    expect(again.finish).toEqual({ removed: 0, revealed: 0, active: 3, corner: "unchanged" });
+  });
+
+  it("keeps every shown record's values until finishRecords, then shows the new ones", async () => {
+    const t = newTest();
+    await seed(t, slug);
+    const pileBefore = await t.query(api.corners.pile, { slug });
+    const liveBefore = await t.query(api.corners.live, { slug });
+
+    // NEXT changes every value a snapshot sets on the first row and adds a row. SYNTHETIC values.
+    const changed: Row = {
+      ...CHI_ROWS[0],
+      date: "2016-01-02T03:04:05Z",
+      x: 20,
+      y: -20,
+      collisionType: "SYNTHETIC",
+      vehicles: [{ leg: "halsted-n", maneuver: "RIGHT", onRed: true }],
+      pedBike: true,
+    };
+    const added: Row = { ...CHI_ROWS[2], sourceKey: "synthetic-added", x: 3, y: 3 };
+    const next = [changed, CHI_ROWS[1], CHI_ROWS[2], added];
+
+    await t.mutation(internal.seed.upsertCorner, cornerArgs(slug, NEXT));
+    const first = await t.mutation(internal.seed.upsertRecords, {
+      slug,
+      snapshotSha256: NEXT,
+      fileSha256: NEXT,
+      records: [changed, added],
+    });
+    expect(first).toEqual({ inserted: 1, updated: 1, unchanged: 0 });
+    // The seed stops here: every shown value, not only every key, is still the old snapshot's.
+    expect((await t.query(api.corners.pile, { slug }))?.records).toEqual(pileBefore?.records);
+    expect(await t.query(api.corners.live, { slug })).toEqual(liveBefore);
+    expect((await cornerRow(t, slug))?.snapshotSha256).toBe(SHA[slug]);
+
+    const rerun = await seed(t, slug, next, NEXT);
+    expect(rerun.records).toEqual({ inserted: 0, updated: 1, unchanged: 3 });
+    expect(rerun.finish).toEqual({ removed: 0, revealed: 1, active: 4, corner: "updated" });
+    const pileAfter = await t.query(api.corners.pile, { slug });
+    expect(pileAfter?.corner.snapshotSha256).toBe(NEXT);
+    expect(withoutIds(pileAfter?.records)).toEqual(
+      next.map(viewOf).sort((a, b) => a.occurredAt - b.occurredAt),
+    );
+    expect((await allRecords(t)).every((r) => r.staged === undefined)).toBe(true);
+  });
+
+  it("sends nothing of a staged snapshot's corner fields before finishRecords", async () => {
+    const t = newTest();
+    await seed(t, slug);
+    const before = await t.query(api.corners.pile, { slug });
+
+    // NEXT also drops a leg, so the staged corner differs in more than its sha256.
+    const withNext = cornerArgs(slug, NEXT);
+    const fewerLegs = { ...withNext, legs: withNext.legs.slice(1) };
+    expect((await t.mutation(internal.seed.upsertCorner, fewerLegs)).change).toBe("staged");
+    expect((await cornerRow(t, slug))?.pending?.snapshotSha256).toBe(NEXT);
+
+    const during = await t.query(api.corners.pile, { slug });
+    expect(during).toEqual(before);
+    expect(during?.corner).not.toHaveProperty("pending");
+  });
+
+  it("finishes the largest corner in one mutation, writing each record at most once", async () => {
+    // As many SYNTHETIC rows as the largest committed snapshot (674 at Atlantic x Flatbush). The
+    // write limit allows each record one write plus the corner's, so a second write fails.
+    const LARGEST = 674;
+    const t = convexTest({
+      schema,
+      modules,
+      transactionLimits: { documentsWritten: LARGEST + 1 },
+    });
+    const rows = (dx: number): Row[] =>
+      Array.from({ length: LARGEST }, (_, i) => ({
+        ...CHI_ROWS[1],
+        sourceKey: `synthetic-size-${i}`,
+        x: i + dx,
+      }));
+    await seedInBatches(t, slug, rows(0), SHA[slug]);
+    // Every value changes, so finishRecords rewrites every record and replaces the corner.
+    const finish = await seedInBatches(t, slug, rows(0.5), NEXT);
+    expect(finish).toEqual({ removed: 0, revealed: 0, active: LARGEST, corner: "updated" });
+    const pile = await t.query(api.corners.pile, { slug });
+    expect(pile?.records.map((r) => r.x).sort((a, b) => a - b)).toEqual(rows(0.5).map((r) => r.x));
+  });
+
+  it("keeps a new corner's rows off the page until finishRecords", async () => {
+    const t = newTest();
+    await t.mutation(internal.seed.upsertCorner, cornerArgs(slug));
+    await t.mutation(internal.seed.upsertRecords, {
+      slug,
+      snapshotSha256: SHA[slug],
+      fileSha256: SHA[slug],
+      records: CHI_ROWS,
+    });
+    expect((await t.query(api.corners.pile, { slug }))?.records).toHaveLength(0);
+
+    await t.mutation(internal.seed.finishRecords, {
+      slug,
+      snapshotSha256: SHA[slug],
+      sourceKeys: CHI_ROWS.map((r) => r.sourceKey),
+    });
+    expect((await t.query(api.corners.pile, { slug }))?.records).toHaveLength(3);
+  });
+
+  it("refuses a batch of the old snapshot while a new one is staged", async () => {
+    const t = newTest();
+    await seed(t, slug, CHI_ROWS.slice(0, 2));
+    await t.mutation(internal.seed.upsertCorner, cornerArgs(slug, NEXT));
+    await expect(
+      t.mutation(internal.seed.upsertRecords, {
+        slug,
+        snapshotSha256: SHA[slug],
+        fileSha256: SHA[slug],
+        records: [CHI_ROWS[2]],
+      }),
+    ).rejects.toThrow("was seeded from snapshot");
+    expect(await shownKeys(t)).toEqual(
+      CHI_ROWS.slice(0, 2)
+        .map((r) => r.sourceKey)
+        .sort(),
+    );
+  });
+
+  /** Stages one batch of `sha` on the Chicago corner. */
+  const stage = (t: T, sha: string, records: Row[]) =>
+    t.mutation(internal.seed.upsertRecords, {
+      slug,
+      snapshotSha256: sha,
+      fileSha256: sha,
+      records,
+    });
+  const finish = (t: T, sha: string, rows: Row[]) =>
+    t.mutation(internal.seed.finishRecords, {
+      slug,
+      snapshotSha256: sha,
+      sourceKeys: rows.map((r) => r.sourceKey),
+    });
+
+  it("never finishes a snapshot with a record another snapshot staged", async () => {
+    const t = newTest();
+    const B = "b".repeat(64);
+    const C = "c".repeat(64);
+    await seed(t, slug, CHI_ROWS.slice(0, 2));
+    // SYNTHETIC record K, new in both B and C, with a different value in each.
+    const kB: Row = { ...CHI_ROWS[2], sourceKey: "synthetic-k", x: 10 };
+    const kC: Row = { ...kB, x: 20 };
+    const rowsC = [...CHI_ROWS.slice(0, 2), kC];
+
+    await t.mutation(internal.seed.upsertCorner, cornerArgs(slug, B));
+    await stage(t, B, [kB]);
+    // B is abandoned. Staging C clears B's slot; every row of C but K arrives.
+    await t.mutation(internal.seed.upsertCorner, cornerArgs(slug, C));
+    expect((await allRecords(t)).filter((r) => r.staged !== undefined)).toEqual([]);
+    await stage(t, C, CHI_ROWS.slice(0, 2));
+    const cornerBefore = await cornerRow(t, slug);
+    const pileBefore = await t.query(api.corners.pile, { slug });
+
+    await expect(finish(t, C, rowsC)).rejects.toThrow("1 snapshot record(s) were never seeded");
+    expect(await cornerRow(t, slug)).toEqual(cornerBefore);
+    expect(cornerBefore?.snapshotSha256).toBe(SHA[slug]);
+    expect(await t.query(api.corners.pile, { slug })).toEqual(pileBefore);
+    expect(withoutIds(pileBefore?.records)).toEqual(CHI_ROWS.slice(0, 2).map(viewOf));
+
+    // Once C's own K arrives, C finishes with C's value.
+    await stage(t, C, [kC]);
+    expect(await finish(t, C, rowsC)).toEqual({
+      removed: 0,
+      revealed: 1,
+      active: 3,
+      corner: "updated",
+    });
+    const pileAfter = await t.query(api.corners.pile, { slug });
+    expect(withoutIds(pileAfter?.records)).toEqual(rowsC.map(viewOf));
+  });
+
+  it("drops staged records when the staged snapshot changes under the same sha", async () => {
+    const t = newTest();
+    const B = "b".repeat(64);
+    await seed(t, slug, CHI_ROWS.slice(0, 2));
+    // SYNTHETIC record K on halsted-n, a leg the corner file then drops while the records file,
+    // and so the sha, stays the same.
+    const k: Row = {
+      ...CHI_ROWS[2],
+      sourceKey: "synthetic-k",
+      vehicles: [{ leg: "halsted-n", maneuver: "LEFT" }],
+    };
+    const rowsB = [...CHI_ROWS.slice(0, 2), k];
+    await t.mutation(internal.seed.upsertCorner, cornerArgs(slug, B));
+    await stage(t, B, rowsB);
+
+    const withB = cornerArgs(slug, B);
+    const fewerLegs = { ...withB, legs: withB.legs.filter((l) => l.legId !== "halsted-n") };
+    expect((await t.mutation(internal.seed.upsertCorner, fewerLegs)).change).toBe("staged");
+    await expect(finish(t, B, rowsB)).rejects.toThrow("3 snapshot record(s) were never seeded");
+    await expect(stage(t, B, [k])).rejects.toThrow('unknown leg "halsted-n"');
+    expect((await cornerRow(t, slug))?.snapshotSha256).toBe(SHA[slug]);
+  });
+});
+
+describe("movementKeyOf", () => {
+  // Every row in this block is SYNTHETIC.
+  it("takes the first placed vehicle that went straight, left, right or made a U-turn", () => {
+    expect(
+      movementKeyOf([
+        { leg: null, maneuver: "LEFT" },
+        { leg: "syn-a", maneuver: "STOPPED" },
+        { leg: "syn-b", maneuver: "U_TURN" },
+        { leg: "syn-c", maneuver: "STRAIGHT" },
+      ]),
+    ).toBe("syn-b:U_TURN");
+    expect(movementKeyOf([{ leg: "syn-a", maneuver: "RIGHT" }])).toBe("syn-a:RIGHT");
+  });
+
+  it("is unset when no placed vehicle turned or went straight", () => {
+    expect(movementKeyOf([])).toBeUndefined();
+    expect(
+      movementKeyOf([
+        { leg: null, maneuver: "STRAIGHT" },
+        { leg: "syn-a", maneuver: "PARKED" },
+        { leg: "syn-a", maneuver: "LANE_CHANGE" },
+        { leg: "syn-a", maneuver: "BACKING" },
+        { leg: "syn-a", maneuver: "OTHER" },
+      ]),
+    ).toBeUndefined();
+  });
+});
+
+async function seedAll(t: T) {
+  for (const slug of Object.keys(SHA) as Slug[]) await seed(t, slug);
+}
+
+async function cornerId(t: T, slug: Slug): Promise<Id<"corners">> {
+  const corner = await t.run(
+    async (ctx) =>
+      await ctx.db
+        .query("corners")
+        .withIndex("by_slug", (q) => q.eq("slug", slug))
+        .unique(),
+  );
+  if (corner === null) throw new Error(`test setup: ${slug} was not seeded`);
+  return corner._id;
+}
+
+async function addRoom(t: T, corner: Id<"corners">, kind: "judge" | "public", keyHash: string) {
+  return await t.run(
+    async (ctx) =>
+      await ctx.db.insert("rooms", {
+        cornerId: corner,
+        kind,
+        keyHash,
+        expiresAt: Date.UTC(2030, 0, 1),
+        live: { words: "a car turned left", progress: 0.4, engine: "voice", updatedAt: 7 },
+      }),
+  );
+}
+
+/** A SYNTHETIC account. */
+async function addAccount(
+  t: T,
+  corner: Id<"corners">,
+  roomId: Id<"rooms">,
+  pile: "public" | "judge",
+  status: Doc<"accounts">["status"],
+) {
+  await t.run(async (ctx) => {
+    await ctx.db.insert("accounts", {
+      cornerId: corner,
+      roomId,
+      pile,
+      seat: "walker",
+      fromLeg: "halsted-n",
+      movement: "LEFT",
+      movementKey: "halsted-n:LEFT",
+      monthBucket: "2026-12",
+      engine: "typed",
+      status,
+      parseVersion: 1,
+      kernelHash: "0".repeat(64),
+    });
+  });
+}
+
+describe("corners.pile", () => {
+  it("returns the right record count and sourceKind for each seeded corner", async () => {
+    const t = newTest();
+    await seedAll(t);
+    const want: [Slug, number, "arrows" | "dots"][] = [
+      ["nyc-atlantic-flatbush", 3, "arrows"],
+      ["chi-halsted-roosevelt", 3, "arrows"],
+      ["ga-chastain-frey", 2, "dots"],
+      ["ga-frey-skipspann", 0, "dots"],
+    ];
+    for (const [slug, count, kind] of want) {
+      const pile = await t.query(api.corners.pile, { slug });
+      expect(pile?.records).toHaveLength(count);
+      expect(pile?.corner.sourceKind).toBe(kind);
+      expect(pile?.corner.slug).toBe(slug);
+    }
+  });
+
+  it("returns records oldest first, without source keys or seed bookkeeping", async () => {
+    const t = newTest();
+    await seed(t, "chi-halsted-roosevelt", [...CHI_ROWS].reverse());
+    const pile = await t.query(api.corners.pile, { slug: "chi-halsted-roosevelt" });
+    expect(pile?.corner.title).toBe("Halsted St x Roosevelt Rd");
+    expect(pile?.records.map((r) => r.occurredAt)).toEqual(CHI_ROWS.map((r) => Date.parse(r.date)));
+    expect(pile?.records[0]).toEqual({
+      _id: expect.any(String),
+      occurredAt: Date.UTC(2015, 7, 29, 19, 50),
+      x: 6.86,
+      y: 10.9,
+      collisionType: "REAR END",
+      vehicles: CHI_ROWS[0].vehicles,
+      movementKey: "roosevelt-w:STRAIGHT",
+      pedBike: false,
+    });
+  });
+
+  it("leaves out removed records", async () => {
+    const t = newTest();
+    await seed(t, "chi-halsted-roosevelt");
+    await seed(t, "chi-halsted-roosevelt", CHI_ROWS.slice(0, 2));
+    const pile = await t.query(api.corners.pile, { slug: "chi-halsted-roosevelt" });
+    expect(pile?.records).toHaveLength(2);
+    expect(pile?.records.map((r) => r.occurredAt)).not.toContain(Date.parse(CHI_ROWS[2].date));
+  });
+
+  it("returns null for a slug that is not a seeded corner", async () => {
+    const t = newTest();
+    await seedAll(t);
+    expect(await t.query(api.corners.pile, { slug: "nowhere-at-all" })).toBeNull();
+  });
+});
+
+describe("corners.live", () => {
+  it("starts with no neighbours and counts records by movement on a fresh seed", async () => {
+    const t = newTest();
+    await seedAll(t);
+    expect(await t.query(api.corners.live, { slug: "chi-halsted-roosevelt" })).toEqual({
+      recordsTotal: 3,
+      neighboursPublic: 0,
+      byMovement: {
+        "roosevelt-w:STRAIGHT": 1,
+        "halsted-s:STRAIGHT": 1,
+        "roosevelt-w:LEFT": 1,
+      },
+    });
+    // The 2012 NYC row has no placed vehicle, so it counts in the total but under no movement.
+    expect(await t.query(api.corners.live, { slug: "nyc-atlantic-flatbush" })).toEqual({
+      recordsTotal: 3,
+      neighboursPublic: 0,
+      byMovement: { "atlantic-nw:LEFT": 1, "atlantic-se:STRAIGHT": 1 },
+    });
+    expect(await t.query(api.corners.live, { slug: "ga-chastain-frey" })).toEqual({
+      recordsTotal: 2,
+      neighboursPublic: 0,
+      byMovement: {},
+    });
+  });
+
+  it("counts only published public-pile accounts; judge-room accounts never add", async () => {
+    const t = newTest();
+    await seedAll(t);
+    const chi = await cornerId(t, "chi-halsted-roosevelt");
+    const nyc = await cornerId(t, "nyc-atlantic-flatbush");
+    const publicRoom = await addRoom(t, chi, "public", "a".repeat(64));
+    const judgeRoom = await addRoom(t, chi, "judge", "b".repeat(64));
+    const nycRoom = await addRoom(t, nyc, "public", "c".repeat(64));
+
+    await addAccount(t, chi, publicRoom, "public", "published");
+    for (const status of ["pending", "scrubbed", "removed"] as const) {
+      await addAccount(t, chi, publicRoom, "public", status);
+    }
+    await addAccount(t, chi, judgeRoom, "judge", "published");
+    await addAccount(t, chi, judgeRoom, "judge", "published");
+    await addAccount(t, nyc, nycRoom, "public", "published");
+
+    const live = await t.query(api.corners.live, { slug: "chi-halsted-roosevelt" });
+    expect(live?.neighboursPublic).toBe(1);
+    expect(live?.recordsTotal).toBe(3);
+  });
+
+  it("leaves removed records out of the total and the movement counts", async () => {
+    const t = newTest();
+    await seed(t, "chi-halsted-roosevelt");
+    await seed(t, "chi-halsted-roosevelt", CHI_ROWS.slice(0, 2));
+    expect(await t.query(api.corners.live, { slug: "chi-halsted-roosevelt" })).toEqual({
+      recordsTotal: 2,
+      neighboursPublic: 0,
+      byMovement: { "roosevelt-w:STRAIGHT": 1, "halsted-s:STRAIGHT": 1 },
+    });
+  });
+
+  it("returns a room of this corner without its key hash, and null for any other room", async () => {
+    const t = newTest();
+    await seedAll(t);
+    const chi = await cornerId(t, "chi-halsted-roosevelt");
+    const nyc = await cornerId(t, "nyc-atlantic-flatbush");
+    const judgeRoom = await addRoom(t, chi, "judge", "d".repeat(64));
+    const nycRoom = await addRoom(t, nyc, "public", "e".repeat(64));
+
+    const live = await t.query(api.corners.live, {
+      slug: "chi-halsted-roosevelt",
+      roomId: judgeRoom,
+    });
+    expect(live?.room).toEqual({
+      _id: judgeRoom,
+      kind: "judge",
+      expiresAt: Date.UTC(2030, 0, 1),
+      live: { words: "a car turned left", progress: 0.4, engine: "voice", updatedAt: 7 },
+    });
+    expect(JSON.stringify(live)).not.toContain("d".repeat(64));
+
+    const elsewhere = await t.query(api.corners.live, {
+      slug: "chi-halsted-roosevelt",
+      roomId: nycRoom,
+    });
+    expect(elsewhere?.room).toBeNull();
+  });
+
+  it("returns null for a slug that is not a seeded corner", async () => {
+    const t = newTest();
+    expect(await t.query(api.corners.live, { slug: "nowhere-at-all" })).toBeNull();
+  });
+});
+
+describe("corners.list", () => {
+  it("lists the four corners by slug, with the judge door on Halsted x Roosevelt only", async () => {
+    const t = newTest();
+    await seedAll(t);
+    const list = await t.query(api.corners.list, {});
+    expect(list.map((c) => [c.slug, c.sourceKind, c.judgeDoor])).toEqual([
+      ["chi-halsted-roosevelt", "arrows", true],
+      ["ga-chastain-frey", "dots", false],
+      ["ga-frey-skipspann", "dots", false],
+      ["nyc-atlantic-flatbush", "arrows", false],
+    ]);
+    expect(list[0]).toEqual({
+      slug: "chi-halsted-roosevelt",
+      title: "Halsted St x Roosevelt Rd",
+      city: "Chicago, IL",
+      sourceKind: "arrows",
+      judgeDoor: true,
+      windowStart: "2015-08-29",
+      windowEnd: "2026-11-18",
+    });
+  });
+
+  it("is empty before the seed runs", async () => {
+    const t = newTest();
+    expect(await t.query(api.corners.list, {})).toEqual([]);
+  });
+});

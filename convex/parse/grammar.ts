@@ -1,0 +1,429 @@
+// Near-miss grammar: turns what a person said about a near miss into word-level
+// facts about one movement: the turn class, the streets named and their roles,
+// the seat and the signal. It never decides legs or bearings: the geometry
+// kernel alone maps these facts to legs and arcs (src/kernel/place.ts), so the
+// two can never disagree. Pure functions with no network, shared by the browser
+// (live arrow on partial words) and Convex (accounts.add re-parses the final
+// text, and the server's parse is the one stored).
+//
+// The grammar only ever quotes movement words, street names, seat words,
+// vehicle classes, signal and time-of-day words back as evidence. Names,
+// plates, phone numbers and blame words are never evidence.
+import {
+  findStreets,
+  findUnknownStreets,
+  lowerSameLength,
+  type CornerLexicon,
+  type StreetHit,
+  type Word,
+} from "./lexicon";
+
+export type Maneuver = "STRAIGHT" | "LEFT" | "RIGHT" | "U_TURN";
+
+export type Seat = "walker" | "cyclist" | "driver";
+export type PartyKind = "vehicle" | "cyclist" | "walker";
+export type EvidenceRole =
+  "maneuver" | "street" | "seat" | "party" | "signal" | "time" | "correction";
+
+export interface Evidence {
+  role: EvidenceRole;
+  start: number;
+  end: number;
+  text: string;
+  /** Inclusive word indexes, when the text came from streaming words. */
+  words?: [number, number];
+}
+
+export interface Movement {
+  kind: "movement";
+  /** How the speaker was travelling. */
+  seat: Seat;
+  involved: "me" | "witness";
+  /** Whose movement the arrow draws: the other party's when one is described. */
+  mover: "other" | "self";
+  movement: Maneuver;
+  /** True when a spoken correction ("sorry, my right") changed the movement. */
+  corrected: boolean;
+  otherParty?: { kind: PartyKind; label: string };
+  /** Street id the mover came along, when the words say so. */
+  fromStreet?: string;
+  /** Street id the mover turned onto, when the words say so. */
+  toStreet?: string;
+  /** Street id the speaker was crossing on foot. */
+  crossedStreet?: string;
+  /** Every corner street heard, in the order it was said. */
+  streetsHeard: StreetHit[];
+  onRed?: boolean;
+  dayNight?: "day" | "night";
+  evidence: Evidence[];
+}
+
+export interface Refusal {
+  kind: "refusal";
+  reason: "SAY_WHICH_STREET" | "NO_MOVEMENT";
+  heard: string;
+  unknownStreets?: string[];
+}
+
+export type ParseResult = Movement | Refusal;
+
+interface Hit {
+  start: number;
+  end: number;
+}
+
+interface ManeuverHit extends Hit {
+  maneuver: Maneuver;
+}
+
+const TURN_VERBS =
+  "(?:turn(?:s|ing|ed)?|mak(?:e|es|ing)|made|hang(?:s|ing)?|hung|tak(?:e|es|ing)|took|swing(?:s|ing)?|swung|hook(?:s|ed|ing)?|whip(?:s|ped|ping)?)";
+const MODIFIER = "(?:(?:a|an)\\s+)?(?:(?:hard|quick|sharp|fast|wide|sudden)\\s+)?";
+
+function turnPatterns(side: "right" | "left"): RegExp[] {
+  return [
+    new RegExp(`\\b${TURN_VERBS}\\s+${MODIFIER}${side}(?:[- ]hand)?(?:\\s+turn)?\\b`, "g"),
+    new RegExp(`\\b${side}[- ]?(?:hand\\s+)?turn(?:s|ing|er)?\\b`, "g"),
+    new RegExp(`\\b${side}\\s+on\\s+(?:a\\s+)?red\\b`, "g"),
+  ];
+}
+
+const MANEUVER_PATTERNS: [Maneuver, RegExp[]][] = [
+  ["U_TURN", [/\bu[- ]?turn(?:s|ed|ing)?\b/g, /\bu-?ey\b/g, /\bpull(?:ed|ing|s)?\s+a\s+u\b/g]],
+  ["RIGHT", turnPatterns("right")],
+  ["LEFT", turnPatterns("left")],
+  [
+    "STRAIGHT",
+    [
+      /\b(?:go(?:es|ing)?|went|dr(?:ive|ives|iving|ove)|com(?:e|es|ing)|came|head(?:s|ing|ed)?|fl(?:y|ies|ying|ew)|speed(?:s|ing)?|sped|barrel(?:l?ed|l?ing)?|zoom(?:ed|ing)?|rac(?:e|ed|es|ing)|cruis(?:e|ed|es|ing)|ran|run(?:s|ning)?|shot|roll(?:s|ed|ing)?|blast(?:s|ed|ing)?)\s+(?:right\s+)?(?:straight|through|thru)\b/g,
+      /\bran\s+(?:the\s+|a\s+)?(?:red(?:\s+light)?|light|stop\s*sign)\b/g,
+      /\brunning\s+(?:the\s+|a\s+)?(?:red(?:\s+light)?|light|stop\s*sign)\b/g,
+      /\bblew\s+(?:right\s+)?(?:through|thru|past)\b/g,
+      /\bblew\s+(?:the\s+|a\s+)?(?:red(?:\s+light)?|light|stop\s*sign)\b/g,
+      /\bblow(?:s|ing)?\s+(?:right\s+)?(?:through|thru|past)\b/g,
+      /\bstraight\s+(?:through|across|ahead)\b/g,
+    ],
+  ],
+];
+
+const CORRECTION =
+  /\b(?:sorry|no|nope|wait|actually|correction|i\s+mean|i\s+meant)\b[\s,]*(?:it\s+was\s+|they\s+were\s+|he\s+was\s+|she\s+was\s+|i\s+mean\s+|i\s+meant\s+|my\s+)?(?:a\s+)?(?:turning\s+|going\s+|making\s+a\s+)?(left|right|straight|u[- ]?turn)\b/g;
+
+/** Vehicle and party nouns, mapped to the kind of party they are. */
+const PARTY_NOUNS: [RegExp, PartyKind][] = [
+  [
+    /\b(?:car|cars|truck|trucks|bus|buses|taxi|taxis|cab|cabs|suv|suvs|pickup|pickups|van|vans|driver|drivers|motorist|motorcycle|motorbike|jeep|sedan|vehicle|semi|uber|lyft|ambulance|minivan|tesla|honda|toyota|ford|chevy)\b/g,
+    "vehicle",
+  ],
+  [/\b(?:cyclist|biker|bicyclist|someone\s+on\s+a\s+bike|scooter\s+rider)\b/g, "cyclist"],
+  [/\b(?:pedestrian|jogger|runner|kid|woman|man|student|person)\b/g, "walker"],
+  // An unnamed person who turned or ran a light was driving more often than not.
+  [/\b(?:somebody|someone|guy|dude|lady)\b/g, "vehicle"],
+];
+
+const SELF_SUBJECT = /\b(?:i|i'm|im|we|we're)\b|\bmy\s+(?:car|bike|bicycle|scooter)\b/g;
+
+const SEAT_PATTERNS: [Seat, RegExp][] = [
+  [
+    "cyclist",
+    /\b(?:(?:my|on\s+my)\s+(?:bike|bicycle|scooter|e-?bike|e-?scooter)|i\s+was\s+(?:biking|cycling|riding)|i\s+(?:biked|rode))\b/g,
+  ],
+  [
+    "driver",
+    /\b(?:i\s+was\s+driving|i\s+drove|i\s+was\s+behind\s+the\s+wheel|my\s+car|in\s+my\s+car)\b/g,
+  ],
+  [
+    "walker",
+    /\b(?:walk(?:ing|ed)?|cross(?:ing|ed)|crosswalk|on\s+foot|pedestrian|sidewalk|to\s+class)\b/g,
+  ],
+];
+
+const ON_RED =
+  /\b(?:on\s+(?:a\s+)?red|ran\s+(?:the\s+|a\s+)?red|red\s+light|through\s+(?:the\s+|a\s+)?red|running\s+(?:the\s+|a\s+)?red)\b/g;
+const NIGHT = /\b(?:at\s+night|night(?:time)?|after\s+dark|dark|evening)\b/g;
+const DAY = /\b(?:morning|afternoon|daytime|during\s+the\s+day|noon|lunch(?:time)?)\b/g;
+const WITNESS = /\b(?:i\s+saw|i\s+watched|i\s+seen|we\s+saw)\b/g;
+const ME_OBJECT =
+  /\b(?:hit|clipped|clip|ran\s+over|run\s+over|missed|almost\s+got|nearly\s+got)\s+(?:me|us)\b|\b(?:front\s+of|right\s+at|into)\s+(?:me|us|my)\b|\bi\s+(?:was|got)\s+(?:almost|nearly)\b/g;
+
+/** Words and punctuation that end a clause when looking back for a subject. */
+const CLAUSE_BREAK = /[.,;!?]|\b(?:when|while|as|but|because|then|so)\b/g;
+
+/** Every match of re in text. A fresh RegExp each call, so no lastIndex is shared. */
+function allMatches(text: string, re: RegExp): RegExpExecArray[] {
+  const flags = re.flags.includes("g") ? re.flags : re.flags + "g";
+  return [...text.matchAll(new RegExp(re.source, flags))];
+}
+
+function overlaps(a: Hit, b: Hit): boolean {
+  return a.start < b.end && b.start < a.end;
+}
+
+function findManeuvers(lower: string): ManeuverHit[] {
+  const raw: ManeuverHit[] = [];
+  for (const [maneuver, patterns] of MANEUVER_PATTERNS) {
+    for (const re of patterns) {
+      for (const m of allMatches(lower, re)) {
+        raw.push({ maneuver, start: m.index, end: m.index + m[0].length });
+      }
+    }
+  }
+  // Longest first, then earliest, and drop overlapping shorter hits.
+  raw.sort((a, b) => b.end - b.start - (a.end - a.start) || a.start - b.start);
+  const kept: ManeuverHit[] = [];
+  for (const h of raw) if (!kept.some((k) => overlaps(k, h))) kept.push(h);
+  return kept.sort((a, b) => a.start - b.start);
+}
+
+interface Subject {
+  mover: "self" | "other";
+  party?: Evidence;
+}
+
+/** The latest subject in lower[from, to), or undefined when the span names none. */
+function lastSubject(lower: string, from: number, to: number): Subject | undefined {
+  const clauseStart = from;
+  const before = lower.slice(from, to);
+  let best: { end: number; mover: "self" | "other"; party?: Evidence } | undefined;
+  for (const m of allMatches(before, SELF_SUBJECT)) {
+    const end = m.index + m[0].length;
+    if (!best || end >= best.end) best = { end, mover: "self" };
+  }
+  for (const [re, kind] of PARTY_NOUNS) {
+    for (const m of allMatches(before, re)) {
+      const end = m.index + m[0].length;
+      if (!best || end >= best.end) {
+        const start = clauseStart + m.index;
+        best = {
+          end,
+          mover: "other",
+          party: {
+            role: "party",
+            start,
+            end: start + m[0].length,
+            text: kind, // replaced with the original text by the caller
+          },
+        };
+      }
+    }
+  }
+  return best ? { mover: best.mover, party: best.party } : undefined;
+}
+
+/**
+ * Who did the maneuver at this hit: the nearest subject before it in the same clause. A
+ * clause that opens on the maneuver after a comma ("I was driving on Chastain, turning
+ * right") borrows the subject of the clause before it.
+ */
+function subjectOf(lower: string, hit: Hit): Subject {
+  const breaks = allMatches(lower.slice(0, hit.start), CLAUSE_BREAK);
+  const last = breaks[breaks.length - 1];
+  const clauseStart = last ? last.index + last[0].length : 0;
+  const own = lastSubject(lower, clauseStart, hit.start);
+  if (own) return own;
+  if (last && last[0] === "," && lower.slice(clauseStart, hit.start).trim() === "") {
+    const prev = breaks[breaks.length - 2];
+    const prevStart = prev ? prev.index + prev[0].length : 0;
+    const borrowed = lastSubject(lower, prevStart, last.index);
+    if (borrowed) return borrowed;
+  }
+  return { mover: "other" };
+}
+
+function partyKind(text: string): PartyKind {
+  for (const [re, kind] of PARTY_NOUNS) if (allMatches(text, re).length > 0) return kind;
+  return "vehicle";
+}
+
+type StreetRole = "from" | "to" | "on" | "along" | "crossed" | "at";
+
+function streetRole(lower: string, hit: StreetHit): StreetRole {
+  const before = lower.slice(Math.max(0, hit.start - 32), hit.start);
+  if (/\b(?:crossing|across|cross|crossed)\s+(?:the\s+)?$/.test(before)) return "crossed";
+  if (/\bfrom\s+(?:the\s+)?$/.test(before)) return "from";
+  if (/\b(?:onto|into|on\s+to)\s+(?:the\s+)?$/.test(before)) return "to";
+  if (/\b(?:down|up|along)\s+(?:the\s+)?$/.test(before)) return "along";
+  if (/\bon\s+(?:the\s+)?$/.test(before)) return "on";
+  return "at";
+}
+
+function firstMatch(lower: string, re: RegExp): Hit | undefined {
+  const m = allMatches(lower, re)[0];
+  return m ? { start: m.index, end: m.index + m[0].length } : undefined;
+}
+
+function evidenceOf(text: string, role: EvidenceRole, hit: Hit): Evidence {
+  return { role, start: hit.start, end: hit.end, text: text.slice(hit.start, hit.end) };
+}
+
+function toManeuver(word: string): Maneuver {
+  if (word === "left") return "LEFT";
+  if (word === "right") return "RIGHT";
+  if (word === "straight") return "STRAIGHT";
+  return "U_TURN";
+}
+
+/** Parses one finished account. The server stores this result, never the client's claim. */
+export function parseFinal(text: string, corner: CornerLexicon): ParseResult {
+  const lower = lowerSameLength(text);
+  const unknownStreets = findUnknownStreets(text, corner);
+  if (unknownStreets.length > 0) {
+    return { kind: "refusal", reason: "SAY_WHICH_STREET", heard: text, unknownStreets };
+  }
+
+  const maneuvers = findManeuvers(lower);
+  if (maneuvers.length === 0) return { kind: "refusal", reason: "NO_MOVEMENT", heard: text };
+
+  const evidence: Evidence[] = [];
+  const attributed = maneuvers.map((h) => ({ hit: h, ...subjectOf(lower, h) }));
+  const chosen = attributed.find((a) => a.mover === "other") ?? attributed[0];
+  let movement = chosen.hit.maneuver;
+  evidence.push(evidenceOf(text, "maneuver", chosen.hit));
+
+  let corrected = false;
+  const corrections = allMatches(lower, CORRECTION).filter((m) => m.index >= chosen.hit.end);
+  const lastCorrection = corrections[corrections.length - 1];
+  if (lastCorrection) {
+    const fixed = toManeuver(lastCorrection[1].replace(/[- ]/g, ""));
+    corrected = fixed !== movement;
+    movement = fixed;
+    evidence.push(
+      evidenceOf(text, "correction", {
+        start: lastCorrection.index,
+        end: lastCorrection.index + lastCorrection[0].length,
+      }),
+    );
+  }
+
+  let otherParty: Movement["otherParty"];
+  if (chosen.party) {
+    const label = text.slice(chosen.party.start, chosen.party.end);
+    otherParty = { kind: partyKind(lowerSameLength(label)), label: label.toLowerCase() };
+    evidence.push(evidenceOf(text, "party", chosen.party));
+  }
+
+  let seat: Seat = "walker";
+  for (const [s, re] of SEAT_PATTERNS) {
+    const hit = firstMatch(lower, re);
+    if (hit) {
+      seat = s;
+      evidence.push(evidenceOf(text, "seat", hit));
+      break;
+    }
+  }
+
+  const witness = firstMatch(lower, WITNESS);
+  const me = firstMatch(lower, ME_OBJECT);
+  const involved: Movement["involved"] = witness && !me ? "witness" : "me";
+
+  const streetsHeard = findStreets(text, corner);
+  let fromStreet: string | undefined;
+  let toStreet: string | undefined;
+  let crossedStreet: string | undefined;
+  const turning = movement === "LEFT" || movement === "RIGHT";
+  const party = chosen.party;
+  for (const s of streetsHeard) {
+    evidence.push({ role: "street", start: s.start, end: s.end, text: s.heard });
+    const role = streetRole(lower, s);
+    if (role === "from") fromStreet ??= s.streetId;
+    else if (role === "to") toStreet ??= s.streetId;
+    else if (role === "crossed") crossedStreet ??= s.streetId;
+    else if (role === "on" || role === "along") {
+      if (s.start >= chosen.hit.end) {
+        // After the maneuver: "turning left on Frey" means onto Frey, and "going straight
+        // on Flatbush" means along it.
+        if (turning) toStreet ??= s.streetId;
+        else fromStreet ??= s.streetId;
+      } else if (
+        chosen.mover === "self" ||
+        (party !== undefined &&
+          /^\s+(?:on|along|down|up)\s+(?:the\s+)?$/.test(lower.slice(party.end, s.start)))
+      ) {
+        // Before the maneuver, the street the mover was on: "I was driving on Chastain,
+        // turning right" and "a car on Frey turned left".
+        fromStreet ??= s.streetId;
+      }
+      // Otherwise it only says where the speaker was: "On Halsted, a bus turned left".
+    }
+  }
+  // A turning vehicle meets a walker on the street it turns onto.
+  if (!toStreet && crossedStreet && chosen.mover === "other" && turning) {
+    toStreet = crossedStreet;
+  }
+
+  const red = firstMatch(lower, ON_RED);
+  if (red) evidence.push(evidenceOf(text, "signal", red));
+  const night = firstMatch(lower, NIGHT);
+  const day = firstMatch(lower, DAY);
+  const time = night ?? day;
+  if (time) evidence.push(evidenceOf(text, "time", time));
+
+  evidence.sort((a, b) => a.start - b.start);
+  return {
+    kind: "movement",
+    seat,
+    involved,
+    mover: chosen.mover,
+    movement,
+    corrected,
+    otherParty,
+    fromStreet,
+    toStreet,
+    crossedStreet,
+    streetsHeard,
+    onRed: red ? true : undefined,
+    dayNight: night ? "night" : day ? "day" : undefined,
+    evidence,
+  };
+}
+
+export interface PartialParse {
+  /** Parse of every word so far, final or not. Moves the arrow at once. Null mid-sentence. */
+  draft: ParseResult | null;
+  /** Parse of final words only. Only this may commit the arrow. */
+  committed: Movement | null;
+}
+
+function joinWords(words: Word[]): { text: string; ranges: [number, number][] } {
+  const ranges: [number, number][] = [];
+  let text = "";
+  for (const w of words) {
+    if (text.length > 0) text += " ";
+    ranges.push([text.length, text.length + w.text.length]);
+    text += w.text;
+  }
+  return { text, ranges };
+}
+
+function withWordIndexes(result: Movement, ranges: [number, number][]): Movement {
+  const evidence = result.evidence.map((e) => {
+    const idx = ranges
+      .map((r, i) => (r[0] < e.end && e.start < r[1] ? i : -1))
+      .filter((i) => i >= 0);
+    return idx.length > 0 ? { ...e, words: [idx[0], idx[idx.length - 1]] as [number, number] } : e;
+  });
+  return { ...result, evidence };
+}
+
+/** Parses streaming words. Partial words draw a draft; only final words commit. */
+export function parsePartial(words: Word[], corner: CornerLexicon): PartialParse {
+  const all = joinWords(words);
+  const draftRaw = all.text.trim() ? parseFinal(all.text, corner) : null;
+  const draft =
+    draftRaw === null || (draftRaw.kind === "refusal" && draftRaw.reason === "NO_MOVEMENT")
+      ? null
+      : draftRaw.kind === "movement"
+        ? withWordIndexes(draftRaw, all.ranges)
+        : draftRaw;
+
+  const finals: Word[] = [];
+  for (const w of words) {
+    if (!w.word_is_final) break;
+    finals.push(w);
+  }
+  const fin = joinWords(finals);
+  const committedRaw = fin.text.trim() ? parseFinal(fin.text, corner) : null;
+  const committed =
+    committedRaw?.kind === "movement" ? withWordIndexes(committedRaw, fin.ranges) : null;
+  return { draft, committed };
+}

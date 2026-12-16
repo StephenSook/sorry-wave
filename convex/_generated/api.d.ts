@@ -8,10 +8,19 @@
  * @module
  */
 
+import type * as corners from "../corners.js";
 import type * as crons from "../crons.js";
 import type * as health from "../health.js";
 import type * as http from "../http.js";
 import type * as kernel from "../kernel.js";
+import type * as limits from "../limits.js";
+import type * as parse_corners from "../parse/corners.js";
+import type * as parse_grammar from "../parse/grammar.js";
+import type * as parse_keyterms from "../parse/keyterms.js";
+import type * as parse_lexicon from "../parse/lexicon.js";
+import type * as parse_scrub from "../parse/scrub.js";
+import type * as seed from "../seed.js";
+import type * as speech from "../speech.js";
 
 import type {
   ApiFromModules,
@@ -20,10 +29,19 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  corners: typeof corners;
   crons: typeof crons;
   health: typeof health;
   http: typeof http;
   kernel: typeof kernel;
+  limits: typeof limits;
+  "parse/corners": typeof parse_corners;
+  "parse/grammar": typeof parse_grammar;
+  "parse/keyterms": typeof parse_keyterms;
+  "parse/lexicon": typeof parse_lexicon;
+  "parse/scrub": typeof parse_scrub;
+  seed: typeof seed;
+  speech: typeof speech;
 }>;
 
 /**
@@ -54,4 +72,5 @@ export declare const internal: FilterApi<
 
 export declare const components: {
   staticHosting: import("@convex-dev/static-hosting/_generated/component.js").ComponentApi<"staticHosting">;
+  rateLimiter: import("@convex-dev/rate-limiter/_generated/component.js").ComponentApi<"rateLimiter">;
 };

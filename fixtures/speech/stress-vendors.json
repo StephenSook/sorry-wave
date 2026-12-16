@@ -1,0 +1,678 @@
+{
+  "about": "Generated speech, not human. Each sentence was written by us, spoken by a Cartesia sonic-3 or Deepgram Aura-2 stock voice, and transcribed by AssemblyAI Universal Streaming v3. Half the takes have synthetic street noise mixed in at 10 dB SNR. These rows test the parser and the kernel; they are not accounts from real people.",
+  "batch": "cartesia-deepgram-stock",
+  "rows": [
+    {
+      "corner": "ga-chastain-frey",
+      "said": "So I'm walking to class, right, at Chastain and Frey, and this car turning right on red just doesn't even look and almost hits me.",
+      "heard": "So I'm walking to class, right, at Chastain and Frey, and this car turning right on red just doesn't even look and almost hits me.",
+      "expect": "RIGHT",
+      "voice": "Jolene (Cartesia, Southern US F)",
+      "noise": false
+    },
+    {
+      "corner": "ga-chastain-frey",
+      "said": "Bro, at Frey and Chastain this pickup came flying straight through the light while I was already in the crosswalk.",
+      "heard": "Bro. At Frey and Chastain, this pickup came flying straight through the light while I was already in the crosswalk.",
+      "expect": "STRAIGHT",
+      "voice": "Jolene (Cartesia, Southern US F)",
+      "noise": true
+    },
+    {
+      "corner": "ga-chastain-frey",
+      "said": "I was on my bike going down Frey Road and somebody turning left onto Chastain cut me off.",
+      "heard": "I was on my bike going down Frey Road and somebody turning left onto Chastain cut me off.",
+      "expect": "LEFT",
+      "voice": "Jolene (Cartesia, Southern US F)",
+      "noise": false
+    },
+    {
+      "corner": "ga-chastain-frey",
+      "said": "Um, okay, so Chastain Road by Frey, a car made a left and nearly clipped me.",
+      "heard": "Um, okay, so Chastain Road by Frey, a car made a left and nearly clipped me.",
+      "expect": "LEFT",
+      "voice": "Jolene (Cartesia, Southern US F)",
+      "noise": true
+    },
+    {
+      "corner": "ga-chastain-frey",
+      "said": "I was driving on Chastain, turning right onto Frey, and I almost hit someone in the crosswalk because I couldn't see them.",
+      "heard": "I was driving on Chastain, turning right onto Frey, and I almost hit someone in the crosswalk because I couldn't see them.",
+      "expect": "RIGHT",
+      "voice": "Jolene (Cartesia, Southern US F)",
+      "noise": false
+    },
+    {
+      "corner": "ga-chastain-frey",
+      "said": "At the Chastain and Frey light a Camry ran the red going straight and almost took me out.",
+      "heard": "At the Chastain and Frey light, a Camry ran the red going straight and almost took me out.",
+      "expect": "STRAIGHT",
+      "voice": "Jolene (Cartesia, Southern US F)",
+      "noise": true
+    },
+    {
+      "corner": "chi-halsted-roosevelt",
+      "said": "Crossing Roosevelt at Halsted by UIC, a car hanging a right almost hit me.",
+      "heard": "Crossing Roosevelt at Halsted by UIC, a car hanging a right almost hit me.",
+      "expect": "RIGHT",
+      "voice": "Jolene (Cartesia, Southern US F)",
+      "noise": false
+    },
+    {
+      "corner": "chi-halsted-roosevelt",
+      "said": "On Halsted Street at Roosevelt Road a bus turning left nearly hit me on my scooter.",
+      "heard": "On Halsted Street at Roosevelt Road, a bus turning left nearly hit me on my scooter.",
+      "expect": "LEFT",
+      "voice": "Jolene (Cartesia, Southern US F)",
+      "noise": true
+    },
+    {
+      "corner": "chi-halsted-roosevelt",
+      "said": "This guy at Halsted and Roosevelt just blew through the red while I was crossing.",
+      "heard": "This guy at Halsted and Roosevelt just blew through the red while I was crossing.",
+      "expect": "STRAIGHT",
+      "voice": "Jolene (Cartesia, Southern US F)",
+      "noise": false
+    },
+    {
+      "corner": "nyc-atlantic-flatbush",
+      "said": "By Barclays, at Atlantic and Flatbush, a cab turning right literally brushed my bag.",
+      "heard": "By Barclays Center, at Atlantic and Flatbush, a cab turning right literally brushed my bag.",
+      "expect": "RIGHT",
+      "voice": "Jolene (Cartesia, Southern US F)",
+      "noise": true
+    },
+    {
+      "corner": "nyc-atlantic-flatbush",
+      "said": "Crossing Flatbush at Atlantic, an Uber turning left didn't yield and I had to jump back.",
+      "heard": "Crossing Flatbush at Atlantic, an Uber turning left didn't yield, and I had to jump back.",
+      "expect": "LEFT",
+      "voice": "Jolene (Cartesia, Southern US F)",
+      "noise": false
+    },
+    {
+      "corner": "nyc-atlantic-flatbush",
+      "said": "At Atlantic Avenue and Flatbush a delivery van went straight through the red light.",
+      "heard": "At Atlantic Avenue in Flatbush, a delivery van went straight through the red light.",
+      "expect": "STRAIGHT",
+      "voice": "Jolene (Cartesia, Southern US F)",
+      "noise": true
+    },
+    {
+      "corner": "ga-chastain-frey",
+      "said": "So I'm walking to class, right, at Chastain and Frey, and this car turning right on red just doesn't even look and almost hits me.",
+      "heard": "So I'm walking to class, right, at Chastain and Frey, and this car turning right on red just doesn't even look and almost hits me.",
+      "expect": "RIGHT",
+      "voice": "Corey (Cartesia, young US M)",
+      "noise": true
+    },
+    {
+      "corner": "ga-chastain-frey",
+      "said": "Bro, at Frey and Chastain this pickup came flying straight through the light while I was already in the crosswalk.",
+      "heard": "Bro, at Frey and Chastain, this pickup came flying straight through the light while I was already in the crosswalk.",
+      "expect": "STRAIGHT",
+      "voice": "Corey (Cartesia, young US M)",
+      "noise": false
+    },
+    {
+      "corner": "ga-chastain-frey",
+      "said": "I was on my bike going down Frey Road and somebody turning left onto Chastain cut me off.",
+      "heard": "I was on my bike going down Frey Road and somebody turning left onto Chastain cut me off.",
+      "expect": "LEFT",
+      "voice": "Corey (Cartesia, young US M)",
+      "noise": true
+    },
+    {
+      "corner": "ga-chastain-frey",
+      "said": "Um, okay, so Chastain Road by Frey, a car made a left and nearly clipped me.",
+      "heard": "Um, okay, so Chastain Road by Frey, a car made a left and nearly clipped me.",
+      "expect": "LEFT",
+      "voice": "Corey (Cartesia, young US M)",
+      "noise": false
+    },
+    {
+      "corner": "ga-chastain-frey",
+      "said": "I was driving on Chastain, turning right onto Frey, and I almost hit someone in the crosswalk because I couldn't see them.",
+      "heard": "I was driving on Chastain turning right onto Frey, and I almost hit someone in the crosswalk because I couldn't see them.",
+      "expect": "RIGHT",
+      "voice": "Corey (Cartesia, young US M)",
+      "noise": true
+    },
+    {
+      "corner": "ga-chastain-frey",
+      "said": "At the Chastain and Frey light a Camry ran the red going straight and almost took me out.",
+      "heard": "At the Chastain and Frey Light, a Camry ran the red going straight and almost took me out.",
+      "expect": "STRAIGHT",
+      "voice": "Corey (Cartesia, young US M)",
+      "noise": false
+    },
+    {
+      "corner": "chi-halsted-roosevelt",
+      "said": "Crossing Roosevelt at Halsted by UIC, a car hanging a right almost hit me.",
+      "heard": "Crossing Roosevelt at Halsted by UIC, a car hanging a right almost hit me.",
+      "expect": "RIGHT",
+      "voice": "Corey (Cartesia, young US M)",
+      "noise": true
+    },
+    {
+      "corner": "chi-halsted-roosevelt",
+      "said": "On Halsted Street at Roosevelt Road a bus turning left nearly hit me on my scooter.",
+      "heard": "On Halsted Street at Roosevelt Road, a bus turning left nearly hit me on my scooter.",
+      "expect": "LEFT",
+      "voice": "Corey (Cartesia, young US M)",
+      "noise": false
+    },
+    {
+      "corner": "chi-halsted-roosevelt",
+      "said": "This guy at Halsted and Roosevelt just blew through the red while I was crossing.",
+      "heard": "This guy at Halsted and Roosevelt just blew through the red while I was crossing.",
+      "expect": "STRAIGHT",
+      "voice": "Corey (Cartesia, young US M)",
+      "noise": true
+    },
+    {
+      "corner": "nyc-atlantic-flatbush",
+      "said": "By Barclays, at Atlantic and Flatbush, a cab turning right literally brushed my bag.",
+      "heard": "By Barclays at Atlantic and Flatbush, a cab turning right literally brushed my bag.",
+      "expect": "RIGHT",
+      "voice": "Corey (Cartesia, young US M)",
+      "noise": false
+    },
+    {
+      "corner": "nyc-atlantic-flatbush",
+      "said": "Crossing Flatbush at Atlantic, an Uber turning left didn't yield and I had to jump back.",
+      "heard": "Crossing Flatbush at Atlantic Avenue, an Uber turning left didn't yield and I had to jump back.",
+      "expect": "LEFT",
+      "voice": "Corey (Cartesia, young US M)",
+      "noise": true
+    },
+    {
+      "corner": "nyc-atlantic-flatbush",
+      "said": "At Atlantic Avenue and Flatbush a delivery van went straight through the red light.",
+      "heard": "At Atlantic Avenue in Flatbush, a delivery van went straight through the red light.",
+      "expect": "STRAIGHT",
+      "voice": "Corey (Cartesia, young US M)",
+      "noise": false
+    },
+    {
+      "corner": "ga-chastain-frey",
+      "said": "So I'm walking to class, right, at Chastain and Frey, and this car turning right on red just doesn't even look and almost hits me.",
+      "heard": "So I'm walking to class, right, at Chastain and Frey, and this car turning right on red just doesn't even look and almost hits me.",
+      "expect": "RIGHT",
+      "voice": "Cathy (Cartesia, young US F)",
+      "noise": false
+    },
+    {
+      "corner": "ga-chastain-frey",
+      "said": "Bro, at Frey and Chastain this pickup came flying straight through the light while I was already in the crosswalk.",
+      "heard": "Bro, at Frey and Chastain, this pickup came flying straight through the light while I was already in the crosswalk.",
+      "expect": "STRAIGHT",
+      "voice": "Cathy (Cartesia, young US F)",
+      "noise": true
+    },
+    {
+      "corner": "ga-chastain-frey",
+      "said": "I was on my bike going down Frey Road and somebody turning left onto Chastain cut me off.",
+      "heard": "I was on my bike going down Frey Road and somebody turning left onto Chastain cut me off.",
+      "expect": "LEFT",
+      "voice": "Cathy (Cartesia, young US F)",
+      "noise": false
+    },
+    {
+      "corner": "ga-chastain-frey",
+      "said": "Um, okay, so Chastain Road by Frey, a car made a left and nearly clipped me.",
+      "heard": "Um, okay, so Chastain Road by Frey, a car made a left and nearly clipped me.",
+      "expect": "LEFT",
+      "voice": "Cathy (Cartesia, young US F)",
+      "noise": true
+    },
+    {
+      "corner": "ga-chastain-frey",
+      "said": "I was driving on Chastain, turning right onto Frey, and I almost hit someone in the crosswalk because I couldn't see them.",
+      "heard": "I was driving on Chastain, turning right onto Frey, and I almost hit someone in the crosswalk because I couldn't see them.",
+      "expect": "RIGHT",
+      "voice": "Cathy (Cartesia, young US F)",
+      "noise": false
+    },
+    {
+      "corner": "ga-chastain-frey",
+      "said": "At the Chastain and Frey light a Camry ran the red going straight and almost took me out.",
+      "heard": "At the Chastain and Frey light, a Camry ran the red going straight and almost took me out.",
+      "expect": "STRAIGHT",
+      "voice": "Cathy (Cartesia, young US F)",
+      "noise": true
+    },
+    {
+      "corner": "chi-halsted-roosevelt",
+      "said": "Crossing Roosevelt at Halsted by UIC, a car hanging a right almost hit me.",
+      "heard": "Crossing Roosevelt at Halsted by UIC, a car hanging a right almost hit me.",
+      "expect": "RIGHT",
+      "voice": "Cathy (Cartesia, young US F)",
+      "noise": false
+    },
+    {
+      "corner": "chi-halsted-roosevelt",
+      "said": "On Halsted Street at Roosevelt Road a bus turning left nearly hit me on my scooter.",
+      "heard": "On Halsted Street at Roosevelt Road, a bus turning left nearly hit me on my scooter.",
+      "expect": "LEFT",
+      "voice": "Cathy (Cartesia, young US F)",
+      "noise": true
+    },
+    {
+      "corner": "chi-halsted-roosevelt",
+      "said": "This guy at Halsted and Roosevelt just blew through the red while I was crossing.",
+      "heard": "This guy at Halsted and Roosevelt just blew through the red while I was crossing.",
+      "expect": "STRAIGHT",
+      "voice": "Cathy (Cartesia, young US F)",
+      "noise": false
+    },
+    {
+      "corner": "nyc-atlantic-flatbush",
+      "said": "By Barclays, at Atlantic and Flatbush, a cab turning right literally brushed my bag.",
+      "heard": "By Barclays at Atlantic and Flatbush, a cab turning right literally brushed my bag.",
+      "expect": "RIGHT",
+      "voice": "Cathy (Cartesia, young US F)",
+      "noise": true
+    },
+    {
+      "corner": "nyc-atlantic-flatbush",
+      "said": "Crossing Flatbush at Atlantic, an Uber turning left didn't yield and I had to jump back.",
+      "heard": "Crossing Flatbush at Atlantic, an Uber turning left didn't yield and I had to jump back.",
+      "expect": "LEFT",
+      "voice": "Cathy (Cartesia, young US F)",
+      "noise": false
+    },
+    {
+      "corner": "nyc-atlantic-flatbush",
+      "said": "At Atlantic Avenue and Flatbush a delivery van went straight through the red light.",
+      "heard": "At Atlantic Avenue and Flatbush, a delivery van went straight through the red light.",
+      "expect": "STRAIGHT",
+      "voice": "Cathy (Cartesia, young US F)",
+      "noise": true
+    },
+    {
+      "corner": "ga-chastain-frey",
+      "said": "So I'm walking to class, right, at Chastain and Frey, and this car turning right on red just doesn't even look and almost hits me.",
+      "heard": "So I'm walking to class, right, at Chastain and Frey, and this car turning right on red just doesn't even look and almost hits me.",
+      "expect": "RIGHT",
+      "voice": "Archie (Cartesia, British M)",
+      "noise": true
+    },
+    {
+      "corner": "ga-chastain-frey",
+      "said": "Bro, at Frey and Chastain this pickup came flying straight through the light while I was already in the crosswalk.",
+      "heard": "Bro, at Frey and Chastain, this pickup came flying straight through the light while I was already in the crosswalk.",
+      "expect": "STRAIGHT",
+      "voice": "Archie (Cartesia, British M)",
+      "noise": false
+    },
+    {
+      "corner": "ga-chastain-frey",
+      "said": "I was on my bike going down Frey Road and somebody turning left onto Chastain cut me off.",
+      "heard": "I was on my bike going down Frey Road and somebody turning left onto Chastain cut me off.",
+      "expect": "LEFT",
+      "voice": "Archie (Cartesia, British M)",
+      "noise": true
+    },
+    {
+      "corner": "ga-chastain-frey",
+      "said": "Um, okay, so Chastain Road by Frey, a car made a left and nearly clipped me.",
+      "heard": "Um, okay, so Chastain Road by Frey, a car made a left and nearly clipped me.",
+      "expect": "LEFT",
+      "voice": "Archie (Cartesia, British M)",
+      "noise": false
+    },
+    {
+      "corner": "ga-chastain-frey",
+      "said": "I was driving on Chastain, turning right onto Frey, and I almost hit someone in the crosswalk because I couldn't see them.",
+      "heard": "I was driving on Chastain, turning right onto Frey, and I almost hit someone in the crosswalk because I couldn't see them.",
+      "expect": "RIGHT",
+      "voice": "Archie (Cartesia, British M)",
+      "noise": true
+    },
+    {
+      "corner": "ga-chastain-frey",
+      "said": "At the Chastain and Frey light a Camry ran the red going straight and almost took me out.",
+      "heard": "At the Chastain and Frey like a Camry, ran the red going straight and almost took me out.",
+      "expect": "STRAIGHT",
+      "voice": "Archie (Cartesia, British M)",
+      "noise": false
+    },
+    {
+      "corner": "chi-halsted-roosevelt",
+      "said": "Crossing Roosevelt at Halsted by UIC, a car hanging a right almost hit me.",
+      "heard": "Crossing Roosevelt at Halsted by UIC, a car hanging a right almost hit me.",
+      "expect": "RIGHT",
+      "voice": "Archie (Cartesia, British M)",
+      "noise": true
+    },
+    {
+      "corner": "chi-halsted-roosevelt",
+      "said": "On Halsted Street at Roosevelt Road a bus turning left nearly hit me on my scooter.",
+      "heard": "On Halsted Street at Roosevelt Road, a bus turning left nearly hit me on my scooter.",
+      "expect": "LEFT",
+      "voice": "Archie (Cartesia, British M)",
+      "noise": false
+    },
+    {
+      "corner": "chi-halsted-roosevelt",
+      "said": "This guy at Halsted and Roosevelt just blew through the red while I was crossing.",
+      "heard": "This guy at Halsted and Roosevelt just blew through the red while I was crossing.",
+      "expect": "STRAIGHT",
+      "voice": "Archie (Cartesia, British M)",
+      "noise": true
+    },
+    {
+      "corner": "nyc-atlantic-flatbush",
+      "said": "By Barclays, at Atlantic and Flatbush, a cab turning right literally brushed my bag.",
+      "heard": "By Barclays at Atlantic and Flatbush, a cab turning right literally brushed my bag.",
+      "expect": "RIGHT",
+      "voice": "Archie (Cartesia, British M)",
+      "noise": false
+    },
+    {
+      "corner": "nyc-atlantic-flatbush",
+      "said": "Crossing Flatbush at Atlantic, an Uber turning left didn't yield and I had to jump back.",
+      "heard": "Crossing Flatbush at Atlantic Avenue, an Uber turning left didn't yield and I had to jump back.",
+      "expect": "LEFT",
+      "voice": "Archie (Cartesia, British M)",
+      "noise": true
+    },
+    {
+      "corner": "nyc-atlantic-flatbush",
+      "said": "At Atlantic Avenue and Flatbush a delivery van went straight through the red light.",
+      "heard": "At Atlantic Avenue and Flatbush a delivery van went straight through the red light.",
+      "expect": "STRAIGHT",
+      "voice": "Archie (Cartesia, British M)",
+      "noise": false
+    },
+    {
+      "corner": "ga-chastain-frey",
+      "said": "So I'm walking to class, right, at Chastain and Frey, and this car turning right on red just doesn't even look and almost hits me.",
+      "heard": "So I'm walking to class right at Chastain and Frey, and this car turning right on red just doesn't even look and almost hits me.",
+      "expect": "RIGHT",
+      "voice": "Henry (Cartesia, youthful US M)",
+      "noise": false
+    },
+    {
+      "corner": "ga-chastain-frey",
+      "said": "Bro, at Frey and Chastain this pickup came flying straight through the light while I was already in the crosswalk.",
+      "heard": "Bro, at Frey and Chastain, this pickup came flying straight through the light while I was already in the crosswalk.",
+      "expect": "STRAIGHT",
+      "voice": "Henry (Cartesia, youthful US M)",
+      "noise": true
+    },
+    {
+      "corner": "ga-chastain-frey",
+      "said": "I was on my bike going down Frey Road and somebody turning left onto Chastain cut me off.",
+      "heard": "I was on my bike going down Frey Road and somebody turning left onto Chastain cut me off.",
+      "expect": "LEFT",
+      "voice": "Henry (Cartesia, youthful US M)",
+      "noise": false
+    },
+    {
+      "corner": "ga-chastain-frey",
+      "said": "Um, okay, so Chastain Road by Frey, a car made a left and nearly clipped me.",
+      "heard": "Um, okay, so Chastain Road by Frey, a car made a left and nearly clipped me.",
+      "expect": "LEFT",
+      "voice": "Henry (Cartesia, youthful US M)",
+      "noise": true
+    },
+    {
+      "corner": "ga-chastain-frey",
+      "said": "I was driving on Chastain, turning right onto Frey, and I almost hit someone in the crosswalk because I couldn't see them.",
+      "heard": "I was driving on Chastain, turning right onto Frey, and I almost hit someone in the crosswalk because I couldn't see them.",
+      "expect": "RIGHT",
+      "voice": "Henry (Cartesia, youthful US M)",
+      "noise": false
+    },
+    {
+      "corner": "ga-chastain-frey",
+      "said": "At the Chastain and Frey light a Camry ran the red going straight and almost took me out.",
+      "heard": "At the Chastain and Frey light, a Camry ran the red going straight and almost took me out.",
+      "expect": "STRAIGHT",
+      "voice": "Henry (Cartesia, youthful US M)",
+      "noise": true
+    },
+    {
+      "corner": "chi-halsted-roosevelt",
+      "said": "Crossing Roosevelt at Halsted by UIC, a car hanging a right almost hit me.",
+      "heard": "Crossing Roosevelt at Halsted by UIC, a car hanging a right almost hit me.",
+      "expect": "RIGHT",
+      "voice": "Henry (Cartesia, youthful US M)",
+      "noise": false
+    },
+    {
+      "corner": "chi-halsted-roosevelt",
+      "said": "On Halsted Street at Roosevelt Road a bus turning left nearly hit me on my scooter.",
+      "heard": "On Halsted Street at Roosevelt Road, a bus turning left nearly hit me on my scooter.",
+      "expect": "LEFT",
+      "voice": "Henry (Cartesia, youthful US M)",
+      "noise": true
+    },
+    {
+      "corner": "chi-halsted-roosevelt",
+      "said": "This guy at Halsted and Roosevelt just blew through the red while I was crossing.",
+      "heard": "This guy at Halsted and Roosevelt just blew through the red while I was crossing.",
+      "expect": "STRAIGHT",
+      "voice": "Henry (Cartesia, youthful US M)",
+      "noise": false
+    },
+    {
+      "corner": "nyc-atlantic-flatbush",
+      "said": "By Barclays, at Atlantic and Flatbush, a cab turning right literally brushed my bag.",
+      "heard": "By Barclays at Atlantic and Flatbush, a cab turning right literally brushed my bag.",
+      "expect": "RIGHT",
+      "voice": "Henry (Cartesia, youthful US M)",
+      "noise": true
+    },
+    {
+      "corner": "nyc-atlantic-flatbush",
+      "said": "Crossing Flatbush at Atlantic, an Uber turning left didn't yield and I had to jump back.",
+      "heard": "Crossing Flatbush at Atlantic, an Uber turning left didn't yield and I had to jump back.",
+      "expect": "LEFT",
+      "voice": "Henry (Cartesia, youthful US M)",
+      "noise": false
+    },
+    {
+      "corner": "nyc-atlantic-flatbush",
+      "said": "At Atlantic Avenue and Flatbush a delivery van went straight through the red light.",
+      "heard": "At Atlantic Avenue in Flatbush, a delivery van went straight through the red light.",
+      "expect": "STRAIGHT",
+      "voice": "Henry (Cartesia, youthful US M)",
+      "noise": true
+    },
+    {
+      "corner": "ga-chastain-frey",
+      "said": "So I'm walking to class, right, at Chastain and Frey, and this car turning right on red just doesn't even look and almost hits me.",
+      "heard": "So I'm walking to class right at Chastain and Frey, and this car turning right on red just doesn't even look. And almost hits me.",
+      "expect": "RIGHT",
+      "voice": "Amalthea (Deepgram, Filipino F)",
+      "noise": true
+    },
+    {
+      "corner": "ga-chastain-frey",
+      "said": "Bro, at Frey and Chastain this pickup came flying straight through the light while I was already in the crosswalk.",
+      "heard": "Bro, at Frey and Chastain, this pickup came flying straight. Through the light while I was already in the crosswalk.",
+      "expect": "STRAIGHT",
+      "voice": "Amalthea (Deepgram, Filipino F)",
+      "noise": false
+    },
+    {
+      "corner": "ga-chastain-frey",
+      "said": "I was on my bike going down Frey Road and somebody turning left onto Chastain cut me off.",
+      "heard": "I was on my bike. Going down Frey Road and somebody turning left onto Chastain cut me off.",
+      "expect": "LEFT",
+      "voice": "Amalthea (Deepgram, Filipino F)",
+      "noise": true
+    },
+    {
+      "corner": "ga-chastain-frey",
+      "said": "Um, okay, so Chastain Road by Frey, a car made a left and nearly clipped me.",
+      "heard": "Okay, so Chastain Road by Frey, a car made a left and nearly clipped me.",
+      "expect": "LEFT",
+      "voice": "Amalthea (Deepgram, Filipino F)",
+      "noise": false
+    },
+    {
+      "corner": "ga-chastain-frey",
+      "said": "I was driving on Chastain, turning right onto Frey, and I almost hit someone in the crosswalk because I couldn't see them.",
+      "heard": "I was driving on Chastain, turning right onto Fireway, and I almost hit someone in the crosswalk because I couldn't see them.",
+      "expect": "RIGHT",
+      "voice": "Amalthea (Deepgram, Filipino F)",
+      "noise": true
+    },
+    {
+      "corner": "ga-chastain-frey",
+      "said": "At the Chastain and Frey light a Camry ran the red going straight and almost took me out.",
+      "heard": "At the Chastain and Frey Road, a Camry ran the red going straight and almost took me out.",
+      "expect": "STRAIGHT",
+      "voice": "Amalthea (Deepgram, Filipino F)",
+      "noise": false
+    },
+    {
+      "corner": "chi-halsted-roosevelt",
+      "said": "Crossing Roosevelt at Halsted by UIC, a car hanging a right almost hit me.",
+      "heard": "Crossing Roosevelt at Halsted by UIC, a car hanging a right almost hit me.",
+      "expect": "RIGHT",
+      "voice": "Amalthea (Deepgram, Filipino F)",
+      "noise": true
+    },
+    {
+      "corner": "chi-halsted-roosevelt",
+      "said": "On Halsted Street at Roosevelt Road a bus turning left nearly hit me on my scooter.",
+      "heard": "On Halsted Street at Roosevelt Road, a bus turning left nearly hit me on my scooter.",
+      "expect": "LEFT",
+      "voice": "Amalthea (Deepgram, Filipino F)",
+      "noise": false
+    },
+    {
+      "corner": "chi-halsted-roosevelt",
+      "said": "This guy at Halsted and Roosevelt just blew through the red while I was crossing.",
+      "heard": "A sky at Halsted and Roosevelt just blew through the red while I was crossing.",
+      "expect": "STRAIGHT",
+      "voice": "Amalthea (Deepgram, Filipino F)",
+      "noise": true
+    },
+    {
+      "corner": "nyc-atlantic-flatbush",
+      "said": "By Barclays, at Atlantic and Flatbush, a cab turning right literally brushed my bag.",
+      "heard": "By Barclays Center at Atlantic and Flatbush Avenue, a cab turning right literally brushed my back.",
+      "expect": "RIGHT",
+      "voice": "Amalthea (Deepgram, Filipino F)",
+      "noise": false
+    },
+    {
+      "corner": "nyc-atlantic-flatbush",
+      "said": "Crossing Flatbush at Atlantic, an Uber turning left didn't yield and I had to jump back.",
+      "heard": "Crossing Flatbush and Atlantic, an Uber turning left didn't yield and I had to jump back.",
+      "expect": "LEFT",
+      "voice": "Amalthea (Deepgram, Filipino F)",
+      "noise": true
+    },
+    {
+      "corner": "nyc-atlantic-flatbush",
+      "said": "At Atlantic Avenue and Flatbush a delivery van went straight through the red light.",
+      "heard": "At Atlantic Avenue and Flatbush, a delivery van went straight through the red light.",
+      "expect": "STRAIGHT",
+      "voice": "Amalthea (Deepgram, Filipino F)",
+      "noise": false
+    },
+    {
+      "corner": "ga-chastain-frey",
+      "said": "So I'm walking to class, right, at Chastain and Frey, and this car turning right on red just doesn't even look and almost hits me.",
+      "heard": "Um, so I'm walking to class, right, Chastain and Frey. And this car turning right on red just doesn't even look. And almost hits me.",
+      "expect": "RIGHT",
+      "voice": "Hyperion (Deepgram, Australian M)",
+      "noise": false
+    },
+    {
+      "corner": "ga-chastain-frey",
+      "said": "Bro, at Frey and Chastain this pickup came flying straight through the light while I was already in the crosswalk.",
+      "heard": "Bro, at Frey and Chastain, this pickup tend to fly straight through the light while I was already in the crosswalk.",
+      "expect": "STRAIGHT",
+      "voice": "Hyperion (Deepgram, Australian M)",
+      "noise": true
+    },
+    {
+      "corner": "ga-chastain-frey",
+      "said": "I was on my bike going down Frey Road and somebody turning left onto Chastain cut me off.",
+      "heard": "Yeah, I was on my bike going down Frey Road and somebody turning left onto Chastain. Cut me off.",
+      "expect": "LEFT",
+      "voice": "Hyperion (Deepgram, Australian M)",
+      "noise": false
+    },
+    {
+      "corner": "ga-chastain-frey",
+      "said": "Um, okay, so Chastain Road by Frey, a car made a left and nearly clipped me.",
+      "heard": "Okay, so Chastain Road by Frey, a car made a left and nearly clipped me.",
+      "expect": "LEFT",
+      "voice": "Hyperion (Deepgram, Australian M)",
+      "noise": true
+    },
+    {
+      "corner": "ga-chastain-frey",
+      "said": "I was driving on Chastain, turning right onto Frey, and I almost hit someone in the crosswalk because I couldn't see them.",
+      "heard": "I was driving on Chastain. Turning right onto Frey and I almost hit someone in the crosswalk. Because I couldn't see them.",
+      "expect": "RIGHT",
+      "voice": "Hyperion (Deepgram, Australian M)",
+      "noise": false
+    },
+    {
+      "corner": "ga-chastain-frey",
+      "said": "At the Chastain and Frey light a Camry ran the red going straight and almost took me out.",
+      "heard": "At the Chastain and Frey light, a Camry ran red going straight. And almost took me out.",
+      "expect": "STRAIGHT",
+      "voice": "Hyperion (Deepgram, Australian M)",
+      "noise": true
+    },
+    {
+      "corner": "chi-halsted-roosevelt",
+      "said": "Crossing Roosevelt at Halsted by UIC, a car hanging a right almost hit me.",
+      "heard": "Crossing Roosevelt at Halsted by UIC, a car hanging a right almost hit me.",
+      "expect": "RIGHT",
+      "voice": "Hyperion (Deepgram, Australian M)",
+      "noise": false
+    },
+    {
+      "corner": "chi-halsted-roosevelt",
+      "said": "On Halsted Street at Roosevelt Road a bus turning left nearly hit me on my scooter.",
+      "heard": "On Halsted Street at Roosevelt Road, a bus turning left nearly hit me on my scooter.",
+      "expect": "LEFT",
+      "voice": "Hyperion (Deepgram, Australian M)",
+      "noise": true
+    },
+    {
+      "corner": "chi-halsted-roosevelt",
+      "said": "This guy at Halsted and Roosevelt just blew through the red while I was crossing.",
+      "heard": "This guy at Halsted and Roosevelt just blew through the red while I was crossing.",
+      "expect": "STRAIGHT",
+      "voice": "Hyperion (Deepgram, Australian M)",
+      "noise": false
+    },
+    {
+      "corner": "nyc-atlantic-flatbush",
+      "said": "By Barclays, at Atlantic and Flatbush, a cab turning right literally brushed my bag.",
+      "heard": "By Barclays at Atlantic and Flatbush, a cab turning right. Literally brush my bag.",
+      "expect": "RIGHT",
+      "voice": "Hyperion (Deepgram, Australian M)",
+      "noise": true
+    },
+    {
+      "corner": "nyc-atlantic-flatbush",
+      "said": "Crossing Flatbush at Atlantic, an Uber turning left didn't yield and I had to jump back.",
+      "heard": "Crossing Flatbush Avenue at Atlantic Avenue and in turn turning left. Didn't yield. And I had to jump back.",
+      "expect": "LEFT",
+      "voice": "Hyperion (Deepgram, Australian M)",
+      "noise": false
+    },
+    {
+      "corner": "nyc-atlantic-flatbush",
+      "said": "At Atlantic Avenue and Flatbush a delivery van went straight through the red light.",
+      "heard": "At Atlantic Avenue, Flatbush, a delivery van went straight through the red light.",
+      "expect": "STRAIGHT",
+      "voice": "Hyperion (Deepgram, Australian M)",
+      "noise": true
+    }
+  ]
+}

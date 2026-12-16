@@ -1,0 +1,81 @@
+// The words and numbers of a corner's headline: the count line, the legend bins for piles
+// of records, and percentages that can never show NaN or divide by zero. Pure functions;
+// the components only lay them out.
+
+export const GEORGIA_BANNER = "Type only. Georgia records no turns.";
+export const ILLUSTRATION_LINE =
+  "Illustration only. Not a police report. Call 911 in an emergency.";
+
+export interface CountInput {
+  recordsTotal: number;
+  radiusM: number;
+  /** First and last record dates of the snapshot, ISO 8601. */
+  windowStart: string;
+  windowEnd: string;
+  /** Published accounts in the public pile. Judge-room accounts never count here. */
+  neighboursPublic: number;
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function wholeAtLeast(n: number, min: number, what: string): number {
+  if (!Number.isInteger(n) || n < min) throw new Error(`${what} must be a whole number >= ${min}`);
+  return n;
+}
+
+/** "Dec 2026" for an ISO date, read in UTC so the month never shifts by time zone. */
+export function monthYear(iso: string): string {
+  const date = new Date(/^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso}T00:00:00Z` : iso);
+  if (Number.isNaN(date.getTime())) throw new Error(`not a date: ${iso}`);
+  return `${MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()}`;
+}
+
+function plural(n: number, one: string, many: string): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+/**
+ * "384 crashes on file within 40 m, Sep 2017 to Dec 2026. 7 neighbours saw what never
+ * became a record." With no neighbours yet, the second sentence is "0 neighbours yet."
+ */
+export function countLine(input: CountInput): string {
+  const records = wholeAtLeast(input.recordsTotal, 0, "recordsTotal");
+  const radius = wholeAtLeast(input.radiusM, 1, "radiusM");
+  const neighbours = wholeAtLeast(input.neighboursPublic, 0, "neighboursPublic");
+  const window = `${monthYear(input.windowStart)} to ${monthYear(input.windowEnd)}`;
+  const first = `${plural(records, "crash", "crashes")} on file within ${radius} m, ${window}.`;
+  const second =
+    neighbours === 0
+      ? "0 neighbours yet."
+      : `${plural(neighbours, "neighbour", "neighbours")} saw what never became a record.`;
+  return `${first} ${second}`;
+}
+
+/** Whole percentage of `part` in `whole`, or null when it would not be a real share. */
+export function share(part: number, whole: number): number | null {
+  if (!Number.isFinite(part) || !Number.isFinite(whole) || whole <= 0) return null;
+  if (part < 0 || part > whole) return null;
+  return Math.round((part / whole) * 100);
+}
+
+export interface Bin {
+  label: string;
+  min: number;
+  /** Inclusive; Infinity for the last bin. */
+  max: number;
+}
+
+/** Legend bins for the number of records in one pile. */
+export const BINS: readonly Bin[] = [
+  { label: "1", min: 1, max: 1 },
+  { label: "2", min: 2, max: 2 },
+  { label: "3 to 5", min: 3, max: 5 },
+  { label: "6 to 9", min: 6, max: 9 },
+  { label: "10+", min: 10, max: Number.POSITIVE_INFINITY },
+];
+
+/** The legend bin for a pile of n records, or null for an empty or impossible pile. */
+export function binOf(n: number): Bin | null {
+  if (!Number.isInteger(n) || n < 1) return null;
+  return BINS.find((b) => n >= b.min && n <= b.max) ?? null;
+}

@@ -1,9 +1,186 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
+// Shared validators. The corner functions reuse them for their argument and return types, so
+// a shape changes in one place.
+
+/** How a corner's crash records are drawn: arrows need vehicles placed on legs; dots do not. */
+export const sourceKind = v.union(v.literal("arrows"), v.literal("dots"));
+
+/** The open-data source of a crash record (data/README.md). */
+export const crashSource = v.union(v.literal("nyc"), v.literal("chicago"), v.literal("gdot"));
+
+/** Every maneuver a snapshot vehicle can carry (data/README.md, "Maneuvers"). */
+export const maneuver = v.union(
+  v.literal("STRAIGHT"),
+  v.literal("LEFT"),
+  v.literal("RIGHT"),
+  v.literal("U_TURN"),
+  v.literal("STOPPED"),
+  v.literal("LANE_CHANGE"),
+  v.literal("BACKING"),
+  v.literal("PARKED"),
+  v.literal("OTHER"),
+);
+
+/** The turn classes an arrow can draw; the same set as Maneuver in convex/parse/grammar.ts. */
+export const turnClass = v.union(
+  v.literal("STRAIGHT"),
+  v.literal("LEFT"),
+  v.literal("RIGHT"),
+  v.literal("U_TURN"),
+);
+
+export const leg = v.object({ legId: v.string(), name: v.string(), bearingDeg: v.number() });
+
+/** One vehicle of a crash record. `leg` is null when the vehicle could not be placed. */
+export const vehicle = v.object({
+  leg: v.union(v.string(), v.null()),
+  maneuver,
+  onRed: v.optional(v.boolean()),
+});
+
+export const engine = v.union(
+  v.literal("voice"),
+  v.literal("typed"),
+  v.literal("tap"),
+  v.literal("replay"),
+  v.literal("thread"),
+);
+
+export const roomKind = v.union(v.literal("judge"), v.literal("public"));
+export const pile = v.union(v.literal("public"), v.literal("judge"));
+/** The same sets as Seat and PartyKind in convex/parse/grammar.ts. */
+export const seat = v.union(v.literal("walker"), v.literal("cyclist"), v.literal("driver"));
+export const partyKind = v.union(v.literal("vehicle"), v.literal("cyclist"), v.literal("walker"));
+export const accountStatus = v.union(
+  v.literal("pending"),
+  v.literal("scrubbed"),
+  v.literal("published"),
+  v.literal("removed"),
+);
+
+export const cornerFields = {
+  slug: v.string(),
+  /** Street names, for example "Halsted St x Roosevelt Rd". */
+  title: v.string(),
+  city: v.string(),
+  sourceKind,
+  radiusM: v.number(),
+  legs: v.array(leg),
+  eraNotes: v.optional(v.string()),
+  /** The sha256 in the snapshot manifest the records were seeded from. */
+  snapshotSha256: v.string(),
+  windowStart: v.string(),
+  windowEnd: v.string(),
+  attribution: v.array(v.string()),
+  /** True for the one corner the judge door opens on. */
+  judgeDoor: v.boolean(),
+  /**
+   * A newer snapshot being seeded. Its records arrive hidden, and seed:finishRecords moves
+   * these fields into the ones above only after every batch is written.
+   */
+  pending: v.optional(
+    v.object({
+      city: v.string(),
+      radiusM: v.number(),
+      legs: v.array(leg),
+      snapshotSha256: v.string(),
+      windowStart: v.string(),
+      windowEnd: v.string(),
+    }),
+  ),
+};
+
+/** The values a snapshot sets on a crash record. */
+export const recordValueFields = {
+  /** Crash time in milliseconds since the epoch (UTC). */
+  occurredAt: v.number(),
+  /** Drawing coordinates in local metres from the corner centre. */
+  x: v.number(),
+  y: v.number(),
+  collisionType: v.union(v.string(), v.null()),
+  vehicles: v.array(vehicle),
+  /** `${leg}:${maneuver}` of the first placed vehicle that turned or went straight. */
+  movementKey: v.optional(v.string()),
+  /** Null when the source does not say (Georgia). */
+  pedBike: v.union(v.boolean(), v.null()),
+};
+
+export const recordFields = {
+  cornerId: v.id("corners"),
+  source: crashSource,
+  /** The source's own key for the crash, as written in the snapshot. */
+  sourceKey: v.string(),
+  ...recordValueFields,
+  /** Soft delete: true once a later snapshot no longer has the record. */
+  removed: v.boolean(),
+  /**
+   * The record as a snapshot being seeded has it, tagged with that snapshot's sha256. Written by
+   * seed:upsertRecords; seed:finishRecords copies it into the fields above and clears it. The
+   * page never reads it, so a seed that stops partway shows nothing of the new snapshot.
+   */
+  staged: v.optional(v.object({ snapshotSha256: v.string(), ...recordValueFields })),
+};
+
+export const roomLive = v.object({
+  words: v.string(),
+  fromLeg: v.optional(v.string()),
+  movement: v.optional(turnClass),
+  progress: v.number(),
+  engine,
+  updatedAt: v.number(),
+});
+
 export default defineSchema({
   healthChecks: defineTable({
     checkedAt: v.number(),
     source: v.string(),
   }).index("by_checkedAt", ["checkedAt"]),
+
+  corners: defineTable(cornerFields).index("by_slug", ["slug"]),
+
+  records: defineTable(recordFields)
+    .index("by_corner_date", ["cornerId", "occurredAt"])
+    .index("by_corner_movement", ["cornerId", "movementKey"])
+    .index("by_source_key", ["source", "sourceKey"]),
+
+  rooms: defineTable({
+    cornerId: v.id("corners"),
+    kind: roomKind,
+    keyHash: v.string(),
+    expiresAt: v.number(),
+    live: v.optional(roomLive),
+  })
+    .index("by_expiresAt", ["expiresAt"])
+    .index("by_keyHash", ["keyHash"]),
+
+  accounts: defineTable({
+    cornerId: v.id("corners"),
+    roomId: v.id("rooms"),
+    pile,
+    seat,
+    fromLeg: v.string(),
+    movement: turnClass,
+    otherParty: v.optional(partyKind),
+    movementKey: v.string(),
+    /** "YYYY-MM": the month only, never the day or time. */
+    monthBucket: v.string(),
+    engine,
+    status: accountStatus,
+    wordsKept: v.optional(v.string()),
+    parseVersion: v.number(),
+    kernelHash: v.string(),
+  })
+    .index("by_corner_pile_leg_movement", ["cornerId", "pile", "fromLeg", "movement"])
+    .index("by_room", ["roomId"])
+    .index("by_corner_room", ["cornerId", "roomId"]),
+
+  consents: defineTable({
+    accountId: v.id("accounts"),
+    publicCorner: v.boolean(),
+    storeWords: v.boolean(),
+    trainingDisclosed: v.boolean(),
+    version: v.number(),
+  }),
 });

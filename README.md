@@ -31,7 +31,21 @@ You need Node.js 22.14 or later (see `.nvmrc`) and npm.
    npm run dev:backend
    ```
 
-3. In a second terminal, start the web app at http://127.0.0.1:5173:
+3. In a second terminal, load the four corners and their crash records into that local
+   backend. It checks every records file against its manifest's sha256, and every row against
+   the rules the backend applies, before it sends anything. It refuses to run against anything
+   but a local deployment, and can run again without changing anything. A corner moves to a
+   new snapshot only once all of its rows are in, so a run that stops halfway leaves the corner
+   as it was, and the next run finishes it. Without the private Georgia files it says so,
+   creates a Georgia corner with no records only if it does not exist yet, and leaves an
+   existing one and its records as they are (`npm run seed -- --dry-run` checks the files and
+   sends nothing):
+
+   ```sh
+   npm run seed
+   ```
+
+4. Start the web app at http://127.0.0.1:5173:
 
    ```sh
    npm run dev
@@ -88,6 +102,9 @@ What exists today:
   motion switch (starts from the system's reduced-motion setting). No sound plays yet.
 - `convex/`: schema, one public query, one internal mutation, one internal action, a cron file,
   and a `GET /health` HTTP action.
+- `convex/corners.ts`: public queries `corners.list`, `corners.pile` (a corner and its crash
+  records, which change only when the seed runs) and `corners.live` (the counts that move).
+  `convex/seed.ts`: the internal mutations `npm run seed` calls.
 - `convex/convex.config.ts` registers `@convex-dev/static-hosting`. When deployed, the built site
   is served from `/` on the deployment's `.convex.site` host and the app's own HTTP routes move
   under `/api` (so the health route is `/api/health`).
