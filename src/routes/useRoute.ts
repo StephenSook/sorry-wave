@@ -14,20 +14,22 @@ export function useRoute(): Route {
   useLayoutEffect(() => startRouter(), []);
 
   const location = useSyncExternalStore(subscribe, getLocation);
-  useLayoutEffect(() => {
-    settle();
-  }, [location]);
-
   const route = useMemo(() => {
     const end = location.search(/[?#]/);
     return matchRoute(end === -1 ? location : location.slice(0, end));
   }, [location]);
 
-  // A layout effect, so the title is right before a screen reader hears the
-  // new heading. It runs on a first load, on a link and on Back alike.
+  // React runs layout effects in the order they are declared, so the title
+  // effect comes before the one that moves focus: a screen reader that follows
+  // focus to the new page finds the new title already there. It runs on a
+  // first load, on a link and on Back alike.
   useLayoutEffect(() => {
     document.title = routeTitle(route);
   }, [route]);
+
+  useLayoutEffect(() => {
+    settle();
+  }, [location]);
 
   return route;
 }

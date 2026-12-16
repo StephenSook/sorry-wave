@@ -182,6 +182,32 @@ describe("page title", () => {
   });
 });
 
+describe("page title and focus", () => {
+  it("has the new title before focus lands on the new page", async () => {
+    render(<UnconfiguredApp />);
+    // What a screen reader meets when focus moves: the element, and the title at that moment.
+    const seen: [string | null, string][] = [];
+    const record = (event: FocusEvent) =>
+      seen.push([(event.target as HTMLElement).textContent, document.title]);
+    document.addEventListener("focusin", record);
+    try {
+      fireEvent.click(screen.getByRole("link", { name: "Proof" }));
+      expect(screen.getByRole("heading", { level: 1, name: "Proof" })).toHaveFocus();
+      expect(seen).toEqual([["Proof", "Proof | Sorry Wave"]]);
+
+      fireEvent.click(screen.getByRole("link", { name: "About" }));
+      expect(seen[1]).toEqual(["About", "About | Sorry Wave"]);
+
+      window.history.back();
+      await waitFor(() => expect(seen).toHaveLength(3));
+      expect(seen[2]).toEqual(["About", "Proof | Sorry Wave"]);
+      expect(screen.getByRole("link", { name: "About" })).toHaveFocus();
+    } finally {
+      document.removeEventListener("focusin", record);
+    }
+  });
+});
+
 describe("moving between pages", () => {
   it("follows an in-app link without a page load", () => {
     render(<UnconfiguredApp />);
