@@ -67,10 +67,10 @@ Partner counts include each shipped file once per partner, including type import
   - `scripts/deploy.sh`
   - `scripts/seed-core.mjs`
   - `src/App.tsx`
+  - `src/components/CornerLoop.tsx`
   - `src/components/CornerStage.tsx`
   - `src/main.tsx`
   - `src/room/useRoomClient.ts`
-  - `src/routes/pages/CornerPage.tsx`
 
 - **AssemblyAI files**: 3 (MEASURED). `npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)`
   - `convex/speech.ts`

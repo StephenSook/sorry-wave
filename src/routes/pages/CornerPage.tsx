@@ -1,6 +1,5 @@
-import { useQuery } from "convex/react";
 import { Component, type ReactNode } from "react";
-import { api } from "../../../convex/_generated/api";
+import { CornerLoop } from "../../components/CornerLoop";
 import { CornerName } from "../../components/CornerName";
 import { CornerStage } from "../../components/CornerStage";
 import { Page } from "../../components/Page";
@@ -30,11 +29,9 @@ class RecordsBoundary extends Component<
   }
 }
 
-/** The drawing with its records and counts from Convex. */
-function LiveCornerStage({ corner }: { corner: CornerSlug }) {
-  const pile = useQuery(api.corners.pile, { slug: corner });
-  const live = useQuery(api.corners.live, { slug: corner });
-  return <CornerStage corner={corner} pile={pile} live={live} />;
+/** A judge room when the address asks for one (?judge): its accounts add 0 to the public count. */
+function roomKind(): "public" | "judge" {
+  return new URLSearchParams(window.location.search).has("judge") ? "judge" : "public";
 }
 
 /**
@@ -53,7 +50,7 @@ export function CornerPage({ corner, connected }: { corner: CornerSlug; connecte
       <CornerNav corner={corner} current="corner" />
       {connected ? (
         <RecordsBoundary key={corner} corner={corner}>
-          <LiveCornerStage corner={corner} />
+          <CornerLoop corner={corner} kind={roomKind()} />
         </RecordsBoundary>
       ) : (
         <CornerStage key={corner} corner={corner} pile={null} live={undefined} />

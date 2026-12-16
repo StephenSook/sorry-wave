@@ -1,0 +1,241 @@
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { getFunctionName } from "convex/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import chicagoFile from "../../data/corners/chi-halsted-roosevelt.json";
+import { CORNER_LEXICONS } from "../../convex/parse/corners";
+import { parseFinal } from "../../convex/parse/grammar";
+import { SorryKernel } from "../kernel/api";
+import { CornerLoop } from "./CornerLoop";
+
+// TEST DATA: the records and counts below are made up for this test. They are not real crashes.
+
+const handlers: Record<string, ReturnType<typeof vi.fn>> = {};
+const queries: Record<string, unknown> = {};
+
+vi.mock("convex/react", () => ({
+  useQuery: (ref: unknown) => queries[getFunctionName(ref as never)],
+  useMutation: (ref: unknown) => handlers[getFunctionName(ref as never)],
+  useAction: (ref: unknown) => handlers[getFunctionName(ref as never)],
+}));
+
+vi.mock("../kernel/load", () => ({
+  loadKernel: async () => {
+    const bytes = await readFile(join(process.cwd(), "convex/kernel/sorry_kernel.wasm"));
+    const { instance } = await WebAssembly.instantiate(bytes, {});
+    return { kernel: new SorryKernel(instance) };
+  },
+}));
+
+const LEGS = chicagoFile.legs;
+const RECORDS = [
+  { _id: "r0", x: -20, y: -3, movementKey: "roosevelt-w:LEFT", collisionType: "ANGLE" },
+  { _id: "r1", x: -18, y: -3, movementKey: "roosevelt-w:LEFT", collisionType: "ANGLE" },
+  { _id: "r2", x: 10, y: 20, movementKey: "halsted-n:STRAIGHT", collisionType: "ANGLE" },
+];
+
+function setQueries(neighboursPublic = 0) {
+  queries["corners:pile"] = {
+    corner: {
+      _id: "c1",
+      _creationTime: 0,
+      slug: "chi-halsted-roosevelt",
+      title: "Test corner",
+      city: "Test city",
+      sourceKind: "arrows",
+      radiusM: 40,
+      legs: LEGS,
+      snapshotSha256: "0".repeat(64),
+      windowStart: "2024-01-01",
+      windowEnd: "2026-11-30",
+      attribution: ["Crash data: test credit."],
+      judgeDoor: true,
+    },
+    rowsHidden: false,
+    records: RECORDS,
+  };
+  queries["corners:live"] = { recordsTotal: 3, neighboursPublic, byMovement: {} };
+}
+
+const SENTENCE = "A car on Roosevelt turning left onto Halsted almost hit me while I was walking.";
+let lands: CustomEvent[] = [];
+const onLand = (e: Event) => lands.push(e as CustomEvent);
+
+beforeEach(() => {
+  window.localStorage.clear();
+  window.history.replaceState(null, "", "/c/chi-halsted-roosevelt?nointro");
+  lands = [];
+  window.addEventListener("bb:arrow-land", onLand);
+  setQueries();
+  handlers["rooms:open"] = vi.fn(async () => ({ roomId: "room1", expiresAt: Date.now() + 864e5 }));
+  handlers["rooms:pushPartial"] = vi.fn(async () => ({ written: true }));
+  handlers["accounts:add"] = vi.fn(async () => ({
+    accountId: "acc1",
+    fromLeg: "roosevelt-w",
+    movement: "LEFT",
+    matchCount: 2,
+    stamp: "MATCH",
+    basis: "records",
+    held: false,
+  }));
+  handlers["speech:mintToken"] = vi.fn();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response(JSON.stringify(chicagoFile), { status: 200 })),
+  );
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
+    () =>
+      ({
+        setTransform() {},
+        clearRect() {},
+        beginPath() {},
+        arc() {},
+        stroke() {},
+      }) as unknown as CanvasRenderingContext2D,
+  );
+});
+
+afterEach(() => {
+  window.removeEventListener("bb:arrow-land", onLand);
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+async function typeIt(text: string) {
+  fireEvent.click(await screen.findByRole("button", { name: "Type it" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Type what happened" }), {
+    target: { value: text },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Draw it" }));
+}
+
+async function save(publicCorner: boolean) {
+  const sheet = await screen.findByRole("region", { name: "Check your words" });
+  if (publicCorner) fireEvent.click(within(sheet).getByRole("checkbox"));
+  await act(async () => {
+    fireEvent.click(within(sheet).getByRole("button", { name: "Save" }));
+  });
+}
+
+describe("CornerLoop: typed", () => {
+  it("asks which approach, saves only after the confirm, then lands and lights the pile", async () => {
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    await typeIt(SENTENCE);
+
+    // Two approaches fit the words; the drawing asks which.
+    const west = await screen.findByRole("button", { name: "From the west on Roosevelt Rd" });
+    expect(screen.getByRole("button", { name: "From the east on Roosevelt Rd" })).toBeVisible();
+    expect(screen.getByTestId("voice-arrow")).toHaveAttribute("data-arrows", "2");
+    expect(handlers["accounts:add"]).not.toHaveBeenCalled();
+    fireEvent.click(west);
+
+    // Nothing is saved until Save.
+    await screen.findByRole("region", { name: "Check your words" });
+    expect(screen.getByTestId("voice-arrow")).toHaveAttribute("data-look", "solid");
+    expect(handlers["accounts:add"]).not.toHaveBeenCalled();
+    await save(true);
+
+    await waitFor(() => expect(handlers["accounts:add"]).toHaveBeenCalledTimes(1));
+    const [args] = handlers["accounts:add"].mock.calls[0];
+    expect(args).toMatchObject({
+      roomId: "room1",
+      text: SENTENCE,
+      engine: "typed",
+      consent: { publicCorner: true, storeWords: true, trainingDisclosed: false },
+    });
+    expect(args.consent).not.toHaveProperty("version");
+    expect(args.keyHash).toMatch(/^[0-9a-f]{64}$/);
+    // The room knew the chosen approach before the save.
+    const claims = handlers["rooms:pushPartial"].mock.calls.map((c) => c[0]);
+    expect(claims.at(-1)).toMatchObject({ fromLeg: "roosevelt-w", movement: "LEFT", words: "" });
+    expect(handlers["rooms:pushPartial"].mock.invocationCallOrder.at(-1)).toBeLessThan(
+      handlers["accounts:add"].mock.invocationCallOrder[0],
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("voice-arrow")).toHaveAttribute("data-look", "landed"),
+    );
+    expect(screen.getByTestId("voice-arrow")).toHaveAttribute("data-engine", "typed");
+    expect(screen.getByText("Same way as 2 on file")).toBeVisible();
+    expect(screen.getByTestId("record-layer")).toHaveAttribute("data-lit", "2");
+    expect(lands.map((e) => e.detail)).toEqual([
+      { slug: "chi-halsted-roosevelt", movementKey: "roosevelt-w:LEFT" },
+    ]);
+  });
+
+  it("saves nothing when the person chooses not to", async () => {
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    await typeIt(SENTENCE);
+    fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Don't save" }));
+    expect(screen.queryByRole("region", { name: "Check your words" })).toBeNull();
+    expect(handlers["accounts:add"]).not.toHaveBeenCalled();
+  });
+});
+
+describe("CornerLoop: tap", () => {
+  it("a tapped leg and turn give the same Movement and the same claim as the typed words", async () => {
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    fireEvent.click(screen.getByRole("button", { name: "Tap it" }));
+    fireEvent.click(screen.getByRole("button", { name: "From the west on Roosevelt Rd" }));
+    fireEvent.click(screen.getByRole("button", { name: "Left" }));
+    await save(false);
+
+    await waitFor(() => expect(handlers["accounts:add"]).toHaveBeenCalledTimes(1));
+    const [args] = handlers["accounts:add"].mock.calls[0];
+    expect(args.engine).toBe("tap");
+    const lexicon = CORNER_LEXICONS["chi-halsted-roosevelt"];
+    const tapped = parseFinal(args.text, lexicon);
+    const typed = parseFinal("Turning left from Roosevelt Rd onto Halsted St.", lexicon);
+    expect(args.text).toBe("Turning left from Roosevelt Rd onto Halsted St.");
+    expect(tapped).toEqual(typed);
+    expect(handlers["rooms:pushPartial"].mock.calls.at(-1)?.[0]).toMatchObject({
+      fromLeg: "roosevelt-w",
+      movement: "LEFT",
+      engine: "tap",
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId("voice-arrow")).toHaveAttribute("data-engine", "tap"),
+    );
+  });
+});
+
+describe("CornerLoop: judge room", () => {
+  it("opens a judge room and says an account there adds 0 to the public count", async () => {
+    handlers["accounts:add"] = vi.fn(async () => ({
+      accountId: "acc2",
+      fromLeg: "roosevelt-w",
+      movement: "LEFT",
+      matchCount: 2,
+      stamp: "MATCH",
+      basis: "records",
+      held: false,
+    }));
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="judge" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    expect(screen.getByText("Judge room. Saving here adds 0 to the public count.")).toBeVisible();
+    const before = screen.getByTestId("count-line").textContent;
+    expect(before).toMatch(/0 neighbou?rs yet\./);
+    await typeIt(SENTENCE);
+    fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
+    await save(true);
+    await waitFor(() =>
+      expect(screen.getByTestId("voice-arrow")).toHaveAttribute("data-look", "landed"),
+    );
+    expect(handlers["rooms:open"]).toHaveBeenCalledWith(expect.objectContaining({ kind: "judge" }));
+    // The server keeps the judge pile out of neighboursPublic, so the count does not move.
+    expect(screen.getByTestId("count-line").textContent).toBe(before);
+  });
+});
+
+describe("CornerLoop: replay", () => {
+  it("shows no recorded-example button while no recording ships", async () => {
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    expect(screen.queryByRole("button", { name: /play a real account/i })).toBeNull();
+  });
+});
