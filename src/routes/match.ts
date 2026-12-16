@@ -46,4 +46,5 @@ export const paths = {
   proof: () => judgePath("/proof"),
   about: () => judgePath("/about"),
   judges: () => judgePath("/about#judges"),
+  words: () => judgePath("/about#words"),
 };

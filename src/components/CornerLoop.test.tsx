@@ -119,6 +119,7 @@ beforeEach(() => {
   handlers["rooms:stop"] = vi.fn(async () => null);
   handlers["accounts:add"] = vi.fn(async () => ADDED);
   handlers["speech:mintToken"] = vi.fn();
+  handlers["gateway:check"] = vi.fn(async () => ({ ok: false, reason: "OFF" }));
   vi.stubGlobal(
     "fetch",
     vi.fn(async () => new Response(JSON.stringify(chicagoFile), { status: 200 })),
@@ -846,6 +847,137 @@ describe("CornerLoop: the second screen", () => {
     await act(() => new Promise((resolve) => setTimeout(resolve, PUSH_EVERY_MS + 100)));
     expect(handlers["rooms:pushPartial"]).toHaveBeenCalledTimes(pushes);
     expect(handlers["accounts:add"]).not.toHaveBeenCalled();
+  });
+});
+
+describe("CornerLoop: the model street check", () => {
+  const NO_STREET = "A car turning left almost hit me while I was walking.";
+  const PICK_LINE = "Which way were they coming? Tap a street.";
+  const ROOSEVELT = ["From the west on Roosevelt Rd", "From the east on Roosevelt Rd"];
+  const HALSTED = ["From the north on Halsted St", "From the south on Halsted St"];
+
+  async function tellByVoice(text: string) {
+    const voice = fakeVoice();
+    fakeSpeech.voice = voice;
+    handlers["speech:mintToken"] = vi.fn(async () => OK_MINT);
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    await pressTalk();
+    await act(async () => voice.turn(turnOf(0, text, true)));
+  }
+
+  it("marks the approaches on the street the model read, and the person can still pick another", async () => {
+    handlers["gateway:check"] = vi.fn(async () => ({
+      ok: true,
+      fromStreet: "roosevelt",
+      movement: "LEFT",
+    }));
+    await tellByVoice(NO_STREET);
+
+    expect(await screen.findByText("A model suggests Roosevelt Rd. Tap a street.")).toBeVisible();
+    expect(handlers["gateway:check"]).toHaveBeenCalledTimes(1);
+    const [args] = handlers["gateway:check"].mock.calls[0];
+    expect(args).toMatchObject({ corner: "chi-halsted-roosevelt", text: NO_STREET });
+    expect(args.keyHash).toMatch(/^[0-9a-f]{64}$/);
+    for (const name of ROOSEVELT) {
+      const button = screen.getByRole("button", { name: name + ", suggested from your words" });
+      expect(button).toHaveAttribute("data-suggested", "true");
+    }
+    for (const name of HALSTED) {
+      expect(screen.getByRole("button", { name })).not.toHaveAttribute("data-suggested");
+    }
+
+    // A suggestion is not a pick: the person taps Halsted and the save carries Halsted.
+    fireEvent.click(screen.getByRole("button", { name: HALSTED[0] }));
+    await save(false);
+    await waitFor(() => expect(handlers["accounts:add"]).toHaveBeenCalledTimes(1));
+    expect(handlers["accounts:add"].mock.calls[0][0]).toMatchObject({
+      fromLeg: "halsted-n",
+      engine: "voice",
+    });
+  });
+
+  it("never sends typed words to the model", async () => {
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    await typeIt(NO_STREET);
+    expect(await screen.findByText(PICK_LINE)).toBeVisible();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(handlers["gateway:check"]).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["is off", async () => ({ ok: false, reason: "OFF" })],
+    ["times out", async () => ({ ok: false, reason: "TIMEOUT" })],
+    ["throws", async () => Promise.reject(new Error("network"))],
+    ["reads another turn", async () => ({ ok: true, fromStreet: "roosevelt", movement: "RIGHT" })],
+    [
+      "names a street not at this corner",
+      async () => ({ ok: true, fromStreet: "harrison", movement: "LEFT" }),
+    ],
+  ])("leaves the pick as it was when the check %s", async (_case, answer) => {
+    handlers["gateway:check"] = vi.fn(answer);
+    await tellByVoice(NO_STREET);
+    await waitFor(() => expect(handlers["gateway:check"]).toHaveBeenCalledTimes(1));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(screen.getByText(PICK_LINE)).toBeVisible();
+    for (const name of [...ROOSEVELT, ...HALSTED]) {
+      expect(screen.getByRole("button", { name })).not.toHaveAttribute("data-suggested");
+    }
+  });
+
+  it("marks nothing when the model's street keeps every option", async () => {
+    handlers["gateway:check"] = vi.fn(async () => ({
+      ok: true,
+      fromStreet: "roosevelt",
+      movement: "LEFT",
+    }));
+    await tellByVoice("A car turning left onto Halsted almost hit me.");
+    await waitFor(() => expect(handlers["gateway:check"]).toHaveBeenCalledTimes(1));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(screen.getByText(PICK_LINE)).toBeVisible();
+    for (const name of ROOSEVELT) {
+      expect(screen.getByRole("button", { name })).not.toHaveAttribute("data-suggested");
+    }
+    expect(screen.queryByRole("button", { name: HALSTED[0] })).toBeNull();
+  });
+
+  it("ignores an answer for an earlier telling", async () => {
+    let answer!: (value: unknown) => void;
+    handlers["gateway:check"] = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    );
+    await tellByVoice(NO_STREET);
+    await waitFor(() => expect(handlers["gateway:check"]).toHaveBeenCalledTimes(1));
+    // A new telling by typing replaces the spoken one while its check is still out.
+    await typeIt(NO_STREET);
+    expect(await screen.findByText(PICK_LINE)).toBeVisible();
+    await act(async () => answer({ ok: true, fromStreet: "roosevelt", movement: "LEFT" }));
+    expect(screen.getByText(PICK_LINE)).toBeVisible();
+    for (const name of ROOSEVELT) {
+      expect(screen.getByRole("button", { name })).not.toHaveAttribute("data-suggested");
+    }
+  });
+
+  it("ignores an answer that arrives after the person picked", async () => {
+    let answer!: (value: unknown) => void;
+    handlers["gateway:check"] = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    );
+    await tellByVoice(NO_STREET);
+    await waitFor(() => expect(handlers["gateway:check"]).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("button", { name: HALSTED[1] }));
+    await screen.findByRole("region", { name: "Check your words" });
+    await act(async () => answer({ ok: true, fromStreet: "roosevelt", movement: "LEFT" }));
+    expect(screen.getByRole("region", { name: "Check your words" })).toBeVisible();
+    expect(screen.queryByText(/A model suggests/)).toBeNull();
+    expect(screen.queryByTestId("leg-picker")).toBeNull();
   });
 });
 

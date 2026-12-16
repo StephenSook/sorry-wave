@@ -1,12 +1,21 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import { getFunctionName } from "convex/server";
 import { afterEach, expect, it, vi } from "vitest";
 import { AboutPage } from "./AboutPage";
+
+const queries: Record<string, unknown> = {};
+vi.mock("convex/react", () => ({
+  useQuery: (ref: unknown) => queries[getFunctionName(ref as never)],
+}));
 
 // Test data for the Chicago walk-through.
 const sample = "A car on Roosevelt turning left onto Halsted almost hit me while I was walking.";
 const corner = "/c/chi-halsted-roosevelt?judge";
 
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  delete queries["gateway:status"];
+});
 
 it("replaces both placeholders with the crash and speech sources and a link to Proof", () => {
   const { container } = render(<AboutPage connected />);
@@ -17,6 +26,48 @@ it("replaces both placeholders with the crash and speech sources and a link to P
   expect(within(real).getByRole("link")).toHaveAttribute("href", "/proof");
   expect(container.querySelector("[data-pending]")).toBeNull();
   expect(screen.queryByText("Not built yet")).toBeNull();
+});
+
+const MODEL = "a model reached through AssemblyAI may suggest one";
+
+it("says where spoken and typed words go, before the judge steps", () => {
+  render(<AboutPage connected />);
+  const words = screen.getByRole("region", { name: "Where your words go" });
+  expect(words).toHaveAttribute("id", "words");
+  expect(words).toHaveTextContent("Your voice goes to AssemblyAI to become words.");
+  expect(words).toHaveTextContent("We don't store your audio.");
+  const judges = screen.getByRole("region", { name: "For judges" });
+  expect(words.compareDocumentPosition(judges) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+it("names the model only while this deployment runs the check", () => {
+  queries["gateway:status"] = { on: true };
+  const { unmount } = render(<AboutPage connected />);
+  let words = screen.getByRole("region", { name: "Where your words go" });
+  expect(words).toHaveTextContent(MODEL);
+  expect(words).toHaveTextContent(
+    "It sees that turn's words and the corner's street names, nothing else.",
+  );
+  expect(words).toHaveTextContent("You still tap the street.");
+  expect(words).toHaveTextContent("Typed words are not sent to AssemblyAI or the model.");
+  unmount();
+
+  for (const status of [{ on: false }, undefined]) {
+    queries["gateway:status"] = status;
+    const view = render(<AboutPage connected />);
+    words = screen.getByRole("region", { name: "Where your words go" });
+    expect(words).not.toHaveTextContent(/model/);
+    expect(words).toHaveTextContent("Typed words are not sent to AssemblyAI.");
+    view.unmount();
+  }
+});
+
+it("names no model on a build with no backend", () => {
+  queries["gateway:status"] = { on: true };
+  render(<AboutPage connected={false} />);
+  expect(screen.getByRole("region", { name: "Where your words go" })).not.toHaveTextContent(
+    /model/,
+  );
 });
 
 it("numbers the six judge steps in order with working destinations", () => {

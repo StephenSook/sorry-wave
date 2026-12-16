@@ -11,11 +11,14 @@ const BUTTON_M = 24;
 export function LegPicker({
   legs,
   choices,
+  suggested,
   label,
   onPick,
 }: {
   legs: readonly PlaceLeg[];
   choices: readonly string[];
+  /** Choices to mark as read from the person's words. They are still only choices. */
+  suggested?: readonly string[];
   label: (legId: string) => string;
   onPick: (legId: string) => void;
 }) {
@@ -30,9 +33,16 @@ export function LegPicker({
             <button
               key={leg.legId}
               type="button"
-              aria-label={label(leg.legId)}
+              aria-label={
+                suggested?.includes(leg.legId)
+                  ? `${label(leg.legId)}, suggested from your words`
+                  : label(leg.legId)
+              }
+              data-suggested={suggested?.includes(leg.legId) || undefined}
               onClick={() => onPick(leg.legId)}
-              className="pointer-events-auto absolute grid size-11 cursor-pointer place-items-center rounded-full border-2 border-accent bg-bg/85 text-accent transition-colors duration-150 ease-house hover:bg-accent hover:text-on-accent focus-visible:bg-accent focus-visible:text-on-accent"
+              className={`pointer-events-auto absolute grid size-11 cursor-pointer place-items-center rounded-full border-2 border-accent transition-colors duration-150 ease-house hover:bg-accent hover:text-on-accent focus-visible:bg-accent focus-visible:text-on-accent ${
+                suggested?.includes(leg.legId) ? "bg-accent text-on-accent" : "bg-bg/85 text-accent"
+              }`}
               style={{ left: `${at.left}%`, top: `${at.top}%`, transform: "translate(-50%, -50%)" }}
             >
               {/* An arrow pointing in toward the centre, the way the mover was going. */}

@@ -4,17 +4,19 @@ A person can tell a story without signing in. Saving it and publishing it are se
 
 ## AssemblyAI streaming
 
-1. The browser asks for a mono microphone and opens it before requesting a token
+1. Before the microphone starts, a line under the talk button says the voice goes to
+   AssemblyAI and links to /about#words (`src/components/TalkControl.tsx`).
+2. The browser asks for a mono microphone and opens it before requesting a token
    (`src/speech/stream.ts:155-160,483-516`).
-2. The token action accepts a device key hash. It sends the service key, access
+3. The token action accepts a device key hash. It sends the service key, access
    limits and session settings to the token endpoint. The request body omits
    the device hash, recording and transcript. The caller gets a short-lived token
    (`convex/speech.ts:12-16,107-145,153-164`).
-3. The browser gives the streaming client that token, a model and a list of
+4. The browser gives the streaming client that token, a model and a list of
    prompt words. It sends 16 kHz mono audio, including up to three seconds
    buffered during connection, directly to the speech service
    (`src/speech/stream.ts:17-24,145-151,359,426,521-527,562-579`).
-4. Recognized words travel back to the browser. The reducer holds partial and
+5. Recognized words travel back to the browser. The reducer holds partial and
    final turns in memory (`src/speech/stream.ts:539-541`,
    `src/speech/turns.ts:111-123,158-162`). This path does not send the returned
    transcript back as a second upload.
@@ -23,22 +25,28 @@ See [AssemblyAI documentation](https://www.assemblyai.com/docs).
 
 ## Model street check (off unless `SW_GATEWAY=1`)
 
-1. With `SW_GATEWAY` unset, `gateway.check` returns before any request
+1. The browser calls `gateway.check` only for a spoken turn whose words leave more
+   than one approach. It sends the turn's words, the corner and the device key hash,
+   which the action uses only for its per-device limit. Typed and tapped tellings
+   never go (`src/components/LoopPanel.tsx`, `suggest`).
+2. With `SW_GATEWAY` unset, `gateway.check` returns before any request
    (`convex/gateway.ts`). Production has it unset.
-2. When it is on, the action sends AssemblyAI's LLM Gateway the corner's street
+3. When it is on, the action sends AssemblyAI's LLM Gateway the corner's street
    names and ids, and at most 600 characters of one turn's words. It sends no
    audio, no device hash and no time (`convex/parse/gatewayCheck.ts`,
    `gatewayRequest`).
-3. The model is `gemini-2.5-flash-lite`. AssemblyAI says the Gateway "doesn't store
+4. The model is `gemini-2.5-flash-lite`. AssemblyAI says the Gateway "doesn't store
    the content of prompts or completions for any request. It keeps only usage
    metadata (the model, token counts, status and request ID)", that "Google Gemini
    models have ZDR (zero data retention)", and that it "has opted out of data
    training with all LLM Gateway providers"
    ([Data retention and model training](https://www.assemblyai.com/docs/data-retention-and-model-training),
    read 2026-12-16). We cannot check that from outside.
-4. The answer is kept only if every word it quotes is in the turn. Otherwise, or
+5. The answer is kept only if every word it quotes is in the turn. Otherwise, or
    on a timeout after 2 seconds, an error or a spent limit, the grammar's arrow
    stands. The action logs only an HTTP status or an error name.
+6. A kept answer only marks the approaches on that street in the leg picker. The
+   person still taps one, and the save carries their pick.
 
 ## Convex rows
 
