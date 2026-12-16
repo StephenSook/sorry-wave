@@ -288,6 +288,8 @@ export async function startSpeech(options: StartSpeech): Promise<SpeechSession |
    * Terminate and waits, and the final turn and Termination must still arrive.
    */
   let silenced = false;
+  /** True once the socket reported its end (Termination or close) to the reducer. */
+  let sawEnd = false;
   /** Why startup ended before it finished, reported once the teardown has run. */
   let endedBy: SpeechEvent | undefined;
   let markEnded = () => {};
@@ -380,7 +382,18 @@ export async function startSpeech(options: StartSpeech): Promise<SpeechSession |
         // The socket refused the tail. Terminate below still goes out.
       }
     }
-    await Promise.all([micClosed, releaseSocket()]);
+    try {
+      await Promise.all([micClosed, releaseSocket()]);
+    } finally {
+      // stop() let the final turn and Termination through while it waited. Once that bounded
+      // wait is over, nothing more from this socket may reach the reducer, which may already
+      // belong to the next session. If the server never confirmed the end, say so here, or
+      // the status would stay "live".
+      if (byStop && !silenced) {
+        silenced = true;
+        if (!sawEnd) dispatch({ type: "stopped" });
+      }
+    }
   };
   let stopping: Promise<void> | undefined;
   const stop = (): Promise<void> => (stopping ??= shutDown(true));
@@ -474,13 +487,16 @@ export async function startSpeech(options: StartSpeech): Promise<SpeechSession |
     // A handshake that finishes after startup gave up is not a session.
     if (!ended) dispatch({ type: "begin", begin: begin as BeginMessage });
   });
-  // Every handler below checks `silenced`: a session that ended without stop() reports
-  // nothing more, so it cannot overwrite the next session's state.
+  // Every handler below checks `silenced`: a session that ended without stop(), or whose
+  // stop() has finished waiting, reports nothing more, so it cannot overwrite the next
+  // session's state.
   session.on("turn", (turn) => {
     if (!silenced) dispatch({ type: "turn", turn });
   });
   session.on("termination", (termination) => {
-    if (!silenced) dispatch({ type: "termination", termination });
+    if (silenced) return;
+    sawEnd = true;
+    dispatch({ type: "termination", termination });
   });
   // A socket that errors or closes without our stop() is gone: report it, then release
   // the microphone now instead of capturing until the session cap. That teardown
@@ -492,6 +508,7 @@ export async function startSpeech(options: StartSpeech): Promise<SpeechSession |
   });
   session.on("close", (code, reason) => {
     if (silenced) return;
+    sawEnd = true;
     dispatch({ type: "close", code, reason });
     if (!ended) void shutDown();
   });

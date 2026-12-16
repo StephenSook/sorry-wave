@@ -757,6 +757,25 @@ describe("startSpeech when two sessions share one reducer", () => {
       await expect(start(a, dispatch)).resolves.toBeNull();
       return a;
     },
+    "a normal stop()": async (dispatch) => {
+      const a = fakes();
+      const session = await start(a, dispatch);
+      expect(session).not.toBeNull();
+      await session?.stop();
+      return a;
+    },
+    "a stop() whose socket never answered": async (dispatch) => {
+      const a = fakes();
+      a.transcriber.close = async (...args: unknown[]) => {
+        a.transcriber.closes.push(args);
+        await new Promise(() => {});
+      };
+      const session = await start(a, dispatch);
+      const stopped = session?.stop();
+      await vi.advanceTimersByTimeAsync(TERMINATION_TIMEOUT_MS + TEARDOWN_STEP_TIMEOUT_MS);
+      await stopped;
+      return a;
+    },
     "a socket that dropped while live": async (dispatch) => {
       const a = fakes();
       await expect(start(a, dispatch)).resolves.not.toBeNull();
@@ -785,6 +804,23 @@ describe("startSpeech when two sessions share one reducer", () => {
       expect(shared.state().sessionSeconds).toBeUndefined();
     },
   );
+
+  it("ends the status when stop() gives up waiting on a socket that never answers", async () => {
+    vi.useFakeTimers();
+    const shared = sharedReducer();
+    const a = fakes();
+    a.transcriber.close = async (...args: unknown[]) => {
+      a.transcriber.closes.push(args);
+      await new Promise(() => {});
+    };
+    const session = await start(a, shared.dispatch);
+    expect(shared.state().status).toBe("live");
+    let done = false;
+    void session?.stop().then(() => (done = true));
+    await vi.advanceTimersByTimeAsync(TERMINATION_TIMEOUT_MS + TEARDOWN_STEP_TIMEOUT_MS);
+    expect(done).toBe(true);
+    expect(shared.state().status).toBe("ended");
+  });
 
   it("still delivers the final turn and Termination that arrive while stop() waits", async () => {
     const shared = sharedReducer();
