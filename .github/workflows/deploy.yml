@@ -94,3 +94,12 @@ jobs:
             exit 1
           fi
           echo "Live site serves release $SHA." | tee -a "$GITHUB_STEP_SUMMARY"
+      # status.json is written by the build from the same release, and is never
+      # cached, so it says which commit the site serves right now. Retries for
+      # about a minute while the upload reaches every edge.
+      - name: The live status.json names this commit
+        if: steps.fresh.outputs.deploy == 'true'
+        env:
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          LIVE_URL: https://moonlit-salmon-276.convex.site
+        run: bash scripts/check-live-status.sh

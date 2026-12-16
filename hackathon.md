@@ -13,7 +13,7 @@
 - **Auth:** none
 - **AI models:** none
 - **Started:** 2026-12-15T19:27:23Z
-- **Last updated:** 2026-12-16T06:54:48Z
+- **Last updated:** 2026-12-16T07:00:01Z
 
 ## Partner evidence
 
@@ -22,6 +22,9 @@
 - **Entire:** coding sessions are recorded as checkpoints in a separate private repository; public commits carry an `Entire-Checkpoint` id (`.entire/settings.json`)
 
 ## Log
+
+### 2026-12-16 - the live site says which commit it serves
+The build writes `dist/status.json` with `sha` (from `VITE_SENTRY_RELEASE`, the same value the bundle carries as its Sentry release, which `scripts/deploy.sh` sets to `git rev-parse HEAD`) and `builtAt`. A local build has no release, so its sha is null; a release that is not a full 40-character SHA fails the build. Static hosting serves the file with `max-age=0`. After each deploy, `scripts/check-live-status.sh` fails the workflow unless the live `/status.json` names the commit CI tested, retrying 12 times 5 seconds apart. `check-bundle.mjs` checks the file's shape after every CI build, and the daily live suite checks it is served, uncached, with a full SHA. Proven locally on real builds and on a local server (a stale sha, a missing file and a year-long cache each fail; a file that changes on the third retry passes); the deployed site has not served it yet, so the first deploy is its first live run.
 
 ### 2026-12-16 - every job has a timeout
 All 13 jobs now set `timeout-minutes`, about 4 times the measured run time from the last 4 green runs, rounded up, with a floor of 3: end-to-end 5, deploy 4, live smoke 4, every other job 3. Without it a hung job could run for GitHub's default 6 hours. `scripts/check-workflows.mjs` fails when a job has no positive `timeout-minutes`, except a job that only calls a reusable workflow, where GitHub does not allow the key (3 new selftest cases; each of 3 rule mutations is caught by its own case; before the timeouts were added the real run failed on all 13 jobs, and a job with its timeout removed fails it again).

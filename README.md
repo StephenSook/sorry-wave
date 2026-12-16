@@ -7,7 +7,8 @@ Status: early build. Today the app is a page that shows whether the Convex backe
 
 ## Live app
 
-https://moonlit-salmon-276.convex.site (health check: `/api/health`)
+https://moonlit-salmon-276.convex.site (health check: `/api/health`; the commit it serves:
+`/status.json`)
 
 Deploy with `npm run deploy` (needs `CONVEX_DEPLOY_KEY` and `SENTRY_AUTH_TOKEN` in the
 environment). Smoke test the deployed site with `npm run e2e:live`.

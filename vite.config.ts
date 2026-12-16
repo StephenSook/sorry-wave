@@ -25,8 +25,42 @@ function bundleStats(): Plugin {
   };
 }
 
+/**
+ * The body of dist/status.json: the commit the build came from and when it was built.
+ * `release` is VITE_SENTRY_RELEASE, the same value the bundle carries as its Sentry
+ * release; scripts/deploy.sh sets it to `git rev-parse HEAD` before it builds. A local
+ * build has none, so its sha is null.
+ */
+export function buildStatus(release: string | undefined, builtAt: Date): string {
+  if (release && !/^[0-9a-f]{40}$/.test(release)) {
+    throw new Error(
+      `VITE_SENTRY_RELEASE is ${JSON.stringify(release)}, not a full 40-character commit SHA`,
+    );
+  }
+  return `${JSON.stringify({ sha: release || null, builtAt: builtAt.toISOString() })}\n`;
+}
+
+/**
+ * Writes dist/status.json, so anyone can ask the deployed site which commit it serves.
+ * Static hosting serves it with max-age=0 (its name holds no hash), so it is never stale.
+ */
+function statusFile(): Plugin {
+  let body = "";
+  return {
+    name: "status-file",
+    apply: "build",
+    buildStart() {
+      // Read before the build, from the same variable the release in the bundle comes from.
+      body = buildStatus(process.env.VITE_SENTRY_RELEASE, new Date());
+    },
+    generateBundle() {
+      this.emitFile({ type: "asset", fileName: "status.json", source: body });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), bundleStats()],
+  plugins: [react(), tailwindcss(), bundleStats(), statusFile()],
   // Set by @convex-dev/static-hosting when it builds for a sub-path mount.
   base: process.env.STATIC_HOSTING_BASE_PATH ?? "/",
   build: {
