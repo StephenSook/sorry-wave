@@ -42,5 +42,5 @@ export declare function cornerProblem(corner: object): string | undefined;
 
 export declare function recordsProblem(
   records: readonly unknown[],
-  corner: { sourceKind: SourceKind; legIds: ReadonlySet<string> },
+  corner: { source: CrashSource; sourceKind: SourceKind; legIds: ReadonlySet<string> },
 ): { index: number; reason: string } | undefined;

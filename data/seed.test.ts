@@ -297,7 +297,10 @@ describe("scripts/seed.mjs", () => {
   // Every row is checked with the same rules seed:upsertRecords applies, before the first call,
   // so a bad row can no longer stop a seed after earlier batches were written.
   it.each([
-    ["has vehicles, but this is a dots corner", { vehicles: [{ leg: null, maneuver: "LEFT" }] }],
+    [
+      "carries a vehicle or a movementKey, but Georgia (gdot) rows never have a movement",
+      { vehicles: [{ leg: null, maneuver: "LEFT" }] },
+    ],
     ["has a bad date", { date: "15 Jan 2025" }],
     ["has a bad position", { x: null }],
   ])("refuses a row that %s before anything is sent", (reason, change) => {

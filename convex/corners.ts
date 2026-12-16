@@ -205,7 +205,9 @@ export const live = query({
     const corner = await cornerBySlug(ctx, slug);
     if (corner === null) return null;
 
-    // Aggregate candidate: records per corner and per movementKey.
+    // Aggregate candidate: records per corner and per movementKey. A Georgia (gdot) row counts
+    // in the total but never under a movement, even if one were stored: the seed refuses a gdot
+    // row with a vehicle or a movementKey (data/record-checks.mjs), and this holds regardless.
     let recordsTotal = 0;
     const byMovement: Record<string, number> = {};
     const records = await ctx.db
@@ -215,7 +217,7 @@ export const live = query({
     for (const r of records) {
       if (r.removed) continue;
       recordsTotal++;
-      if (r.movementKey !== undefined)
+      if (r.source !== "gdot" && r.movementKey !== undefined)
         byMovement[r.movementKey] = (byMovement[r.movementKey] ?? 0) + 1;
     }
 

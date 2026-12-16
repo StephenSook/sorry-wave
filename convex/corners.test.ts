@@ -550,7 +550,7 @@ describe("seed.upsertRecords", () => {
     expect(rows.every((r) => r.removed === false)).toBe(true);
   });
 
-  it("refuses vehicles on a dots corner", async () => {
+  it("refuses vehicles on a Georgia dots corner, by the Georgia rule", async () => {
     const t = newTest();
     await t.mutation(internal.seed.upsertCorner, cornerArgs("ga-chastain-frey"));
     const withVehicle: Row = {
@@ -564,7 +564,7 @@ describe("seed.upsertRecords", () => {
         fileSha256: SHA["ga-chastain-frey"],
         records: [withVehicle],
       }),
-    ).rejects.toThrow("dots corner");
+    ).rejects.toThrow("Georgia (gdot) rows never have a movement");
   });
 
   it("refuses a vehicle on a leg the corner does not have", async () => {
@@ -615,7 +615,8 @@ describe("seed.upsertRecords", () => {
 describe("seed: the pre-check refuses every row the mutation refuses", () => {
   const slug = "chi-halsted-roosevelt";
   const legIds = new Set(CORNER_FILES[slug].legs.map(([legId]) => legId));
-  const precheck = (row: unknown) => recordsProblem([row], { sourceKind: "arrows", legIds });
+  const precheck = (row: unknown) =>
+    recordsProblem([row], { source: "chicago", sourceKind: "arrows", legIds });
   /** Sends one row to seed:upsertRecords on a fresh corner; resolves with what was written. */
   async function send(row: unknown) {
     const t = newTest();
@@ -664,6 +665,62 @@ describe("seed: the pre-check refuses every row the mutation refuses", () => {
     const row = { ...CHI_ROWS[1], ...change };
     expect(precheck(row)).toBeDefined();
     await expect(send(row)).rejects.toThrow();
+  });
+});
+
+describe("seed: a Georgia row never carries a movement", () => {
+  const slug = "ga-chastain-frey";
+  const legId = CORNER_FILES[slug].legs[0][0];
+  const legIds = new Set(CORNER_FILES[slug].legs.map(([id]) => id));
+  const REASON =
+    "carries a vehicle or a movementKey, but Georgia (gdot) rows never have a movement";
+  // SYNTHETIC: a Georgia row with a vehicle on a real leg, which would give it a movement.
+  const withVehicle: Row = {
+    ...GA_SYNTHETIC_ROWS[0],
+    vehicles: [{ leg: legId, maneuver: "LEFT" }],
+  };
+  const withMovementKey = { ...GA_SYNTHETIC_ROWS[0], movementKey: `${legId}:LEFT` };
+
+  it.each(["arrows", "dots"] as const)(
+    "refuses a vehicle in the pre-check whatever the corner's sourceKind (%s)",
+    (sourceKind) => {
+      expect(recordsProblem([withVehicle], { source: "gdot", sourceKind, legIds })).toEqual({
+        index: 0,
+        reason: REASON,
+      });
+      // The same row from another source, on an arrows corner, is fine.
+      expect(
+        recordsProblem([withVehicle], { source: "chicago", sourceKind: "arrows", legIds }),
+      ).toBeUndefined();
+    },
+  );
+
+  it("still refuses a vehicle on a dots corner of any other source", () => {
+    expect(recordsProblem([withVehicle], { source: "nyc", sourceKind: "dots", legIds })).toEqual({
+      index: 0,
+      reason: "has vehicles, but this is a dots corner",
+    });
+  });
+
+  it("refuses a movementKey field in the pre-check", () => {
+    expect(
+      recordsProblem([withMovementKey], { source: "gdot", sourceKind: "dots", legIds }),
+    ).toEqual({ index: 0, reason: REASON });
+  });
+
+  it("refuses both in the mutation, and writes nothing", async () => {
+    const t = newTest();
+    await t.mutation(internal.seed.upsertCorner, cornerArgs(slug));
+    const send = (row: unknown) =>
+      t.mutation(internal.seed.upsertRecords, {
+        slug,
+        snapshotSha256: SHA[slug],
+        fileSha256: SHA[slug],
+        records: [row as Row],
+      });
+    await expect(send(withVehicle)).rejects.toThrow(`"${slug}" ${REASON}`);
+    await expect(send(withMovementKey)).rejects.toThrow();
+    expect(await allRecords(t)).toEqual([]);
   });
 });
 
@@ -1426,6 +1483,29 @@ describe("corners.live", () => {
     const live = await t.query(api.corners.live, { slug: "chi-halsted-roosevelt" });
     expect(live?.neighboursPublic).toBe(1);
     expect(live?.recordsTotal).toBe(3);
+  });
+
+  it("never counts a Georgia row under a movement, but counts it in the total", async () => {
+    const t = newTest();
+    await seed(t, "ga-chastain-frey");
+    // SYNTHETIC corruption the seed refuses: a third Georgia record that carries a movementKey.
+    await t.run(async (ctx) => {
+      const [first] = await ctx.db.query("records").collect();
+      const { _id, _creationTime, ...fields } = first;
+      void _id;
+      void _creationTime;
+      expect(fields.source).toBe("gdot");
+      await ctx.db.insert("records", {
+        ...fields,
+        sourceKey: "synthetic-ga-moving",
+        movementKey: "synthetic-leg:LEFT",
+      });
+    });
+    expect(await t.query(api.corners.live, { slug: "ga-chastain-frey" })).toEqual({
+      recordsTotal: 3,
+      neighboursPublic: 0,
+      byMovement: {},
+    });
   });
 
   it("leaves removed records out of the total and the movement counts", async () => {

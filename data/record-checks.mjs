@@ -235,9 +235,11 @@ function vehicleProblem(vehicle, legIds) {
 
 /**
  * The first row of a corner's snapshot that seed:upsertRecords would refuse, with the reason,
- * or undefined when every row is fine. The reason holds no record values.
+ * or undefined when every row is fine. The reason holds no record values. A Georgia (gdot) row
+ * is refused when it carries a vehicle or a movementKey, whatever the corner's sourceKind: a
+ * Georgia row never yields a movement (convex/corners.ts `live` relies on it).
  * @param {readonly unknown[]} records
- * @param {{ sourceKind: "arrows" | "dots", legIds: ReadonlySet<string> }} corner
+ * @param {{ source: "nyc" | "chicago" | "gdot", sourceKind: "arrows" | "dots", legIds: ReadonlySet<string> }} corner
  * @returns {{ index: number, reason: string } | undefined}
  */
 export function recordsProblem(records, corner) {
@@ -251,6 +253,16 @@ export function recordsProblem(records, corner) {
       return { index, reason: "has a missing or repeated sourceKey" };
     }
     seen.add(key);
+    if (
+      corner.source === "gdot" &&
+      (Object.prototype.hasOwnProperty.call(row, "movementKey") ||
+        (Array.isArray(row.vehicles) && row.vehicles.length > 0))
+    ) {
+      return {
+        index,
+        reason: "carries a vehicle or a movementKey, but Georgia (gdot) rows never have a movement",
+      };
+    }
     const extra = unknownField(row, RECORD_FIELDS);
     if (extra !== undefined) {
       return { index, reason: `has a field the server does not accept: ${JSON.stringify(extra)}` };

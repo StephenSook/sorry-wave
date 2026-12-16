@@ -334,7 +334,11 @@ export const upsertRecords = internalMutation({
     const legIds = new Set(legs.map((l) => l.legId));
 
     // The same checks scripts/seed.mjs runs over the whole file before its first call.
-    const problem = recordsProblem(args.records, { sourceKind: meta.sourceKind, legIds });
+    const problem = recordsProblem(args.records, {
+      source: meta.source,
+      sourceKind: meta.sourceKind,
+      legIds,
+    });
     if (problem !== undefined) {
       const key = args.records[problem.index].sourceKey;
       throw new ConvexError(

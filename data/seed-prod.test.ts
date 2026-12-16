@@ -346,6 +346,37 @@ describe("scripts/seed-prod.mjs refuses before any call", () => {
     expectNothingSecret(r.out);
   });
 
+  it("refuses a Georgia row that carries a vehicle, dry run or not", () => {
+    const g = syntheticGeorgia();
+    const slug = "ga-chastain-frey";
+    const legId = JSON.parse(readFileSync(join(g.data, "corners", `${slug}.json`), "utf8")).legs[0]
+      .legId;
+    // SYNTHETIC: a vehicle placed on a real leg, which would give the row a movement.
+    const bad = g.rows[slug].map((r, i) =>
+      i === 0 ? { ...r, vehicles: [{ leg: legId, maneuver: "LEFT" }] } : r,
+    );
+    const bytes = JSON.stringify(bad);
+    writeFileSync(join(g.priv, "baked", slug, "records.json"), bytes);
+    const file = join(g.data, "snapshots", slug, "manifest.json");
+    const m = JSON.parse(readFileSync(file, "utf8"));
+    writeFileSync(
+      file,
+      JSON.stringify({ ...m, sha256: createHash("sha256").update(bytes).digest("hex") }),
+    );
+    const fake = fakeConvex();
+    for (const extra of [[], ["--dry-run"]]) {
+      const r = runSeedProd(["--deployment", DEPLOYMENT, ...extra, ...g.args], {
+        ...fake.env,
+        CONVEX_DEPLOY_KEY: fakeKey("prod", DEPLOYMENT),
+      });
+      expect(r.status, r.out).toBe(1);
+      expect(r.stderr).toContain(
+        `${slug}: row 1 of records.json carries a vehicle or a movementKey, but Georgia (gdot) rows never have a movement`,
+      );
+    }
+    expect(fake.calls()).toEqual([]);
+  });
+
   // Corner metadata seed:upsertCorner refuses, planted in a copy of the data folder (SYNTHETIC
   // values). The dry run once passed every one of these, and a real run then failed at Convex.
   type Json = Record<string, unknown>;

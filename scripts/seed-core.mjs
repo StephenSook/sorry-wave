@@ -141,6 +141,7 @@ export function loadCorner(slug, opts) {
     );
   }
   const problem = recordsProblem(records, {
+    source: SOURCES[slug],
     sourceKind: SOURCE_KINDS[slug],
     legIds: new Set(cornerArgs.legs.map((l) => l.legId)),
   });
