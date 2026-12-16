@@ -13,7 +13,7 @@
 - **Auth:** none
 - **AI models:** none
 - **Started:** 2026-12-15T19:27:23Z
-- **Last updated:** 2026-12-16T04:28:25Z
+- **Last updated:** 2026-12-16T06:37:59Z
 
 ## Partner evidence
 
@@ -22,6 +22,10 @@
 - **Entire:** coding sessions are recorded as checkpoints in a separate private repository; public commits carry an `Entire-Checkpoint` id (`.entire/settings.json`)
 
 ## Log
+
+### 2026-12-16 - Georgia dots behind a switch (M1)
+Georgia crash rows can now be seeded into production without entering the repo. `npm run seed:prod -- --deployment NAME` seeds the four corners from the committed NYC and Chicago snapshots and the private Georgia copy. It needs a production deploy key for exactly that deployment and never prints any part of it, refuses before any call when a private file is missing, when the private file count differs from the Georgia manifests, or when any sha256, row count or row check fails, prints counts only, and with `--dry-run` sends nothing (`scripts/seed-prod.mjs`, `scripts/seed-core.mjs`, `data/seed-prod.test.ts`). The backend hands Georgia rows to the page only while the deployment's `SW_GDOT_PUBLIC` is exactly `1`; with any other value, or none, only their count leaves the server. A row that does leave carries just its point, its date and GDOT's own collision type, and a display label table turns that type into plain words without changing the stored value (`convex/corners.ts`, `src/corner/collisionLabel.ts`). The Georgia credit, "Source: Georgia DOT GeoPI crash data, snapshot" plus a date, takes that date from the manifest's retrieval time (`data/attribution.ts`). Fixed the data README's claim that NYC rows before 2016 have no pre-crash action: 245 of those 538 vehicle rows have one, and none has a travel direction (`data/nyc-era.test.ts`).
+First commit: f2b0270 on 2026-12-15.
 
 ### 2026-12-16 - words to arrow (M1)
 The near-miss grammar reads a spoken account into word-level facts: the turn, the streets said and their roles, the seat, the signal (`convex/parse/grammar.ts`, `convex/parse/corners.ts`). It never decides legs: the geometry kernel alone snaps each named approach to its exit and draws the arrow (`src/kernel/place.ts`), so the words and the drawing cannot disagree. 228 generated-speech transcripts from 19 stock voices (macOS, ElevenLabs, Cartesia and Deepgram; half with street noise; transcribed by AssemblyAI streaming; labelled generated speech, not human) all read the right movement and land on hand-checked legs (`fixtures/speech/`, `kernel/place.test.ts`). A scrub removes names, plates, phone numbers, times, blame words and car models before anything is kept (`convex/parse/scrub.ts`). AssemblyAI: a Convex action mints streaming-only tokens behind per-device, site-wide and daily caps with a pause switch (`convex/speech.ts`, `convex/limits.ts`); the browser opens the mic first so a refused mic costs nothing, keeps audio spoken while the socket connects, and always sends Terminate (`src/speech/stream.ts`).

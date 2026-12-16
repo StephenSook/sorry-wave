@@ -29,6 +29,14 @@ describe("gdotCredit", () => {
     }
   });
 
+  it("is quoted in data/README.md exactly as the committed manifest gives it", () => {
+    const file = join(ROOT, "data", "snapshots", "ga-chastain-frey", "manifest.json");
+    const manifest = JSON.parse(readFileSync(file, "utf8")) as { retrieved_at: string };
+    const readme = readFileSync(join(ROOT, "data", "README.md"), "utf8");
+    const quoted = readme.match(/`(Source: Georgia DOT GeoPI crash data, snapshot [^`]*)`/g) ?? [];
+    expect(quoted).toEqual([`\`${gdotCredit(manifest.retrieved_at)}\``]);
+  });
+
   it.each([
     "",
     "2026-12-16",
