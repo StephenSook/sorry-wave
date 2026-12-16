@@ -103,7 +103,11 @@ describe("sanitizeMessage", () => {
         ],
       }),
     );
-    expect(group).toMatchObject({ kind: "voice", voiceAttachmentId: "pho_att_2", text: "listen" });
+    expect(group).toMatchObject({
+      kind: "voice",
+      voiceAttachmentId: "pho_att_2",
+      text: "listen",
+    });
     expect(JSON.stringify(group.stored)).not.toContain("listen");
   });
 
@@ -208,9 +212,31 @@ describe("decide", () => {
     expect(d.draft?.heldSince).toBe(NOW - 5_000);
   });
 
-  it("a voice note beside text says only the text was read", async () => {
-    const d = await turn(null, { kind: "voice", words: "" }, text("a car on Frey turned right"));
-    expect(d.replies[0]).toBe(LINES.voiceIgnored);
+  it("reads a heard voice note's words like a text", async () => {
+    const d = await turn(null, {
+      kind: "voice",
+      voice: "heard",
+      words: "a car on Chastain turned right onto Frey",
+    });
+    expect(d.replies.at(-1)).toMatch(/Reply YES to put it on Chastain and Frey\.$/);
+    expect(d.replies).not.toContain(LINES.voiceFailed);
+  });
+
+  it("a voice note not heard says why, once per reason, beside what was read", async () => {
+    const early = { kind: "voice" as const, voice: "early" as const, words: "" };
+    const busy = { kind: "voice" as const, voice: "busy" as const, words: "" };
+    const failed = { kind: "voice" as const, voice: "failed" as const, words: "" };
+    expect((await turn(null, early)).replies).toEqual([LINES.voiceEarly]);
+    expect((await turn(null, busy, busy)).replies).toEqual([LINES.voiceBusy]);
+    expect((await turn(null, failed)).replies).toEqual([LINES.voiceFailed]);
+    const beside = await turn(null, busy, text("a car on Frey turned right"));
+    expect(beside.replies[0]).toBe(LINES.voiceBusy);
+    expect(beside.draft?.words).toMatch(/Frey/);
+  });
+
+  it("a spoken STOP stops like a typed one", async () => {
+    const d = await turn(waiting, { kind: "voice", voice: "heard", words: "Stop." });
+    expect(d.act).toBe("stop");
   });
 });
 

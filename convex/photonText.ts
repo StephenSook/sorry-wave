@@ -7,6 +7,7 @@
 
 import { CORNER_LEXICONS } from "./parse/corners";
 import { parseFinal, type ParseResult } from "./parse/grammar";
+import { keytermsFor } from "./parse/keyterms";
 import type { CornerLexicon } from "./parse/lexicon";
 import { scrub } from "./parse/scrub";
 
@@ -62,6 +63,8 @@ export interface Sanitized {
   text: string;
   /** The voice note's attachment id, to download it once. */
   voiceAttachmentId?: string;
+  /** When Photon received the message, from its createdAt. */
+  sentAt?: number;
   /** The copy safe to store: ids and content types, no handle, no words. */
   stored: Json;
 }
@@ -125,7 +128,14 @@ export function sanitizeMessage(message: Json): Sanitized {
       parts: parts.map((p) => ({ type: str(p.type), attachmentId: str(p.attachmentId) })),
     },
   };
-  return { kind, text, ...(voiceAttachmentId ? { voiceAttachmentId } : {}), stored };
+  const sentAt = Date.parse(str(message.createdAt) ?? "");
+  return {
+    kind,
+    text,
+    ...(voiceAttachmentId ? { voiceAttachmentId } : {}),
+    ...(Number.isFinite(sentAt) ? { sentAt } : {}),
+    stored,
+  };
 }
 
 /** Content types that answer nothing: read receipts, typing, reactions and the like. */
@@ -139,6 +149,11 @@ const ALL_CORNERS: CornerLexicon = {
   streets: Object.values(CORNER_LEXICONS).flatMap((c) => c.streets),
   landmarks: Object.values(CORNER_LEXICONS).flatMap((c) => c.landmarks),
 };
+
+/** Street names and landmarks of every corner, to prime AssemblyAI before the corner is known. */
+export function voiceKeyterms(): string[] {
+  return keytermsFor(ALL_CORNERS);
+}
 
 /** An email address, or a web address, anywhere in a text. */
 const CONTACT = /\S+@\S+\.\S+|\bhttps?:\/\/\S+|\bwww\.\S+/gi;
@@ -227,7 +242,7 @@ export function readAt(text: string, slug: string): ParseResult | null {
 
 /** First line in a new thread. Every clause is checked against the code (photonTurn.ts). */
 export const CONSENT_LINE =
-  "This is Sorry Wave. We keep your words up to a day to read them, removing names and numbers we can spot. Reply YES to put what happened on the corner; your words are not shown. Reply STOP to end.";
+  "This is Sorry Wave. We keep your words up to a day to read them, removing names and numbers we can spot. Voice notes go to AssemblyAI to become text. Reply YES to put what happened on the corner; your words are not shown. Reply STOP to end.";
 
 export const WHICH_CORNER = `Which corner? ${THREAD_CORNERS.map((c, i) => `${i + 1} ${c.label}`).join(", ")}`;
 
@@ -259,13 +274,16 @@ export function heardLine(result: Exclude<ParseResult, { kind: "refusal" }>, slu
 export const LINES = {
   stopped: "Stopped. Your held words are deleted and this line will be released.",
   nothingWaiting: "Nothing is waiting for a YES. Text what happened at the corner.",
-  voiceSoon: "Voice notes are coming soon. For now, type what happened.",
   typeIt: "Type what happened at the corner.",
   askTurn: "Which way did they go: straight, left, right or a U-turn?",
   askStreet: "Which street were they on before they turned?",
   noExit: "That turn has no way out at this corner. Text it again?",
   couldNotSave: "That did not save. Reply YES again in a few minutes.",
-  voiceIgnored: "Voice notes are coming soon, so I read only your typed words.",
+  voiceEarly:
+    "That voice note came before you saw this, so I did not play it. Send it again, or type what happened.",
+  voiceBusy: "I can't listen to voice notes right now. Type what happened.",
+  voiceFailed: "I could not hear that voice note. Type what happened, or send it again.",
+  voiceLate: "That voice note came before your newer messages, so its YES did not count.",
   restart: "You stopped this thread. Reply START to begin again.",
 } as const;
 
@@ -301,9 +319,23 @@ export type Placement =
   | { status: "no_exit" }
   | { status: "no_corner" };
 
+/** Where a voice note's hearing stands (photonMessages.voiceState). */
+export type VoiceState = "waiting" | "working" | "heard" | "early" | "busy" | "failed" | "stopped";
+
 export interface TurnMessage {
   kind: "text" | "voice" | "attachment";
   words: string;
+  voice?: VoiceState;
+  /** A voice note heard after a newer message came in. */
+  late?: boolean;
+}
+
+/** The reply for a voice note that was not heard; none for one that was. */
+function unheardLine(m: TurnMessage): string | null {
+  if (m.kind !== "voice" || m.voice === "heard") return null;
+  if (m.voice === "early") return LINES.voiceEarly;
+  if (m.voice === "busy") return LINES.voiceBusy;
+  return LINES.voiceFailed;
 }
 
 export interface Decision {
@@ -326,17 +358,26 @@ export async function decide(input: {
 }): Promise<Decision> {
   const { draft, messages, now, place, legLabel } = input;
   if (messages.length === 0) return { replies: [] };
+  // A YES heard late was said before newer messages, so it confirms nothing.
+  const lateYes = (m: TurnMessage) => m.late === true && intentOf(m.words).kind === "yes";
   // Typed words count whatever the message kind: a voice note sent with typed STOP is a STOP.
-  const texts = messages.filter((m) => m.words.trim() !== "");
+  const texts = messages.filter((m) => m.words.trim() !== "" && !lateYes(m));
   const intents = texts.map((m) => intentOf(m.words));
   // STOP anywhere in the turn wins over everything else in it.
   if (intents.some((i) => i.kind === "stop")) {
     return { replies: [LINES.stopped], draft: null, act: "stop" };
   }
+  // A voice note that was heard carries its words; one that was not says why, once per reason.
+  const extra = [
+    ...new Set(messages.map(unheardLine).filter((l): l is string => l !== null)),
+    ...(messages.some(lateYes) ? [LINES.voiceLate] : []),
+  ];
   if (texts.length === 0) {
-    return { replies: [messages.some((m) => m.kind === "voice") ? LINES.voiceSoon : LINES.typeIt] };
+    if (extra.length === 0) return { replies: [LINES.typeIt] };
+    // A reading still waiting for YES is asked again: a newer message may have cancelled its prompt.
+    const ask = draft?.step === "yes" && draft.cornerSlug ? [yesPrompt(draft.cornerSlug)] : [];
+    return { replies: [...extra, ...ask] };
   }
-  const extra = messages.some((m) => m.kind === "voice") ? [LINES.voiceIgnored] : [];
   // YES counts only when it is all the turn says: words beside it are a correction, and a
   // correction is read and confirmed again.
   if (intents.every((i) => i.kind === "yes")) {

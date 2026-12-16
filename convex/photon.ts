@@ -38,22 +38,27 @@ export const status = query({
 /** Counted up to this many; /proof shows "or more" past it. */
 const PROOF_COUNT_CAP = 10_000;
 
-/** For /proof: how many texts came in and how many accounts a YES saved. Never what was said. */
+/**
+ * For /proof: how many texts came in, how many voice notes AssemblyAI heard, and how many
+ * accounts a YES saved. Never what was said.
+ */
 export const proof = query({
   args: {},
   returns: v.object({
     on: v.boolean(),
     messages: v.number(),
+    voiceHeard: v.number(),
     threads: v.number(),
     saved: v.number(),
     cap: v.number(),
   }),
   handler: async (ctx) => {
-    const messages = (await ctx.db.query("photonMessages").take(PROOF_COUNT_CAP)).length;
+    const messages = await ctx.db.query("photonMessages").take(PROOF_COUNT_CAP);
     const threads = await ctx.db.query("photonThreads").take(PROOF_COUNT_CAP);
     return {
       on: photonOn(),
-      messages,
+      messages: messages.length,
+      voiceHeard: messages.filter((m) => m.voiceState === "heard").length,
       threads: threads.length,
       saved: threads.reduce((sum, t) => sum + t.saved, 0),
       cap: PROOF_COUNT_CAP,

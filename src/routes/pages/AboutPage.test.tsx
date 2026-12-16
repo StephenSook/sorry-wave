@@ -146,9 +146,13 @@ it("says where texted words go only while texting is on", () => {
   const words = screen.getByRole("region", { name: "Where your words go" });
   expect(words).toHaveTextContent("the chat goes through Photon, which keeps its own copy");
   expect(words).toHaveTextContent(
-    "We keep your words up to a day to read them, removing the names, plates, phone numbers and emails we can spot. A YES saves what happened, never your words.",
+    "We keep your words up to a day to read them, removing the names, plates, phone numbers and emails we can spot.",
   );
+  expect(words).toHaveTextContent("A YES saves what happened, never your words.");
   expect(words).toHaveTextContent("For your number we keep only a coded copy.");
+  expect(words).toHaveTextContent(
+    "Voice notes go to AssemblyAI to become text, only after the chat has told you so, and only their first two minutes become text. We ask AssemblyAI to delete the text and the audio as soon as we have read it, and we don't store voice notes.",
+  );
   unmount();
   for (const status of [{ on: false }, undefined]) {
     queries["photon:status"] = status;

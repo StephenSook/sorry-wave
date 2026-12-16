@@ -32,6 +32,7 @@ import type * as photonData from "../photonData.js";
 import type * as photonSeats from "../photonSeats.js";
 import type * as photonText from "../photonText.js";
 import type * as photonTurn from "../photonTurn.js";
+import type * as photonVoice from "../photonVoice.js";
 import type * as photonWebhook from "../photonWebhook.js";
 import type * as proof from "../proof.js";
 import type * as rooms from "../rooms.js";
@@ -71,6 +72,7 @@ declare const fullApi: ApiFromModules<{
   photonSeats: typeof photonSeats;
   photonText: typeof photonText;
   photonTurn: typeof photonTurn;
+  photonVoice: typeof photonVoice;
   photonWebhook: typeof photonWebhook;
   proof: typeof proof;
   rooms: typeof rooms;

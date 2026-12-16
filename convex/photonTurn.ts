@@ -100,6 +100,8 @@ export const respond = internalAction({
       replies.push(...decision.replies);
       if (taken.status === "nothing") replies.push(LINES.nothingWaiting);
       else if (taken.status === "no_consent" && state.draft?.cornerSlug) {
+        // A line that may not have reached the person goes out again before the question.
+        if (taken.resend && state.consentSent) replies.push(CONSENT_LINE);
         // The consent line goes out first (above); then the same reading asks again.
         replies.push(yesPrompt(state.draft.cornerSlug));
       } else if (taken.status === "taken") {
@@ -124,8 +126,11 @@ export const respond = internalAction({
         content: { type: "text", format: "plain", text },
       });
       if (!sent.queued) break;
-      if (text === CONSENT_LINE) {
-        await ctx.runMutation(internal.photonData.markConsent, { spaceId: args.spaceId });
+      if (text === CONSENT_LINE && sent.idempotencyKey !== undefined) {
+        await ctx.runMutation(internal.photonData.markConsent, {
+          spaceId: args.spaceId,
+          key: sent.idempotencyKey,
+        });
       }
     }
     return await done();

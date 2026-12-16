@@ -10,7 +10,13 @@ import rateLimiter from "@convex-dev/rate-limiter/test";
 import photonTest from "@photon-ai/convex/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "./_generated/api";
-import { PHOTON_HOLD_MS, PHOTON_PENDING_MS, PHOTON_REPLIES_PER_HOUR, PHOTON_SEATS } from "./limits";
+import {
+  PHOTON_HOLD_MS,
+  PHOTON_PENDING_MS,
+  PHOTON_REPLIES_PER_HOUR,
+  PHOTON_SEATS,
+  PHOTON_VOICE_MAX_MS,
+} from "./limits";
 import { CONSENT_LINE, E164_ANYWHERE, LINES } from "./photonText";
 import schema from "./schema";
 import { modules } from "./test.setup";
@@ -60,6 +66,59 @@ const byKey = new Map<string, string>();
 /** ok; refuse (422, nothing made); lost (made at Photon, but the answer is a 500). */
 let createMode: "ok" | "refuse" | "lost" = "ok";
 let releaseFails = false;
+/** What Photon answers a send with. */
+let messagesStatus = 202;
+/** Runs once when a voice note's details are next fetched from Photon. */
+let onAttachmentInfo: (() => Promise<unknown>) | null = null;
+
+/** Voice note audio at Photon, by attachment id. */
+const voiceFiles = new Map<string, { contentType: string; audio: string }>();
+/** AssemblyAI's side: transcripts by id, what a finished one says, and how one ends. */
+const transcripts = new Map<string, { deleted: boolean }>();
+let spoken = SAID;
+let transcriptStatus: "completed" | "error" | "processing" = "completed";
+const AAI_KEY = "aai_test_key";
+
+async function assemblyApi(request: Request, path: string): Promise<Response> {
+  const headers = Object.fromEntries(request.headers);
+  if (request.method === "POST" && path === "/v2/upload") {
+    const bytes = new Uint8Array(await request.arrayBuffer());
+    sent.push({ method: "POST", path, body: { bytes: bytes.length }, headers });
+    return json(200, { upload_url: `https://cdn.assemblyai.test/upload/${bytes.length}` });
+  }
+  const text = request.method === "POST" ? await request.text() : "";
+  sent.push({ method: request.method, path, body: text === "" ? null : JSON.parse(text), headers });
+  if (request.method === "POST" && path === "/v2/transcript") {
+    const id = `tr_${transcripts.size + 1}`;
+    transcripts.set(id, { deleted: false });
+    return json(200, { id, status: "queued" });
+  }
+  const id = path.slice("/v2/transcript/".length);
+  const held = transcripts.get(id);
+  if (!held || held.deleted) return json(404, { error: "Transcript not found" });
+  if (request.method === "DELETE") {
+    held.deleted = true;
+    return json(200, { id, status: "completed" });
+  }
+  return json(200, {
+    id,
+    status: transcriptStatus,
+    ...(transcriptStatus === "completed" ? { text: spoken } : {}),
+  });
+}
+
+/** A received voice note whose audio Photon holds, optionally with the length Photon saw. */
+function voiceNote(attachmentId: string, durationMs?: number, contentType = "audio/x-caf") {
+  voiceFiles.set(attachmentId, { contentType, audio: `fake-audio-bytes-${attachmentId}` });
+  return message({
+    type: "voice",
+    attachmentId,
+    ...(durationMs !== undefined ? { metadata: { voice: { durationMs } } } : {}),
+  });
+}
+
+/** Every request this test made to AssemblyAI, in order. */
+const toAssembly = () => sent.filter((s) => s.path.startsWith("/v2/"));
 
 function assignment(held: Held) {
   return {
@@ -88,7 +147,9 @@ const json = (status: number, body: unknown) =>
 
 async function photonApi(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const request = new Request(input, init);
-  const path = new URL(request.url).pathname;
+  const url = new URL(request.url);
+  if (url.host === "api.assemblyai.com") return assemblyApi(request, url.pathname);
+  const path = url.pathname;
   const text = request.method === "GET" || request.method === "DELETE" ? "" : await request.text();
   const headers = Object.fromEntries(request.headers);
   sent.push({ method: request.method, path, body: text === "" ? null : JSON.parse(text), headers });
@@ -121,7 +182,33 @@ async function photonApi(input: RequestInfo | URL, init?: RequestInit): Promise<
     return json(200, assignment(held));
   }
   if (request.method === "POST" && path === `/v1/projects/${PROJECT}/messages`) {
-    return new Response("", { status: 202 });
+    return new Response("", { status: messagesStatus });
+  }
+  const attachments = `/v1/projects/${PROJECT}/attachments/`;
+  if (request.method === "GET" && path.startsWith(attachments)) {
+    const [attachmentId = "", content] = path.slice(attachments.length).split("/");
+    const file = voiceFiles.get(attachmentId);
+    if (!file) return json(404, { code: "ATTACHMENT_NOT_FOUND" });
+    if (content === "content") {
+      return new Response(file.audio, {
+        status: 200,
+        headers: { "content-type": file.contentType },
+      });
+    }
+    if (onAttachmentInfo) {
+      const hook = onAttachmentInfo;
+      onAttachmentInfo = null;
+      await hook();
+    }
+    const at = new Date(NOW).toISOString();
+    return json(200, {
+      id: attachmentId,
+      projectId: PROJECT,
+      contentType: file.contentType,
+      sizeBytes: file.audio.length,
+      createdAt: at,
+      updatedAt: at,
+    });
   }
   return json(404, { code: "NOT_FOUND" });
 }
@@ -174,7 +261,7 @@ function message(content: Record<string, unknown>, handle = HANDLE) {
     receivedBy: { id: AGENT, handle: LINE, kind: "agent", platform: "imessage" },
     space: { id: SPACE, kind: "direct", platform: "imessage", participantIds: [PERSON, AGENT] },
     metadata: { senderHandle: handle },
-    createdAt: new Date(NOW).toISOString(),
+    createdAt: new Date(Date.now()).toISOString(),
   };
 }
 const text = (words: string, handle = HANDLE) =>
@@ -261,6 +348,9 @@ beforeEach(() => {
   vi.stubEnv("PHOTON_API_KEY", "pho_sk_test");
   vi.stubEnv("PHOTON_WEBHOOK_SECRET", SECRET);
   vi.stubEnv("SW_PHOTON_HMAC_KEY", "test-hmac-secret");
+  vi.stubEnv("ASSEMBLYAI_API_KEY", AAI_KEY);
+  vi.stubEnv("SW_DAILY_USD_CAP", "20");
+  vi.stubEnv("SW_PAUSE", "");
   vi.useFakeTimers();
   vi.setSystemTime(NOW);
   vi.spyOn(Math, "random").mockReturnValue(0);
@@ -271,6 +361,12 @@ beforeEach(() => {
   byKey.clear();
   createMode = "ok";
   releaseFails = false;
+  messagesStatus = 202;
+  onAttachmentInfo = null;
+  voiceFiles.clear();
+  transcripts.clear();
+  spoken = SAID;
+  transcriptStatus = "completed";
   vi.stubGlobal("fetch", photonApi);
   for (const level of ["log", "info", "warn", "error", "debug"] as const) {
     vi.spyOn(console, level).mockImplementation((...args: unknown[]) => {
@@ -447,6 +543,7 @@ describe("photon thread", () => {
     expect(await t.query(api.photon.proof, {})).toEqual({
       on: true,
       messages: 3,
+      voiceHeard: 0,
       threads: 1,
       saved: 1,
       cap: 10_000,
@@ -680,6 +777,9 @@ describe("photon thread", () => {
     );
     expect((await threads(t))[0]).toMatchObject({ stopped: true });
     expect(replies().at(-1)).toBe(LINES.stopped);
+    // STOP is acted on at once: the note is not even downloaded.
+    expect(sent.some((s) => s.path.includes("/attachments/"))).toBe(false);
+    expect(toAssembly()).toEqual([]);
   });
 
   it("a failed release stays releasing and the sweep retries it", async () => {
@@ -697,13 +797,6 @@ describe("photon thread", () => {
     expect(atPhoton.get(seat.assignmentId)!.released).toBe(true);
   });
 
-  it("a voice note gets a typed-words reply and nothing is downloaded", async () => {
-    const t = setup();
-    await deliver(t, delivery(message({ type: "voice", attachmentId: "att_1" })));
-    expect(replies().at(-1)).toBe(LINES.voiceSoon);
-    expect(sent.some((s) => s.path.includes("/attachments/"))).toBe(false);
-  });
-
   it("a failure to store logs fixed words only and asks Photon to retry", async () => {
     // No component registered, so the hand-off to its queue throws.
     const t = setup(false);
@@ -712,6 +805,369 @@ describe("photon thread", () => {
     expect(await response.text()).toBe("retry");
     expect(logged).toEqual(["photon webhook: store failed"]);
     expect(await rows(t)).toEqual([]);
+  });
+});
+
+const voiceJobs = (t: T) => t.run((ctx) => ctx.db.query("photonVoiceJobs").collect());
+/**
+ * Loaded inside a test: importing it at the top would load convex/photon.ts, whose component
+ * reads PHOTON_* when it loads, before beforeEach sets them.
+ */
+const voiceModule = () => import("./photonVoice");
+
+/** A thread that has been shown the consent line: one typed text, answered. */
+async function consented(t: T) {
+  await seedGeorgia(t);
+  await optIn(t);
+  await deliver(t, delivery(text("hello")));
+  expect(replies()[0]).toBe(CONSENT_LINE);
+}
+
+describe("photon voice notes", () => {
+  it("hears a voice note through AssemblyAI after the consent line, then deletes it there", async () => {
+    const t = setup();
+    await consented(t);
+    await deliver(t, delivery(voiceNote("att_v1", 9_000)));
+
+    expect(replies().at(-1)).toMatch(/Reply YES to put it on Chastain and Frey\.$/);
+    const calls = toAssembly();
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual([
+      "POST /v2/upload",
+      "POST /v2/transcript",
+      "GET /v2/transcript/tr_1",
+      "DELETE /v2/transcript/tr_1",
+    ]);
+    expect(calls[0]!.body).toEqual({ bytes: "fake-audio-bytes-att_v1".length });
+    const request = calls[1]!.body as Record<string, unknown>;
+    expect(request.speech_models).toEqual([(await voiceModule()).VOICE_MODEL]);
+    expect(request.keyterms_prompt).toContain("Chastain Road");
+    // Billing stops at two minutes on every note, whatever length Photon reports.
+    expect(request.audio_end_at).toBe(PHOTON_VOICE_MAX_MS);
+    expect(calls.every((c) => c.headers.authorization === AAI_KEY)).toBe(true);
+    expect(transcripts.get("tr_1")!.deleted).toBe(true);
+    expect(await voiceJobs(t)).toEqual([]);
+
+    const note = (await rows(t)).find((r) => r.kind === "voice")!;
+    expect(note).toMatchObject({ voiceState: "heard" });
+    expect(note.held).toBeUndefined();
+    expect(note.words).toBeUndefined();
+    const draft = (await threads(t))[0]!.draft!;
+    expect(draft.words).toMatch(/Chastain/);
+    const stored = await everything(t);
+    expect(stored).not.toContain("fake-audio-bytes");
+    expectNoneOf(stored);
+    expectNoneOf(await componentMessages(t));
+    // The opt-in itself sends the number to Photon; nothing after it does.
+    const afterOptIn = sent.filter((s) => !s.path.endsWith("/assignments"));
+    expectNoneOf(JSON.stringify(afterOptIn.map((s) => s.body)));
+    expectNoneOf(logged.join("\n"));
+    expect(logged.join("\n")).not.toMatch(/crosswalk|Chastain/);
+    expect(await t.query(api.photon.proof, {})).toMatchObject({ voiceHeard: 1 });
+  });
+
+  it("a voice note sent before the consent line is not sent to AssemblyAI", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await optIn(t);
+    await deliver(t, delivery(voiceNote("att_v2", 9_000)));
+    expect(replies()).toEqual([CONSENT_LINE, LINES.voiceEarly]);
+    expect(toAssembly()).toEqual([]);
+    expect(sent.some((s) => s.path.includes("/attachments/"))).toBe(false);
+    expect((await rows(t))[0]).toMatchObject({ voiceState: "early" });
+  });
+
+  it("a voice note Photon got before the consent line was delivered is not sent to AssemblyAI, even if its webhook comes late", async () => {
+    const t = setup();
+    await consented(t);
+    // Photon got the note at the start, before the line went out; the webhook arrives now.
+    await deliver(t, delivery({ ...voiceNote("att_v6"), createdAt: new Date(NOW).toISOString() }));
+    expect(toAssembly()).toEqual([]);
+    expect(sent.some((s) => s.path.includes("/attachments/"))).toBe(false);
+    expect((await rows(t)).find((r) => r.kind === "voice")).toMatchObject({ voiceState: "early" });
+  });
+
+  it("a voice note is not heard while Photon has yet to deliver the consent line", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await optIn(t);
+    messagesStatus = 503;
+    await deliver(t, delivery(text("hello")));
+    expect((await threads(t))[0]!.consentKey).toBeDefined();
+    await deliver(t, delivery(voiceNote("att_v7")));
+    expect(toAssembly()).toEqual([]);
+    expect((await rows(t)).find((r) => r.kind === "voice")).toMatchObject({ voiceState: "early" });
+  });
+
+  it("a consent line Photon refused is sent again before a voice note is heard", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await optIn(t);
+    messagesStatus = 400;
+    await deliver(t, delivery(text("hello")));
+    messagesStatus = 202;
+    await deliver(t, delivery(voiceNote("att_v8")));
+    expect(toAssembly()).toEqual([]);
+    expect(replies().filter((r) => r === CONSENT_LINE)).toHaveLength(2);
+    expect(replies().at(-1)).toBe(LINES.voiceEarly);
+    await deliver(t, delivery(voiceNote("att_v9")));
+    expect(
+      (await rows(t)).find(
+        (r) => r.messageId.endsWith("att_v9") || r.voiceAttachmentId === "att_v9",
+      ),
+    ).toMatchObject({ voiceState: "heard" });
+  });
+
+  it("a consent line no longer found among Photon's sends is sent again before a voice note is heard", async () => {
+    const t = setup();
+    await consented(t);
+    await t.run(async (ctx) => {
+      const thread = (await ctx.db.query("photonThreads").collect())[0]!;
+      await ctx.db.patch("photonThreads", thread._id, { consentKey: "gone" });
+    });
+    await deliver(t, delivery(voiceNote("att_v12")));
+    expect(toAssembly()).toEqual([]);
+    expect(replies().slice(-2)).toEqual([CONSENT_LINE, LINES.voiceEarly]);
+  });
+
+  it("a consent line whose send was cancelled is sent again before a voice note is heard", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await optIn(t);
+    messagesStatus = 503;
+    await deliver(t, delivery(text("hello")));
+    // A newer message cancels the turn's sends still waiting to retry, the line among them.
+    await deliver(t, delivery(text("hello again")));
+    messagesStatus = 202;
+    const key = (await threads(t))[0]!.consentKey;
+    await deliver(t, delivery(voiceNote("att_v13")));
+    expect(toAssembly()).toEqual([]);
+    expect((await threads(t))[0]!.consentKey).not.toBe(key);
+    await deliver(t, delivery(voiceNote("att_v14")));
+    expect(toAssembly().some((c) => c.path === "/v2/upload")).toBe(true);
+  });
+
+  it("YES saves nothing while the consent line Photon refused has not been sent again", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await optIn(t);
+    messagesStatus = 400;
+    await deliver(t, delivery(text(SAID)));
+    messagesStatus = 202;
+    await deliver(t, delivery(text("YES")));
+    expect((await threads(t))[0]!.saved).toBe(0);
+    expect(replies().slice(-2)).toEqual([
+      CONSENT_LINE,
+      "Reply YES to put it on Chastain and Frey.",
+    ]);
+    await deliver(t, delivery(text("YES")));
+    expect((await threads(t))[0]!.saved).toBe(1);
+  });
+
+  it("a spoken YES heard after a newer text confirms nothing", async () => {
+    const t = setup();
+    await consented(t);
+    await deliver(t, delivery(text(SAID)));
+    spoken = "Yes.";
+    transcriptStatus = "processing";
+    await deliver(t, delivery(voiceNote("att_v15")));
+    // A newer account comes in while the YES is still being heard.
+    await deliver(t, delivery(text(SAID)));
+    transcriptStatus = "completed";
+    await settle(t);
+    expect((await rows(t)).find((r) => r.kind === "voice")).toMatchObject({
+      voiceState: "heard",
+      voiceLate: true,
+    });
+    expect((await threads(t))[0]!.saved).toBe(0);
+    expect(replies().slice(-2)).toEqual([
+      LINES.voiceLate,
+      "Reply YES to put it on Chastain and Frey.",
+    ]);
+  });
+
+  it("STOP while a voice note's file is being checked means it is never downloaded", async () => {
+    const t = setup();
+    await consented(t);
+    onAttachmentInfo = () => t.mutation(internal.photonData.stop, { spaceId: SPACE });
+    await deliver(t, delivery(voiceNote("att_v16")));
+    expect(sent.some((s) => s.path.endsWith("/content"))).toBe(false);
+    expect(toAssembly()).toEqual([]);
+    expect((await rows(t)).find((r) => r.kind === "voice")).toMatchObject({
+      voiceState: "stopped",
+    });
+  });
+
+  it("texting switched off while a voice note's file is being checked means it is never downloaded", async () => {
+    const t = setup();
+    await consented(t);
+    onAttachmentInfo = async () => vi.stubEnv("SW_PHOTON", "");
+    await deliver(t, delivery(voiceNote("att_v18")));
+    expect(sent.some((s) => s.path.endsWith("/content"))).toBe(false);
+    expect(toAssembly()).toEqual([]);
+    expect((await rows(t)).find((r) => r.kind === "voice")).toMatchObject({ voiceState: "busy" });
+  });
+
+  it("with texting switched off, a voice note already held is not heard", async () => {
+    const t = setup();
+    await consented(t);
+    await t.fetch("/photon/webhook", delivery(voiceNote("att_v17")));
+    vi.stubEnv("SW_PHOTON", "");
+    await settle(t);
+    expect(toAssembly()).toEqual([]);
+    expect(sent.some((s) => s.path.includes("/attachments/"))).toBe(false);
+    expect((await rows(t)).find((r) => r.kind === "voice")).toMatchObject({ voiceState: "busy" });
+  });
+
+  it("a thread sent the older consent line is sent this one before a voice note is heard", async () => {
+    const t = setup();
+    await consented(t);
+    // As a thread consented before voice notes were heard: no key for the line now in use.
+    await t.run(async (ctx) => {
+      const thread = (await ctx.db.query("photonThreads").collect())[0]!;
+      await ctx.db.patch("photonThreads", thread._id, { consentKey: undefined });
+    });
+    await deliver(t, delivery(voiceNote("att_v10")));
+    expect(toAssembly()).toEqual([]);
+    expect(replies().slice(-2)).toEqual([CONSENT_LINE, LINES.voiceEarly]);
+    await deliver(t, delivery(voiceNote("att_v11")));
+    expect(toAssembly().some((c) => c.path === "/v2/upload")).toBe(true);
+  });
+
+  it("every voice note is billed up to two minutes only, whatever length it reports", async () => {
+    const t = setup();
+    await consented(t);
+    await deliver(t, delivery(voiceNote("att_v3")));
+    await deliver(t, delivery(voiceNote("att_v4", 5 * 60_000)));
+    await deliver(t, delivery(voiceNote("att_v5", 1_000)));
+    const ends = toAssembly()
+      .filter((c) => c.path === "/v2/transcript")
+      .map((c) => (c.body as { audio_end_at?: number }).audio_end_at);
+    expect(ends).toEqual([PHOTON_VOICE_MAX_MS, PHOTON_VOICE_MAX_MS, PHOTON_VOICE_MAX_MS]);
+    // Two minutes at $0.21 plus $0.05 an hour.
+    expect((await voiceModule()).voiceWorstCaseMicroUsd()).toBe(8667);
+  });
+
+  it("voice notes stop at the daily spend cap streaming voice also counts against", async () => {
+    // A cent: one note's worst case fits, a second does not.
+    vi.stubEnv("SW_DAILY_USD_CAP", "0.01");
+    const t = setup();
+    await consented(t);
+    await deliver(t, delivery(voiceNote("att_v5", 9_000)));
+    await deliver(t, delivery(voiceNote("att_v6", 9_000)));
+    expect(toAssembly().filter((c) => c.path === "/v2/upload")).toHaveLength(1);
+    // The reading from the first note still waits, so its question is asked again.
+    expect(replies().slice(-2)).toEqual([
+      LINES.voiceBusy,
+      "Reply YES to put it on Chastain and Frey.",
+    ]);
+    const usage = await t.query(api.speech.usage, {});
+    expect(usage.chargedMicroUsd).toBe((await voiceModule()).voiceWorstCaseMicroUsd());
+  });
+
+  it("paused or with no daily cap set, a voice note is not heard", async () => {
+    const t = setup();
+    await consented(t);
+    vi.stubEnv("SW_PAUSE", "1");
+    await deliver(t, delivery(voiceNote("att_v7", 9_000)));
+    expect(replies().at(-1)).toBe(LINES.voiceBusy);
+    vi.stubEnv("SW_PAUSE", "");
+    vi.stubEnv("SW_DAILY_USD_CAP", "");
+    await deliver(t, delivery(voiceNote("att_v8", 9_000)));
+    expect(replies().at(-1)).toBe(LINES.voiceBusy);
+    expect(toAssembly()).toEqual([]);
+  });
+
+  it("a transcript that errors is still deleted, and asks for typed words", async () => {
+    transcriptStatus = "error";
+    const t = setup();
+    await consented(t);
+    await deliver(t, delivery(voiceNote("att_v9", 9_000)));
+    expect(replies().at(-1)).toBe(LINES.voiceFailed);
+    expect(transcripts.get("tr_1")!.deleted).toBe(true);
+    expect(await voiceJobs(t)).toEqual([]);
+  });
+
+  it("an attachment that is not audio is not sent to be heard", async () => {
+    const t = setup();
+    await consented(t);
+    await deliver(t, delivery(voiceNote("att_v10", 9_000, "video/mp4")));
+    expect(replies().at(-1)).toBe(LINES.voiceFailed);
+    expect(toAssembly()).toEqual([]);
+    expect(logged).toContain("photon voice: not heard (attachment)");
+  });
+
+  it("a transcript that never finishes is answered, then deleted by the sweep", async () => {
+    transcriptStatus = "processing";
+    const t = setup();
+    await consented(t);
+    await deliver(t, delivery(voiceNote("att_v11", 9_000)));
+    // VOICE_POLL_ATTEMPTS checks, VOICE_POLL_MS apart: about two minutes.
+    for (let i = 0; i < 3; i++) await settle(t);
+    expect(replies().at(-1)).toBe(LINES.voiceFailed);
+    expect(await voiceJobs(t)).toHaveLength(1);
+    expect(transcripts.get("tr_1")!.deleted).toBe(false);
+
+    vi.advanceTimersByTime((await voiceModule()).VOICE_JOB_GRACE_MS);
+    await t.action(internal.photonVoice.sweep, {});
+    expect(transcripts.get("tr_1")!.deleted).toBe(true);
+    expect(await voiceJobs(t)).toEqual([]);
+  });
+
+  it("STOP while a voice note is heard keeps none of its words and answers nothing more", async () => {
+    transcriptStatus = "processing";
+    const t = setup();
+    await consented(t);
+    await deliver(t, delivery(voiceNote("att_v12", 9_000)));
+    await deliver(t, delivery(text("STOP")));
+    expect(replies().at(-1)).toBe(LINES.stopped);
+    const before = replies().length;
+    transcriptStatus = "completed";
+    await settle(t);
+    expect(transcripts.get("tr_1")!.deleted).toBe(true);
+    expect(replies()).toHaveLength(before);
+    const note = (await rows(t)).find((r) => r.kind === "voice")!;
+    expect(note).toMatchObject({ voiceState: "stopped" });
+    expect(note.words).toBeUndefined();
+    expect((await threads(t))[0]!.draft).toBeUndefined();
+    expect(await accounts(t)).toEqual([]);
+  });
+
+  it("a voice note sent before STOP is never read, even after START", async () => {
+    transcriptStatus = "processing";
+    const t = setup();
+    await consented(t);
+    await deliver(t, delivery(voiceNote("att_v14", 9_000)));
+    await deliver(t, delivery(text("STOP")));
+    await optIn(t, HANDLE, "public", "b".repeat(64));
+    await deliver(t, delivery(text("START")));
+    expect((await threads(t))[0]!.stopped).toBeUndefined();
+    const before = replies().length;
+    transcriptStatus = "completed";
+    await settle(t);
+    expect(transcripts.get("tr_1")!.deleted).toBe(true);
+    expect(replies()).toHaveLength(before);
+    expect((await rows(t)).find((r) => r.kind === "voice")).toMatchObject({
+      voiceState: "stopped",
+    });
+    expect((await threads(t))[0]!.draft).toBeUndefined();
+  });
+
+  it("the sweep answers a voice note whose hearing stopped part way", async () => {
+    const t = setup();
+    await consented(t);
+    // Received, but its hearing never ran.
+    await t.fetch("/photon/webhook", delivery(voiceNote("att_v13", 9_000)));
+    await t.run(async (ctx) => {
+      for (const job of await ctx.db.system.query("_scheduled_functions").collect()) {
+        if (job.name.includes("photonVoice")) await ctx.scheduler.cancel(job._id);
+      }
+    });
+    vi.advanceTimersByTime((await voiceModule()).VOICE_JOB_GRACE_MS + MINUTE);
+    await t.action(internal.photonVoice.sweep, {});
+    await settle(t);
+    expect((await rows(t)).find((r) => r.kind === "voice")).toMatchObject({ voiceState: "failed" });
+    expect(replies().at(-1)).toBe(LINES.voiceFailed);
+    expect(toAssembly()).toEqual([]);
   });
 });
 

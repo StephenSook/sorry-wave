@@ -9,5 +9,12 @@ crons.interval("clerk sweep", { minutes: CLERK_SWEEP_MINUTES }, internal.sentryC
 
 // Text it instead: deletes held words within a day and releases stale seats.
 crons.interval("photon sweep", { minutes: PHOTON_SWEEP_MINUTES }, internal.photonSeats.sweep, {});
+// Voice notes: deletes AssemblyAI transcripts a hearing left behind, and answers stuck notes.
+crons.interval(
+  "photon voice sweep",
+  { minutes: PHOTON_SWEEP_MINUTES },
+  internal.photonVoice.sweep,
+  {},
+);
 
 export default crons;

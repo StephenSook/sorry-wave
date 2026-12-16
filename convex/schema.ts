@@ -332,19 +332,71 @@ export default defineSchema({
     /** Set while `words` is held, removed with it: the sweep reads only rows still holding words. */
     wordsExpireAt: v.optional(v.number()),
     voiceAttachmentId: v.optional(v.string()),
+    /**
+     * When Photon received the voice note (its createdAt, never later than our receipt). The
+     * consent check uses it, so a webhook that reached us late cannot make an early note count.
+     */
+    voiceSentAt: v.optional(v.number()),
+    /** Heard after a newer message came in: its YES was said before that message and counts for nothing. */
+    voiceLate: v.optional(v.boolean()),
+    /**
+     * A voice note's hearing (convex/photonVoice.ts). waiting and working hold the message back
+     * from its turn; every other state has been queued for one.
+     */
+    voiceState: v.optional(
+      v.union(
+        v.literal("waiting"),
+        v.literal("working"),
+        v.literal("heard"),
+        v.literal("early"),
+        v.literal("busy"),
+        v.literal("failed"),
+        v.literal("stopped"),
+      ),
+    ),
+    /**
+     * While a voice note is heard: what its turn is queued with afterwards. `message` is the
+     * sanitized copy (ids and content types, no handle, no words).
+     */
+    held: v.optional(
+      v.object({
+        platform: v.string(),
+        message: v.any(),
+        senderId: v.string(),
+        kind: v.optional(v.string()),
+      }),
+    ),
     receivedAt: v.number(),
     /** The thread revision this message raised. A turn writes only while it is the newest. */
     rev: v.optional(v.number()),
   })
     .index("by_messageId", ["messageId"])
     .index("by_space_receivedAt", ["spaceId", "receivedAt"])
-    .index("by_wordsExpireAt", ["wordsExpireAt"]),
+    .index("by_wordsExpireAt", ["wordsExpireAt"])
+    .index("by_voiceState_receivedAt", ["voiceState", "receivedAt"]),
+
+  /**
+   * AssemblyAI transcripts of voice notes not yet deleted. A row is removed once AssemblyAI
+   * confirms the delete, which also deletes the uploaded audio; the sweep retries the rest.
+   */
+  photonVoiceJobs: defineTable({
+    transcriptId: v.string(),
+    createdAt: v.number(),
+  })
+    .index("by_transcriptId", ["transcriptId"])
+    .index("by_createdAt", ["createdAt"]),
 
   /** Where each thread stands. `draft.words` is scrubbed and held at most a day. */
   photonThreads: defineTable({
     spaceId: v.string(),
     room: roomKind,
     consentSent: v.boolean(),
+    /**
+     * The outbox key of the consent line now in use. Unset until that line goes out, so a
+     * thread sent an older line is sent this one. A voice note is heard only after Photon
+     * delivered it, and only if the note came in later.
+     */
+    consentKey: v.optional(v.string()),
     /** Rises with every message received and every STOP: a turn that read an older value stops. */
     rev: v.number(),
     /** Set by STOP: later texts are not read until the person texts START. */
