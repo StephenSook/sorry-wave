@@ -325,7 +325,7 @@
   },
   {
     "name": "Convex files",
-    "value": 31,
+    "value": 37,
     "tag": "MEASURED",
     "source": "npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)",
     "files": [
@@ -341,6 +341,11 @@
       "convex/kernel.ts",
       "convex/limits.ts",
       "convex/models.ts",
+      "convex/photon.ts",
+      "convex/photonData.ts",
+      "convex/photonSeats.ts",
+      "convex/photonTurn.ts",
+      "convex/photonWebhook.ts",
       "convex/proof.ts",
       "convex/rooms.ts",
       "convex/schema.ts",
@@ -355,6 +360,7 @@
       "src/components/CornerStage.tsx",
       "src/components/LoopPanel.tsx",
       "src/components/RoomScreen.tsx",
+      "src/components/TextItInstead.tsx",
       "src/machine/useHistory.ts",
       "src/main.tsx",
       "src/room/useRoomClient.ts",

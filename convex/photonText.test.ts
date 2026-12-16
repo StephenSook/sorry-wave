@@ -1,0 +1,251 @@
+import { readFileSync, readdirSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { CORNER_LEXICONS } from "./parse/corners";
+import { parseFinal } from "./parse/grammar";
+import {
+  cornerFromWords,
+  decide,
+  type Draft,
+  E164_ANYWHERE,
+  handleKey,
+  intentOf,
+  LINES,
+  normalizeHandle,
+  sanitizeMessage,
+  scrubThread,
+  THREAD_CORNERS,
+  type TurnMessage,
+} from "./photonText";
+
+// Every number and address here is TEST DATA (555 numbers, example.com).
+const PHONE = "+14045550123";
+const EMAIL = "someone@example.com";
+
+describe("normalizeHandle", () => {
+  it.each([
+    ["(404) 555-0123", PHONE],
+    ["404.555.0123", PHONE],
+    ["1 404 555 0123", PHONE],
+    ["+44 20 7946 0958", "+442079460958"],
+    ["Someone@Example.com", EMAIL],
+  ])("reads %s", (raw, want) => expect(normalizeHandle(raw)).toBe(want));
+
+  it.each(["", "555-0123", "0123456789", "hello", "+0123456789", "a@b"])("refuses %j", (raw) =>
+    expect(normalizeHandle(raw)).toBeNull(),
+  );
+});
+
+describe("handleKey", () => {
+  it("is a stable hex key that is not the number and changes with the secret", async () => {
+    const a = await handleKey(PHONE, "secret-one");
+    expect(a).toMatch(/^[0-9a-f]{64}$/);
+    expect(await handleKey(PHONE, "secret-one")).toBe(a);
+    expect(await handleKey(PHONE, "secret-two")).not.toBe(a);
+    expect(a).not.toContain("4045550123");
+  });
+});
+
+function message(content: Record<string, unknown>) {
+  return {
+    id: "pho_msg_1",
+    platform: "imessage",
+    status: "received",
+    createdAt: "2026-12-16T18:00:00Z",
+    space: { id: "pho_spc_1", kind: "direct", platform: "imessage", participantIds: ["u1"] },
+    sentBy: {
+      id: "pho_usr_them",
+      handle: PHONE,
+      kind: "person",
+      platform: "imessage",
+      details: {},
+    },
+    receivedBy: { id: "pho_usr_us", handle: "+14045559999", kind: "line", platform: "imessage" },
+    addressedTo: { id: "pho_usr_us", handle: EMAIL },
+    content,
+    metadata: { note: `call me at ${PHONE}` },
+  };
+}
+
+describe("sanitizeMessage", () => {
+  const said = `A car on Frey turned right. Text me at ${PHONE} or ${EMAIL}, I'm Jordan.`;
+
+  it("keeps ids and content types, and no handle, email or word", () => {
+    const { kind, text, stored } = sanitizeMessage(
+      message({ type: "text", format: "plain", text: said }),
+    );
+    expect(kind).toBe("text");
+    expect(text).toBe(said);
+    const json = JSON.stringify(stored);
+    expect(json).not.toMatch(E164_ANYWHERE);
+    expect(json).not.toContain("example.com");
+    expect(json).not.toContain("Frey");
+    expect(json).not.toContain("Jordan");
+    expect(json).toContain("pho_msg_1");
+    expect(json).toContain("pho_spc_1");
+    expect(json).toContain("pho_usr_them");
+  });
+
+  it("finds a voice note, alone or in a group with text", () => {
+    expect(sanitizeMessage(message({ type: "voice", attachmentId: "pho_att_1" }))).toMatchObject({
+      kind: "voice",
+      voiceAttachmentId: "pho_att_1",
+    });
+    const group = sanitizeMessage(
+      message({
+        type: "group",
+        parts: [
+          { type: "text", format: "plain", text: "listen" },
+          {
+            type: "attachment",
+            attachmentId: "pho_att_2",
+            metadata: { voice: { durationMs: 4000 } },
+          },
+        ],
+      }),
+    );
+    expect(group).toMatchObject({ kind: "voice", voiceAttachmentId: "pho_att_2", text: "listen" });
+    expect(JSON.stringify(group.stored)).not.toContain("listen");
+  });
+
+  it("reads a reaction or read receipt as nothing to answer", () => {
+    expect(sanitizeMessage(message({ type: "reaction", reaction: "love" })).kind).toBe("other");
+    expect(sanitizeMessage(message({ type: "message.read" })).kind).toBe("other");
+    expect(sanitizeMessage(message({ type: "attachment", attachmentId: "pho_att_3" })).kind).toBe(
+      "attachment",
+    );
+  });
+});
+
+describe("intentOf", () => {
+  it.each([
+    ["STOP", { kind: "stop" }],
+    ["stop.", { kind: "stop" }],
+    ["Yes!", { kind: "yes" }],
+    ["y", { kind: "words", text: "y" }],
+    ["yeah", { kind: "words", text: "yeah" }],
+    ["yep", { kind: "words", text: "yep" }],
+    ["2", { kind: "pick", index: 2 }],
+    ["yes a car turned left", { kind: "words", text: "yes a car turned left" }],
+  ])("reads %j", (text, want) => expect(intentOf(text)).toEqual(want));
+});
+
+describe("scrubThread", () => {
+  it.each([
+    ["mail someone@example.com", "example.com"],
+    ["call +44 20 7946 0958", "7946"],
+    ["call 0049 30 1234 5678", "1234"],
+    ["text 404.555.0123 later", "555"],
+    ["see https://example.com/x", "example.com"],
+    ["see www.example.com", "example.com"],
+  ])("removes the contact from %j", (text, gone) => {
+    const kept = scrubThread(text);
+    expect(kept).not.toContain(gone);
+    expect(kept).not.toMatch(E164_ANYWHERE);
+  });
+
+  it("keeps street words and short numbers", () => {
+    expect(scrubThread("A car on Frey turned right at 5 pm, lane 2")).toMatch(/Frey turned right/);
+  });
+});
+
+const NOW = 1_800_000_000_000;
+const text = (words: string): TurnMessage => ({ kind: "text", words });
+const waiting: Draft = {
+  words: "a car on Chastain turned right onto Frey",
+  step: "yes",
+  cornerSlug: "ga-chastain-frey",
+  fromLeg: "chastain-e",
+  heldSince: NOW - 60_000,
+};
+const turn = (draft: Draft | null, ...messages: TurnMessage[]) =>
+  decide({
+    draft,
+    messages,
+    now: NOW,
+    place: async () => ({ status: "placed", fromLeg: "chastain-e" }),
+    legLabel: (_slug, leg) => leg,
+  });
+
+describe("decide", () => {
+  it("STOP anywhere in a turn wins, even beside YES", async () => {
+    for (const messages of [
+      [text("yes"), text("stop")],
+      [text("stop"), text("yes")],
+    ]) {
+      expect(await turn(waiting, ...messages)).toEqual({
+        replies: [LINES.stopped],
+        draft: null,
+        act: "stop",
+      });
+    }
+  });
+
+  it("YES alone with a reading waiting saves it", async () => {
+    expect((await turn(waiting, text("YES"))).act).toBe("publish");
+  });
+
+  it("a correction beside YES is read again, not saved", async () => {
+    const d = await turn(waiting, text("no it was a left turn on Chastain at Frey"), text("yes"));
+    expect(d.act).toBeUndefined();
+    expect(d.draft?.words).toMatch(/left turn/);
+    expect(d.draft?.words).not.toMatch(/\byes\b/);
+    expect(d.draft?.heldSince).toBe(NOW);
+  });
+
+  it("YES with nothing waiting saves nothing", async () => {
+    const d = await turn(null, text("yes"));
+    expect(d.act).toBeUndefined();
+    expect(d.replies).toEqual([LINES.nothingWaiting]);
+  });
+
+  it('"yeah" is read as words, never as consent', async () => {
+    expect((await turn(waiting, text("yeah"))).act).toBeUndefined();
+  });
+
+  it("clarifying keeps the first time the words arrived", async () => {
+    const asking: Draft = { words: "a car almost hit me", step: "corner", heldSince: NOW - 5_000 };
+    const d = await turn(asking, text("1"));
+    expect(d.draft?.heldSince).toBe(NOW - 5_000);
+  });
+
+  it("a voice note beside text says only the text was read", async () => {
+    const d = await turn(null, { kind: "voice", words: "" }, text("a car on Frey turned right"));
+    expect(d.replies[0]).toBe(LINES.voiceIgnored);
+  });
+});
+
+type Row = { corner: string; heard: string; expect: string };
+const rows: Row[] = readdirSync(new URL("../fixtures/speech/", import.meta.url))
+  .filter((f) => f.endsWith(".json"))
+  .flatMap(
+    (f) =>
+      (
+        JSON.parse(readFileSync(new URL(`../fixtures/speech/${f}`, import.meta.url), "utf8")) as {
+          rows: Row[];
+        }
+      ).rows,
+  );
+
+describe("the speech fixtures, read the way a text is read", () => {
+  it("has the fixture rows", () => expect(rows.length).toBeGreaterThanOrEqual(200));
+
+  it("scrubbing first never changes the reading at the right corner", () => {
+    const changed = rows.filter((row) => {
+      const lexicon = CORNER_LEXICONS[row.corner]!;
+      const raw = parseFinal(row.heard, lexicon);
+      const kept = parseFinal(scrubThread(row.heard), lexicon);
+      if (raw.kind === "refusal" || kept.kind === "refusal") return raw.kind !== kept.kind;
+      return raw.movement !== kept.movement || raw.fromStreet !== kept.fromStreet;
+    });
+    expect(changed.map((r) => r.heard)).toEqual([]);
+  });
+
+  it("never picks a wrong corner: it names the right one or asks", () => {
+    const slugs = new Set<string>(THREAD_CORNERS.map((c) => c.slug));
+    const wrong = rows.filter((row) => {
+      const choice = cornerFromWords(scrubThread(row.heard));
+      return slugs.has(row.corner) && choice.kind === "one" && choice.slug !== row.corner;
+    });
+    expect(wrong.map((r) => `${r.corner}: ${r.heard}`)).toEqual([]);
+  });
+});

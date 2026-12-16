@@ -74,7 +74,7 @@ function Section({ id, title, children }: { id: string; title: string; children:
  * Where spoken and typed words go. The model sentences appear only while this deployment
  * runs the model street check (SW_GATEWAY=1), so the page never describes a step that is off.
  */
-function Words({ model }: { model: boolean }) {
+function Words({ model, texting = false }: { model: boolean; texting?: boolean }) {
   return (
     <>
       <p>
@@ -93,6 +93,14 @@ function Words({ model }: { model: boolean }) {
           ? "Typed words are not sent to AssemblyAI or the model."
           : "Typed words are not sent to AssemblyAI."}
       </p>
+      {texting && (
+        <p>
+          If you text it instead, the chat goes through Photon, which keeps its own copy. We keep
+          your words up to a day to read them, removing the names, plates, phone numbers and emails
+          we can spot. A YES saves what happened, never your words. For your number we keep only a
+          coded copy. Reply STOP to end and release the line.
+        </p>
+      )}
     </>
   );
 }
@@ -100,7 +108,8 @@ function Words({ model }: { model: boolean }) {
 /** Reads the switch from this deployment. While it loads, nothing about the model shows. */
 function WordsWithSwitch() {
   const status = useQuery(api.gateway.status);
-  return <Words model={status?.on === true} />;
+  const texting = useQuery(api.photon.status);
+  return <Words model={status?.on === true} texting={texting?.on === true} />;
 }
 
 /** `connected` is false when the build has no Convex backend; then no API commands are shown. */

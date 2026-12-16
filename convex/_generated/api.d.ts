@@ -27,6 +27,12 @@ import type * as parse_keyterms from "../parse/keyterms.js";
 import type * as parse_lexicon from "../parse/lexicon.js";
 import type * as parse_scrub from "../parse/scrub.js";
 import type * as parse_wilson from "../parse/wilson.js";
+import type * as photon from "../photon.js";
+import type * as photonData from "../photonData.js";
+import type * as photonSeats from "../photonSeats.js";
+import type * as photonText from "../photonText.js";
+import type * as photonTurn from "../photonTurn.js";
+import type * as photonWebhook from "../photonWebhook.js";
 import type * as proof from "../proof.js";
 import type * as rooms from "../rooms.js";
 import type * as seed from "../seed.js";
@@ -60,6 +66,12 @@ declare const fullApi: ApiFromModules<{
   "parse/lexicon": typeof parse_lexicon;
   "parse/scrub": typeof parse_scrub;
   "parse/wilson": typeof parse_wilson;
+  photon: typeof photon;
+  photonData: typeof photonData;
+  photonSeats: typeof photonSeats;
+  photonText: typeof photonText;
+  photonTurn: typeof photonTurn;
+  photonWebhook: typeof photonWebhook;
   proof: typeof proof;
   rooms: typeof rooms;
   seed: typeof seed;
@@ -97,4 +109,5 @@ export declare const internal: FilterApi<
 export declare const components: {
   staticHosting: import("@convex-dev/static-hosting/_generated/component.js").ComponentApi<"staticHosting">;
   rateLimiter: import("@convex-dev/rate-limiter/_generated/component.js").ComponentApi<"rateLimiter">;
+  photon: import("@photon-ai/convex/_generated/component.js").ComponentApi<"photon">;
 };

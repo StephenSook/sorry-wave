@@ -24,6 +24,7 @@ export function ConnectedProofPage() {
       modelLive={gatewayStatus?.on}
       clerk={<CornerClerk />}
       voice={<ConnectedVoiceSpend />}
+      texting={<ConnectedTexting />}
     />
   );
 }
@@ -151,10 +152,12 @@ export function ProofPage({
   timings,
   clerk,
   voice,
+  texting,
   modelLive,
 }: {
   clerk?: ReactNode;
   voice?: ReactNode;
+  texting?: ReactNode;
   summary: Summary | null | undefined;
   timings?: Timings | null;
   /** Whether this deployment runs the model street check; undefined while unknown. */
@@ -338,6 +341,7 @@ export function ProofPage({
         {timings ? <Speed timings={timings} /> : <p role="status">Loading...</p>}
       </section>
       {voice}
+      {texting}
       <section>
         <h2 className={heading}>Read-only API</h2>
         <ul className="space-y-3 text-sm">
@@ -355,6 +359,39 @@ export function ProofPage({
 type Answers = FunctionReturnType<typeof api.clerk.demoRefusal>;
 
 type Usage = FunctionReturnType<typeof api.speech.usage>;
+type Texted = FunctionReturnType<typeof api.photon.proof>;
+
+function ConnectedTexting() {
+  return <Texting counts={useQuery(api.photon.proof)} />;
+}
+
+/** Text it instead, by the numbers: how many texts came in and how many a YES saved. */
+export function Texting({ counts }: { counts: Texted | undefined }) {
+  if (!counts?.on) return null;
+  const n = (x: number) => (x >= counts.cap ? `${counts.cap}+` : String(x));
+  return (
+    <section className="max-w-3xl" aria-labelledby="proof-texting">
+      <h2 id="proof-texting" className={heading}>
+        Text it instead
+      </h2>
+      <p className="mb-4 text-ink-dim">
+        iMessage through Photon. Counts only: no words, no numbers.
+      </p>
+      <ul data-live className="space-y-2 tabular-nums">
+        <li className="border-t border-line pt-2">
+          <strong className="font-display text-accent">{n(counts.messages)}</strong> texts in
+        </li>
+        <li className="border-t border-line pt-2">
+          <strong className="font-display text-accent">{n(counts.threads)}</strong> threads
+        </li>
+        <li className="border-t border-line pt-2">
+          <strong className="font-display text-accent">{n(counts.saved)}</strong> saved after a YES,
+          shown once the clerk checks them
+        </li>
+      </ul>
+    </section>
+  );
+}
 
 function dollars(microUsd: number) {
   return "$" + (microUsd / 1_000_000).toFixed(2);

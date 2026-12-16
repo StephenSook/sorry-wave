@@ -57,11 +57,55 @@ See [AssemblyAI documentation](https://www.assemblyai.com/docs).
 6. A kept answer only marks the approaches on that street in the leg picker. The
    person still taps one, and the save carries their pick.
 
+## Text it instead (off unless `SW_PHOTON=1`)
+
+1. The corner page asks for a phone number or iMessage email. The browser sends it,
+   with the device key hash, to `photonSeats.optIn`, which normalizes it, turns it
+   into an HMAC with a server secret (`SW_PHOTON_HMAC_KEY`), and sends the number to
+   Photon to create a shared-line assignment. The seat row keeps the HMAC and the
+   assignment id. The browser gets back only the line to text, the same answer for a
+   new or an existing seat, so it shows no one whether a number has texted. No ask
+   from the site changes an existing seat or its thread; a thread keeps the room of
+   its first text. If Photon's answer to the create
+   is lost, the seat stays "creating", and the next ask renews it and resends the same
+   idempotency key. Each ask takes one of the room's daily slots, given back if
+   Photon refuses the create (`convex/photonSeats.ts`).
+2. Photon delivers each text to `POST /api/photon/webhook`. The route checks the
+   Standard Webhooks signature before it reads any field, skips our own line's
+   messages, read receipts, reactions and any message without the receiving line, and
+   removes the names, plates, phone numbers, emails and web addresses it can spot from
+   the words, keeping every corner's street names. It stores the message id, the
+   space id and the scrubbed words, and hands the component a copy with every handle
+   and word left out (`convex/photonWebhook.ts`, `sanitizeMessage` in
+   `convex/photonText.ts`).
+3. Each turn reads the scrubbed words with the site's grammar, picks the corner from
+   the streets heard (or asks), and texts back what it read and "Reply YES". The
+   reply states the movement and street, never the person's words. Only YES alone
+   counts; STOP anywhere in the turn wins, typed with a voice note too, and words
+   beside a YES are read again. Each message records the revision it raised, and a
+   turn that a newer message overtook writes nothing. A draft's day runs from when its
+   first words arrived (`convex/photonTurn.ts`, `convex/photonData.ts`).
+4. YES opens a room keyed by an HMAC of the space id and saves through `accounts.add`
+   with engine `thread` and no words: the account keeps the movement and approach,
+   and the held copy is deleted. It shows on the corner once the clerk checks it.
+   STOP deletes the held words and marks the seat "releasing"; a release Photon
+   fails is retried every sweep. After STOP nothing is read until the person, holding
+   a seat again, texts START; any other text gets one line saying how to restart. A cron every 10 minutes deletes held words and
+   drafts 23 hours after the first of them arrived, releases seats no one texted
+   from after 30 minutes and every seat after 30 days, and adopts or releases any
+   Photon assignment no seat accounts for (`convex/photonSeats.ts`, `sweep`).
+   Photon sends nothing to a number until that person texts the line, so a seat asked
+   for with someone else's number messages no one.
+5. Photon keeps its own copy of the chat under its own terms. The component stores
+   the project API key in its config table, and its outbox holds the reply texts and,
+   for a failed send, Photon's error text.
+   Voice notes get a reply asking for typed words; nothing downloads them.
+
 ## Convex rows
 
 - The browser connects through the provider in `src/main.tsx:23-31`.
   The server hosts the site and registers the rate limiter
-  (`convex/convex.config.ts:8-10`).
+  (`convex/convex.config.ts:9-11`).
 - For a token request, the limiter uses the supplied hash as a device key and
   updates usage counters (`convex/speech.ts:84-108,127-132`). It receives no audio.
   The public `speech.usage` query reads only the day's two shared counters, sessions

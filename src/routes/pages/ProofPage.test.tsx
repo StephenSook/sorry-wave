@@ -9,7 +9,7 @@ import result from "../../../data/evals/setB/result.json";
 import manifest from "../../../data/snapshots/chi-halsted-roosevelt/manifest.json";
 import { KERNEL_SHA256 } from "../../kernel/artifact";
 import { ALLOWED } from "../../telemetry";
-import { ProofPage, VoiceSpend } from "./ProofPage";
+import { ProofPage, Texting, VoiceSpend } from "./ProofPage";
 
 const { useQuery, demo } = vi.hoisted(() => ({ useQuery: vi.fn(), demo: vi.fn() }));
 vi.mock("convex/react", () => ({ useQuery, useAction: () => demo }));
@@ -288,4 +288,25 @@ it("leads with the crash records, then kernel parity, then the real-comment scor
   render(<ProofPage summary={summary} timings={null} />);
   const order = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
   expect(order.slice(0, 3)).toEqual(["Crash records", "Kernel parity", "Drawn right"]);
+});
+
+it("shows Text it instead counts only while it is on", () => {
+  const view = render(
+    <Texting counts={{ on: false, messages: 4, threads: 2, saved: 1, cap: 10_000 }} />,
+  );
+  expect(view.container).toBeEmptyDOMElement();
+  view.rerender(
+    <Texting counts={{ on: true, messages: 4, threads: 2, saved: 10_000, cap: 10_000 }} />,
+  );
+  const list = screen.getByRole("list");
+  expect(list).toHaveAttribute("data-live");
+  expect(
+    within(list)
+      .getAllByRole("listitem")
+      .map((li) => li.textContent),
+  ).toEqual([
+    "4 texts in",
+    "2 threads",
+    "10000+ saved after a YES, shown once the clerk checks them",
+  ]);
 });

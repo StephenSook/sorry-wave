@@ -291,4 +291,77 @@ export default defineSchema({
     trainingDisclosed: v.boolean(),
     version: v.number(),
   }).index("by_account", ["accountId"]),
+
+  // Text it instead (convex/photon*.ts). No row holds a phone number, an email or a Photon
+  // handle: a person is known only by handleKey, an HMAC of their handle with a server secret.
+
+  /** One shared iMessage line seat per person who asked for one on the site. */
+  photonSeats: defineTable({
+    /** "" while the Photon assignment is being created. */
+    assignmentId: v.string(),
+    handleKey: v.string(),
+    room: roomKind,
+    /** releasing: STOP or expiry asked Photon to release it; the sweep retries until it does. */
+    state: v.union(
+      v.literal("creating"),
+      v.literal("pending"),
+      v.literal("active"),
+      v.literal("releasing"),
+      v.literal("released"),
+    ),
+    createdAt: v.number(),
+    /** Set by the first message from this seat. */
+    spaceId: v.optional(v.string()),
+    releasedAt: v.optional(v.number()),
+  })
+    .index("by_handleKey", ["handleKey"])
+    .index("by_state_createdAt", ["state", "createdAt"])
+    .index("by_room_state", ["room", "state"])
+    .index("by_space", ["spaceId"])
+    .index("by_assignmentId", ["assignmentId"]),
+
+  /**
+   * One row per received message, kept to dedupe redeliveries and to count. `words` is the
+   * scrubbed text, held only until its turn reads it, STOP, or `wordsExpireAt`.
+   */
+  photonMessages: defineTable({
+    messageId: v.string(),
+    spaceId: v.string(),
+    kind: v.union(v.literal("text"), v.literal("voice"), v.literal("attachment")),
+    words: v.optional(v.string()),
+    /** Set while `words` is held, removed with it: the sweep reads only rows still holding words. */
+    wordsExpireAt: v.optional(v.number()),
+    voiceAttachmentId: v.optional(v.string()),
+    receivedAt: v.number(),
+    /** The thread revision this message raised. A turn writes only while it is the newest. */
+    rev: v.optional(v.number()),
+  })
+    .index("by_messageId", ["messageId"])
+    .index("by_space_receivedAt", ["spaceId", "receivedAt"])
+    .index("by_wordsExpireAt", ["wordsExpireAt"]),
+
+  /** Where each thread stands. `draft.words` is scrubbed and held at most a day. */
+  photonThreads: defineTable({
+    spaceId: v.string(),
+    room: roomKind,
+    consentSent: v.boolean(),
+    /** Rises with every message received and every STOP: a turn that read an older value stops. */
+    rev: v.number(),
+    /** Set by STOP: later texts are not read until the person texts START. */
+    stopped: v.optional(v.boolean()),
+    draft: v.optional(
+      v.object({
+        words: v.string(),
+        step: v.union(v.literal("corner"), v.literal("leg"), v.literal("yes")),
+        cornerSlug: v.optional(v.string()),
+        fromLeg: v.optional(v.string()),
+        legOptions: v.optional(v.array(v.string())),
+        heldSince: v.number(),
+      }),
+    ),
+    /** Accounts saved after a YES. */
+    saved: v.number(),
+  })
+    .index("by_space", ["spaceId"])
+    .index("by_draft_heldSince", ["draft.heldSince"]),
 });
