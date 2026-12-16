@@ -414,6 +414,22 @@ describe("scrub", () => {
     });
   });
 
+  it("stops a name before the call's own corner word, with and without keepWords", () => {
+    const corner = lexiconOf("chi-halsted-roosevelt");
+    const keepWords = [...corner.streets.flatMap((s) => s.variants), ...corner.landmarks];
+
+    for (const opts of [{ corner }, { corner, keepWords }]) {
+      expect(removedText("I saw Maria Lopez Halsted was packed.", opts)).toEqual({
+        kept: "I saw [name] Halsted was packed.",
+        removed: [["name", "Maria Lopez"]],
+      });
+      expect(removedText("My name is Maria Lopez Roosevelt was busy.", opts)).toEqual({
+        kept: "My name is [name] Roosevelt was busy.",
+        removed: [["name", "Maria Lopez"]],
+      });
+    }
+  });
+
   it("removes a name whose first word is also an ordinary word", () => {
     expect(removedText("I saw Rain Lee crossing.")).toEqual({
       kept: "I saw [name] crossing.",

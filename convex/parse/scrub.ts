@@ -521,8 +521,15 @@ export function scrub(
     let last = hasSecond ? i + 1 : i;
 
     // "Maria Lopez Garcia": a name of two words, introduced or not, keeps the capitalized words
-    // after it, up to four words, stopping at a place.
-    while (hasSecond && last - i < 3 && words[last + 1]?.spaced && nameCandidate(last + 1, false)) {
+    // after it, up to four words. It stops at a place and before the corner's own words, so
+    // "Maria Lopez Halsted was packed" keeps Halsted.
+    while (
+      hasSecond &&
+      last - i < 3 &&
+      words[last + 1]?.spaced &&
+      !cornerWords.has(words[last + 1].key) &&
+      nameCandidate(last + 1, false)
+    ) {
       last++;
     }
 
