@@ -49,13 +49,15 @@ export function ChromeBar({ route }: { route: Route }) {
           {corner && (
             <p
               data-testid="corner-label"
-              className="min-w-0 flex-1 border-l border-line py-1 pl-3 font-display text-label text-balance uppercase max-sm:tracking-[0.1em] sm:pl-4 xl:flex xl:items-center xl:gap-[0.5em] xl:py-0 xl:pl-8"
+              className="min-w-0 flex-1 border-l border-line pt-3 pl-3 font-display text-label text-balance uppercase max-sm:tracking-[0.1em] sm:py-1 sm:pl-4 xl:flex xl:items-center xl:gap-[0.5em] xl:py-0 xl:pl-8"
             >
               <span className="text-ink-dim max-sm:block">That corner:</span>{" "}
+              {/* A 44 px target. On a phone it grows up over the label line and
+                  down to the row edge, so it never lies over the row below. */}
               <Link
                 to={paths.corner(corner)}
                 current={route.name === "corner"}
-                className="-my-2 inline-block py-2 text-ink underline-offset-4 hover:underline"
+                className="-mt-4 inline-block min-h-11 pt-4 pb-3 text-ink underline-offset-4 hover:underline sm:-my-3.5 sm:py-3.5"
               >
                 <CornerName corner={corner} cross="text-ink-dim" />
               </Link>

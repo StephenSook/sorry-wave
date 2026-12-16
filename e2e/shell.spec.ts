@@ -82,3 +82,37 @@ test("the keyboard reaches the skip link first, and the focus ring is the accent
   await expect(home).toHaveCSS("outline-color", "rgb(255, 210, 31)");
   await expect(home).toHaveCSS("outline-width", "2px");
 });
+
+for (const size of [
+  { width: 1440, height: 900 },
+  { width: 640, height: 844 },
+  { width: 390, height: 844 },
+  { width: 320, height: 640 },
+]) {
+  test(`the header corner link is a 44 px target at ${size.width} px wide`, async ({ page }) => {
+    await page.setViewportSize(size);
+    for (const corner of ["ga-chastain-frey", "nyc-atlantic-flatbush", "chi-halsted-roosevelt"]) {
+      await page.goto(`/c/${corner}`);
+      await page.evaluate("document.fonts.ready.then(() => true)");
+      const mine = await page.getByTestId("corner-label").getByRole("link").boundingBox();
+      expect(mine, corner).not.toBeNull();
+      expect(mine!.height, corner).toBeGreaterThanOrEqual(44);
+
+      // The bigger target must not lie over another control in the header.
+      const others = page.locator('header :is(a, button):not([data-testid="corner-label"] a)');
+      expect(await others.count(), corner).toBeGreaterThanOrEqual(5);
+      const overlaps: string[] = [];
+      for (const other of await others.all()) {
+        const theirs = await other.boundingBox();
+        if (!theirs) continue;
+        const apart =
+          mine!.x + mine!.width <= theirs.x ||
+          theirs.x + theirs.width <= mine!.x ||
+          mine!.y + mine!.height <= theirs.y ||
+          theirs.y + theirs.height <= mine!.y;
+        if (!apart) overlaps.push((await other.textContent()) ?? "");
+      }
+      expect(overlaps, corner).toEqual([]);
+    }
+  });
+}
