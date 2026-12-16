@@ -115,40 +115,41 @@ export function ConsentSheet({
   return (
     <section
       aria-labelledby={titleId}
-      className="flex flex-col gap-5 border border-line bg-panel p-5"
+      className="flex flex-col gap-3 border border-line bg-panel p-4"
     >
       <h2 id={titleId} className="font-display text-title text-ink">
         Check your words
       </h2>
-      <p className="text-body text-ink-body">
-        Names are removed automatically, as best we can. You have the final say: tap any word to
-        remove it.
-      </p>
+      <p className="text-body text-ink-body">Tap any word to remove it before saving.</p>
 
       <HeardKept
+        ref={wordList}
         heard={heard}
         removed={removed}
-        kept={
-          <div ref={wordList} className="flex flex-wrap items-center text-body text-ink">
-            {shown.map(({ word, index }, position) => (
-              <span key={index} className="contents">
-                {position > 0 && " "}
-                <button
-                  type="button"
-                  aria-label={`Remove ${word}`}
-                  disabled={draft.saved}
-                  onClick={() => remove(index, position)}
-                  className="inline-flex min-h-11 cursor-pointer items-center px-1 decoration-fail decoration-2 hover:line-through disabled:cursor-default disabled:hover:no-underline"
-                >
-                  {word}
-                </button>
-              </span>
-            ))}
-          </div>
+        kept={scrubbed}
+        renderWord={(word, index) =>
+          draft.gone.includes(index) ? (
+            <del className="text-ink-dim decoration-fail decoration-2">{word}</del>
+          ) : (
+            <button
+              type="button"
+              aria-label={`Remove ${word}`}
+              disabled={draft.saved}
+              onClick={() =>
+                remove(
+                  index,
+                  shown.findIndex((item) => item.index === index),
+                )
+              }
+              className="min-h-11 max-w-full cursor-pointer px-0.5 wrap-anywhere decoration-fail decoration-2 hover:line-through disabled:cursor-default disabled:hover:no-underline"
+            >
+              {word}
+            </button>
+          )
         }
       />
 
-      <div className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-2">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 empty:hidden">
         {lastGone !== undefined && !draft.saved && (
           <button
             ref={undo}
@@ -180,7 +181,7 @@ export function ConsentSheet({
         Show it on the public corner
       </label>
 
-      <p className="text-body text-ink-dim">No raw audio is stored by us.</p>
+      <p className="text-body text-ink-dim">We don't store your audio.</p>
 
       <div className="flex flex-wrap items-center gap-4">
         <button

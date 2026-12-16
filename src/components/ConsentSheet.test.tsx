@@ -33,14 +33,21 @@ describe("ConsentSheet", () => {
     renderSheet();
     const expected = scrub(HEARD, { corner: ATLANTIC_FLATBUSH }).kept;
     expect(expected.startsWith("[name]")).toBe(true);
-    expect(keptRegion()).toHaveTextContent(expected);
+    expect(
+      within(keptRegion())
+        .getAllByRole("button")
+        .map((b) => b.textContent)
+        .join(" "),
+    ).toBe(expected);
+    expect(keptRegion().querySelector("del")).toHaveTextContent("Maria Lopez");
+    expect(screen.queryByRole("group", { name: "Heard" })).toBeNull();
   });
 
-  it("says names are removed as best we can, the person has the final say, and no raw audio is stored", () => {
+  it("gives one editing instruction and the audio policy", () => {
     renderSheet();
-    expect(screen.getByText(/names are removed automatically, as best we can/i)).toBeVisible();
-    expect(screen.getByText(/you have the final say/i)).toBeVisible();
-    expect(screen.getByText("No raw audio is stored by us.")).toBeVisible();
+    expect(screen.getByText("Tap any word to remove it before saving.")).toBeVisible();
+    expect(screen.getByText("We don't store your audio.")).toBeVisible();
+    expect(screen.queryByText(/^(heard|kept)$/i)).toBeNull();
     expect(screen.queryByText(/train/i)).toBeNull();
   });
 
@@ -48,6 +55,7 @@ describe("ConsentSheet", () => {
     const { onConfirm } = renderSheet();
     fireEvent.click(within(keptRegion()).getByRole("button", { name: "Remove crosswalk" }));
     expect(within(keptRegion()).queryByRole("button", { name: "Remove crosswalk" })).toBeNull();
+    expect(within(keptRegion()).getByText("crosswalk").tagName).toBe("DEL");
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(onConfirm).toHaveBeenCalledTimes(1);
     const [text] = onConfirm.mock.calls[0];
