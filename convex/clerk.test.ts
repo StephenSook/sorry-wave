@@ -229,7 +229,9 @@ it("retries the least-retried stale stories first, so stuck ones cannot block th
     const row = await ctx.db.get("accounts", accountId);
     if (!row) throw new Error("no row");
     await ctx.db.patch("accounts", accountId, { clerkSweeps: 3 });
-    const { _id, _creationTime, ...fields } = row;
+    const fields = Object.fromEntries(
+      Object.entries(row).filter(([name]) => !name.startsWith("_")),
+    ) as Omit<typeof row, "_id" | "_creationTime">;
     return Promise.all(
       Array.from({ length: 20 }, () => ctx.db.insert("accounts", { ...fields, clerkSweeps: 0 })),
     );
