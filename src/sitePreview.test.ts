@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 
@@ -40,4 +40,12 @@ it("serves the preview card from public/ at the size the tags declare", () => {
   expect(png.readUInt32BE(20)).toBe(630);
   // X refuses preview images over 5 MB; stay far below it.
   expect(png.length).toBeLessThan(1_000_000);
+});
+
+// Without this file every crawler's first request is a 404 in the logs.
+it("serves a robots.txt that lets crawlers read the site", () => {
+  expect(existsSync(join(process.cwd(), "public/robots.txt"))).toBe(true);
+  const robots = read("public/robots.txt");
+  expect(robots).toMatch(/^User-agent: \*$/m);
+  expect(robots).not.toMatch(/^Disallow: \/\s*$/m);
 });
