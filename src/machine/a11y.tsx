@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { animate } from "./motion";
 import { motionMode } from "../prefs/motion";
 import type { Glyph } from "./glyphs";
+import { movementWords } from "./words";
 
 const dot = "https://www.nyc.gov/html/dot/downloads/pdf/";
 const islands = dot + "flatbush-and-atlantic-aves-may2017.pdf";
@@ -98,7 +99,7 @@ export function Records({
               )}
             </td>
             <td>
-              {g.key?.replace(":", " ").replace("_", " ") ?? "No direction"}
+              {movementWords(g.key)}
               {selected && g.key === selected && <small className="block">Match</small>}
               <small className="block text-ink-dim">
                 {g.x} m E, {g.y} m N
