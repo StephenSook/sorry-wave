@@ -213,9 +213,9 @@ it("sends no correction when another run published the story first", async () =>
   expect((await row())?.status).toBe("published");
   expect(send.mock.calls.map((c) => c[1].action)).toEqual(["story.scrubbed", "story.published"]);
 });
-it("runs the clerk sweep every 10 minutes", () => {
+it("runs the clerk sweep every 10 minutes, inside Sentry cron check-ins", () => {
   expect(crons.crons["clerk sweep"]).toEqual({
-    name: "clerkData:sweepPending",
+    name: "sentryCron:clerkSweep",
     args: [{}],
     schedule: { type: "interval", minutes: 10 },
   });
