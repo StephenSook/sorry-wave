@@ -384,6 +384,12 @@ export const MARK_HALF_PX = MARK_RADIUS_PX + MARK_LINE_PX / 2;
 export const ALWAYS_SHOWN_COUNT = 10;
 /** Clear space kept around a count label, so it never touches a mark or another label. */
 const LABEL_GAP_PX = 1;
+/**
+ * How far a box may cross a gap or an edge and still count as clear, in CSS pixels. Each first
+ * place sits exactly LABEL_GAP_PX from its own mark, and rounding (2.8e-14 px at x = 150) would
+ * otherwise refuse it.
+ */
+const LABEL_TOLERANCE_PX = 1e-6;
 /** How many half-label steps a count of 10 or more may move out from its mark to find room. */
 const LABEL_RINGS = 8;
 /**
@@ -429,11 +435,10 @@ interface Box {
   h: number;
 }
 
-/** Whether two boxes come closer than `gap` pixels. */
+/** Whether two boxes come closer than `gap` pixels, beyond LABEL_TOLERANCE_PX. */
 function crowds(a: Box, b: Box, gap: number): boolean {
-  return (
-    a.x < b.x + b.w + gap && b.x < a.x + a.w + gap && a.y < b.y + b.h + gap && b.y < a.y + a.h + gap
-  );
+  const g = gap - LABEL_TOLERANCE_PX;
+  return a.x < b.x + b.w + g && b.x < a.x + a.w + g && a.y < b.y + b.h + g && b.y < a.y + a.h + g;
 }
 
 /**
@@ -478,10 +483,10 @@ export function placeLabels(
     h: 2 * MARK_HALF_PX,
   }));
   const fits = (b: Box) =>
-    b.x >= 0 &&
-    b.y >= 0 &&
-    b.x + b.w <= viewPx &&
-    b.y + b.h <= viewPx &&
+    b.x >= -LABEL_TOLERANCE_PX &&
+    b.y >= -LABEL_TOLERANCE_PX &&
+    b.x + b.w <= viewPx + LABEL_TOLERANCE_PX &&
+    b.y + b.h <= viewPx + LABEL_TOLERANCE_PX &&
     !taken.some((t) => crowds(b, t, LABEL_GAP_PX));
   const firstFree = ({ x, y, w, h }: LabelRequest, rings: number) => {
     for (let ring = 0; ring <= rings; ring++) {

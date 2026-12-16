@@ -527,6 +527,32 @@ describe("spotCountLabels", () => {
     },
   );
 
+  it("hides no count at NYC at 540 px, where the 9-crash spot has room beside its mark", () => {
+    const labels = spotCountLabels(groupSpots(pts(nycRecords), spotMergeM(540)), 540);
+    const hidden = labels.flatMap((l) => (l !== null && l.place === "hidden" ? [l.count] : []));
+    expect(hidden).toEqual([]);
+    expect(labels.some((l) => l?.count === 9)).toBe(true);
+  });
+
+  // The counts each shipped corner hides, pinned, so a change to the placement rule that hides
+  // more shows up here. Read from spotCountLabels at each width.
+  const HIDDEN: Record<string, Record<number, number[]>> = {
+    "nyc-atlantic-flatbush": { 328: [], 358: [], 540: [], 594: [] },
+    "chi-halsted-roosevelt": { 328: [], 358: [], 540: [3], 594: [3] },
+  };
+  it.each(
+    (
+      [
+        ["nyc-atlantic-flatbush", nycRecords],
+        ["chi-halsted-roosevelt", chicagoRecords],
+      ] as const
+    ).flatMap(([slug, rows]) => [328, 358, 540, 594].map((w) => [slug, w, rows] as const)),
+  )("%s at %i px hides exactly the pinned counts", (slug, widthPx, rows) => {
+    const labels = spotCountLabels(groupSpots(pts(rows), spotMergeM(widthPx)), widthPx);
+    const hidden = labels.flatMap((l) => (l !== null && l.place === "hidden" ? [l.count] : []));
+    expect(hidden).toEqual(HIDDEN[slug][widthPx]);
+  });
+
   it("sizes a label by its digits and the drawing's width", () => {
     expect(spotLabelSize(655, 358).w).toBeGreaterThan(spotLabelSize(2, 358).w);
     expect(spotLabelSize(2, 594).h).toBeGreaterThan(spotLabelSize(2, 330).h);
@@ -573,6 +599,14 @@ describe("placeLabels", () => {
     expect(100 + big.dx + W).toBeLessThanOrEqual(200);
     expect(100 + big.dy).toBeGreaterThanOrEqual(0);
     expect(100 + big.dy + H).toBeLessThanOrEqual(200);
+  });
+
+  it("takes the first place, up and right, when rounding leaves it a hair inside the gap", () => {
+    // At x = 150 the up-right place came out 2.8e-14 px inside its own mark's gap and was
+    // refused, so the label went up and left although up and right was free.
+    for (const x of [100, 150, 151.3, 333.7]) {
+      expect(placeLabels([label(x, 100, 2)], [[x, 100]], 400)[0], String(x)).toEqual(NE);
+    }
   });
 
   it("keeps a label inside the drawing, moving it off the edge side", () => {
