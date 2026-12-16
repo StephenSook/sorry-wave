@@ -1,0 +1,457 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		0273B8ADCD35173167B32FF0 /* ga-frey-skipspann.json in Resources */ = {isa = PBXBuildFile; fileRef = CDB78D3B4B2ED6ECA7EDAD75 /* ga-frey-skipspann.json */; };
+		325A29020AF9EF199B4F9B2A /* ConvexMobile in Frameworks */ = {isa = PBXBuildFile; productRef = 72F31CB3B920EA937FE36228 /* ConvexMobile */; };
+		733186CC04B6635A89F428A5 /* nyc-atlantic-flatbush.json in Resources */ = {isa = PBXBuildFile; fileRef = D7631E552315E5DDB6E6364C /* nyc-atlantic-flatbush.json */; };
+		7D0274E7335E30C32A521442 /* BundleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD4037652D2DD7F5C98D2CC3 /* BundleTests.swift */; };
+		D1EF7674F3D5F18C16B551A5 /* chi-halsted-roosevelt.json in Resources */ = {isa = PBXBuildFile; fileRef = 5253EF8861BDE22D82251F3A /* chi-halsted-roosevelt.json */; };
+		E446A7AE2263862C5D53B2AB /* ga-chastain-frey.json in Resources */ = {isa = PBXBuildFile; fileRef = 8016EF9743CE716E347A3DFA /* ga-chastain-frey.json */; };
+		FD4566C0E4ED1262C8BE4098 /* SorryWaveApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0EF5B645C65B97EB290B3C3C /* SorryWaveApp.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		5F075E1DB652EE0F2CA52E91 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = EC10DFAFF99E7FFC11372F72 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = EEAC7453637C6EF225807021;
+			remoteInfo = SorryWave;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		0EF5B645C65B97EB290B3C3C /* SorryWaveApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SorryWaveApp.swift; sourceTree = "<group>"; };
+		5253EF8861BDE22D82251F3A /* chi-halsted-roosevelt.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "chi-halsted-roosevelt.json"; sourceTree = "<group>"; };
+		5940C092866DAE24E828B8E1 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		8016EF9743CE716E347A3DFA /* ga-chastain-frey.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "ga-chastain-frey.json"; sourceTree = "<group>"; };
+		9F2CCE88D6DFB8E15194A3C4 /* SorryWaveTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = SorryWaveTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		CD4037652D2DD7F5C98D2CC3 /* BundleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BundleTests.swift; sourceTree = "<group>"; };
+		CDB78D3B4B2ED6ECA7EDAD75 /* ga-frey-skipspann.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "ga-frey-skipspann.json"; sourceTree = "<group>"; };
+		D7631E552315E5DDB6E6364C /* nyc-atlantic-flatbush.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "nyc-atlantic-flatbush.json"; sourceTree = "<group>"; };
+		FB6EC86BD967B7B2755CE184 /* SorryWave.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = SorryWave.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		472A518D7DE1D8B047CAE263 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				325A29020AF9EF199B4F9B2A /* ConvexMobile in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		0C5B7ABD8F6BE0E3C078B363 /* SorryWave */ = {
+			isa = PBXGroup;
+			children = (
+				5940C092866DAE24E828B8E1 /* Info.plist */,
+				0EF5B645C65B97EB290B3C3C /* SorryWaveApp.swift */,
+			);
+			path = SorryWave;
+			sourceTree = "<group>";
+		};
+		78EBB886405256FB73FA4720 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				FB6EC86BD967B7B2755CE184 /* SorryWave.app */,
+				9F2CCE88D6DFB8E15194A3C4 /* SorryWaveTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		AE0236B5AE3F4BB49E8037B9 /* corners */ = {
+			isa = PBXGroup;
+			children = (
+				5253EF8861BDE22D82251F3A /* chi-halsted-roosevelt.json */,
+				8016EF9743CE716E347A3DFA /* ga-chastain-frey.json */,
+				CDB78D3B4B2ED6ECA7EDAD75 /* ga-frey-skipspann.json */,
+				D7631E552315E5DDB6E6364C /* nyc-atlantic-flatbush.json */,
+			);
+			name = corners;
+			path = ../data/corners;
+			sourceTree = "<group>";
+		};
+		CCC89266CA5AFA7425280326 = {
+			isa = PBXGroup;
+			children = (
+				AE0236B5AE3F4BB49E8037B9 /* corners */,
+				0C5B7ABD8F6BE0E3C078B363 /* SorryWave */,
+				CD210A8FB10858E598C4487B /* Tests */,
+				78EBB886405256FB73FA4720 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		CD210A8FB10858E598C4487B /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				CD4037652D2DD7F5C98D2CC3 /* BundleTests.swift */,
+			);
+			path = Tests;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		8F9FB701ABDBE69ABDB730D3 /* SorryWaveTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 53A641455374BD419D35FCEE /* Build configuration list for PBXNativeTarget "SorryWaveTests" */;
+			buildPhases = (
+				E09DDD1122A3F35AE5616FD1 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				C1659C9CFDBF7FCD8A3B188A /* PBXTargetDependency */,
+			);
+			name = SorryWaveTests;
+			packageProductDependencies = (
+			);
+			productName = SorryWaveTests;
+			productReference = 9F2CCE88D6DFB8E15194A3C4 /* SorryWaveTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		EEAC7453637C6EF225807021 /* SorryWave */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 611AA8CE35CDA64053E1815B /* Build configuration list for PBXNativeTarget "SorryWave" */;
+			buildPhases = (
+				6C993974A8F70CE747A2B918 /* Sources */,
+				0B0DB360A9792C7CE0A28669 /* Resources */,
+				472A518D7DE1D8B047CAE263 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = SorryWave;
+			packageProductDependencies = (
+				72F31CB3B920EA937FE36228 /* ConvexMobile */,
+			);
+			productName = SorryWave;
+			productReference = FB6EC86BD967B7B2755CE184 /* SorryWave.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		EC10DFAFF99E7FFC11372F72 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+				};
+			};
+			buildConfigurationList = 517F4B723B7B23172A7BC7FA /* Build configuration list for PBXProject "SorryWave" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = CCC89266CA5AFA7425280326;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				D238A3092E0EFF9599951E4C /* XCRemoteSwiftPackageReference "convex-swift" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 78EBB886405256FB73FA4720 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				EEAC7453637C6EF225807021 /* SorryWave */,
+				8F9FB701ABDBE69ABDB730D3 /* SorryWaveTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		0B0DB360A9792C7CE0A28669 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D1EF7674F3D5F18C16B551A5 /* chi-halsted-roosevelt.json in Resources */,
+				E446A7AE2263862C5D53B2AB /* ga-chastain-frey.json in Resources */,
+				0273B8ADCD35173167B32FF0 /* ga-frey-skipspann.json in Resources */,
+				733186CC04B6635A89F428A5 /* nyc-atlantic-flatbush.json in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		6C993974A8F70CE747A2B918 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				FD4566C0E4ED1262C8BE4098 /* SorryWaveApp.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E09DDD1122A3F35AE5616FD1 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7D0274E7335E30C32A521442 /* BundleTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		C1659C9CFDBF7FCD8A3B188A /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = EEAC7453637C6EF225807021 /* SorryWave */;
+			targetProxy = 5F075E1DB652EE0F2CA52E91 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		2D2E4D554C3307C63F3E7169 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.stephensookra.sorrywave.tests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SorryWave.app/SorryWave";
+			};
+			name = Debug;
+		};
+		372DDCE596AA0F95EBD69E83 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.stephensookra.sorrywave.tests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SorryWave.app/SorryWave";
+			};
+			name = Release;
+		};
+		BABD3B0DA70332930A08A11D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		BB3172258420D4096E458764 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = SorryWave/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.stephensookra.sorrywave;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		D7B8310967DF1EF35597CE54 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		E7CE38DF2545FDD88C0838E8 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = SorryWave/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.stephensookra.sorrywave;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		517F4B723B7B23172A7BC7FA /* Build configuration list for PBXProject "SorryWave" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				BABD3B0DA70332930A08A11D /* Debug */,
+				D7B8310967DF1EF35597CE54 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		53A641455374BD419D35FCEE /* Build configuration list for PBXNativeTarget "SorryWaveTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				2D2E4D554C3307C63F3E7169 /* Debug */,
+				372DDCE596AA0F95EBD69E83 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		611AA8CE35CDA64053E1815B /* Build configuration list for PBXNativeTarget "SorryWave" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				BB3172258420D4096E458764 /* Debug */,
+				E7CE38DF2545FDD88C0838E8 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		D238A3092E0EFF9599951E4C /* XCRemoteSwiftPackageReference "convex-swift" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/convex/convex-swift";
+			requirement = {
+				kind = exactVersion;
+				version = 0.9.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		72F31CB3B920EA937FE36228 /* ConvexMobile */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = D238A3092E0EFF9599951E4C /* XCRemoteSwiftPackageReference "convex-swift" */;
+			productName = ConvexMobile;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = EC10DFAFF99E7FFC11372F72 /* Project object */;
+}

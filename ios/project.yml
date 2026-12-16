@@ -1,0 +1,61 @@
+name: SorryWave
+options:
+  deploymentTarget:
+    iOS: "18.0"
+packages:
+  Convex:
+    url: https://github.com/convex/convex-swift
+    exactVersion: 0.9.0
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+targets:
+  SorryWave:
+    type: application
+    platform: iOS
+    sources:
+      - SorryWave
+      - path: ../data/corners
+        includes:
+          - ga-chastain-frey.json
+          - ga-frey-skipspann.json
+          - chi-halsted-roosevelt.json
+          - nyc-atlantic-flatbush.json
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.stephensookra.sorrywave
+    info:
+      path: SorryWave/Info.plist
+      properties:
+        CFBundleDisplayName: Sorry Wave
+        ConvexDeploymentURL: https://moonlit-salmon-276.convex.cloud
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+          - UIInterfaceOrientationPortraitUpsideDown
+    dependencies:
+      - package: Convex
+        product: ConvexMobile
+  SorryWaveTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.stephensookra.sorrywave.tests
+    dependencies:
+      - target: SorryWave
+schemes:
+  SorryWave:
+    build:
+      targets:
+        SorryWave: all
+    test:
+      targets: [SorryWaveTests]

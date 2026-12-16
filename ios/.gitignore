@@ -1,0 +1,14 @@
+/build/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+*.p12
+*.mobileprovision
+*.provisionprofile
+*.cer
+*.p8
+*.key
+*.pem
+*.xcarchive
+*.ipa
+*.bundle
