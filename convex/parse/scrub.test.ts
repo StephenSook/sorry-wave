@@ -134,6 +134,12 @@ const positiveCases: [RemovedKind, string, string, string][] = [
   ["name", "Jordan crossed the street.", "[name] crossed the street.", "Jordan"],
   ["name", "I yelled. Maria was walking", "I yelled. [name] was walking", "Maria"],
   ["name", "Jordan and I were crossing", "[name] and I were crossing", "Jordan"],
+  // A name that ends in "ing", and ordinary past-tense verbs after a name.
+  ["name", "Ming was walking.", "[name] was walking.", "Ming"],
+  ["name", "Irving crossed first.", "[name] crossed first.", "Irving"],
+  ["name", "Jordan called for help.", "[name] called for help.", "Jordan"],
+  ["name", "Maria honked twice.", "[name] honked twice.", "Maria"],
+  ["name", "Dev drove off.", "[name] drove off.", "Dev"],
 
   ["fault", "a drunk driver turned", "a [fault] turned", "drunk driver"],
   ["fault", "he was drunk", "he was [fault]", "drunk"],
@@ -218,6 +224,13 @@ const negativeCases: [RemovedKind, string][] = [
   ["name", "We crossed. Um Bro Maria waved."],
   ["name", "UIC kids were crossing"],
   ["name", "Walking was scary"],
+  // An "-ing" word or ordinary noun opening a sentence before a person's verb.
+  ["name", "Running was hard."],
+  ["name", "Waiting was the worst part."],
+  ["name", "Merging was a mess. Honking was constant."],
+  ["name", "Anything was better than that."],
+  ["name", "Horns honked. Ambulances drove past."],
+  ["name", "Neighbors called the police."],
   ["name", "Camry was speeding"],
   ["fault", "speeding"],
   ["fault", "a speeding driver"],

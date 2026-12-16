@@ -106,28 +106,33 @@ const fillerWords = new Set(
    hi wow anyway anyways also plus because cause literally honestly basically seriously
    apparently suddenly luckily somehow maybe please thanks sorry look listen wait there
    here what why how who where which whatever everyone everybody someone somebody
-   nobody anyone anybody nothing everything something
+   nobody anyone anybody nothing everything something anything
    didn't don't can't couldn't wasn't isn't won't wouldn't`
     .trim()
     .split(/\s+/u),
 );
 
-// Ordinary nouns that are capitalized when they open a sentence ("Traffic was bad", "Police
-// said"). Only that lone opening word is skipped: mid-sentence or beside another capitalized
-// word they can be a name ("I saw Rain Lee", "Grandma Rose").
+// Ordinary nouns, and "-ing" words, that are capitalized when they open a sentence ("Traffic
+// was bad", "Police said", "Waiting was the worst part"). Only that lone opening word is
+// skipped: mid-sentence or beside another capitalized word they can be a name ("I saw Rain
+// Lee", "Grandma Rose"). A name that ends in "ing" ("Ming", "Irving") is not on this list.
 const openingWords = new Set(
   `man people police cops cop mom dad grandma grandpa traffic construction rain weather
-   parking school class work downtown`
+   parking school class work downtown horn horns ambulance ambulances neighbor neighbors
+   witness witnesses security
+   running waiting standing looking trying coming merging honking braking swerving passing
+   yielding sitting jogging skating getting leaving heading backing pulling racing slowing
+   stopping starting watching talking calling shopping working building meeting`
     .trim()
     .split(/\s+/u),
 );
 
 // One capitalized word that starts a sentence is a name only when a person's verb
-// comes next: "Jordan crossed", "Maria was walking".
+// comes next: "Jordan crossed", "Maria was walking", "Jordan called for help".
 const personFollowers = new Set(
   `was is were got had has saw sees crossed walked walks ran runs nearly almost and said
-   says told yelled screamed waved stepped stopped tried went came turned didn't wasn't
-   couldn't`
+   says told yelled screamed waved stepped stopped tried went came turned called honked
+   drove didn't wasn't couldn't`
     .trim()
     .split(/\s+/u),
 );
@@ -597,7 +602,6 @@ export function scrub(
       !openingWords.has(word.key) &&
       word.raw.length > 1 &&
       word.raw !== word.raw.toUpperCase() &&
-      !/ing$/iu.test(word.key) &&
       !modelWords.has(word.key) &&
       next !== undefined &&
       next.spaced &&
