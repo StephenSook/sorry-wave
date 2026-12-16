@@ -7,14 +7,22 @@ const result = spawnSync(
   ["--check", ".", "--log-level", "debug", ...process.argv.slice(2)],
   {
     encoding: "utf8",
-    stdio: ["ignore", "inherit", "pipe"],
+    stdio: ["ignore", "pipe", "pipe"],
+    maxBuffer: 64 * 1024 * 1024,
   },
 );
+// Prettier's debug lines reach stdout on some runners and stderr on others (CI showed stdout,
+// macOS showed stderr), so both streams are read and counted.
 let count = 0;
-for (const line of result.stderr?.split("\n") ?? []) {
-  if (line.includes("[debug]")) {
-    if (line.includes("resolve config from ")) count++;
-  } else if (line) console.error(line);
+for (const [text, print] of [
+  [result.stdout, console.log],
+  [result.stderr, console.error],
+]) {
+  for (const line of text?.split("\n") ?? []) {
+    if (line.includes("[debug]")) {
+      if (line.includes("resolve config from ")) count++;
+    } else if (line) print(line);
+  }
 }
 if (result.error) console.error(result.error.message);
 console.log(`format: ${count} candidate paths visited by Prettier.`);
