@@ -11,6 +11,12 @@ it.each([
   expect(ticks.filter((tick) => tick.label).map((tick) => tick.year)).toEqual(years);
 });
 
+it("skips a year whose January falls before the window", () => {
+  const ticks = yearTicks({ start: Date.UTC(2016, 6, 1), end: Date.UTC(2020, 0) });
+  expect(ticks.map((tick) => tick.year)).toEqual([2017, 2018, 2019, 2020]);
+  expect(ticks[0].label).toBe(true);
+});
+
 // Synthetic test data in local metres.
 const corner = {
   sourceKind: "arrows",

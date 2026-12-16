@@ -11,7 +11,9 @@ export function timeAxis(dates: WindowDates, now: number): Axis {
 }
 
 export function yearTicks(axis: Axis) {
-  const first = new Date(axis.start).getUTCFullYear();
+  const startYear = new Date(axis.start).getUTCFullYear();
+  // A January before the window would sit clamped at the floor, labelled with the wrong date.
+  const first = Date.UTC(startYear, 0) < axis.start ? startYear + 1 : startYear;
   const span = new Date(axis.end).getUTCFullYear() - first;
   const step = span <= 5 ? 1 : span <= 10 ? 2 : 3;
   return Array.from({ length: span + 1 }, (_, i) => ({
