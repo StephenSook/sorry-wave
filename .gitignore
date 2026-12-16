@@ -52,3 +52,7 @@ Thumbs.db
 
 # Rust build output of the geometry kernel
 kernel/target/
+
+# Python bytecode from scripts/data
+__pycache__/
+*.py[cod]
