@@ -1,0 +1,80 @@
+import { createHash } from "node:crypto";
+import { ConvexHttpClient } from "convex/browser";
+import { anyApi } from "convex/server";
+import { expect, test } from "@playwright/test";
+import { CHI, TEXT, WEST_ON_ROOSEVELT, save, typeAndDraw } from "../e2e/loop-page";
+
+// The typed path on the deployed site, end to end: a typed sentence is drawn, saved and
+// lands on the crash records on file, with no request from the browser to AssemblyAI. It
+// saves in the judge room with "Show it on the public corner" unticked, so the account never
+// counts on a public corner, then removes it with the page's own device key: the account is
+// marked removed and its words deleted (removeMine), even when an assertion fails. TEXT is
+// TEST DATA.
+
+test("the typed path lands on the records on file and its account is removed", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const partner: string[] = [];
+  await context.route(/assemblyai\.com/, async (route) => {
+    partner.push(route.request().url());
+    await route.abort();
+  });
+  const sockets: string[] = [];
+  page.on("websocket", (ws) => sockets.push(ws.url()));
+
+  await page.goto(`/c/${CHI}?nointro&judge`);
+  const loop = page.getByTestId("loop");
+  await expect(loop).toHaveAttribute("data-ready", "true", { timeout: 20_000 });
+
+  // Write only to the deployment under test: the page saves through its own Convex socket,
+  // so check that socket's host before typing, and clean up through the same host.
+  const expected = new URL(baseURL!).host.replace(/\.convex\.site$/, ".convex.cloud");
+  const backend = sockets.map((url) => new URL(url).host).find((h) => h.endsWith(".convex.cloud"));
+  expect(backend, "the page opened no Convex socket").toBe(expected);
+  const client = new ConvexHttpClient(`https://${backend}`);
+
+  try {
+    await expect(
+      page.getByText("Judge room. Saving here adds 0 to the public count."),
+    ).toBeVisible();
+    await typeAndDraw(page, TEXT);
+    await page.getByRole("button", { name: WEST_ON_ROOSEVELT }).click();
+    await save(page, false);
+
+    const arrow = page.getByTestId("voice-arrow");
+    await expect(arrow).toHaveAttribute("data-look", "landed", { timeout: 15_000 });
+    await expect(arrow).toHaveAttribute("data-engine", "typed");
+    const same = page.getByText(/^Same way as (\d+) on file$/);
+    await expect(same).toBeVisible();
+    const match = /(\d+)/.exec((await same.textContent()) ?? "");
+    expect(Number(match?.[1])).toBeGreaterThan(0);
+    expect(partner).toEqual([]);
+  } finally {
+    // A slow save can land after an assertion above gave up, so wait for it, then fall back
+    // to the room's own record of what landed there.
+    await expect(loop)
+      .toHaveAttribute("data-account", /.+/, { timeout: 10_000 })
+      .catch(() => undefined);
+    const stored = await page.evaluate((slug) => {
+      const room = window.localStorage.getItem(`sw:room:${slug}:judge`);
+      return { key: window.localStorage.getItem("sw:device"), room };
+    }, CHI);
+    if (stored.key !== null) {
+      const keyHash = createHash("sha256").update(stored.key).digest("hex");
+      let accountId = await loop.getAttribute("data-account");
+      if (accountId === null && stored.room !== null) {
+        const { roomId } = JSON.parse(stored.room) as { roomId: string };
+        const room = (await client.query(anyApi.rooms!.current!, { roomId, keyHash })) as {
+          live: { landed?: { accountId: string } } | null;
+        } | null;
+        accountId = room?.live?.landed?.accountId ?? null;
+      }
+      if (accountId !== null) {
+        const removed = await client.mutation(anyApi.accounts!.removeMine!, { accountId, keyHash });
+        expect(removed).toEqual({ removed: true });
+      }
+    }
+  }
+});

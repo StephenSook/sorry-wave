@@ -1,16 +1,27 @@
 name: Live
 
-# Smoke suite against the deployed site. Needs no secrets. Runs daily and on
-# demand after each deploy (`gh workflow run live.yml`).
+# Monitors the deployed site through the judging window (docs/monitors.md). Needs no
+# secrets. Daily: the whole live suite, including the typed path end to end, the health
+# route and the timed checks. Weekly: one paid model check through the site's own route,
+# which proves the AssemblyAI account behind voice is still funded. Every deploy runs the
+# same daily suite itself (scripts/deploy.sh). On demand: `gh workflow run live.yml`, and
+# `-f live_url=<wrong URL>` proves the suite goes red.
 on:
   schedule:
     - cron: "17 13 * * *"
+    - cron: "29 14 * * 1"
   workflow_dispatch:
     inputs:
       live_url:
         description: Deployed site to test
         required: false
         default: https://moonlit-salmon-276.convex.site
+      suite:
+        description: daily (the whole suite but the paid check) or weekly (the paid check)
+        required: false
+        default: daily
+        type: choice
+        options: [daily, weekly]
 
 permissions:
   contents: read
@@ -29,13 +40,39 @@ jobs:
       image: mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe
       options: --user 1001
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+      # Judging closes on 2027-01-22. Scheduled runs stop testing after 2027-01-23 and say
+      # so in the run summary; a manual run still tests.
+      - name: Retire after the judging window
+        id: window
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [[ "$EVENT" == schedule && "$(date -u +%F)" > "2027-01-23" ]]; then
+            echo "active=false" >> "$GITHUB_OUTPUT"
+            echo "Retired: judging closed on 2027-01-22, so scheduled runs stopped after 2027-01-23." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "active=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.window.outputs.active == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - if: steps.window.outputs.active == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      - if: steps.window.outputs.active == 'true'
+        run: npm ci
       - name: Run the live suite
+        if: steps.window.outputs.active == 'true'
+        shell: bash
         env:
           LIVE_URL: ${{ inputs.live_url || 'https://moonlit-salmon-276.convex.site' }}
-        run: npm run e2e:live
+          SUITE: ${{ github.event.schedule == '29 14 * * 1' && 'weekly' || inputs.suite || 'daily' }}
+        run: |
+          echo "Suite: $SUITE against $LIVE_URL" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [[ "$SUITE" == weekly ]]; then
+            SW_WEEKLY=1 npm run e2e:live -- --grep @weekly
+          else
+            npm run e2e:live -- --grep-invert @weekly
+          fi
