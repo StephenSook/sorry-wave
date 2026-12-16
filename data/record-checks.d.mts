@@ -4,6 +4,10 @@ export type SourceKind = "arrows" | "dots";
 
 export declare const SOURCE_KINDS: Readonly<Record<string, SourceKind>>;
 
+export type CrashSource = "nyc" | "chicago" | "gdot";
+
+export declare const SOURCES: Readonly<Record<string, CrashSource>>;
+
 export declare const UTC_SECOND: RegExp;
 
 export declare function occurredAtOf(date: unknown): number;

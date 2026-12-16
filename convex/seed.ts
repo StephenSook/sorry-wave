@@ -22,7 +22,7 @@ import {
   OSM_CREDIT,
   snapshotDay,
 } from "../data/attribution";
-import { occurredAtOf, recordsProblem, SOURCE_KINDS } from "../data/record-checks.mjs";
+import { occurredAtOf, recordsProblem, SOURCE_KINDS, SOURCES } from "../data/record-checks.mjs";
 import { leg, vehicle } from "./schema";
 
 /** 500 upserts write at most 500 documents, far under Convex's 16,000 writes per mutation. */
@@ -32,21 +32,20 @@ type Source = Doc<"records">["source"];
 
 type CatalogEntry = {
   title: string;
-  source: Source;
   judgeDoor: boolean;
   eraNotes?: string;
 };
 
-type CornerMeta = CatalogEntry & { sourceKind: Doc<"corners">["sourceKind"] };
+type CornerMeta = CatalogEntry & { source: Source; sourceKind: Doc<"corners">["sourceKind"] };
 
 /**
  * What the files do not say about each corner. The judge door opens on Halsted x Roosevelt.
- * Each corner's sourceKind lives in data/record-checks.mjs, which the seed script reads too.
+ * Each corner's source and sourceKind live in data/record-checks.mjs, which the seed scripts
+ * read too.
  */
 export const CORNER_CATALOG: Readonly<Record<string, CatalogEntry>> = {
   "nyc-atlantic-flatbush": {
     title: "Atlantic Ave x Flatbush Ave",
-    source: "nyc",
     judgeDoor: false,
     // Checked against data/raw/nyc-atlantic-flatbush/vehicles.json: none of the 538 vehicle
     // rows of crashes before 2016 has a travel_direction.
@@ -55,28 +54,25 @@ export const CORNER_CATALOG: Readonly<Record<string, CatalogEntry>> = {
   },
   "chi-halsted-roosevelt": {
     title: "Halsted St x Roosevelt Rd",
-    source: "chicago",
     judgeDoor: true,
     eraNotes: CHICAGO_DATASET_NOTE,
   },
   "ga-chastain-frey": {
     title: "Chastain Rd x Frey Rd",
-    source: "gdot",
     judgeDoor: false,
   },
   "ga-frey-skipspann": {
     title: "Frey Rd x Skip Spann Connector",
-    source: "gdot",
     judgeDoor: false,
   },
 };
 
 function cornerMeta(slug: string): CornerMeta {
   const has = (o: object) => Object.prototype.hasOwnProperty.call(o, slug);
-  if (!has(CORNER_CATALOG) || !has(SOURCE_KINDS)) {
+  if (!has(CORNER_CATALOG) || !has(SOURCE_KINDS) || !has(SOURCES)) {
     throw new ConvexError(`unknown corner slug "${slug}"`);
   }
-  return { ...CORNER_CATALOG[slug], sourceKind: SOURCE_KINDS[slug] };
+  return { ...CORNER_CATALOG[slug], source: SOURCES[slug], sourceKind: SOURCE_KINDS[slug] };
 }
 
 /**

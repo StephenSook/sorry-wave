@@ -12,6 +12,14 @@ export const SOURCE_KINDS = Object.freeze({
   "ga-frey-skipspann": "dots",
 });
 
+/** Which open dataset each corner's records come from. */
+export const SOURCES = Object.freeze({
+  "nyc-atlantic-flatbush": "nyc",
+  "chi-halsted-roosevelt": "chicago",
+  "ga-chastain-frey": "gdot",
+  "ga-frey-skipspann": "gdot",
+});
+
 /** A crash time as written in records.json: UTC, to the second. */
 export const UTC_SECOND = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 
