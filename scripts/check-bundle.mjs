@@ -6,13 +6,17 @@
 //   - three and @react-three are absent from the core
 //   - a chunk named "deferred" is at most 60 KB gzip, a chunk named "machine"
 //     at most 280 KB gzip (when they exist)
+//   - the font files in dist are woff2 only and at most 63,964 bytes in total
 // Usage: node scripts/check-bundle.mjs [--selftest]
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, readdirSync, statSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 
 const KB = 1024;
 const BUDGET = { core: 185 * KB, deferred: 60 * KB, machine: 280 * KB };
 const FORBIDDEN_IN_CORE = [/\/node_modules\/three\//, /\/node_modules\/@react-three\//];
+// Saira (32,888 B) plus Nunito Sans (31,076 B): weight axis only, latin subset only.
+const FONT_BUDGET = 63964;
+const FONT_FILE = /\.(woff2?|ttf|otf|eot)$/;
 
 /** File names of the entry chunks plus their static imports, transitively. */
 export function coreChunks(chunks) {
@@ -36,6 +40,30 @@ export function forbiddenModules(chunks, names) {
     }
   }
   return hits;
+}
+
+/** Why a set of font files ({ file, bytes }) breaks the font rules. Empty when it passes. */
+export function fontProblems(fonts, budget = FONT_BUDGET) {
+  const problems = [];
+  if (fonts.length === 0) {
+    problems.push("no font files in the build, so the font check measured nothing.");
+  }
+  for (const font of fonts) {
+    if (!font.file.endsWith(".woff2")) problems.push(`font that is not woff2: ${font.file}`);
+  }
+  const total = fonts.reduce((sum, font) => sum + font.bytes, 0);
+  if (total > budget) {
+    problems.push(`fonts are ${total - budget} B over the budget of ${budget} B.`);
+  }
+  return problems;
+}
+
+/** Every font file under dist, with its size in bytes. */
+function fontFiles() {
+  return readdirSync("dist", { recursive: true })
+    .filter((file) => FONT_FILE.test(file))
+    .sort()
+    .map((file) => ({ file, bytes: statSync(`dist/${file}`).size }));
 }
 
 function gz(file) {
@@ -80,6 +108,14 @@ function check() {
       bad++;
     }
   }
+  const fonts = fontFiles();
+  const fontBytes = fonts.reduce((sum, font) => sum + font.bytes, 0);
+  console.log(`fonts: ${fontBytes} B in ${fonts.length} file(s), budget ${FONT_BUDGET} B`);
+  for (const font of fonts) console.log(`  ${font.bytes} B  ${font.file}`);
+  for (const problem of fontProblems(fonts)) {
+    console.error(`FAIL: ${problem}`);
+    bad++;
+  }
   return bad > 0 ? 1 : 0;
 }
 
@@ -103,6 +139,20 @@ function selftest() {
   expect("core follows static imports only", coreChunks(chunks).sort(), ["a.js", "b.js"]);
   expect("three outside core is allowed", forbiddenModules(chunks, ["a.js", "b.js"]), []);
   expect("three inside core fails", forbiddenModules(chunks, ["a.js", "m.js"]).length, 1);
+  const saira = { file: "assets/saira.woff2", bytes: 32888 };
+  const nunito = { file: "assets/nunito-sans.woff2", bytes: 31076 };
+  expect("fonts at the budget pass", fontProblems([saira, nunito]), []);
+  expect(
+    "fonts one byte over the budget fail",
+    fontProblems([saira, { ...nunito, bytes: 31077 }]).length,
+    1,
+  );
+  expect("a build with no fonts fails", fontProblems([]).length, 1);
+  expect(
+    "a font that is not woff2 fails",
+    fontProblems([{ file: "assets/saira.woff", bytes: 10 }]).length,
+    1,
+  );
   return ok;
 }
 

@@ -21,6 +21,9 @@ export default defineConfig({
           include: ["src/**/*.test.{ts,tsx}"],
           environment: "jsdom",
           setupFiles: ["./src/test/setup.ts"],
+          // The token test reads tokens.css as text. Without this, Vitest
+          // hands every stylesheet import an empty string.
+          css: { include: [/src\/styles\/tokens\.css/] },
         },
       },
     ],
