@@ -31,3 +31,16 @@ it("lint counts the files ESLint actually checked", () => {
     /lint: 2 files checked/,
   );
 });
+
+it("format check reports how many paths Prettier considered after ignores", () => {
+  check(
+    "format:check",
+    {
+      ".prettierignore": "scripts/\nignored.js\n.prettierignore\npackage.json\n",
+      "ignored.js": "bad syntax!",
+      "test.js": "export const fixture = 1;\n",
+      "test.md": "# Test fixture\n",
+    },
+    /format: 2 candidate paths/,
+  );
+});

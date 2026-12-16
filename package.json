@@ -15,7 +15,7 @@
     "typecheck": "tsc -b && tsc -p convex/tsconfig.json --noEmit",
     "lint": "eslint . --max-warnings 0 --format ./scripts/check-lint-formatter.mjs",
     "format": "prettier --write .",
-    "format:check": "prettier --check .",
+    "format:check": "node scripts/check-format.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "playwright test",
