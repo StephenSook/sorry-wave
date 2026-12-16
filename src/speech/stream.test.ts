@@ -1,0 +1,270 @@
+import { LinearResampler, float32ToPcm16 } from "assemblyai/streaming";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { MintResult } from "../../convex/speech";
+import {
+  CHUNK_SAMPLES,
+  MIN_CHUNK_SAMPLES,
+  PcmChunker,
+  TERMINATION_TIMEOUT_MS,
+  startSpeech,
+  type MicCapture,
+  type SpeechSdk,
+  type Transcriber,
+} from "./stream";
+import type { SpeechEvent } from "./turns";
+
+const MIC_RATE = 48_000;
+/** 20 ms of microphone audio, as the worklet posts it. */
+const BLOCK = MIC_RATE / 50;
+
+function tone(n: number): Float32Array {
+  return Float32Array.from({ length: n }, (_, i) => Math.sin(i / 10) * 0.5);
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("PcmChunker", () => {
+  it("cuts 48 kHz blocks into 100 ms PCM16 messages at 16 kHz", () => {
+    const chunker = new PcmChunker(new LinearResampler(MIC_RATE, 16_000), float32ToPcm16);
+    const out: ArrayBuffer[] = [];
+    for (let i = 0; i < 4; i++) out.push(...chunker.push(tone(BLOCK)));
+    expect(out).toHaveLength(0);
+    out.push(...chunker.push(tone(BLOCK)));
+    out.push(...chunker.push(tone(BLOCK)));
+    expect(out).toHaveLength(1);
+    expect(out[0].byteLength).toBe(CHUNK_SAMPLES * 2);
+  });
+
+  it("pads the tail to 50 ms and then has nothing left", () => {
+    const chunker = new PcmChunker(new LinearResampler(MIC_RATE, 16_000), float32ToPcm16);
+    chunker.push(tone(BLOCK));
+    const tail = chunker.flush();
+    expect(tail?.byteLength).toBe(MIN_CHUNK_SAMPLES * 2);
+    expect(chunker.flush()).toBeNull();
+  });
+});
+
+interface Fakes {
+  events: SpeechEvent[];
+  mic: { closed: number; feed: (block: Float32Array) => void };
+  transcriber: Transcriber & {
+    params?: unknown;
+    sent: ArrayBuffer[];
+    closes: unknown[][];
+    fire: (event: string, ...args: unknown[]) => void;
+  };
+  sdk: SpeechSdk;
+  mint: ReturnType<typeof vi.fn<() => Promise<MintResult>>>;
+}
+
+const OK_MINT: MintResult = {
+  ok: true,
+  token: "temporary-token",
+  expiresInSeconds: 60,
+  maxSessionSeconds: 180,
+  model: "assemblyai-stt-3-7-realtime",
+};
+
+function fakes(options: { connect?: () => Promise<void> } = {}): Fakes {
+  const listeners = new Map<string, (...args: unknown[]) => void>();
+  const transcriber: Fakes["transcriber"] = {
+    sent: [],
+    closes: [],
+    on: (event: string, listener: (...args: unknown[]) => void) => {
+      listeners.set(event, listener);
+    },
+    fire: (event, ...args) => listeners.get(event)?.(...args),
+    connect: async () => {
+      await (options.connect?.() ?? Promise.resolve());
+      const begin = { type: "Begin" as const, id: "session-1", expires_at: 0 };
+      listeners.get("open")?.(begin);
+      return begin;
+    },
+    sendAudio: (audio: ArrayBuffer) => {
+      transcriber.sent.push(audio);
+    },
+    close: async (...args: unknown[]) => {
+      transcriber.closes.push(args);
+    },
+  } as Fakes["transcriber"];
+  const mic: Fakes["mic"] = { closed: 0, feed: () => {} };
+  const sdk: SpeechSdk = {
+    createTranscriber: (params) => {
+      transcriber.params = params;
+      return transcriber;
+    },
+    createResampler: (from, to) => new LinearResampler(from, to),
+    toPcm16: float32ToPcm16,
+  };
+  return {
+    events: [],
+    mic,
+    transcriber,
+    sdk,
+    mint: vi.fn<() => Promise<MintResult>>().mockResolvedValue(OK_MINT),
+  };
+}
+
+function openMicWith(f: Fakes) {
+  return async (onBlock: (block: Float32Array) => void): Promise<MicCapture> => {
+    f.mic.feed = onBlock;
+    return {
+      sampleRate: MIC_RATE,
+      close: async () => {
+        f.mic.closed += 1;
+      },
+    };
+  };
+}
+
+describe("startSpeech", () => {
+  it("never mints a token when the microphone is refused", async () => {
+    const f = fakes();
+    const session = await startSpeech({
+      dispatch: (e) => f.events.push(e),
+      mint: f.mint,
+      keyterms: [],
+      loadSdk: async () => f.sdk,
+      openMic: async () => {
+        throw Object.assign(new Error("denied"), { name: "NotAllowedError" });
+      },
+    });
+    expect(session).toBeNull();
+    expect(f.mint).not.toHaveBeenCalled();
+    expect(f.events.map((e) => e.type)).toEqual(["connecting", "mic_blocked"]);
+  });
+
+  it("closes the microphone and opens no socket when the token is refused", async () => {
+    const f = fakes();
+    f.mint.mockResolvedValue({ ok: false, reason: "BUSY", retryAfterMs: 1000 });
+    const session = await startSpeech({
+      dispatch: (e) => f.events.push(e),
+      mint: f.mint,
+      keyterms: [],
+      loadSdk: async () => f.sdk,
+      openMic: openMicWith(f),
+    });
+    expect(session).toBeNull();
+    expect(f.mic.closed).toBe(1);
+    expect(f.transcriber.params).toBeUndefined();
+    expect(f.events.at(-1)).toEqual({ type: "mint_refused", reason: "BUSY" });
+  });
+
+  it("asks for the minted model, 16 kHz PCM and the corner's keyterms, and nothing else", async () => {
+    const f = fakes();
+    await startSpeech({
+      dispatch: (e) => f.events.push(e),
+      mint: f.mint,
+      keyterms: ["Halsted Street", "Roosevelt Road"],
+      loadSdk: async () => f.sdk,
+      openMic: openMicWith(f),
+    });
+    expect(f.transcriber.params).toEqual({
+      token: "temporary-token",
+      sampleRate: 16_000,
+      encoding: "pcm_s16le",
+      speechModel: "assemblyai-stt-3-7-realtime",
+      keytermsPrompt: ["Halsted Street", "Roosevelt Road"],
+    });
+    expect(f.mint).toHaveBeenCalledTimes(1);
+    expect(f.events.map((e) => e.type)).toEqual(["connecting", "begin"]);
+  });
+
+  it("keeps audio spoken while the socket connects and sends it first, in order", async () => {
+    const f = fakes({
+      connect: async () => {
+        // Half a second of speech arrives before the socket opens.
+        for (let i = 0; i < 25; i++) f.mic.feed(tone(BLOCK));
+      },
+    });
+    await startSpeech({
+      dispatch: (e) => f.events.push(e),
+      mint: f.mint,
+      keyterms: [],
+      loadSdk: async () => f.sdk,
+      openMic: openMicWith(f),
+    });
+    expect(f.transcriber.sent.length).toBeGreaterThanOrEqual(4);
+    const before = f.transcriber.sent.length;
+    for (let i = 0; i < 5; i++) f.mic.feed(tone(BLOCK));
+    expect(f.transcriber.sent.length).toBe(before + 1);
+  });
+
+  it("stops once: closes the mic, sends the tail, then Terminate with a bounded wait", async () => {
+    const f = fakes();
+    const session = await startSpeech({
+      dispatch: (e) => f.events.push(e),
+      mint: f.mint,
+      keyterms: [],
+      loadSdk: async () => f.sdk,
+      openMic: openMicWith(f),
+    });
+    f.mic.feed(tone(BLOCK));
+    await Promise.all([session?.stop(), session?.stop()]);
+    expect(f.mic.closed).toBe(1);
+    expect(f.transcriber.sent.at(-1)?.byteLength).toBe(MIN_CHUNK_SAMPLES * 2);
+    expect(f.transcriber.closes).toEqual([[true, TERMINATION_TIMEOUT_MS]]);
+    // Audio after stop goes nowhere.
+    const sent = f.transcriber.sent.length;
+    for (let i = 0; i < 10; i++) f.mic.feed(tone(BLOCK));
+    expect(f.transcriber.sent.length).toBe(sent);
+  });
+
+  it("stops by itself two seconds before the minted session cap", async () => {
+    vi.useFakeTimers();
+    const f = fakes();
+    await startSpeech({
+      dispatch: (e) => f.events.push(e),
+      mint: f.mint,
+      keyterms: [],
+      loadSdk: async () => f.sdk,
+      openMic: openMicWith(f),
+    });
+    await vi.advanceTimersByTimeAsync((OK_MINT.ok ? OK_MINT.maxSessionSeconds - 2 : 0) * 1000 - 1);
+    expect(f.transcriber.closes).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(f.transcriber.closes).toHaveLength(1);
+    expect(f.mic.closed).toBe(1);
+  });
+
+  it("closes the microphone and says so when the socket cannot connect", async () => {
+    const f = fakes({
+      connect: async () => {
+        throw new Error("handshake failed");
+      },
+    });
+    const session = await startSpeech({
+      dispatch: (e) => f.events.push(e),
+      mint: f.mint,
+      keyterms: [],
+      loadSdk: async () => f.sdk,
+      openMic: openMicWith(f),
+    });
+    expect(session).toBeNull();
+    expect(f.mic.closed).toBe(1);
+    expect(f.events.at(-1)).toEqual({ type: "error", message: "Voice could not connect." });
+  });
+
+  it("forwards turns, termination and close to the reducer", async () => {
+    const f = fakes();
+    await startSpeech({
+      dispatch: (e) => f.events.push(e),
+      mint: f.mint,
+      keyterms: [],
+      loadSdk: async () => f.sdk,
+      openMic: openMicWith(f),
+    });
+    f.transcriber.fire("turn", { type: "Turn", turn_order: 0, words: [] });
+    f.transcriber.fire("termination", { type: "Termination", session_duration_seconds: 4 });
+    f.transcriber.fire("close", 1000, "");
+    expect(f.events.map((e) => e.type)).toEqual([
+      "connecting",
+      "begin",
+      "turn",
+      "termination",
+      "close",
+    ]);
+  });
+});
