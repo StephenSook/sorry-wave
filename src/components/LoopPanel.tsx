@@ -35,9 +35,9 @@ import type { PlacedMove } from "../kernel/place";
 import { useKernelLoader } from "../kernel/useKernel";
 import { useLandSignal } from "../corner/useLandSignal";
 import type { RoomKind } from "../room/device";
-import { refusalCode, useRoomClient } from "../room/useRoomClient";
+import { refusalCode, useRoomClient, type RoomRef } from "../room/useRoomClient";
 import type { CornerSlug } from "../routes/corners";
-import { paths } from "../routes/match";
+import { matchRoute, paths } from "../routes/match";
 import { hasReplay, loadReplay, play } from "../speech/replay";
 import type { Consent } from "./consent";
 import { ConsentSheet } from "./ConsentSheet";
@@ -47,12 +47,34 @@ import { textOf } from "./talk";
 import { TalkControl, type ServerStamp, type TalkHandle } from "./TalkControl";
 import { VoiceArrow, type ArrowLook } from "./VoiceArrow";
 
+interface RoomScreen {
+  tab: Window;
+  roomId: RoomRef["roomId"];
+}
+
+function showsRoom({ tab, roomId }: RoomScreen, corner: CornerSlug) {
+  try {
+    if (tab.closed) return false;
+    const url = new URL(tab.location.href, window.location.href);
+    const route = matchRoute(url.pathname);
+    return (
+      url.origin === window.location.origin &&
+      route.name === "room" &&
+      route.corner === corner &&
+      route.room === roomId
+    );
+  } catch {
+    // A tab on another origin no longer lets us read its address.
+    return false;
+  }
+}
+
 /** One account as told: how, the exact words, and the grammar's reading of them. */
 interface Told {
   engine: ArrowEngine;
   heard: string;
   movement: Movement;
-  shareTyped?: boolean;
+  typedScreen?: RoomScreen;
 }
 
 type Step =
@@ -171,9 +193,10 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
   const [line, setLine] = useState<string | null>(null);
   const talk = useRef<TalkHandle>(null);
   /** The person opened a second screen on this room, from this page. */
-  const [screen, setScreen] = useState<Window | null>(null);
+  const [opened, setScreen] = useState<RoomScreen | null>(null);
+  const screen = opened?.roomId === client.room?.roomId ? opened : null;
   /** The voice session now running started with a second screen open: its words are shared. */
-  const sharing = useRef(false);
+  const sharing = useRef<RoomScreen | null>(null);
   const keyterms = useMemo(() => (lexicon ? keytermsFor(lexicon) : []), [lexicon]);
   const legs = pile?.corner.legs ?? null;
   const ready = kernel !== null && legs !== null && legs.length > 0 && lexicon !== undefined;
@@ -195,23 +218,25 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
     [kernel, legs, step],
   );
 
-  // Leaving the page (or the room kind) takes this page's telling off the room.
-  const stopRoom = client.stop;
+  const { stop: stopRoom, isCurrent } = client;
+  const checkTab = useCallback(() => {
+    if (!screen || !isCurrent(screen.roomId)) return false;
+    if (showsRoom(screen, corner)) return true;
+    sharing.current = null;
+    stopRoom("CANCELLED");
+    setScreen(null);
+    return false;
+  }, [corner, screen, isCurrent, stopRoom]);
+
   useEffect(() => {
     if (!screen) return;
-    const checkTab = () => {
-      if (!screen.closed) return;
-      sharing.current = false;
-      stopRoom("CANCELLED");
-      setScreen(null);
-    };
     window.addEventListener("focus", checkTab);
     const timer = window.setInterval(checkTab, 1000);
     return () => {
       window.removeEventListener("focus", checkTab);
       window.clearInterval(timer);
     };
-  }, [screen, stopRoom]);
+  }, [screen, checkTab]);
 
   useEffect(
     () => () => {
@@ -251,9 +276,9 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
     }
     setStep({ kind: "confirm", told, move, attempt: 0 });
     // Never queue a draft behind a room open. It could outlive Don't save.
-    if (screen && !screen.closed && client.room)
+    if (screen && checkTab())
       client.pusher.push({
-        words: told.shareTyped ? told.heard : "",
+        words: told.typedScreen === screen ? told.heard : "",
         engine: told.engine,
         movement: told.movement.movement,
         fromLeg: move.fromLeg,
@@ -305,7 +330,7 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
       segments: reading ? wordSegments(reading) : new Map(),
     });
     setLine(null);
-    if (engine === "voice" && sharing.current && screen && !screen.closed) {
+    if (engine === "voice" && sharing.current === screen && checkTab()) {
       const movement = target.draft?.movement ?? target.committed?.movement;
       client.pusher.push({
         words: textOf(words),
@@ -327,7 +352,7 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
       engine,
       heard,
       movement,
-      shareTyped: engine === "typed" && !!screen && !screen.closed,
+      typedScreen: engine === "typed" && screen && checkTab() ? screen : undefined,
     });
 
   const onTurn = (fromLeg: string, turn: Maneuver) => {
@@ -384,7 +409,7 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
       const room = await client.ensure();
       if (tab.closed) return;
       tab.location.href = paths.room(corner, room.roomId);
-      setScreen(tab);
+      setScreen({ tab, roomId: room.roomId });
     } catch {
       tab.close();
       setLine(LOOP_LINES.screenFailed);
@@ -563,7 +588,7 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
           onStart={() => {
             waiting.current = null;
             if (!kernel) void retry();
-            sharing.current = !!screen && !screen.closed;
+            sharing.current = checkTab() ? screen : null;
           }}
           onStop={client.stop}
           screenNotice={screen && <p className="text-body text-ink-body">{LOOP_LINES.screen}</p>}

@@ -129,6 +129,7 @@ function createRoomClient(
       } catch (error) {
         const code = refusalCode(error);
         if (attempt === 0 && code !== null && STALE_ROOM.has(code)) {
+          stop("CANCELLED");
           forget();
           continue;
         }
@@ -142,7 +143,8 @@ function createRoomClient(
     return calls.mintToken({ keyHash: ref.keyHash, roomId: ref.roomId });
   };
 
-  return { ensure, pusher, stop, save, mint };
+  const isCurrent = (roomId: RoomRef["roomId"]) => held?.roomId === roomId;
+  return { ensure, pusher, stop, save, mint, isCurrent };
 }
 
 /**

@@ -504,6 +504,62 @@ describe("CornerLoop: switching input", () => {
 });
 
 describe("CornerLoop: the second screen", () => {
+  it.each(["Proof", "another room", "unreadable location"])(
+    "stops sharing when the screen leaves for %s",
+    async (destination) => {
+      const { tab } = stubTab();
+      const voice = fakeVoice();
+      fakeSpeech.voice = voice;
+      handlers["speech:mintToken"].mockResolvedValue(OK_MINT);
+      render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+      await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+      fireEvent.click(screen.getByRole("button", { name: "Big screen" }));
+      await screen.findByText(SCREEN_LINE);
+      await pressTalk();
+      if (destination === "unreadable location") {
+        Object.defineProperty(tab, "location", {
+          get() {
+            throw new DOMException("Blocked", "SecurityError");
+          },
+        });
+      } else {
+        tab.location.href = destination === "Proof" ? "/proof" : "/c/chi-halsted-roosevelt/r/room2";
+      }
+      act(() => voice.turn(turnOf(0, "A car on Roosevelt", false)));
+      expect(handlers["rooms:pushPartial"]).not.toHaveBeenCalled();
+      fireEvent(window, new Event("focus"));
+      expect(screen.queryByText(SCREEN_LINE)).toBeNull();
+    },
+  );
+
+  it("retires the old screen when a save retry replaces the room", async () => {
+    stubTab();
+    handlers["rooms:open"].mockResolvedValueOnce({
+      roomId: "expired",
+      expiresAt: Date.now() + 864e5,
+    });
+    handlers["accounts:add"].mockRejectedValueOnce(new ConvexError({ code: "EXPIRED" }));
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    fireEvent.click(screen.getByRole("button", { name: "Big screen" }));
+    await screen.findByText(SCREEN_LINE);
+    await typeIt(SENTENCE);
+    fireEvent.click(screen.getByRole("button", { name: "From the west on Roosevelt Rd" }));
+    await save(false);
+    await screen.findByText("Same way as 2 on file");
+    expect(handlers["accounts:add"].mock.calls.map(([args]) => args.roomId)).toEqual([
+      "expired",
+      "room1",
+    ]);
+    expect(screen.queryByText(SCREEN_LINE)).toBeNull();
+    expect(handlers["rooms:stop"]).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ roomId: "expired", reason: "CANCELLED" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Draw it" }));
+    fireEvent.click(screen.getByRole("button", { name: "From the east on Roosevelt Rd" }));
+    expect(handlers["rooms:pushPartial"]).toHaveBeenCalledTimes(1);
+  });
+
   it.each(["judge", "public"] as const)(
     "puts Big screen beside Tell in a %s room",
     async (kind) => {
