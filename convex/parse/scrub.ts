@@ -712,6 +712,37 @@ export function scrub(
     ) {
       removeName(i + 1, "capitalized");
     }
+
+    // "with" names a companion, so a corner word after it that starts a name is a person:
+    // "with Frey Smith and we crossed". The person's verb after the name that ends a place
+    // after "near" or "by" does not apply here.
+    if (word.key === "with" && cueOnly[i + 1] && companionAfterWith(i + 1)) {
+      let last = i + 2;
+      while (last - (i + 1) < 3 && nameFollower(last + 1)) last++;
+      remove("name", words[i + 1].start, words[last].end);
+    }
+  }
+
+  // The corner word at j, after "with", starts a companion's name when a name-like word follows
+  // it ("with Frey Smith"), or an ordinary capitalized word and then a person's verb ("with
+  // Halsted Grace crossed"). An ordinary word with no verb after it ("with UIC Police decals")
+  // keeps the place.
+  function companionAfterWith(j: number): boolean {
+    if (nameFollower(j + 1)) return true;
+    const second = words[j + 1];
+    return (
+      second !== undefined &&
+      second.spaced &&
+      available(second.start, second.end) &&
+      /^\p{L}[\p{L}\p{M}'’-]*$/u.test(second.raw) &&
+      isCapitalized(second) &&
+      second.raw !== second.raw.toUpperCase() &&
+      !cornerWords.has(second.key) &&
+      !streetSuffixes.has(second.key) &&
+      !openingWords.has(second.key) &&
+      !modelWords.has(second.key) &&
+      actsNext(j + 2)
+    );
   }
 
   // An unintroduced name needs two capitalized words, or one at the start of a sentence

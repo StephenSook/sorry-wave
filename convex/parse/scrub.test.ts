@@ -565,6 +565,51 @@ describe("scrub", () => {
     });
   });
 
+  // Test data: a companion's name after "with" that starts with the corner's own word.
+  it.each([
+    [
+      "ga-chastain-frey",
+      "with Frey Smith and we crossed when a car turning left almost hit me",
+      "Frey Smith",
+    ],
+    [
+      "chi-halsted-roosevelt",
+      "with Halsted Grace crossed when a car turning left onto Roosevelt almost hit me",
+      "Halsted Grace",
+    ],
+    ["chi-halsted-roosevelt", "with Roosevelt June and I turned left", "Roosevelt June"],
+    [
+      "nyc-atlantic-flatbush",
+      "with Atlantic Rose and we crossed when a car turning left almost hit me",
+      "Atlantic Rose",
+    ],
+    ["nyc-atlantic-flatbush", "with Flatbush Mark and she turned left", "Flatbush Mark"],
+    [
+      "chi-halsted-roosevelt",
+      "with UIC Smith and we crossed when a car turning left almost hit me",
+      "UIC Smith",
+    ],
+    [
+      "ga-chastain-frey",
+      "with KSU Smith and we crossed when a car turning left onto Chastain almost hit me",
+      "KSU Smith",
+    ],
+  ])("removes a companion named after 'with' at %s: %s", (slug, rest, name) => {
+    const input = `I was walking ${rest}`;
+    expect(removedText(input, { corner: lexiconOf(slug) })).toEqual({
+      kept: input.replace(name, "[name]"),
+      removed: [["name", name]],
+    });
+  });
+
+  it.each([
+    ["ga-chastain-frey", "I was walking with Frey and a car turning left almost hit me"],
+    ["ga-chastain-frey", "a truck with Frey Road dirt on it turned left"],
+    ["chi-halsted-roosevelt", "a car with UIC Police decals"],
+  ])("keeps the corner's place after 'with' at %s: %s", (slug, input) => {
+    expect(scrub(input, { corner: lexiconOf(slug) })).toEqual({ kept: input, removed: [] });
+  });
+
   it("removes a name that starts with the corner's street after a place cue", () => {
     const corner = lexiconOf("ga-chastain-frey");
 
