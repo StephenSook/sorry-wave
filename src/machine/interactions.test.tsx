@@ -1,0 +1,67 @@
+import { useLayoutEffect, type ReactElement, type RefObject } from "react";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { expect, it, vi } from "vitest";
+import type { Glyph } from "./glyphs";
+import TimeMachine from "./TimeMachine";
+
+vi.mock("./useHistory", () => ({
+  useHistory: () => ({
+    pile: {
+      corner: {
+        title: "Halsted and Roosevelt",
+        windowStart: "2015-01-01",
+        windowEnd: "2016-01-01",
+        radiusM: 40,
+        sourceKind: "arrows",
+        legs: [{ legId: "halsted-s", bearingDeg: 180 }],
+        attribution: [],
+      },
+      records: [
+        {
+          _id: "record",
+          x: 12.2,
+          y: -24.99,
+          date: "2015-09-23",
+          vehicles: [{ leg: "halsted-s", maneuver: "STRAIGHT" }],
+          movementKey: "halsted-s:STRAIGHT",
+        },
+      ],
+    },
+    live: { neighboursPublic: 0 },
+  }),
+}));
+
+// Stand in for the canvas driver. Both focus and scrub update the range in milliseconds.
+function showDate(time: number) {
+  const range = screen.getByRole<HTMLInputElement>("slider");
+  range.valueAsNumber = time;
+}
+const controller = {
+  focus: (g: Glyph) => showDate(g.occurredAt),
+  scrub: showDate,
+  select: vi.fn(),
+};
+type Scene = ReactElement<{ controllerRef: RefObject<typeof controller | null> }>;
+vi.mock("@react-three/fiber", () => ({
+  Canvas({ children }: { children: Scene }) {
+    const { controllerRef } = children.props;
+    useLayoutEffect(() => {
+      controllerRef.current = controller;
+    }, [controllerRef]);
+    return null;
+  },
+}));
+
+it.each([
+  ["ArrowRight", "2015-10-01"],
+  ["ArrowLeft", "2015-08-01"],
+] as const)("moves one month with %s after selecting a late-month record", (key, expected) => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  render(<TimeMachine corner="chi-halsted-roosevelt" fail={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Records" }));
+  fireEvent.click(screen.getByRole("button", { name: "2015-09-23" }));
+  const slider = screen.getByRole<HTMLInputElement>("slider");
+  expect(slider.valueAsNumber).toBe(Date.parse("2015-09-23"));
+  fireEvent.keyDown(slider, { key });
+  expect(slider.valueAsNumber).toBe(Date.parse(expected));
+});

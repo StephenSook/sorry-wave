@@ -2,16 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject }
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Eras, Neighbours, Records } from "./a11y";
 import { type Driver, driver } from "./driver";
-import {
-  dateZ,
-  glyphs,
-  HEIGHT,
-  monthSnap,
-  timeAxis,
-  yearTicks,
-  type Glyph,
-  type Axis,
-} from "./glyphs";
+import { dateZ, glyphs, HEIGHT, timeAxis, yearTicks, type Glyph, type Axis } from "./glyphs";
 import { useHistory, type HistoryPile } from "./useHistory";
 import { useMotion } from "../prefs/motion";
 import { monthYear } from "../components/count";
@@ -291,14 +282,10 @@ function History({ pile, live, ...props }: Props & { pile: HistoryPile; live: Li
           onKeyDown={(e) => {
             if (!["ArrowUp", "ArrowRight", "ArrowDown", "ArrowLeft"].includes(e.key)) return;
             e.preventDefault();
-            const t = e.currentTarget.valueAsNumber;
-            const d = new Date(monthSnap(axis, t));
-            go(
-              Date.UTC(
-                d.getUTCFullYear(),
-                d.getUTCMonth() + (["ArrowUp", "ArrowRight"].includes(e.key) ? 1 : -1),
-              ),
-            );
+            const d = new Date(e.currentTarget.valueAsNumber);
+            const step = e.key === "ArrowUp" || e.key === "ArrowRight" ? 1 : -1;
+            const month = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + step);
+            controllerRef.current?.scrub(month, false);
           }}
         />
       </label>
