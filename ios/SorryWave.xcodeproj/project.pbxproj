@@ -30,12 +30,20 @@
 		D53462298BF2F9FA693E9349 /* nunito-sans-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 77D1D07CCB46E616E40D5722 /* nunito-sans-OFL.txt */; };
 		E438857B47AA0DAE9AD7E543 /* MapTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15BF2105B02AD750790795C7 /* MapTests.swift */; };
 		E446A7AE2263862C5D53B2AB /* ga-chastain-frey.json in Resources */ = {isa = PBXBuildFile; fileRef = 8016EF9743CE716E347A3DFA /* ga-chastain-frey.json */; };
+		EE17FBF43555ACE017508985 /* JudgeFlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C91771D4B512DFCCA76FCB7 /* JudgeFlowTests.swift */; };
 		FD4566C0E4ED1262C8BE4098 /* SorryWaveApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0EF5B645C65B97EB290B3C3C /* SorryWaveApp.swift */; };
 		FF138FBFD26DD597EE633DD6 /* RoadMap.swift in Sources */ = {isa = PBXBuildFile; fileRef = 230106325399ED910ABFF793 /* RoadMap.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
 		024A2BA75D18C1F26EF5B9F7 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = EC10DFAFF99E7FFC11372F72 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = EEAC7453637C6EF225807021;
+			remoteInfo = SorryWave;
+		};
+		43BAA82D1723542AE9FC9A10 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = EC10DFAFF99E7FFC11372F72 /* Project object */;
 			proxyType = 1;
@@ -56,9 +64,11 @@
 		15BF2105B02AD750790795C7 /* MapTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapTests.swift; sourceTree = "<group>"; };
 		1700361C56C744CB08D21BF8 /* LocalTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = LocalTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		19C1F9DF542D215C4ED0E2AF /* TellSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TellSheet.swift; sourceTree = "<group>"; };
+		1C91771D4B512DFCCA76FCB7 /* JudgeFlowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JudgeFlowTests.swift; sourceTree = "<group>"; };
 		230106325399ED910ABFF793 /* RoadMap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoadMap.swift; sourceTree = "<group>"; };
 		2E4D72362176617ADAA0AF85 /* LocalTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalTests.swift; sourceTree = "<group>"; };
 		3DAEFD4F009DBF807F6E6A39 /* Room.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Room.swift; sourceTree = "<group>"; };
+		4051D42C004F65CD1EB3AA9A /* JudgeFlowTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = JudgeFlowTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		5253EF8861BDE22D82251F3A /* chi-halsted-roosevelt.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "chi-halsted-roosevelt.json"; sourceTree = "<group>"; };
 		583AB91DDF0D1971A5395B47 /* StoryArrow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoryArrow.swift; sourceTree = "<group>"; };
 		5940C092866DAE24E828B8E1 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
@@ -113,9 +123,18 @@
 			path = SorryWave;
 			sourceTree = "<group>";
 		};
+		4B8C2713F3DDAC349B04474C /* UITests */ = {
+			isa = PBXGroup;
+			children = (
+				1C91771D4B512DFCCA76FCB7 /* JudgeFlowTests.swift */,
+			);
+			path = UITests;
+			sourceTree = "<group>";
+		};
 		78EBB886405256FB73FA4720 /* Products */ = {
 			isa = PBXGroup;
 			children = (
+				4051D42C004F65CD1EB3AA9A /* JudgeFlowTests.xctest */,
 				1700361C56C744CB08D21BF8 /* LocalTests.xctest */,
 				FB6EC86BD967B7B2755CE184 /* SorryWave.app */,
 				9F2CCE88D6DFB8E15194A3C4 /* SorryWaveTests.xctest */,
@@ -161,6 +180,7 @@
 				94592A12E4C924B431256908 /* Integration */,
 				0C5B7ABD8F6BE0E3C078B363 /* SorryWave */,
 				CD210A8FB10858E598C4487B /* Tests */,
+				4B8C2713F3DDAC349B04474C /* UITests */,
 				78EBB886405256FB73FA4720 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -197,6 +217,24 @@
 			productName = SorryWaveTests;
 			productReference = 9F2CCE88D6DFB8E15194A3C4 /* SorryWaveTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		E8AF4C368DADB1E40F86298C /* JudgeFlowTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C1CD01D175F51A9431641241 /* Build configuration list for PBXNativeTarget "JudgeFlowTests" */;
+			buildPhases = (
+				2B50CD474BF26A83F263216E /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				1E0D14021B27F5B34101B6C8 /* PBXTargetDependency */,
+			);
+			name = JudgeFlowTests;
+			packageProductDependencies = (
+			);
+			productName = JudgeFlowTests;
+			productReference = 4051D42C004F65CD1EB3AA9A /* JudgeFlowTests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
 		};
 		EEAC7453637C6EF225807021 /* SorryWave */ = {
 			isa = PBXNativeTarget;
@@ -245,6 +283,9 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1430;
 				TargetAttributes = {
+					E8AF4C368DADB1E40F86298C = {
+						TestTargetID = EEAC7453637C6EF225807021;
+					};
 				};
 			};
 			buildConfigurationList = 517F4B723B7B23172A7BC7FA /* Build configuration list for PBXProject "SorryWave" */;
@@ -264,6 +305,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
+				E8AF4C368DADB1E40F86298C /* JudgeFlowTests */,
 				F5B27C67463BB17F85A242D0 /* LocalTests */,
 				EEAC7453637C6EF225807021 /* SorryWave */,
 				8F9FB701ABDBE69ABDB730D3 /* SorryWaveTests */,
@@ -290,6 +332,14 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		2B50CD474BF26A83F263216E /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				EE17FBF43555ACE017508985 /* JudgeFlowTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		569B2AAE5B05ADC29725921F /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -330,6 +380,11 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		1E0D14021B27F5B34101B6C8 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = EEAC7453637C6EF225807021 /* SorryWave */;
+			targetProxy = 43BAA82D1723542AE9FC9A10 /* PBXContainerItemProxy */;
+		};
 		BD635A31AAA71249FB9465DB /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = EEAC7453637C6EF225807021 /* SorryWave */;
@@ -393,6 +448,23 @@
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SorryWave.app/SorryWave";
 			};
 			name = Release;
+		};
+		A0D045DE0D31923840B127B8 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.stephensookra.sorrywave.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = SorryWave;
+			};
+			name = Debug;
 		};
 		BABD3B0DA70332930A08A11D /* Debug */ = {
 			isa = XCBuildConfiguration;
@@ -473,6 +545,23 @@
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Debug;
+		};
+		C84685654344E4965F7871D2 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.stephensookra.sorrywave.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = SorryWave;
+			};
+			name = Release;
 		};
 		D7B8310967DF1EF35597CE54 /* Release */ = {
 			isa = XCBuildConfiguration;
@@ -590,6 +679,15 @@
 			buildConfigurations = (
 				BB3172258420D4096E458764 /* Debug */,
 				E7CE38DF2545FDD88C0838E8 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		C1CD01D175F51A9431641241 /* Build configuration list for PBXNativeTarget "JudgeFlowTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A0D045DE0D31923840B127B8 /* Debug */,
+				C84685654344E4965F7871D2 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;

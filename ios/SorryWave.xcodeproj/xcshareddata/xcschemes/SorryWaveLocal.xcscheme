@@ -61,6 +61,17 @@
                ReferencedContainer = "container:SorryWave.xcodeproj">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "E8AF4C368DADB1E40F86298C"
+               BuildableName = "JudgeFlowTests.xctest"
+               BlueprintName = "JudgeFlowTests"
+               ReferencedContainer = "container:SorryWave.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
       <CommandLineArguments>
       </CommandLineArguments>

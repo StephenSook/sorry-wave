@@ -55,6 +55,9 @@ struct CornerList: View {
                 VStack(alignment: .leading, spacing: 14) {
                     Label("SORRY WAVE", systemImage: "waveform")
                         .font(.display(20)).foregroundStyle(Color.wave)
+                    #if DEBUG
+                    if Deployment.url == "http://127.0.0.1:3210" { Text("Local test") }
+                    #endif
                     Text("Pick a corner").font(.display(38))
                     if let corners, !corners.isEmpty {
                         ForEach(corners) { corner in

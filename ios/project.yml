@@ -64,13 +64,23 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.stephensookra.sorrywave.localtests
     dependencies:
       - target: SorryWave
+  JudgeFlowTests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.stephensookra.sorrywave.uitests
+    dependencies:
+      - target: SorryWave
 schemes:
   SorryWaveLocal:
     build:
       targets:
         SorryWave: all
     test:
-      targets: [SorryWaveTests, LocalTests]
+      targets: [SorryWaveTests, LocalTests, JudgeFlowTests]
   SorryWave:
     build:
       targets:

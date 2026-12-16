@@ -78,6 +78,7 @@ struct TellSheet: View {
                                 }.buttonStyle(.bordered)
                             }
                             TextField("What happened? Include the street and turn.", text: $text, axis: .vertical)
+                                .accessibilityIdentifier("Story input")
                                 .lineLimit(5...10).focused($editing)
                                 .padding().background(Color.panel, in: RoundedRectangle(cornerRadius: 14))
                             if text.utf16.count > 4000 { Text("Shorten your story to 4,000 characters.") }
