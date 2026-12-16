@@ -1,0 +1,20 @@
+{
+  "set": "dev",
+  "model": "gemini-2.5-flash-lite",
+  "promptSha256": "82e5cc9ce5113f104dc3729bd1b41063046003e2cfb3b238ce1e2f3bf06d131c",
+  "n": 228,
+  "grammarMovementRight": 228,
+  "modelMovementRight": 57,
+  "modelMovementWrong": 0,
+  "calls": 228,
+  "failedCalls": 0,
+  "reasons": {
+    "NO_APPROACH_WORD": 151,
+    "ACCEPTED": 57,
+    "NONE": 19,
+    "STREET_NOT_IN_QUOTE": 1
+  },
+  "inputTokens": 81424,
+  "outputTokens": 11377,
+  "costMicroUsd": 13963
+}

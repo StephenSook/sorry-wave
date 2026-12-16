@@ -18,6 +18,7 @@
     "format:check": "node scripts/check-format.mjs",
     "test": "vitest run",
     "evals": "node --import tsx scripts/evals/run_text.ts",
+    "evals:gateway": "node --import tsx scripts/evals/run_gateway.ts",
     "test:watch": "vitest",
     "e2e": "playwright test",
     "e2e:install": "playwright install chromium",

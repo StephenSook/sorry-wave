@@ -56,3 +56,6 @@ kernel/target/
 # Python bytecode from scripts/data
 __pycache__/
 *.py[cod]
+
+# In-progress Gateway recordings (scripts/evals/run_gateway.ts)
+data/evals/gateway/*.partial
