@@ -279,16 +279,94 @@ fn snap_movement_on_a_cardinal_corner_and_a_tee() {
 fn skewed_corner_turns() {
     // Legs 118, 295, 149, 334: the two streets cross only 31 degrees apart.
     let k = kernel_with_legs(&[118.0, 295.0, 149.0, 334.0]);
-    // From the 118 leg the heading is 298. 295 is 3 off straight ahead.
+    // From the 118 leg the heading is 298. 295 is 3 off straight ahead and 334 is 36 off,
+    // but only 118 and 295 pick each other as the straightest exit: one straight pair.
     assert_eq!(k.classify_turn(0, 1), STRAIGHT);
+    assert_eq!(k.classify_turn(1, 0), STRAIGHT);
     assert_eq!(k.snap_movement(0, STRAIGHT), 1);
-    // 334 is 36 right of 298: still inside the 45 degree straight band.
-    assert_eq!(k.classify_turn(0, 3), STRAIGHT);
-    // 149 points back within 45 degrees of the 118 leg itself: U_TURN by class.
-    assert_eq!(k.classify_turn(0, 2), U_TURN);
-    // RIGHT target 28: nearest 334 is 54 off. LEFT target 208: nearest 149 is 59 off.
-    assert_eq!(k.snap_movement(0, RIGHT), -1);
-    assert_eq!(k.snap_movement(0, LEFT), -1);
+    // 334 is clockwise from 118 by more than 180 (anticlockwise by 144): a right turn.
+    assert_eq!(k.classify_turn(0, 3), RIGHT);
+    // 149 is 31 clockwise of 118: a (sharp) left turn, no longer a U_TURN.
+    assert_eq!(k.classify_turn(0, 2), LEFT);
+    assert_eq!(k.snap_movement(0, RIGHT), 3);
+    assert_eq!(k.snap_movement(0, LEFT), 2);
+    // 149 and 334 are the other straight pair.
+    assert_eq!(k.classify_turn(2, 3), STRAIGHT);
+}
+
+/// The four baked corners (bearings from data/corners/*.json). Each skewed corner used to
+/// have no LEFT or RIGHT from some leg, because every exit fell in the 45 degree straight
+/// band or the 135 degree U_TURN band.
+#[test]
+fn skewed_corners_from_the_baked_data() {
+    // nyc-atlantic-flatbush: atlantic-se 0, flatbush-se 1, atlantic-nw 2, flatbush-nw 3.
+    let nyc = kernel_with_legs(&[117.0, 151.2, 296.8, 332.8]);
+    assert_eq!(nyc.classify_turn(2, 3), LEFT);
+    assert_eq!(nyc.classify_turn(2, 0), STRAIGHT);
+    assert_eq!(nyc.classify_turn(2, 1), RIGHT);
+    assert_eq!(nyc.classify_turn(0, 1), LEFT);
+    assert_eq!(nyc.classify_turn(0, 2), STRAIGHT);
+    assert_eq!(nyc.classify_turn(0, 3), RIGHT);
+    // chi-halsted-roosevelt: roosevelt-e 0, halsted-s 1, roosevelt-w 2, halsted-n 3.
+    let chi = kernel_with_legs(&[89.1, 178.8, 268.8, 359.1]);
+    assert_eq!(chi.classify_turn(3, 0), LEFT);
+    assert_eq!(chi.classify_turn(3, 1), STRAIGHT);
+    assert_eq!(chi.classify_turn(3, 2), RIGHT);
+    // ga-chastain-frey: chastain-e 0, barrett-lakes-se 1, chastain-sw 2, frey-nw 3.
+    let chastain = kernel_with_legs(&[68.2, 149.3, 234.8, 319.2]);
+    assert_eq!(chastain.classify_turn(3, 0), LEFT);
+    assert_eq!(chastain.classify_turn(3, 1), STRAIGHT);
+    assert_eq!(chastain.classify_turn(3, 2), RIGHT);
+    // ga-frey-skipspann, a tee: frey-n 0, skip-spann-e 1, frey-sw 2. No straight exit from
+    // Skip Spann: its straightest exit, frey-sw, is 57.7 degrees off.
+    let tee = kernel_with_legs(&[1.6, 83.1, 205.4]);
+    assert_eq!(tee.classify_turn(1, 2), LEFT);
+    assert_eq!(tee.classify_turn(1, 0), RIGHT);
+    assert_eq!(tee.snap_movement(1, STRAIGHT), -1);
+    assert_eq!(tee.snap_movement(1, LEFT), 2);
+    assert_eq!(tee.snap_movement(1, RIGHT), 0);
+    // Frey Road itself bends 23.8 degrees through the tee and is still straight.
+    assert_eq!(tee.classify_turn(0, 2), STRAIGHT);
+}
+
+#[test]
+fn straight_pairs_are_mutual_and_turns_split_by_side() {
+    // 0 and 170 pick each other: the straight pair. 200 is 20 off straight from 0 but 0 is
+    // not its straightest exit (170 is 3 off), so 0 to 200 is RIGHT and 200 to 0 is LEFT.
+    let k = kernel_with_legs(&[0.0, 100.0, 170.0, 200.0]);
+    assert_eq!(k.classify_turn(0, 2), STRAIGHT);
+    assert_eq!(k.classify_turn(2, 0), STRAIGHT);
+    assert_eq!(k.classify_turn(0, 3), RIGHT);
+    assert_eq!(k.classify_turn(3, 0), LEFT);
+    // A tie for straightest gives neither leg a straight partner.
+    let tie = kernel_with_legs(&[0.0, 160.0, 200.0]);
+    assert_eq!(tie.classify_turn(0, 1), LEFT);
+    assert_eq!(tie.classify_turn(0, 2), RIGHT);
+    assert_eq!(tie.snap_movement(0, STRAIGHT), -1);
+    // LEFT and RIGHT snap to the nearest leg of that class to from + 180 -/+ 90.
+    let five = kernel_with_legs(&[0.0, 70.0, 120.0, 180.0, 270.0]);
+    assert_eq!(five.classify_turn(3, 1), RIGHT);
+    assert_eq!(five.classify_turn(3, 2), RIGHT);
+    assert_eq!(five.snap_movement(3, RIGHT), 1); // 70 is 20 off the target 90, 120 is 30
+    assert_eq!(five.snap_movement(3, LEFT), 4);
+    assert_eq!(five.snap_movement(3, STRAIGHT), 0);
+}
+
+/// Duplicate bearings, which the coordinator's rule leaves open. An exact opposite is
+/// always STRAIGHT, so two legs on the same bearing are both straight from the leg opposite
+/// them. Two different legs on the SAME bearing are a U_TURN (going back the way you came),
+/// the one case where a different leg is a U_TURN.
+#[test]
+fn duplicate_bearings() {
+    let k = kernel_with_legs(&[0.0, 0.0, 180.0]);
+    assert_eq!(k.classify_turn(0, 1), U_TURN);
+    assert_eq!(k.classify_turn(1, 0), U_TURN);
+    assert_eq!(k.classify_turn(0, 2), STRAIGHT);
+    assert_eq!(k.classify_turn(1, 2), STRAIGHT);
+    assert_eq!(k.classify_turn(2, 0), STRAIGHT);
+    assert_eq!(k.classify_turn(2, 1), STRAIGHT);
+    assert_eq!(k.snap_movement(2, STRAIGHT), 0); // lowest index of the two
+    assert_eq!(k.snap_movement(0, U_TURN), 0);
 }
 
 #[test]

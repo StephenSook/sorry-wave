@@ -161,6 +161,35 @@ proptest! {
         }
     }
 
+    /// STRAIGHT is symmetric, each leg has at most one STRAIGHT partner, and a different leg
+    /// is never a U_TURN. The last two hold for distinct bearings (in tenths); duplicate
+    /// bearings are covered by the `duplicate_bearings` known answer.
+    #[test]
+    fn straight_is_one_mutual_pair_per_leg(bearings in leg_set()) {
+        let k = load(&bearings);
+        let t = k.legs_tenths();
+        let mut sorted = t.to_vec();
+        sorted.sort_unstable();
+        sorted.dedup();
+        prop_assume!(sorted.len() == t.len());
+        let n = t.len() as i32;
+        for i in 0..n {
+            let mut partners = 0;
+            for j in 0..n {
+                if i == j {
+                    continue;
+                }
+                let c = k.classify_turn(i, j);
+                prop_assert_ne!(c, movement::U_TURN, "legs {:?}: {} to {}", t, i, j);
+                if c == movement::STRAIGHT {
+                    partners += 1;
+                    prop_assert_eq!(k.classify_turn(j, i), movement::STRAIGHT);
+                }
+            }
+            prop_assert!(partners <= 1, "legs {:?}: leg {} has {} straight partners", t, i, partners);
+        }
+    }
+
     #[test]
     fn leg_for_heading_is_a_loaded_leg_within_45(bearings in leg_set(), h in -1000.0f32..1000.0) {
         let k = load(&bearings);

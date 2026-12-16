@@ -134,6 +134,19 @@ describe("known answers", () => {
     expect(k.classifyTurn(0, 9)).toBe(TURN_INVALID);
   });
 
+  it("finds LEFT, STRAIGHT and RIGHT on a skewed corner", async () => {
+    const k = await freshKernel();
+    // nyc-atlantic-flatbush: atlantic-se, flatbush-se, atlantic-nw, flatbush-nw.
+    k.loadLegs([117.0, 151.2, 296.8, 332.8]);
+    expect([3, 0, 1].map((to) => k.classifyTurn(2, to))).toEqual([
+      TURN.LEFT,
+      TURN.STRAIGHT,
+      TURN.RIGHT,
+    ]);
+    expect(k.snapMovement(2, TURN.LEFT)).toBe(3);
+    expect(k.snapMovement(2, TURN.RIGHT)).toBe(1);
+  });
+
   it("mirrors LEFT and RIGHT when the legs swap", async () => {
     const k = await freshKernel();
     k.loadLegs([12, 101, 187, 263, 330]);
