@@ -43,8 +43,8 @@ function plural(n: number, one: string, many: string): string {
 }
 
 /**
- * "384 crashes on file within 40 m, Sep 2017 to Dec 2026. 7 neighbours saw what never
- * became a record." With no neighbours yet, the second sentence is "0 neighbours yet."
+ * "384 crashes on file within 40 m, Sep 2017 to Dec 2026. 7 neighbors saw what never
+ * became a record." With no neighbors yet, the second sentence is "0 neighbors yet."
  */
 export function countLine(input: CountInput): string {
   const records = wholeAtLeast(input.recordsTotal, 0, "recordsTotal");
@@ -54,8 +54,8 @@ export function countLine(input: CountInput): string {
   const first = `${plural(records, "crash", "crashes")} on file within ${radius} m, ${window}.`;
   const second =
     neighbours === 0
-      ? "0 neighbours yet."
-      : `${plural(neighbours, "neighbour", "neighbours")} saw what never became a record.`;
+      ? "0 neighbors yet."
+      : `${plural(neighbours, "neighbor", "neighbors")} saw what never became a record.`;
   return `${first} ${second}`;
 }
 

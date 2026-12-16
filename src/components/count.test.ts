@@ -14,7 +14,7 @@ import {
 } from "./count";
 
 describe("countLine", () => {
-  it("states the crashes, the radius, the window and the neighbours", () => {
+  it("states the crashes, the radius, the window and the neighbors", () => {
     expect(
       countLine({
         recordsTotal: 384,
@@ -24,11 +24,11 @@ describe("countLine", () => {
         neighboursPublic: 7,
       }),
     ).toBe(
-      "384 crashes on file within 40 m, Sep 2017 to Dec 2026. 7 neighbours saw what never became a record.",
+      "384 crashes on file within 40 m, Sep 2017 to Dec 2026. 7 neighbors saw what never became a record.",
     );
   });
 
-  it("uses the zero state when no neighbour has spoken", () => {
+  it("uses the zero state when no neighbor has spoken", () => {
     const line = countLine({
       recordsTotal: 113,
       radiusM: 40,
@@ -36,11 +36,11 @@ describe("countLine", () => {
       windowEnd: "2026-11-17",
       neighboursPublic: 0,
     });
-    expect(line).toBe("113 crashes on file within 40 m, Dec 2023 to Nov 2026. 0 neighbours yet.");
+    expect(line).toBe("113 crashes on file within 40 m, Dec 2023 to Nov 2026. 0 neighbors yet.");
     expect(line).toContain("40 m");
   });
 
-  it("uses the singular for one crash and one neighbour", () => {
+  it("uses the singular for one crash and one neighbor", () => {
     expect(
       countLine({
         recordsTotal: 1,
@@ -50,7 +50,7 @@ describe("countLine", () => {
         neighboursPublic: 1,
       }),
     ).toBe(
-      "1 crash on file within 40 m, Jan 2025 to Jan 2025. 1 neighbour saw what never became a record.",
+      "1 crash on file within 40 m, Jan 2025 to Jan 2025. 1 neighbor saw what never became a record.",
     );
   });
 
