@@ -10,15 +10,31 @@ function titleCase(s: string): string {
   return s.replace(/\b[a-z]/g, (c) => c.toUpperCase());
 }
 
-/** Street names first (most important), then landmarks, deduplicated, within the API limits. */
-export function keytermsFor(corner: CornerLexicon, landmarks: string[] = []): string[] {
+const SPOKEN_SUFFIX: Record<string, string> = {
+  St: "Street",
+  Rd: "Road",
+  Ave: "Avenue",
+  Blvd: "Boulevard",
+  Dr: "Drive",
+};
+
+/** "Halsted St" as people say it: "Halsted Street". */
+function spokenName(name: string): string {
+  return name.replace(/\b(St|Rd|Ave|Blvd|Dr)$/, (s) => SPOKEN_SUFFIX[s] ?? s);
+}
+
+/**
+ * Street names first (most important), then the corner's landmarks, then any extra terms,
+ * deduplicated, within the API limits.
+ */
+export function keytermsFor(corner: CornerLexicon, extra: string[] = []): string[] {
   const candidates: string[] = [];
   for (const street of corner.streets) {
-    candidates.push(street.name);
+    candidates.push(spokenName(street.name));
     const canonical = street.variants[0];
     if (canonical) candidates.push(titleCase(canonical));
   }
-  candidates.push(...landmarks);
+  candidates.push(...corner.landmarks, ...extra);
 
   const seen = new Set<string>();
   const out: string[] = [];

@@ -1,37 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { parseFinal, parsePartial, type Movement, type ParseResult } from "./grammar";
+import { CORNER_LEXICONS } from "./corners";
 import type { CornerLexicon, Word } from "./lexicon";
 
-// Leg bearings are the known answers from the corner survey (degrees from north,
-// clockwise, pointing out of the junction along each leg).
-const ATLANTIC_FLATBUSH: CornerLexicon = {
-  slug: "nyc-atlantic-flatbush",
-  streets: [
-    { id: "atlantic", name: "Atlantic Ave", variants: ["atlantic"] },
-    { id: "flatbush", name: "Flatbush Ave", variants: ["flatbush"] },
-  ],
-  legs: [
-    { legId: "atlantic-e", streetId: "atlantic", bearingDeg: 118 },
-    { legId: "atlantic-w", streetId: "atlantic", bearingDeg: 295 },
-    { legId: "flatbush-s", streetId: "flatbush", bearingDeg: 149 },
-    { legId: "flatbush-n", streetId: "flatbush", bearingDeg: 334 },
-  ],
-};
-
-const CHASTAIN_FREY: CornerLexicon = {
-  slug: "ga-chastain-frey",
-  streets: [
-    { id: "chastain", name: "Chastain Rd", variants: ["chastain", "chastaine", "chasten"] },
-    { id: "frey", name: "Frey Rd", variants: ["frey", "frye", "fry"] },
-    { id: "barrett", name: "Barrett Lakes Blvd", variants: ["barrett lakes", "barrett"] },
-  ],
-  legs: [
-    { legId: "frey-n", streetId: "frey", bearingDeg: 327 },
-    { legId: "barrett-s", streetId: "barrett", bearingDeg: 143 },
-    { legId: "chastain-e", streetId: "chastain", bearingDeg: 78 },
-    { legId: "chastain-w", streetId: "chastain", bearingDeg: 223.5 },
-  ],
-};
+// The real lexicons the app uses, so a test cannot pass on a spelling the app lacks.
+const ATLANTIC_FLATBUSH = CORNER_LEXICONS["nyc-atlantic-flatbush"];
+const CHASTAIN_FREY = CORNER_LEXICONS["ga-chastain-frey"];
+const HALSTED_ROOSEVELT = CORNER_LEXICONS["chi-halsted-roosevelt"];
 
 function movement(result: ParseResult): Movement {
   if (result.kind !== "movement") {
@@ -227,28 +202,86 @@ describe("parseFinal: who moved, seat, signal, time of day", () => {
   });
 });
 
-describe("legs: the turn rule picks the approach", () => {
-  it("places a right turn from Chastain onto Frey on the one leg that can make it", () => {
+describe("street roles: words only, no legs", () => {
+  it("reads from and onto", () => {
     const m = movement(
       parseFinal("a car turning right from Chastain onto Frey almost hit me", CHASTAIN_FREY),
     );
-    expect(m.fromLeg).toBe("chastain-e");
-    expect(m.toLeg).toBe("frey-n");
-    expect(m.legStatus).toBe("placed");
+    expect([m.fromStreet, m.toStreet]).toEqual(["chastain", "frey"]);
   });
 
-  it("leaves both Atlantic approaches open for a right onto Flatbush", () => {
+  it("takes the speaker's own street before the turn as the approach", () => {
     const m = movement(
-      parseFinal("a truck turning right from Atlantic onto Flatbush", ATLANTIC_FLATBUSH),
+      parseFinal(
+        "I was driving on Chastain, turning right onto Frey, and I almost hit someone",
+        CHASTAIN_FREY,
+      ),
     );
-    expect(m.legStatus).toBe("ambiguous");
-    expect(m.fromLeg).toBeUndefined();
-    expect(m.legOptions?.map((o) => o.fromLeg).sort()).toEqual(["atlantic-e", "atlantic-w"]);
+    expect(m.mover).toBe("self");
+    expect(m.seat).toBe("driver");
+    expect([m.fromStreet, m.toStreet]).toEqual(["chastain", "frey"]);
   });
 
-  it("says no street when no street was named", () => {
-    const m = movement(parseFinal("a car turning right almost hit me", CHASTAIN_FREY));
-    expect(m.legStatus).toBe("no_street");
+  it("takes the party's street before the turn as the approach", () => {
+    const m = movement(parseFinal("a car on Frey turned left onto Chastain", CHASTAIN_FREY));
+    expect([m.fromStreet, m.toStreet]).toEqual(["frey", "chastain"]);
+  });
+
+  it("does not give the speaker's street to the other party", () => {
+    const m = movement(
+      parseFinal(
+        "I was on my bike going down Frey Road and somebody turning left onto Chastain cut me off",
+        CHASTAIN_FREY,
+      ),
+    );
+    expect(m.mover).toBe("other");
+    expect(m.seat).toBe("cyclist");
+    expect(m.fromStreet).toBeUndefined();
+    expect(m.toStreet).toBe("chastain");
+  });
+
+  it("treats a leading 'On Halsted' as where the speaker was", () => {
+    const m = movement(
+      parseFinal(
+        "On Halsted Street at Roosevelt Road, a bus turning left nearly hit me on my scooter.",
+        HALSTED_ROOSEVELT,
+      ),
+    );
+    expect(m.otherParty?.kind).toBe("vehicle");
+    expect([m.fromStreet, m.toStreet]).toEqual([undefined, undefined]);
+  });
+
+  it("reads 'on the Chastain' after the turn as onto", () => {
+    const m = movement(
+      parseFinal("somebody turning left on the Chastain cut me off", CHASTAIN_FREY),
+    );
+    expect(m.toStreet).toBe("chastain");
+  });
+
+  it("gives a crossing walker's street to a turning car", () => {
+    const m = movement(
+      parseFinal(
+        "Crossing Roosevelt at Allstate by UIC, a car hanging a right almost hit me.",
+        HALSTED_ROOSEVELT,
+      ),
+    );
+    expect(m.movement).toBe("RIGHT");
+    expect(m.crossedStreet).toBe("roosevelt");
+    expect(m.toStreet).toBe("roosevelt");
+    expect(m.streetsHeard.map((s) => [s.streetId, s.variant])).toEqual([
+      ["roosevelt", false],
+      ["halsted", true],
+    ]);
+  });
+
+  it("does not call a landmark an unknown street", () => {
+    const m = movement(
+      parseFinal(
+        "By Barclays Center at Atlantic and Flatbush, a cab turning right brushed my bag.",
+        ATLANTIC_FLATBUSH,
+      ),
+    );
+    expect(m.movement).toBe("RIGHT");
   });
 });
 

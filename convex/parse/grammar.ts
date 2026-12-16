@@ -1,7 +1,10 @@
-// Near-miss grammar: turns what a person said about a near miss into one
-// movement at one corner. Pure functions with no network, shared by the
-// browser (live arrow on partial words) and Convex (accounts.add re-parses the
-// final text, and the server's parse is the one stored).
+// Near-miss grammar: turns what a person said about a near miss into word-level
+// facts about one movement: the turn class, the streets named and their roles,
+// the seat and the signal. It never decides legs or bearings: the geometry
+// kernel alone maps these facts to legs and arcs (src/kernel/place.ts), so the
+// two can never disagree. Pure functions with no network, shared by the browser
+// (live arrow on partial words) and Convex (accounts.add re-parses the final
+// text, and the server's parse is the one stored).
 //
 // The grammar only ever quotes movement words, street names, seat words,
 // vehicle classes, signal and time-of-day words back as evidence. Names,
@@ -14,9 +17,8 @@ import {
   type StreetHit,
   type Word,
 } from "./lexicon";
-import { resolveLegs, type LegOption, type LegStatus, type Maneuver } from "./legs";
 
-export type { Maneuver } from "./legs";
+export type Maneuver = "STRAIGHT" | "LEFT" | "RIGHT" | "U_TURN";
 
 export type Seat = "walker" | "cyclist" | "driver";
 export type PartyKind = "vehicle" | "cyclist" | "walker";
@@ -43,15 +45,14 @@ export interface Movement {
   /** True when a spoken correction ("sorry, my right") changed the movement. */
   corrected: boolean;
   otherParty?: { kind: PartyKind; label: string };
+  /** Street id the mover came along, when the words say so. */
   fromStreet?: string;
+  /** Street id the mover turned onto, when the words say so. */
   toStreet?: string;
+  /** Street id the speaker was crossing on foot. */
   crossedStreet?: string;
+  /** Every corner street heard, in the order it was said. */
   streetsHeard: StreetHit[];
-  legStatus: LegStatus;
-  fromLeg?: string;
-  toLeg?: string;
-  /** Every approach that fits when the turn rule cannot pick one. */
-  legOptions?: LegOption[];
   onRed?: boolean;
   dayNight?: "day" | "night";
   evidence: Evidence[];
@@ -94,10 +95,11 @@ const MANEUVER_PATTERNS: [Maneuver, RegExp[]][] = [
   [
     "STRAIGHT",
     [
-      /\b(?:go(?:es|ing)?|went|dr(?:ive|ives|iving|ove)|com(?:e|es|ing)|came|head(?:s|ing|ed)?|fl(?:y|ies|ying|ew)|speed(?:s|ing)?|sped|barrel(?:l?ed|l?ing)?|zoom(?:ed|ing)?|rac(?:e|ed|es|ing)|cruis(?:e|ed|es|ing))\s+(?:right\s+)?(?:straight|through|thru)\b/g,
+      /\b(?:go(?:es|ing)?|went|dr(?:ive|ives|iving|ove)|com(?:e|es|ing)|came|head(?:s|ing|ed)?|fl(?:y|ies|ying|ew)|speed(?:s|ing)?|sped|barrel(?:l?ed|l?ing)?|zoom(?:ed|ing)?|rac(?:e|ed|es|ing)|cruis(?:e|ed|es|ing)|ran|run(?:s|ning)?|shot|roll(?:s|ed|ing)?|blast(?:s|ed|ing)?)\s+(?:right\s+)?(?:straight|through|thru)\b/g,
       /\bran\s+(?:the\s+|a\s+)?(?:red(?:\s+light)?|light|stop\s*sign)\b/g,
       /\brunning\s+(?:the\s+|a\s+)?(?:red(?:\s+light)?|light|stop\s*sign)\b/g,
       /\bblew\s+(?:right\s+)?(?:through|thru|past)\b/g,
+      /\bblew\s+(?:the\s+|a\s+)?(?:red(?:\s+light)?|light|stop\s*sign)\b/g,
       /\bblow(?:s|ing)?\s+(?:right\s+)?(?:through|thru|past)\b/g,
       /\bstraight\s+(?:through|across|ahead)\b/g,
     ],
@@ -115,6 +117,8 @@ const PARTY_NOUNS: [RegExp, PartyKind][] = [
   ],
   [/\b(?:cyclist|biker|bicyclist|someone\s+on\s+a\s+bike|scooter\s+rider)\b/g, "cyclist"],
   [/\b(?:pedestrian|jogger|runner|kid|woman|man|student|person)\b/g, "walker"],
+  // An unnamed person who turned or ran a light was driving more often than not.
+  [/\b(?:somebody|someone|guy|dude|lady)\b/g, "vehicle"],
 ];
 
 const SELF_SUBJECT = /\b(?:i|i'm|im|we|we're)\b|\bmy\s+(?:car|bike|bicycle|scooter)\b/g;
@@ -171,13 +175,15 @@ function findManeuvers(lower: string): ManeuverHit[] {
   return kept.sort((a, b) => a.start - b.start);
 }
 
-/** Who did the maneuver at this hit: the nearest subject before it in the same clause. */
-function subjectOf(lower: string, hit: Hit): { mover: "self" | "other"; party?: Evidence } {
-  let clauseStart = 0;
-  for (const b of allMatches(lower.slice(0, hit.start), CLAUSE_BREAK)) {
-    clauseStart = b.index + b[0].length;
-  }
-  const before = lower.slice(clauseStart, hit.start);
+interface Subject {
+  mover: "self" | "other";
+  party?: Evidence;
+}
+
+/** The latest subject in lower[from, to), or undefined when the span names none. */
+function lastSubject(lower: string, from: number, to: number): Subject | undefined {
+  const clauseStart = from;
+  const before = lower.slice(from, to);
   let best: { end: number; mover: "self" | "other"; party?: Evidence } | undefined;
   for (const m of allMatches(before, SELF_SUBJECT)) {
     const end = m.index + m[0].length;
@@ -201,7 +207,27 @@ function subjectOf(lower: string, hit: Hit): { mover: "self" | "other"; party?: 
       }
     }
   }
-  return best ? { mover: best.mover, party: best.party } : { mover: "other" };
+  return best ? { mover: best.mover, party: best.party } : undefined;
+}
+
+/**
+ * Who did the maneuver at this hit: the nearest subject before it in the same clause. A
+ * clause that opens on the maneuver after a comma ("I was driving on Chastain, turning
+ * right") borrows the subject of the clause before it.
+ */
+function subjectOf(lower: string, hit: Hit): Subject {
+  const breaks = allMatches(lower.slice(0, hit.start), CLAUSE_BREAK);
+  const last = breaks[breaks.length - 1];
+  const clauseStart = last ? last.index + last[0].length : 0;
+  const own = lastSubject(lower, clauseStart, hit.start);
+  if (own) return own;
+  if (last && last[0] === "," && lower.slice(clauseStart, hit.start).trim() === "") {
+    const prev = breaks[breaks.length - 2];
+    const prevStart = prev ? prev.index + prev[0].length : 0;
+    const borrowed = lastSubject(lower, prevStart, last.index);
+    if (borrowed) return borrowed;
+  }
+  return { mover: "other" };
 }
 
 function partyKind(text: string): PartyKind {
@@ -209,14 +235,15 @@ function partyKind(text: string): PartyKind {
   return "vehicle";
 }
 
-type StreetRole = "from" | "to" | "on" | "crossed" | "at";
+type StreetRole = "from" | "to" | "on" | "along" | "crossed" | "at";
 
 function streetRole(lower: string, hit: StreetHit): StreetRole {
-  const before = lower.slice(Math.max(0, hit.start - 24), hit.start);
+  const before = lower.slice(Math.max(0, hit.start - 32), hit.start);
   if (/\b(?:crossing|across|cross|crossed)\s+(?:the\s+)?$/.test(before)) return "crossed";
-  if (/\bfrom\s+$/.test(before)) return "from";
-  if (/\b(?:onto|into|on\s+to)\s+$/.test(before)) return "to";
-  if (/\bon\s+$/.test(before)) return "on";
+  if (/\bfrom\s+(?:the\s+)?$/.test(before)) return "from";
+  if (/\b(?:onto|into|on\s+to)\s+(?:the\s+)?$/.test(before)) return "to";
+  if (/\b(?:down|up|along)\s+(?:the\s+)?$/.test(before)) return "along";
+  if (/\bon\s+(?:the\s+)?$/.test(before)) return "on";
   return "at";
 }
 
@@ -292,27 +319,37 @@ export function parseFinal(text: string, corner: CornerLexicon): ParseResult {
   const streetsHeard = findStreets(text, corner);
   let fromStreet: string | undefined;
   let toStreet: string | undefined;
-  let onStreet: string | undefined;
   let crossedStreet: string | undefined;
+  const turning = movement === "LEFT" || movement === "RIGHT";
+  const party = chosen.party;
   for (const s of streetsHeard) {
     evidence.push({ role: "street", start: s.start, end: s.end, text: s.heard });
     const role = streetRole(lower, s);
     if (role === "from") fromStreet ??= s.streetId;
     else if (role === "to") toStreet ??= s.streetId;
-    else if (role === "on") onStreet ??= s.streetId;
     else if (role === "crossed") crossedStreet ??= s.streetId;
-  }
-  // "turning left on Frey" means onto Frey; "going straight on Flatbush" means along it.
-  if (onStreet) {
-    if (movement === "STRAIGHT" || movement === "U_TURN") fromStreet ??= onStreet;
-    else toStreet ??= onStreet;
+    else if (role === "on" || role === "along") {
+      if (s.start >= chosen.hit.end) {
+        // After the maneuver: "turning left on Frey" means onto Frey, and "going straight
+        // on Flatbush" means along it.
+        if (turning) toStreet ??= s.streetId;
+        else fromStreet ??= s.streetId;
+      } else if (
+        chosen.mover === "self" ||
+        (party !== undefined &&
+          /^\s+(?:on|along|down|up)\s+(?:the\s+)?$/.test(lower.slice(party.end, s.start)))
+      ) {
+        // Before the maneuver, the street the mover was on: "I was driving on Chastain,
+        // turning right" and "a car on Frey turned left".
+        fromStreet ??= s.streetId;
+      }
+      // Otherwise it only says where the speaker was: "On Halsted, a bus turned left".
+    }
   }
   // A turning vehicle meets a walker on the street it turns onto.
-  if (!toStreet && crossedStreet && chosen.mover === "other" && movement !== "STRAIGHT") {
+  if (!toStreet && crossedStreet && chosen.mover === "other" && turning) {
     toStreet = crossedStreet;
   }
-
-  const legs = resolveLegs(corner, movement, fromStreet, toStreet);
 
   const red = firstMatch(lower, ON_RED);
   if (red) evidence.push(evidenceOf(text, "signal", red));
@@ -334,10 +371,6 @@ export function parseFinal(text: string, corner: CornerLexicon): ParseResult {
     toStreet,
     crossedStreet,
     streetsHeard,
-    legStatus: legs.status,
-    fromLeg: legs.fromLeg,
-    toLeg: legs.toLeg,
-    legOptions: legs.status === "ambiguous" ? legs.options : undefined,
     onRed: red ? true : undefined,
     dayNight: night ? "night" : day ? "day" : undefined,
     evidence,

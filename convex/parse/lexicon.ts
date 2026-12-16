@@ -10,25 +10,23 @@ export interface Word {
 }
 
 export interface CornerStreet {
-  /** Stable id used by legs, e.g. "frey". */
+  /** Stable id, the prefix of this street's leg ids in data/corners, e.g. "frey" for "frey-nw". */
   id: string;
   /** Display name, e.g. "Frey Rd". */
   name: string;
-  /** Lowercase spellings to accept, the canonical one first, e.g. ["frey", "frye"]. */
+  /**
+   * Lowercase spellings to accept, the canonical one first. The rest are spellings the
+   * speech model was heard to write for this street, e.g. ["halsted", "allstate"].
+   */
   variants: string[];
 }
 
-export interface CornerLeg {
-  legId: string;
-  streetId: string;
-  /** Outward bearing of the leg from the centre, degrees from north, clockwise. */
-  bearingDeg: number;
-}
-
+/** The words a person may use at one corner. Geometry lives in the kernel, not here. */
 export interface CornerLexicon {
   slug: string;
   streets: CornerStreet[];
-  legs: CornerLeg[];
+  /** Places near the corner, as written, e.g. "Barclays Center". Never treated as streets. */
+  landmarks: string[];
 }
 
 /** A corner street heard in the text, with the exact characters heard. */
@@ -113,7 +111,14 @@ const NAMED_STREET =
  */
 export function findUnknownStreets(text: string, corner: CornerLexicon): string[] {
   const lower = lowerSameLength(text);
-  const known = findStreets(text, corner);
+  const known: { start: number; end: number }[] = [...findStreets(text, corner)];
+  for (const landmark of corner.landmarks) {
+    const re = new RegExp(
+      `\\b${escapeRegex(lowerSameLength(landmark)).replace(/ /g, "\\s+")}\\b`,
+      "g",
+    );
+    for (const m of lower.matchAll(re)) known.push({ start: m.index, end: m.index + m[0].length });
+  }
   const out: string[] = [];
   for (const m of lower.matchAll(NAMED_STREET)) {
     const start = m.index;
