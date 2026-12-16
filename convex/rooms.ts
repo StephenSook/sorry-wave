@@ -7,8 +7,10 @@
 // The live block (`rooms.live`) is what a second screen draws while the person talks: the
 // words so far, the approach leg and the turn the client has read, and, once accounts.add has
 // saved an account, what it landed on. It is public to anyone holding the room id (see
-// corners.live), so its words are scrubbed before they are written, and cleared when an
-// account lands, when a voice session ends with no final turn, and when the room expires.
+// corners.live), so its words are scrubbed before they are written, and they are short-lived:
+// cleared when the person stops or cancels (rooms.stop), when an account lands, when a voice
+// session ends with no final turn (rooms.watchdog), LIVE_WORDS_MS after the last partial
+// whatever happens (rooms.clearQuietWords), and when the room expires (rooms.expire).
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
@@ -27,8 +29,11 @@ export const ROOM_TTL_MS = 24 * 60 * 60 * 1000;
 export const WATCHDOG_DELAY_MS = 200_000;
 /** About one write a second: a partial less than this after the last one is skipped. */
 export const PUSH_MIN_GAP_MS = 500;
-/** Partials newer than this mean a session is still talking, so the watchdog waits. */
-const STILL_TALKING_MS = 15_000;
+/**
+ * Live words last this long after the last partial, then rooms.clearQuietWords clears them.
+ * Partials newer than this also mean a session is still talking, so the watchdog waits.
+ */
+export const LIVE_WORDS_MS = 15_000;
 /** Longest text a room or an account takes: well past 180 s of speech. */
 export const MAX_TEXT_CHARS = 4000;
 
@@ -169,6 +174,12 @@ export const pushPartial = mutation({
     const talking = last !== undefined && last.landed === undefined && last.ended === undefined;
     if (talking && now - last.updatedAt < PUSH_MIN_GAP_MS) return { written: false };
     const words = scrub(args.words, { corner: cornerLexicon(corner.slug) }).kept;
+    // Words appearing where none showed arm the clear; while they show, a check is pending.
+    if (words !== "" && (last === undefined || last.words === "")) {
+      await ctx.scheduler.runAfter(LIVE_WORDS_MS, internal.rooms.clearQuietWords, {
+        roomId: room._id,
+      });
+    }
     await ctx.db.patch("rooms", room._id, {
       live: {
         words,
@@ -180,6 +191,60 @@ export const pushPartial = mutation({
       },
     });
     return { written: true };
+  },
+});
+
+/**
+ * Clears the live words once no partial has come for LIVE_WORDS_MS, keeping the leg and turn
+ * for a save. While partials still come it checks again LIVE_WORDS_MS after the newest, so the
+ * words never outlive the last partial by more than that.
+ */
+export const clearQuietWords = internalMutation({
+  args: { roomId: v.id("rooms") },
+  returns: v.null(),
+  handler: async (ctx, { roomId }) => {
+    const room = await ctx.db.get("rooms", roomId);
+    const live = room?.live;
+    if (live === undefined || live.words === "") return null;
+    if (Date.now() - live.updatedAt < LIVE_WORDS_MS) {
+      await ctx.scheduler.runAt(live.updatedAt + LIVE_WORDS_MS, internal.rooms.clearQuietWords, {
+        roomId,
+      });
+      return null;
+    }
+    await ctx.db.patch("rooms", roomId, { live: { ...live, words: "" } });
+    return null;
+  },
+});
+
+/**
+ * The person stopped the session (to save it) or cancelled it. Clears the words at once.
+ * STOPPED keeps the leg and turn the client read, for accounts.add; CANCELLED drops them.
+ */
+export const stop = mutation({
+  args: {
+    roomId: v.id("rooms"),
+    keyHash: v.string(),
+    reason: v.union(v.literal("STOPPED"), v.literal("CANCELLED")),
+  },
+  returns: v.null(),
+  handler: async (ctx, { roomId, keyHash, reason }) => {
+    const room = await ownedRoom(ctx, roomId, keyHash);
+    const live = room.live;
+    if (live === undefined) return null;
+    const keep = reason === "STOPPED" && live.landed === undefined;
+    await ctx.db.patch("rooms", roomId, {
+      live: {
+        words: "",
+        ...(keep && live.fromLeg !== undefined ? { fromLeg: live.fromLeg } : {}),
+        ...(keep && live.movement !== undefined ? { movement: live.movement } : {}),
+        progress: live.progress,
+        engine: live.engine,
+        updatedAt: Date.now(),
+        ended: reason,
+      },
+    });
+    return null;
   },
 });
 
@@ -198,8 +263,8 @@ export async function scheduleWatchdog(
 /**
  * Runs WATCHDOG_DELAY_MS after a mint. When no account landed after the mint, the session
  * closed with no final turn: the room is labelled, so every screen can say so, and its words
- * are cleared. Partials from the last STILL_TALKING_MS mean a newer session is talking, so it
- * waits for that session's own watchdog.
+ * are cleared. While partials still come (one in the last LIVE_WORDS_MS) it checks again
+ * LIVE_WORDS_MS after the newest, so it always ends with the room labelled or landed.
  */
 export const watchdog = internalMutation({
   args: { roomId: v.id("rooms"), mintedAt: v.number() },
@@ -210,13 +275,16 @@ export const watchdog = internalMutation({
     const now = Date.now();
     const live = room.live;
     if (live?.landed !== undefined && live.updatedAt >= mintedAt) return null;
-    if (
-      live !== undefined &&
-      live.landed === undefined &&
-      now - live.updatedAt < STILL_TALKING_MS
-    ) {
-      return null;
+    if (live !== undefined && live.landed === undefined && live.ended === undefined) {
+      if (now - live.updatedAt < LIVE_WORDS_MS) {
+        await ctx.scheduler.runAt(live.updatedAt + LIVE_WORDS_MS, internal.rooms.watchdog, {
+          roomId,
+          mintedAt,
+        });
+        return null;
+      }
     }
+    if (live?.ended !== undefined) return null;
     await ctx.db.patch("rooms", roomId, {
       live: {
         words: "",

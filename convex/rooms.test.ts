@@ -9,7 +9,7 @@ import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { modules } from "./test.setup";
-import { ROOM_TTL_MS, WATCHDOG_DELAY_MS } from "./rooms";
+import { LIVE_WORDS_MS, ROOM_TTL_MS, WATCHDOG_DELAY_MS } from "./rooms";
 import { keyListSha256 } from "../data/record-checks.mjs";
 
 const SLUG = "chi-halsted-roosevelt";
@@ -545,5 +545,174 @@ describe("rooms.watchdog", () => {
     vi.advanceTimersByTime(WATCHDOG_DELAY_MS);
     await t.finishInProgressScheduledFunctions();
     expect((await roomRow(t, roomId))?.live).toBeUndefined();
+  });
+});
+
+describe("live words lifetime", () => {
+  /** TEST DATA. Parses as a car from Roosevelt turning left onto Halsted. */
+  const LEFT_TEXT =
+    "A car on Roosevelt turning left onto Halsted almost hit me while I was walking.";
+
+  async function push(t: T, roomId: Id<"rooms">, words: string, engine: "voice" | "typed") {
+    return await t.mutation(api.rooms.pushPartial, {
+      roomId,
+      keyHash: KEY,
+      words,
+      fromLeg: "roosevelt-w",
+      movement: "LEFT",
+      progress: 0.5,
+      engine,
+    });
+  }
+
+  /** Moves the clock and runs whatever the scheduler has due. */
+  async function after(t: T, ms: number) {
+    vi.advanceTimersByTime(ms);
+    await t.finishInProgressScheduledFunctions();
+  }
+
+  async function openAt(t: T) {
+    await seedCorner(t);
+    return (await t.mutation(api.rooms.open, { cornerSlug: SLUG, keyHash: KEY, kind: "public" }))
+      .roomId;
+  }
+
+  it("clears the words the moment the person stops, and keeps the leg and turn for the save", async () => {
+    const t = setup();
+    const roomId = await openAt(t);
+    await push(t, roomId, "a car turning left", "voice");
+    expect(
+      await refusal(t.mutation(api.rooms.stop, { roomId, keyHash: OTHER_KEY, reason: "STOPPED" })),
+    ).toBe("WRONG_KEY");
+    expect((await roomRow(t, roomId))?.live?.words).toBe("a car turning left");
+    await t.mutation(api.rooms.stop, { roomId, keyHash: KEY, reason: "STOPPED" });
+    expect((await roomRow(t, roomId))?.live).toMatchObject({
+      words: "",
+      fromLeg: "roosevelt-w",
+      movement: "LEFT",
+      ended: "STOPPED",
+    });
+  });
+
+  it("clears the words and what was read from them when the person cancels", async () => {
+    const t = setup();
+    const roomId = await openAt(t);
+    await push(t, roomId, "a car turning left", "typed");
+    await t.mutation(api.rooms.stop, { roomId, keyHash: KEY, reason: "CANCELLED" });
+    const live = (await roomRow(t, roomId))?.live;
+    expect(live).toMatchObject({ words: "", ended: "CANCELLED" });
+    expect(live?.fromLeg).toBeUndefined();
+    expect(live?.movement).toBeUndefined();
+  });
+
+  it("clears the words when an account lands", async () => {
+    const t = setup();
+    const roomId = await openAt(t);
+    await push(t, roomId, "a car on Roosevelt turning left", "typed");
+    await t.mutation(api.accounts.add, {
+      roomId,
+      keyHash: KEY,
+      text: LEFT_TEXT,
+      engine: "typed",
+      consent: { publicCorner: true, storeWords: false, trainingDisclosed: true },
+    });
+    const room = await roomRow(t, roomId);
+    expect(room?.live?.words).toBe("");
+    expect(JSON.stringify(room)).not.toContain("turning");
+  });
+
+  it("clears the words LIVE_WORDS_MS after the last partial, whatever the engine", async () => {
+    expect(LIVE_WORDS_MS).toBe(15_000);
+    const t = setup();
+    const roomId = await openAt(t);
+    await push(t, roomId, "a car", "typed");
+    await after(t, 10_000);
+    await push(t, roomId, "a car turning", "typed");
+    // 15 s after the first partial, the second is only 5 s old: the words stay.
+    await after(t, 6_000);
+    expect((await roomRow(t, roomId))?.live?.words).toBe("a car turning");
+    // 15 s after the second, they are gone; the leg and turn stay for the save.
+    await after(t, 10_000);
+    expect((await roomRow(t, roomId))?.live).toMatchObject({
+      words: "",
+      fromLeg: "roosevelt-w",
+      movement: "LEFT",
+    });
+    // A later partial starts a new clock.
+    await push(t, roomId, "a car turning left", "voice");
+    await after(t, LIVE_WORDS_MS + 1_000);
+    expect((await roomRow(t, roomId))?.live?.words).toBe("");
+  });
+
+  it("a partial just before the watchdog runs is cleared, and the session labelled, by the next check", async () => {
+    const t = setup();
+    const roomId = await openAt(t);
+    await t.run(async (ctx) => {
+      await ctx.scheduler.runAfter(WATCHDOG_DELAY_MS, internal.rooms.watchdog, {
+        roomId,
+        mintedAt: NOW,
+      });
+    });
+    await after(t, WATCHDOG_DELAY_MS - 1_000);
+    await push(t, roomId, "a bus turning", "voice");
+    await after(t, 2_000);
+    // Still talking when the watchdog ran: nothing is labelled yet, and it checks again.
+    expect((await roomRow(t, roomId))?.live).toMatchObject({ words: "a bus turning" });
+    expect((await roomRow(t, roomId))?.live?.ended).toBeUndefined();
+    await after(t, LIVE_WORDS_MS);
+    expect((await roomRow(t, roomId))?.live).toMatchObject({
+      words: "",
+      ended: "NO_FINAL_TURN",
+    });
+  });
+
+  it("an expired room keeps no words, with or without an account", async () => {
+    const t = setup();
+    await seedCorner(t);
+    const rooms = [];
+    for (const keyHash of [KEY, OTHER_KEY]) {
+      rooms.push(
+        (await t.mutation(api.rooms.open, { cornerSlug: SLUG, keyHash, kind: "public" })).roomId,
+      );
+    }
+    const [kept, dropped] = rooms;
+    await t.run(async (ctx) => {
+      const room = await ctx.db.get("rooms", kept);
+      if (room === null) throw new Error("test setup: no room");
+      // A TEST DATA account standing in for one accounts.add stored.
+      await ctx.db.insert("accounts", {
+        cornerId: room.cornerId,
+        roomId: kept,
+        pile: "public",
+        seat: "walker",
+        fromLeg: "roosevelt-w",
+        movement: "LEFT",
+        movementKey: "roosevelt-w:LEFT",
+        monthBucket: "2026-12",
+        engine: "typed",
+        status: "published",
+        parseVersion: 1,
+        kernelHash: "0".repeat(64),
+      });
+    });
+    vi.setSystemTime(NOW + ROOM_TTL_MS - 5_000);
+    for (const [roomId, keyHash] of [
+      [kept, KEY],
+      [dropped, OTHER_KEY],
+    ] as const) {
+      await t.mutation(api.rooms.pushPartial, {
+        roomId,
+        keyHash,
+        words: "a van turning right",
+        progress: 0.2,
+        engine: "voice",
+      });
+    }
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await roomRow(t, dropped)).toBeNull();
+    const row = await roomRow(t, kept);
+    expect(row).not.toBeNull();
+    expect(row?.live).toBeUndefined();
+    expect(JSON.stringify(row)).not.toContain("van");
   });
 });

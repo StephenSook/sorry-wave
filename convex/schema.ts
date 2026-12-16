@@ -175,7 +175,13 @@ export const roomLive = v.object({
     }),
   ),
   /** Set by rooms.watchdog when a voice session closed with no final turn. Words are "". */
-  ended: v.optional(v.literal("NO_FINAL_TURN")),
+  /**
+   * Why the session stopped, words cleared: NO_FINAL_TURN (rooms.watchdog), or STOPPED or
+   * CANCELLED (the person, through rooms.stop).
+   */
+  ended: v.optional(
+    v.union(v.literal("NO_FINAL_TURN"), v.literal("STOPPED"), v.literal("CANCELLED")),
+  ),
 });
 
 export default defineSchema({

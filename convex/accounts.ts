@@ -154,8 +154,13 @@ export const add = mutation({
     const parsed = parseFinal(args.text, lexicon);
     if (parsed.kind === "refusal") refuse(parsed.reason);
     const live = room.live;
-    const talking = live !== undefined && live.landed === undefined && live.ended === undefined;
-    const claimed: { fromLeg?: string; movement?: Doc<"accounts">["movement"] } = talking
+    // The client's reading of this session: while it talks, or after the person stopped it
+    // to save. Not after a landed account, a cancel, or a session that closed on its own.
+    const current =
+      live !== undefined &&
+      live.landed === undefined &&
+      (live.ended === undefined || live.ended === "STOPPED");
+    const claimed: { fromLeg?: string; movement?: Doc<"accounts">["movement"] } = current
       ? { fromLeg: live.fromLeg, movement: live.movement }
       : {};
     const { kernel, kernelHash } = await getKernel();

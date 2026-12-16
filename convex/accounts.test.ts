@@ -573,6 +573,20 @@ describe("accounts.add: flood limits", () => {
 });
 
 describe("accounts.add: the server's reading wins", () => {
+  it("after the person stops the session to save, the leg they chose still picks the approach", async () => {
+    const t = setup();
+    await seedChicago(t);
+    const roomId = await openRoom(t);
+    await claim(t, roomId, "roosevelt-e", "LEFT");
+    await t.mutation(api.rooms.stop, { roomId, keyHash: KEY, reason: "STOPPED" });
+    expect(await add(t, roomId, LEFT_TEXT)).toMatchObject({ fromLeg: "roosevelt-e" });
+
+    // After a cancel, nothing the client read is used: the words allow two approaches.
+    await claim(t, roomId, "roosevelt-w", "LEFT");
+    await t.mutation(api.rooms.stop, { roomId, keyHash: KEY, reason: "CANCELLED" });
+    expect(await refusal(add(t, roomId, LEFT_TEXT))).toBe("PICK_A_LEG");
+  });
+
   it("a client that sends LEFT for text that parses RIGHT is stored as RIGHT, and the mismatch is recorded", async () => {
     const t = setup();
     await seedChicago(t);
