@@ -31,10 +31,16 @@ function wholeAtLeast(n: number, min: number, what: string): number {
   return n;
 }
 
-/** "Dec 2026" for an ISO date, read in UTC so the month never shifts by time zone. */
+/**
+ * "Dec 2026" for an ISO date, read in UTC so the month never shifts by time zone. Refuses a day
+ * the calendar does not have, such as 31 February, which Date would roll into March.
+ */
 export function monthYear(iso: string): string {
-  const date = new Date(/^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso}T00:00:00Z` : iso);
-  if (Number.isNaN(date.getTime())) throw new Error(`not a date: ${iso}`);
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(iso);
+  const date = new Date(day ? `${iso}T00:00:00Z` : iso);
+  if (Number.isNaN(date.getTime()) || (day && date.toISOString().slice(0, 10) !== iso)) {
+    throw new Error(`not a date: ${iso}`);
+  }
   return `${MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()}`;
 }
 

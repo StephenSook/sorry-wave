@@ -65,6 +65,7 @@ describe("countLine", () => {
     expect(() => countLine({ ...base, recordsTotal: -1 })).toThrow();
     expect(() => countLine({ ...base, neighboursPublic: Number.NaN })).toThrow();
     expect(() => countLine({ ...base, radiusM: 0 })).toThrow();
+    expect(() => countLine({ ...base, radiusM: 40.5 })).toThrow();
   });
 });
 
@@ -73,11 +74,19 @@ describe("monthYear", () => {
     expect(monthYear("2026-12-01")).toBe("Dec 2026");
     expect(monthYear("2014-05-30T21:30:00Z")).toBe("May 2014");
     expect(monthYear("2026-01-01T00:00:00Z")).toBe("Jan 2026");
+    expect(monthYear("2024-02-29")).toBe("Feb 2024");
   });
 
   it("refuses text that is not a date", () => {
     expect(() => monthYear("not a date")).toThrow();
   });
+
+  it.each(["2026-02-31", "2026-13-01", "2023-12-00", "2025-02-29"])(
+    "refuses %s, a day the calendar does not have, rather than roll it into another month",
+    (day) => {
+      expect(() => monthYear(day)).toThrow();
+    },
+  );
 });
 
 describe("share", () => {
