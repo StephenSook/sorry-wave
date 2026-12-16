@@ -114,8 +114,9 @@ describe("speech.mintToken", () => {
   it("refuses a mint once the day's worst-case spend would pass SW_DAILY_USD_CAP", async () => {
     const t = setup();
     const calls = stubAssembly();
-    // A token can bill at most 180 s at $0.30 an hour, $0.015, so $0.03 allows exactly two.
-    vi.stubEnv("SW_DAILY_USD_CAP", "0.03");
+    // A token can bill at most 180 s at $0.84 an hour (dearest model, every add-on), $0.042,
+    // so $0.084 allows exactly two.
+    vi.stubEnv("SW_DAILY_USD_CAP", "0.084");
     for (let i = 0; i < 2; i++) {
       const device = String(i).repeat(64);
       expect((await t.action(api.speech.mintToken, { keyHash: device })).ok).toBe(true);
@@ -143,9 +144,12 @@ describe("speech.mintToken", () => {
     expect(calls).toHaveLength(0);
   });
 
-  it("knows the hourly price of the model it mints for", () => {
+  it("charges each token as if the client chose the dearest model and every paid add-on", () => {
     expect(PRICE_USD_PER_HOUR[SPEECH_MODEL]).toBeGreaterThan(0);
-    expect(worstCaseMicroUsd()).toBe(15000);
+    expect(worstCaseMicroUsd()).toBe(42000);
+    for (const price of Object.values(PRICE_USD_PER_HOUR)) {
+      expect(worstCaseMicroUsd()).toBeGreaterThanOrEqual(Math.round((180 * price * 1e6) / 3600));
+    }
   });
 
   it("refuses every mint while SW_PAUSE=1, without calling AssemblyAI", async () => {

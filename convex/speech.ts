@@ -16,19 +16,31 @@ const MAX_SESSION_SECONDS = 180;
 const UPSTREAM_TIMEOUT_MS = 5000;
 
 /**
- * Streaming list price per hour of audio, in US dollars, from AssemblyAI's
- * pricing page (read 2026-12-16). A model missing here cannot be minted for.
+ * Streaming list prices per hour of audio, in US dollars, from AssemblyAI's
+ * pricing page (read 2026-12-16): each streaming model, and each paid add-on a
+ * session can switch on when it connects.
  */
 export const PRICE_USD_PER_HOUR: Readonly<Record<string, number>> = {
   "assemblyai-stt-3-7-realtime": 0.3,
   "assemblyai-stt-3-7-realtime-agent": 0.45,
 };
+export const ADDON_USD_PER_HOUR: Readonly<Record<string, number>> = {
+  prompt: 0.05,
+  redact_pii: 0.12,
+  voice_focus: 0.1,
+  speaker_labels: 0.12,
+};
 
-/** The most one token can bill: the whole session cap at the model's price, in micro-dollars. */
+/**
+ * The most one token can bill, in micro-dollars. The token limits the session
+ * to 180 s and to streaming, but the client picks the model and add-ons when it
+ * connects, so each token is charged at the dearest model with every paid
+ * add-on on: 180 s at $0.84 an hour.
+ */
 export function worstCaseMicroUsd(): number {
-  const price = PRICE_USD_PER_HOUR[SPEECH_MODEL];
-  if (!(price > 0)) throw new Error(`no price for ${SPEECH_MODEL}`);
-  return Math.round((MAX_SESSION_SECONDS * price * 1_000_000) / 3600);
+  const model = Math.max(...Object.values(PRICE_USD_PER_HOUR));
+  const addons = Object.values(ADDON_USD_PER_HOUR).reduce((sum, p) => sum + p, 0);
+  return Math.round((MAX_SESSION_SECONDS * (model + addons) * 1_000_000) / 3600);
 }
 
 // Products left out of `access` are not restricted, so every product but
