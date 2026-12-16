@@ -6,6 +6,9 @@ import chicagoManifest from "../../data/snapshots/chi-halsted-roosevelt/manifest
 import chicagoRecords from "../../data/snapshots/chi-halsted-roosevelt/records.json";
 import nycManifest from "../../data/snapshots/nyc-atlantic-flatbush/manifest.json";
 import nycRecords from "../../data/snapshots/nyc-atlantic-flatbush/records.json";
+import gaFreyManifest from "../../data/snapshots/ga-chastain-frey/manifest.json";
+import gaSkipManifest from "../../data/snapshots/ga-frey-skipspann/manifest.json";
+import facts from "../../docs/facts.json";
 import {
   clipPolyline,
   cornerGeometryProblem,
@@ -346,6 +349,25 @@ describe("groupSpots", () => {
         expect(total).toBe(manifest.row_count);
       }
     }
+  });
+
+  it("draws the same total that docs/facts.json states for each corner", () => {
+    const factFor = (slug: string): number => {
+      const fact = facts.find((f) => f.name === `${slug} crash records`);
+      if (fact === undefined || typeof fact.value !== "number")
+        throw new Error(`no fact for ${slug}`);
+      return fact.value;
+    };
+    for (const [slug, rows] of [
+      ["nyc-atlantic-flatbush", nycRecords],
+      ["chi-halsted-roosevelt", chicagoRecords],
+    ] as const) {
+      const total = groupSpots(pts(rows), spotMergeM(358)).reduce((sum, s) => sum + s.count, 0);
+      expect(total).toBe(factFor(slug));
+    }
+    // Georgia rows are private; the seed loads exactly the manifest's row_count.
+    expect(gaFreyManifest.row_count).toBe(factFor("ga-chastain-frey"));
+    expect(gaSkipManifest.row_count).toBe(factFor("ga-frey-skipspann"));
   });
 
   it("merges the NYC pile that sits within half a metre into one spot of 655", () => {
