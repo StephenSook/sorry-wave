@@ -6,11 +6,13 @@
 //   - three and @react-three are absent from the core
 //   - a chunk named "deferred" is at most 60 KB gzip, a chunk named "machine"
 //     at most 280 KB gzip (when they exist)
-//   - the font files in dist are woff2 only (by name and by signature), none
-//     is empty, Saira and Nunito Sans are both there, and together they are at
-//     most 63,964 bytes
+//   - the font files in dist are woff2 only (by name and by signature), each
+//     is a whole file of a believable size (at least 20,000 bytes, and as long
+//     as its own header says), Saira and Nunito Sans are both there and are
+//     not the same file twice, and together they are at most 63,964 bytes
 // Usage: node scripts/check-bundle.mjs [--selftest]
-import { readFileSync, existsSync, readdirSync, statSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { readFileSync, existsSync, readdirSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 
 const KB = 1024;
@@ -22,6 +24,12 @@ const FONT_FILE = /\.(woff2?|ttf|otf|eot)$/i;
 const WOFF2_FILE = /\.woff2$/i;
 // The first four bytes of every woff2 file.
 const WOFF2_SIGNATURE = "wOF2";
+// A woff2 header holds the length of the whole file in bytes 8 to 11, big endian.
+const WOFF2_LENGTH_AT = 8;
+// The smallest font file the build may hold. The two real files are 32,888 B
+// and 31,076 B, so this is about two thirds of the smaller one: room for a
+// leaner subset, and far above a stub that only carries the signature.
+const FONT_MIN_BYTES = 20000;
 // The two typefaces the app ships. A build without either one is broken.
 const EXPECTED_FONTS = [
   { name: "Saira", file: /(^|\/)saira-latin-wght-normal[-.]/i },
@@ -59,7 +67,10 @@ export function isFontFile(file) {
 
 /**
  * Why a set of font files breaks the font rules. Empty when it passes.
- * Each font is { file, bytes, magic }, where magic is its first four bytes as text.
+ * Each font is { file, bytes, magic, declaredBytes, sha256 }: magic is its
+ * first four bytes as text, declaredBytes is the file length its woff2 header
+ * states (null when the file is too short to hold one), sha256 is a hash of
+ * its content.
  */
 export function fontProblems(fonts, budget = FONT_BUDGET) {
   const problems = [];
@@ -78,7 +89,22 @@ export function fontProblems(fonts, budget = FONT_BUDGET) {
       problems.push(`empty font file: ${font.file}`);
     } else if (font.magic !== WOFF2_SIGNATURE) {
       problems.push(`font file does not start with the woff2 signature: ${font.file}`);
+    } else if (font.bytes < FONT_MIN_BYTES) {
+      problems.push(
+        `font file is too small to be a real font (${font.bytes} B, at least ${FONT_MIN_BYTES} B): ${font.file}`,
+      );
+    } else if (font.declaredBytes !== font.bytes) {
+      problems.push(
+        `font file is ${font.bytes} B but its woff2 header says ${font.declaredBytes} B: ${font.file}`,
+      );
     }
+  }
+  const byContent = new Map();
+  for (const font of fonts) {
+    byContent.set(font.sha256, [...(byContent.get(font.sha256) ?? []), font.file]);
+  }
+  for (const files of byContent.values()) {
+    if (files.length > 1) problems.push(`font files with the same content: ${files.join(", ")}`);
   }
   const total = fonts.reduce((sum, font) => sum + font.bytes, 0);
   if (total > budget) {
@@ -87,16 +113,22 @@ export function fontProblems(fonts, budget = FONT_BUDGET) {
   return problems;
 }
 
-/** Every font file under dist, with its size in bytes and its first four bytes. */
+/** Every font file under dist, with the facts fontProblems needs about it. */
 function fontFiles() {
   return readdirSync("dist", { recursive: true })
     .filter(isFontFile)
     .sort()
-    .map((file) => ({
-      file,
-      bytes: statSync(`dist/${file}`).size,
-      magic: readFileSync(`dist/${file}`).subarray(0, 4).toString("latin1"),
-    }));
+    .map((file) => {
+      const content = readFileSync(`dist/${file}`);
+      return {
+        file,
+        bytes: content.length,
+        magic: content.subarray(0, 4).toString("latin1"),
+        declaredBytes:
+          content.length >= WOFF2_LENGTH_AT + 4 ? content.readUInt32BE(WOFF2_LENGTH_AT) : null,
+        sha256: createHash("sha256").update(content).digest("hex"),
+      };
+    });
 }
 
 function gz(file) {
@@ -172,16 +204,21 @@ function selftest() {
   expect("core follows static imports only", coreChunks(chunks).sort(), ["a.js", "b.js"]);
   expect("three outside core is allowed", forbiddenModules(chunks, ["a.js", "b.js"]), []);
   expect("three inside core fails", forbiddenModules(chunks, ["a.js", "m.js"]).length, 1);
-  const saira = { file: "assets/saira-latin-wght-normal-ab12.woff2", bytes: 32888, magic: "wOF2" };
-  const nunito = {
-    file: "assets/nunito-sans-latin-wght-normal-cd34.woff2",
-    bytes: 31076,
+  // A sound font record: the header length agrees with the size, and the
+  // content is its own (the hash here stands in for a real sha256).
+  const font = (file, bytes) => ({
+    file,
+    bytes,
     magic: "wOF2",
-  };
+    declaredBytes: bytes,
+    sha256: `hash of ${file}`,
+  });
+  const saira = font("assets/saira-latin-wght-normal-ab12.woff2", 32888);
+  const nunito = font("assets/nunito-sans-latin-wght-normal-cd34.woff2", 31076);
   expect("fonts at the budget pass", fontProblems([saira, nunito]), []);
   expect(
     "fonts one byte over the budget fail",
-    fontProblems([saira, { ...nunito, bytes: 31077 }]).length,
+    fontProblems([saira, font(nunito.file, 31077)]).length,
     1,
   );
   expect("a build with no fonts fails", fontProblems([]).length > 0, true);
@@ -207,6 +244,35 @@ function selftest() {
     [saira, { ...nunito, magic: "<htm" }],
     "woff2 signature",
   );
+  fails(
+    "files that hold only the four signature bytes fail",
+    [
+      { ...saira, bytes: 4, declaredBytes: null },
+      { ...nunito, bytes: 4, declaredBytes: null },
+    ],
+    "too small",
+  );
+  fails(
+    "a font just under the smallest size fails",
+    [saira, font(nunito.file, 19999)],
+    "too small",
+  );
+  expect(
+    "a font at the smallest size passes that rule",
+    fontProblems([saira, font(nunito.file, 20000)]),
+    [],
+  );
+  fails("a font cut short fails", [saira, { ...nunito, bytes: 25000 }], "header says 31076 B");
+  fails(
+    "a font with bytes added after its end fails",
+    [{ ...saira, bytes: 32000, declaredBytes: 31000 }, nunito],
+    "header says 31000 B",
+  );
+  fails(
+    "one font under both names fails",
+    [{ ...nunito, file: saira.file }, nunito],
+    "same content",
+  );
   expect("a font extension in capitals is seen", isFontFile("assets/Old.TTF"), true);
   expect("a script is not a font", isFontFile("assets/index-abc.js"), false);
   fails(
@@ -217,8 +283,8 @@ function selftest() {
   expect(
     "woff2 in capitals passes",
     fontProblems([
-      { ...saira, file: "assets/SAIRA-LATIN-WGHT-NORMAL-AB12.WOFF2" },
-      { ...nunito, file: "assets/Nunito-Sans-Latin-Wght-Normal-CD34.WOFF2" },
+      font("assets/SAIRA-LATIN-WGHT-NORMAL-AB12.WOFF2", 32888),
+      font("assets/Nunito-Sans-Latin-Wght-Normal-CD34.WOFF2", 31076),
     ]),
     [],
   );
