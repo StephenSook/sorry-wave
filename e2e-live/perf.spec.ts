@@ -93,6 +93,14 @@ async function openJudgeDoor(page: Page, cdp: CDPSession): Promise<Numbers> {
   return { ...inPage, httpBytes: moved.http, socketBytes: moved.socket };
 }
 
+/** A run that measured nothing must fail, not pass on zeros: LCP, FCP and canvas frames exist. */
+function expectMeasured(n: Numbers): void {
+  expect(n.fcpMs, "FCP was measured").toBeGreaterThan(0);
+  expect(n.lcpMs, "LCP was measured").toBeGreaterThan(0);
+  expect(n.canvasFrames, "canvas frames were counted").toBeGreaterThan(0);
+  expect(n.httpBytes, "bytes were counted").toBeGreaterThan(0);
+}
+
 function report(label: string, n: Numbers): void {
   const line =
     `${label}: FCP ${n.fcpMs.toFixed(0)} ms, LCP ${n.lcpMs.toFixed(0)} ms, ` +
@@ -108,6 +116,7 @@ test("judge door on a laptop profile", async ({ page }) => {
   const cdp = await page.context().newCDPSession(page);
   const n = await openJudgeDoor(page, cdp);
   report("laptop", n);
+  expectMeasured(n);
   expect(n.coreReadyMs).toBeLessThan(2000);
   expect(n.fcpMs).toBeLessThanOrEqual(1000);
   expect(n.lcpMs).toBeLessThanOrEqual(1500);
@@ -123,5 +132,6 @@ test("judge door on Fast 4G with a 4x slower CPU", async ({ page }) => {
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
   const n = await openJudgeDoor(page, cdp);
   report("fast-4g-4x-cpu", n);
+  expectMeasured(n);
   expect(n.coreReadyMs).toBeLessThan(3500);
 });
