@@ -171,6 +171,32 @@ fn leg_for_heading_edges() {
     assert_eq!(wrapped.legs(), &[350.0, 350.0]);
 }
 
+/// Review M3: a huge finite heading. 2^32 mod 360 is 256, so the target is 76 and the
+/// answer is the 76 leg. In f32, 2^32 + 180 rounds back to 2^32 and the 180 was lost, so the
+/// old code picked the 256 leg. The heading is now reduced first, then shifted, in f64.
+#[test]
+fn huge_heading_is_reduced_before_the_half_turn() {
+    let k = kernel_with_legs(&[76.0, 256.0]);
+    assert_eq!(k.leg_for_heading(4_294_967_296.0), 0);
+    assert_eq!(k.leg_for_heading(-4_294_967_296.0), 1); // -2^32 mod 360 = 104, target 284
+}
+
+/// Review M5: angles are added and subtracted in f64, so a value just past a boundary stays
+/// past it. In f32, 0.000001 + 180 rounded to exactly 180 and 135 - 0.000001 to exactly 135.
+#[test]
+fn boundary_arithmetic_happens_in_f64() {
+    // Target 180.000001 is 45.000001 off the 135 leg: more than 45, so unplaced.
+    let one = kernel_with_legs(&[135.0]);
+    assert_eq!(one.leg_for_heading(0.000001), -1);
+    // Exactly 45 off is still allowed.
+    assert_eq!(one.leg_for_heading(0.0), 0);
+    // Approach on the 0.000001 leg (heading 180.000001), exit on 135: the turn is
+    // 45.000001 degrees to the left, just past the 45 degree straight band.
+    let k = kernel_with_legs(&[0.000001, 135.0]);
+    assert_eq!(k.classify_turn(0, 1), LEFT);
+    assert_eq!(k.classify_turn(1, 0), RIGHT);
+}
+
 #[test]
 fn legs_load_rejects_bad_input_and_keeps_old_legs() {
     let mut k = kernel_with_legs(&[0.0, 90.0]);

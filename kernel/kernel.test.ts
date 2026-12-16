@@ -108,6 +108,17 @@ describe("known answers", () => {
     expect(k.legForHeading(134.5)).toBe(UNPLACED);
   });
 
+  it("reduces a huge heading first and keeps boundary arithmetic in f64", async () => {
+    const k = await freshKernel();
+    // 2^32 mod 360 = 256, so the target is 76. In f32, 2^32 + 180 lost the 180.
+    k.loadLegs([76, 256]);
+    expect(k.legForHeading(4_294_967_296)).toBe(0);
+    // Target 180.000001 is 45.000001 off the 135 leg: unplaced. Exactly 45 off is allowed.
+    k.loadLegs([135]);
+    expect(k.legForHeading(0.000001)).toBe(UNPLACED);
+    expect(k.legForHeading(0)).toBe(0);
+  });
+
   it("classifies turns on a four-way corner, with U_TURN on the same leg", async () => {
     const k = await freshKernel();
     k.loadLegs([0, 90, 180, 270]);

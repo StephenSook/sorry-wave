@@ -3,6 +3,14 @@
 //! A leg is one arm of the corner, stored as its OUTWARD bearing: the compass direction
 //! from the corner centre out along that street, in degrees.
 //!
+//! # Precision
+//!
+//! Bearings and headings arrive as f32 (in the scratch buffer and as export arguments), but
+//! every angle is widened to f64 before any arithmetic, and the stored legs are f64. A
+//! heading is reduced into [0, 360) before the half turn is added. In f32, `2^32 + 180`
+//! rounds back to `2^32`, and `0.000001 + 180` rounds to exactly 180, which moved values
+//! across the 45 degree boundary.
+//!
 //! # Approach-leg convention
 //!
 //! A heading is the compass direction a person was travelling while coming in. They came
@@ -23,17 +31,17 @@
 //! Using the heading itself (no + 180) fails the first case: 298 is 3 off leg 295.
 
 /// Largest offset, in degrees, between a target bearing and the chosen leg.
-pub const MAX_OFF_DEG: f32 = 45.0;
+pub const MAX_OFF_DEG: f64 = 45.0;
 /// Smallest lead, in degrees, the chosen leg must hold over the runner-up.
-pub const MIN_MARGIN_DEG: f32 = 15.0;
+pub const MIN_MARGIN_DEG: f64 = 15.0;
 
 /// Wraps any finite angle into [0, 360). Non-finite input returns NaN.
-pub fn norm360(x: f32) -> f32 {
+pub fn norm360(x: f64) -> f64 {
     if !x.is_finite() {
-        return f32::NAN;
+        return f64::NAN;
     }
-    // fmodf is exact and keeps the sign of x, so r is in (-360, 360).
-    let r = libm::fmodf(x, 360.0);
+    // fmod is exact and keeps the sign of x, so r is in (-360, 360).
+    let r = libm::fmod(x, 360.0);
     let r = if r < 0.0 { r + 360.0 } else { r };
     // r + 360 can round up to exactly 360. Adding 0.0 turns -0.0 into 0.0.
     if r >= 360.0 { 0.0 } else { r + 0.0 }
@@ -44,7 +52,7 @@ pub fn norm360(x: f32) -> f32 {
 /// Exactly antisymmetric: `wrap_diff(-d) == -wrap_diff(d)` for every `d` except 180 and
 /// -180, which both map to 180. IEEE rounding is symmetric, so `fl(d - 360)` equals
 /// `-fl(-d + 360)`. The turn classifier relies on this for its mirror property.
-pub fn wrap_diff(d: f32) -> f32 {
+pub fn wrap_diff(d: f64) -> f64 {
     if d > 180.0 {
         d - 360.0
     } else if d <= -180.0 {
@@ -55,17 +63,17 @@ pub fn wrap_diff(d: f32) -> f32 {
 }
 
 /// Unsigned angle between two bearings already in [0, 360), in [0, 180].
-pub fn ang_diff(a: f32, b: f32) -> f32 {
+pub fn ang_diff(a: f64, b: f64) -> f64 {
     let d = wrap_diff(a - b);
     if d < 0.0 { -d } else { d }
 }
 
 /// Index of the leg whose bearing is nearest `target`, or -1 under the unplaced rule.
 /// `legs` must already be in [0, 360). A NaN target matches nothing.
-pub fn nearest_leg(legs: &[f32], target: f32) -> i32 {
+pub fn nearest_leg(legs: &[f64], target: f64) -> i32 {
     let mut best: i32 = -1;
-    let mut best_off = f32::INFINITY;
-    let mut runner_up_off = f32::INFINITY;
+    let mut best_off = f64::INFINITY;
+    let mut runner_up_off = f64::INFINITY;
     for (i, &bearing) in legs.iter().enumerate() {
         let off = ang_diff(bearing, target);
         if off < best_off {
@@ -87,6 +95,9 @@ pub fn nearest_leg(legs: &[f32], target: f32) -> i32 {
 }
 
 /// The approach leg for a travel heading: nearest to `heading + 180`, or -1.
-pub fn leg_for_heading(legs: &[f32], heading_deg: f32) -> i32 {
-    nearest_leg(legs, norm360(heading_deg + 180.0))
+///
+/// The heading is reduced into [0, 360) before the half turn is added, so a huge finite
+/// heading keeps its 180.
+pub fn leg_for_heading(legs: &[f64], heading_deg: f64) -> i32 {
+    nearest_leg(legs, norm360(norm360(heading_deg) + 180.0))
 }

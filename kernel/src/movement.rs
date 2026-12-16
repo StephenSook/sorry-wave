@@ -29,10 +29,10 @@ pub const TURN_INVALID: u32 = 255;
 /// Returned by [`movement_key`] for a leg or turn that cannot form a key.
 pub const KEY_INVALID: u32 = u32::MAX;
 
-const STRAIGHT_MAX_DEG: f32 = 45.0;
-const U_TURN_MIN_DEG: f32 = 135.0;
+const STRAIGHT_MAX_DEG: f64 = 45.0;
+const U_TURN_MIN_DEG: f64 = 135.0;
 
-fn leg(legs: &[f32], index: i32) -> Option<f32> {
+fn leg(legs: &[f64], index: i32) -> Option<f64> {
     if index < 0 {
         return None;
     }
@@ -43,14 +43,14 @@ fn leg(legs: &[f32], index: i32) -> Option<f32> {
 ///
 /// Written so that swapping the two legs negates it exactly (see `wrap_diff`):
 /// `e = wrap_diff(b_to - b_from)`, then `delta = e - 180` when `e > 0`, else `e + 180`.
-pub fn turn_delta(b_from: f32, b_to: f32) -> f32 {
+pub fn turn_delta(b_from: f64, b_to: f64) -> f64 {
     let e = wrap_diff(b_to - b_from);
     if e > 0.0 { e - 180.0 } else { e + 180.0 }
 }
 
 /// Class of the turn from leg `from` to leg `to`: STRAIGHT, LEFT, RIGHT or U_TURN, or
 /// TURN_INVALID when either index is out of range.
-pub fn classify_turn(legs: &[f32], from: i32, to: i32) -> u32 {
+pub fn classify_turn(legs: &[f64], from: i32, to: i32) -> u32 {
     let (Some(b_from), Some(b_to)) = (leg(legs, from), leg(legs, to)) else {
         return TURN_INVALID;
     };
@@ -76,7 +76,7 @@ pub fn classify_turn(legs: &[f32], from: i32, to: i32) -> u32 {
 /// Round trip: whenever this returns `to >= 0`, `classify_turn(from, to) == turn`. The
 /// final check enforces that on the exact class boundaries (a leg exactly 45 degrees
 /// between STRAIGHT and RIGHT belongs to STRAIGHT, so a RIGHT snap refuses it).
-pub fn snap_movement(legs: &[f32], from: i32, turn: u32) -> i32 {
+pub fn snap_movement(legs: &[f64], from: i32, turn: u32) -> i32 {
     let Some(b_from) = leg(legs, from) else {
         return -1;
     };
@@ -120,7 +120,7 @@ mod tests {
 
     #[test]
     fn wrap_diff_is_antisymmetric_off_the_seam() {
-        for d in [-359.5f32, -200.0, -180.0, -45.0, 0.0, 45.0, 179.9, 180.0, 300.25] {
+        for d in [-359.5f64, -200.0, -180.0, -45.0, 0.0, 45.0, 179.9, 180.0, 300.25] {
             let (a, b) = (wrap_diff(d), wrap_diff(-d));
             if d == 180.0 || d == -180.0 {
                 assert_eq!((a, b), (180.0, 180.0));

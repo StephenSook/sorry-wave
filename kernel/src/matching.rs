@@ -117,7 +117,7 @@ fn pile_band(turn: u32) -> f64 {
 /// Returns 0 for an invalid key, a leg that is not loaded, or a spacing that is not in
 /// (0, `PILE_MAX_SPACING_M`].
 pub fn pile_layout(
-    legs: &[f32],
+    legs: &[f64],
     records: &[Record],
     key: u32,
     spacing_m: f32,
@@ -134,7 +134,7 @@ pub fn pile_layout(
         return 0;
     }
     let spacing = spacing_m as f64;
-    let rad = bearing as f64 * (PI / 180.0);
+    let rad = bearing * (PI / 180.0);
     let (sin_b, cos_b) = (libm::sin(rad), libm::cos(rad));
     // Outward along the leg, and to the right of someone travelling inward on it.
     let outward = (sin_b, cos_b);

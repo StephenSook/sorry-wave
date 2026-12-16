@@ -44,7 +44,8 @@ pub const MAX_RECORDS: usize = BUF_CAP / RECORD_BYTES;
 /// the global lives in zero-initialised memory and adds nothing to the wasm file.
 pub struct Kernel {
     origin: Origin,
-    legs: [f32; MAX_LEGS],
+    /// Outward bearings in [0, 360), widened to f64 when loaded.
+    legs: [f64; MAX_LEGS],
     n_legs: usize,
     records: [Record; MAX_RECORDS],
     n_records: usize,
@@ -67,7 +68,7 @@ impl Kernel {
         }
     }
 
-    pub fn legs(&self) -> &[f32] {
+    pub fn legs(&self) -> &[f64] {
         self.legs.get(..self.n_legs).unwrap_or(&[])
     }
 
@@ -87,7 +88,8 @@ impl Kernel {
         self.origin.to_local_y(lat)
     }
 
-    /// Reads `n` f32 outward bearings from `input` and keeps them, wrapped into [0, 360).
+    /// Reads `n` f32 outward bearings from `input` and keeps them as f64, wrapped into
+    /// [0, 360).
     /// Returns `n`, or -1 (keeping the old legs) when `n > MAX_LEGS` or any bearing is
     /// not finite.
     pub fn legs_load(&mut self, input: &[u8], n: u32) -> i32 {
@@ -95,9 +97,9 @@ impl Kernel {
         if n > MAX_LEGS {
             return -1;
         }
-        let mut next = [0.0f32; MAX_LEGS];
+        let mut next = [0.0f64; MAX_LEGS];
         for (i, slot) in next.iter_mut().take(n).enumerate() {
-            let b = legs::norm360(buf::read_f32(input, i * 4));
+            let b = legs::norm360(buf::read_f32(input, i * 4) as f64);
             if b.is_nan() {
                 return -1;
             }
@@ -109,7 +111,7 @@ impl Kernel {
     }
 
     pub fn leg_for_heading(&self, heading_deg: f32) -> i32 {
-        legs::leg_for_heading(self.legs(), heading_deg)
+        legs::leg_for_heading(self.legs(), heading_deg as f64)
     }
 
     pub fn classify_turn(&self, from: i32, to: i32) -> u32 {

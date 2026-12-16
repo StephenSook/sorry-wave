@@ -54,7 +54,7 @@ proptest! {
     }
 
     #[test]
-    fn norm360_is_in_range_for_finite_angles(x in any::<f32>()) {
+    fn norm360_is_in_range_for_finite_angles(x in any::<f64>()) {
         let n = legs::norm360(x);
         if x.is_finite() {
             prop_assert!((0.0..360.0).contains(&n), "norm360({}) = {}", x, n);
@@ -151,7 +151,7 @@ proptest! {
         let leg = k.leg_for_heading(h);
         if leg >= 0 {
             let b = k.legs()[leg as usize];
-            let off = legs::ang_diff(b, legs::norm360(h + 180.0));
+            let off = legs::ang_diff(b, legs::norm360(legs::norm360(h as f64) + 180.0));
             prop_assert!(off <= 45.0, "leg {} bearing {} off {}", leg, b, off);
         } else {
             prop_assert_eq!(leg, -1);
