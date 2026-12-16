@@ -196,6 +196,10 @@ test("drag follows the pointer and snaps to a month, then jump keeps the record 
     expect(Math.abs((await handle.boundingBox())!.y - rect.y - offset)).toBeLessThan(2);
   }
   await page.mouse.up();
+  test.info().annotations.push({
+    type: "lidar",
+    description: (await canvas(page).getAttribute("data-lidar")) ?? "none",
+  });
   await expect(handle).toHaveAttribute("data-snapped", "true", { timeout: 250 });
   expect(new Date(Number(await handle.getAttribute("data-time"))).getUTCDate()).toBe(1);
   await page.getByRole("button", { name: "Records", exact: true }).click();
