@@ -1,9 +1,9 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import chicagoFile from "../../data/corners/chi-halsted-roosevelt.json";
 import chastainFile from "../../data/corners/ga-chastain-frey.json";
 import { gdotCredit, OSM_CREDIT } from "../../data/attribution";
-import { CornerStage, type CornerLive, type CornerPile } from "./CornerStage";
+import { CornerStage, RECORDS_TIMEOUT_MS, type CornerLive, type CornerPile } from "./CornerStage";
 import { HIDDEN_ROWS_LINE, MARK_LEGEND } from "./count";
 
 // TEST DATA: the records below are made up for this test. They are not real crashes.
@@ -167,11 +167,51 @@ describe("CornerStage", () => {
     expect(screen.getByTestId("record-layer")).toHaveAttribute("data-records", "0");
   });
 
-  it("with no backend, still draws the streets and shows no count", async () => {
+  it("with no backend, still draws the streets, shows no count and credits the map", async () => {
     render(<CornerStage corner="ga-chastain-frey" pile={null} live={undefined} />);
     await waitFor(() => expect(document.querySelectorAll("[data-road]").length).toBeGreaterThan(1));
     expect(screen.getByTestId("count-line")).toBeEmptyDOMElement();
-    expect(screen.getByTestId("credits")).toBeEmptyDOMElement();
+    expect(screen.getByTestId("credits")).toHaveTextContent(OSM_CREDIT);
+  });
+
+  it("credits the map while the records are still loading", async () => {
+    render(<CornerStage corner="ga-chastain-frey" pile={undefined} live={undefined} />);
+    await waitFor(() => expect(screen.getByTestId("credits")).toHaveTextContent(OSM_CREDIT));
+  });
+
+  it("says the records did not load when the query errors", async () => {
+    render(
+      <CornerStage corner="ga-chastain-frey" pile={undefined} live={undefined} recordsFailed />,
+    );
+    expect(screen.getByText("Records did not load.")).toBeInTheDocument();
+  });
+
+  it("says the records did not load when the query never answers", () => {
+    vi.useFakeTimers();
+    try {
+      render(<CornerStage corner="ga-chastain-frey" pile={undefined} live={undefined} />);
+      expect(screen.queryByText("Records did not load.")).toBeNull();
+      act(() => vi.advanceTimersByTime(RECORDS_TIMEOUT_MS));
+      expect(screen.getByText("Records did not load.")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("hides the mark legend when the road file does not load", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("gone", { status: 500 })),
+    );
+    render(
+      <CornerStage
+        corner="nyc-atlantic-flatbush"
+        pile={pile("nyc-atlantic-flatbush", [{ x: 1, y: 2 }])}
+        live={live(1)}
+      />,
+    );
+    expect(await screen.findByText(/The street drawing did not load/)).toBeInTheDocument();
+    expect(screen.queryByText(MARK_LEGEND)).toBeNull();
   });
 
   it("says so when the road file has no roads", async () => {

@@ -1,6 +1,7 @@
 import type { FunctionReturnType } from "convex/server";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { api } from "../../convex/_generated/api";
+import { OSM_CREDIT } from "../../data/attribution";
 import { loadCornerGeometry } from "../corner/cornerFiles";
 import { legLabels, roadPaths, type CornerGeometry, type Pt } from "../corner/geometry";
 import { markCoreReady, resetProbe } from "../motion/probe";
@@ -15,6 +16,10 @@ export type CornerPile = FunctionReturnType<typeof api.corners.pile>;
 export type CornerLive = FunctionReturnType<typeof api.corners.live>;
 
 type Intro = "none" | "reduce" | "full";
+
+/** How long the records may take before the page says they did not load. */
+export const RECORDS_TIMEOUT_MS = 10_000;
+const RECORDS_FAILED_LINE = "Records did not load.";
 
 /** How the intro runs: not at all with ?nointro, as a fade in reduced motion, else in full. */
 function introMode(): Intro {
@@ -48,10 +53,13 @@ export function CornerStage({
   corner,
   pile,
   live,
+  recordsFailed = false,
 }: {
   corner: CornerSlug;
   pile: CornerPile | undefined;
   live: CornerLive | undefined;
+  /** The records query threw: say so instead of waiting. */
+  recordsFailed?: boolean;
 }) {
   const geometry = useGeometry(corner);
   const ready = geometry !== undefined && geometry !== "failed" ? geometry : null;
@@ -159,6 +167,23 @@ export function CornerStage({
     };
   }, [roads, answered]);
 
+  // A records query that never answers would leave the count empty for good, so after a while
+  // one plain line says the records did not load.
+  const waiting = pile === undefined;
+  const [overdue, setOverdue] = useState(false);
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(() => setOverdue(true), RECORDS_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [waiting]);
+  const recordsLost = recordsFailed || (waiting && overdue);
+
+  // The map's own credit shows whenever the streets do, whatever the records query says.
+  const credits = useMemo(() => {
+    const lines = pile?.corner.attribution ?? [];
+    return ready && !lines.includes(OSM_CREDIT) ? [...lines, OSM_CREDIT] : lines;
+  }, [pile, ready]);
+
   const hidden = pile?.rowsHidden === true;
   const count =
     pile && live
@@ -201,9 +226,9 @@ export function CornerStage({
 
       <div className="flex min-w-0 flex-col gap-4 lg:max-w-sm lg:pt-1">
         <p data-testid="count-line" className="min-h-[2lh] text-body text-ink text-pretty">
-          {count}
+          {count ?? (recordsLost ? RECORDS_FAILED_LINE : null)}
         </p>
-        {!hidden && points.length > 0 && (
+        {!hidden && points.length > 0 && geometry !== "failed" && (
           <p className="flex items-center gap-2.5 text-micro text-ink-body">
             <svg aria-hidden="true" viewBox="0 0 12 12" className="size-3 shrink-0" fill="none">
               <circle cx="6" cy="6" r="4" stroke="#fff" strokeOpacity="0.8" strokeWidth="1.25" />
@@ -216,7 +241,7 @@ export function CornerStage({
             credit, sits right under the drawing, so it shows on the first screen with the dots;
             any longer notice follows the count. */}
         <ul data-testid="credits" role="list" className="contents">
-          {pile?.corner.attribution.map((line, i) => (
+          {credits.map((line, i) => (
             <li
               key={line}
               className={`text-micro text-ink-dim ${i === 0 ? "max-lg:order-first" : "lg:-mt-2.5"}`}
