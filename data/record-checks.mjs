@@ -126,6 +126,24 @@ export async function keyListSha256(keys) {
 export const LEG_FIELDS = Object.freeze(["legId", "name", "bearingDeg"]);
 
 /**
+ * The arguments seed:upsertCorner accepts, in the order of upsertCornerArgs in convex/seed.ts.
+ * convex/corners.test.ts fails when the two drift.
+ */
+export const CORNER_ARG_FIELDS = Object.freeze([
+  "slug",
+  "city",
+  "radiusM",
+  "legs",
+  "snapshotSha256",
+  "windowStart",
+  "windowEnd",
+  "retrievedAt",
+  "rowCount",
+  "keysSha256",
+  "createOnly",
+]);
+
+/**
  * Every check seed:upsertCorner makes on a corner's metadata, in one table, in the order the
  * server runs them. convex/seed.ts (upsertCorner) refuses a corner with these rules, and
  * scripts/seed-core.mjs runs the same table on every corner before it sends anything, dry run
@@ -135,6 +153,16 @@ export const LEG_FIELDS = Object.freeze(["legId", "name", "bearingDeg"]);
  * @type {ReadonlyArray<{ name: string, problem: (corner: Record<string, unknown>) => string | undefined }>}
  */
 export const CORNER_CHECKS = Object.freeze([
+  {
+    // The argument validator refuses any field it does not name, before the handler runs.
+    name: "fields",
+    problem: (c) => {
+      const extra = unknownField(c, CORNER_ARG_FIELDS);
+      return extra === undefined
+        ? undefined
+        : `has a field seed:upsertCorner does not accept: ${JSON.stringify(extra)}`;
+    },
+  },
   {
     name: "slug",
     problem: (c) =>
@@ -209,6 +237,13 @@ export const CORNER_CHECKS = Object.freeze([
         ? "legs must have distinct, non-empty legIds"
         : undefined;
     },
+  },
+  {
+    name: "createOnly",
+    problem: (c) =>
+      c.createOnly === undefined || typeof c.createOnly === "boolean"
+        ? undefined
+        : "createOnly must be true or false when given",
   },
   {
     // The snapshot's key list, bound here and checked by seed:finishRecords. Only a createOnly

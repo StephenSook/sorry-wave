@@ -11,6 +11,7 @@ import schema from "./schema";
 import { modules } from "./test.setup";
 import { CHICAGO_DISCLAIMER, CHICAGO_CREDIT, NYC_CREDIT, OSM_CREDIT } from "../data/attribution";
 import {
+  CORNER_ARG_FIELDS,
   CORNER_CHECKS,
   cornerProblem,
   keyListSha256,
@@ -21,7 +22,7 @@ import {
   VEHICLE_FIELDS,
 } from "../data/record-checks.mjs";
 import { maneuver, vehicle } from "./schema";
-import { movementKeyOf, snapshotRecord } from "./seed";
+import { movementKeyOf, snapshotRecord, upsertCornerArgs } from "./seed";
 
 type Row = {
   sourceKey: string;
@@ -757,6 +758,8 @@ describe("seed: the corner pre-check refuses every corner the mutation refuses",
 
   // Each case plants one bad value (SYNTHETIC) and names the check it must trip.
   const cases: [string, string, Record<string, unknown>][] = [
+    ["fields", "a field upsertCorner does not accept", { note: "synthetic" }],
+    ["fields", "a misspelt field", { radius: 40 }],
     ["slug", "a slug that is not a corner", { slug: "nowhere-at-all" }],
     ["snapshotSha256", "a snapshotSha256 in upper case", { snapshotSha256: "A".repeat(64) }],
     ["snapshotSha256", "a snapshotSha256 one character short", { snapshotSha256: "a".repeat(63) }],
@@ -789,7 +792,14 @@ describe("seed: the corner pre-check refuses every corner the mutation refuses",
     ["key list", "a rowCount that is not whole", { rowCount: 1.5 }],
     ["key list", "a rowCount above the key list limit", { rowCount: 8193 }],
     ["key list", "a keysSha256 in upper case", { keysSha256: "A".repeat(64) }],
+    ["createOnly", "a createOnly that is text", { createOnly: "yes" }],
+    ["createOnly", "a createOnly that is a number", { createOnly: 1 }],
   ];
+
+  it("checks the same top-level fields upsertCorner's validator names", () => {
+    // When this fails, upsertCorner's arguments changed: change CORNER_ARG_FIELDS to match.
+    expect(Object.keys(upsertCornerArgs)).toEqual([...CORNER_ARG_FIELDS]);
+  });
 
   it("accepts the unbroken corner in both", async () => {
     expect(cornerProblem(good)).toBeUndefined();

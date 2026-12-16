@@ -224,6 +224,31 @@ const change = v.union(
 );
 
 /**
+ * upsertCorner's arguments. CORNER_ARG_FIELDS in data/record-checks.mjs names the same fields,
+ * so the seed scripts refuse an unknown one before any call; convex/corners.test.ts holds the
+ * two in step.
+ */
+export const upsertCornerArgs = {
+  slug: v.string(),
+  city: v.string(),
+  radiusM: v.number(),
+  legs: v.array(leg),
+  snapshotSha256: v.string(),
+  windowStart: v.string(),
+  windowEnd: v.string(),
+  /** The manifest's retrieved_at; the Georgia credit names the snapshot by its UTC day. */
+  retrievedAt: v.string(),
+  /**
+   * The snapshot's record count and the sha256 of its sorted sourceKeys (keyListText in
+   * data/record-checks.mjs). finishRecords refuses any other key list. Required unless
+   * createOnly, which sends no records.
+   */
+  rowCount: v.optional(v.number()),
+  keysSha256: v.optional(v.string()),
+  createOnly: v.optional(v.boolean()),
+};
+
+/**
  * Inserts a corner row, or stages a changed one. A corner that is new is inserted with
  * `staging: true`: the page treats it as unknown, and its records stay hidden, until its first
  * finishRecords. On an existing corner a different snapshot (or catalog entry) is only staged in
@@ -234,25 +259,7 @@ const change = v.union(
  * `staging: true` like any new corner, since no records arrive for it.
  */
 export const upsertCorner = internalMutation({
-  args: {
-    slug: v.string(),
-    city: v.string(),
-    radiusM: v.number(),
-    legs: v.array(leg),
-    snapshotSha256: v.string(),
-    windowStart: v.string(),
-    windowEnd: v.string(),
-    /** The manifest's retrieved_at; the Georgia credit names the snapshot by its UTC day. */
-    retrievedAt: v.string(),
-    /**
-     * The snapshot's record count and the sha256 of its sorted sourceKeys (keyListText in
-     * data/record-checks.mjs). finishRecords refuses any other key list. Required unless
-     * createOnly, which sends no records.
-     */
-    rowCount: v.optional(v.number()),
-    keysSha256: v.optional(v.string()),
-    createOnly: v.optional(v.boolean()),
-  },
+  args: upsertCornerArgs,
   returns: v.object({ cornerId: v.id("corners"), change }),
   handler: async (ctx, args) => {
     cornerMeta(args.slug); // refuses an unknown slug before anything else
