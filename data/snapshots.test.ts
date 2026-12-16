@@ -906,3 +906,118 @@ describe("recount rebuilds every record from the raw pull (synthetic rows)", () 
     expect(rc.stderr).toMatch(/cannot recount.*twice/);
   });
 });
+
+describe("bake_osm counts each road crossing of the 45 m circle once (made-up lines)", () => {
+  /** Runs bake_osm.cuts on a polyline in local metres; returns [position, azimuth] pairs. */
+  const cutsOf = (points: number[][]) => {
+    const code = [
+      "import json, sys",
+      `sys.path.insert(0, ${JSON.stringify(join(ROOT, "scripts", "data"))})`,
+      "import bake_osm",
+      "pts = [tuple(p) for p in json.loads(sys.argv[1])]",
+      "out = [[round(p, 6), round(a, 6)] for p, a in bake_osm.cuts(pts, 45.0)]",
+      "print(json.dumps(out))",
+    ].join("\n");
+    const res = spawnSync(PY, ["-c", code, JSON.stringify(points)], {
+      cwd: ROOT,
+      encoding: "utf8",
+      env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" },
+    });
+    expect(res.stderr).toBe("");
+    return JSON.parse(res.stdout) as number[][];
+  };
+
+  it.each([
+    // The review's input: one crossing at the bend (0, 45). The road's direction there is the
+    // segment outside the circle, (0, 45) to (10, 55): azimuth 45.
+    [
+      "a bend exactly on the circle",
+      [
+        [0, 0],
+        [0, 45],
+        [10, 55],
+      ],
+      [[0, 45]],
+    ],
+    [
+      "a straight road through a vertex on the circle",
+      [
+        [0, 0],
+        [0, 45],
+        [0, 90],
+      ],
+      [[0, 0]],
+    ],
+    [
+      "a segment tangent to the circle",
+      [
+        [-10, 45],
+        [10, 45],
+      ],
+      [],
+    ],
+    [
+      "a vertex touching the circle from outside",
+      [
+        [-10, 50],
+        [0, 45],
+        [10, 50],
+      ],
+      [],
+    ],
+    [
+      "a vertex touching the circle from inside",
+      [
+        [-10, 40],
+        [0, 45],
+        [10, 40],
+      ],
+      [],
+    ],
+    [
+      "a road ending on the circle from inside",
+      [
+        [0, 0],
+        [0, 45],
+      ],
+      [],
+    ],
+    [
+      "a road starting on the circle going out",
+      [
+        [0, 45],
+        [0, 90],
+      ],
+      [[0, 0]],
+    ],
+    [
+      "a road starting on the circle going in, out the far side",
+      [
+        [0, 45],
+        [0, -90],
+      ],
+      [[180, 180]],
+    ],
+    [
+      "a chord in and out of the circle",
+      [
+        [-60, 0],
+        [60, 0],
+      ],
+      [
+        [270, 270],
+        [90, 90],
+      ],
+    ],
+    [
+      "one crossing between vertices",
+      [
+        [0, 0],
+        [0, 90],
+      ],
+      [[0, 0]],
+    ],
+  ])("%s", (_name, points, want) => {
+    expect(cutsOf(points)).toEqual(want);
+  });
+});

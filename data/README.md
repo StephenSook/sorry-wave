@@ -131,7 +131,12 @@ the research.
 A leg is one road leaving the corner. The legs come from OpenStreetMap through Overpass:
 
 1. Take every named road way within 150 m of the corner (link roads and busways left out).
-2. Cut each way of a corner's streets with a 45 m circle around the centre.
+2. Cut each way of a corner's streets with a 45 m circle around the centre. Each crossing
+   counts once. A point that sits exactly on the circle is a cut only when the road is
+   inside on one side of it and outside on the other, and its direction is the part outside
+   the circle. A road that only touches the circle is not cut. No point of a cut street at
+   the four corners sits exactly on the circle (the nearest is about 0.09 m off, at Chicago),
+   so this rule changes no leg.
 3. At each cut, record two bearings, both in degrees clockwise from north:
    - `carriagewayBearings`: where the cut is, seen from the centre.
    - `carriagewayAzimuths`: which way the road runs at the cut, pointing away from the centre.
