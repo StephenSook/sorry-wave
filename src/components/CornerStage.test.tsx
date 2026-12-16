@@ -103,6 +103,13 @@ describe("CornerStage", () => {
     ).toHaveAccessibleName("Halsted St and Roosevelt Rd. 384 crashes on file within 40 m.");
   });
 
+  it("draws the centre cross dim, keeping the accent colour for a person's story", async () => {
+    render(<CornerStage corner="chi-halsted-roosevelt" pile={undefined} live={undefined} />);
+    await waitFor(() => expect(document.querySelector("[data-centre]")).not.toBeNull());
+    const cross = document.querySelector("[data-centre]")!;
+    expect(cross.getAttribute("stroke")).toBe("var(--color-ink-dim)");
+  });
+
   it("shows the count line and every stored credit line", async () => {
     render(
       <CornerStage

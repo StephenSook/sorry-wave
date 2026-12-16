@@ -76,9 +76,11 @@ export function RoadLayer({ roads, radiusM }: { roads: RoadPath[]; radiusM: numb
           strokeDasharray="3 5"
           vectorEffect="non-scaling-stroke"
         />
+        {/* Dim on purpose: the accent colour is kept for a person's story at this corner. */}
         <path
+          data-centre=""
           d="M-2.5 0H2.5M0 -2.5V2.5"
-          stroke="var(--color-accent)"
+          stroke="var(--color-ink-dim)"
           strokeWidth="1.5"
           vectorEffect="non-scaling-stroke"
         />
