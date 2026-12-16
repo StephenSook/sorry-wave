@@ -175,6 +175,11 @@ function findManeuvers(lower: string): ManeuverHit[] {
   return kept.sort((a, b) => a.start - b.start);
 }
 
+/** The movements the grammar reads in a piece of text, in the order they appear. */
+export function maneuversIn(text: string): Maneuver[] {
+  return findManeuvers(lowerSameLength(text)).map((h) => h.maneuver);
+}
+
 interface Subject {
   mover: "self" | "other";
   party?: Evidence;
