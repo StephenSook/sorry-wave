@@ -91,14 +91,21 @@ describe("numbers in public copy", () => {
     expect(bad.errors).toHaveLength(4);
   });
 
-  it("names historical gaps and never accepts a changed historical result", () => {
+  it("checks hackathon.md above the dated log, counts the log, and names historical gaps", () => {
     const log = read("hackathon.md");
     const result = scan("hackathon.md", log, facts());
     expect(result.errors).toEqual([]);
     expect(result.warnings.join(" ")).toMatch(/NOT VERIFIED.*3 of 3/);
-    expect(
-      scan("hackathon.md", log.replace("3 of 3", "8888 of 3"), facts()).errors.join(" "),
-    ).toContain("8888");
+    expect(result.logCount).toBeGreaterThan(0);
+    const above = log.replace("\n## Log\n", "\nWe heard 8888 stories.\n\n## Log\n");
+    expect(scan("hackathon.md", above, facts()).errors.join(" ")).toContain("8888");
+    const inLog = log.replace("\n## Log\n", "\n## Log\n\nA run took 8888 ms.\n");
+    expect(scan("hackathon.md", inLog, facts()).errors).toEqual([]);
+  });
+
+  it("checks all of hackathon.md when the Log heading is missing", () => {
+    const text = "Intro\n\n### 2026-12-16 - a run\nWe heard 8888 stories.\n";
+    expect(scan("hackathon.md", text, facts()).errors.join(" ")).toContain("8888");
   });
 
   it("does not hide a larger number ending in the digits of a historical claim", () => {

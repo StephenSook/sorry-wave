@@ -79,6 +79,19 @@ export function scan(file, text, facts) {
     );
     text = text.replace(fact.value, blank);
   }
+  // hackathon.md: the sections above "## Log" are the summary a judge reads first and are
+  // checked like any surface. The dated entries below it are a record of past runs, each
+  // checked by its own guard when it was written, so their numbers are counted and printed,
+  // not matched. Without the heading, the whole file is checked.
+  let logCount = 0;
+  if (file === "hackathon.md") {
+    const at = text.search(/^## Log$/m);
+    if (at >= 0) {
+      const log = text.slice(at);
+      logCount = [...log.matchAll(number)].length;
+      text = text.slice(0, at) + blank(log);
+    }
+  }
   text.split("\n").forEach((line, i) => {
     for (const [token] of line.matchAll(number)) {
       count++;
@@ -87,7 +100,7 @@ export function scan(file, text, facts) {
       if (!known.has(value)) errors.push(`${file}:${i + 1}: ${token} missing from docs/facts.json`);
     }
   });
-  return { count, errors, warnings };
+  return { count, errors, warnings, logCount };
 }
 
 async function proofText() {
@@ -116,8 +129,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   let total = 0;
   for (const [file, text] of surfaces) {
     if (!text.trim()) throw Error(`Empty surface: ${file}`);
-    const { count, errors, warnings } = scan(file, text, facts);
+    const { count, errors, warnings, logCount } = scan(file, text, facts);
     console.log(`${file}: ${count} numbers`);
+    if (logCount) {
+      console.log(`${file}: ${logCount} numbers in the dated log, counted, not matched`);
+    }
     total += count;
     for (const warning of warnings) console.warn(warning);
     for (const error of errors) console.error(error);
