@@ -14,6 +14,7 @@
 // Usage: node scripts/check-claims.mjs [--selftest] [--about-file <path>]
 import { execFileSync } from "node:child_process";
 import { readFileSync, existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 /**
  * Evidence each partner or vendor id needs: an import, a call to the vendor's API
@@ -179,6 +180,14 @@ const VENDOR_EXCEPTIONS = [
     name: "Hedra",
     phrase: "- Hedra: nothing in the product is generated media.",
     reason: NOT_USED_REASON,
+  },
+  {
+    file: "docs/FACTS.md",
+    name: "WorkOS",
+    phrase: "**WorkOS files**: 0 (MEASURED)",
+    reason:
+      "the generated fact sheet reports a measured count of 0 shipped files that call WorkOS;" +
+      " it says the code does not use it, and the phrase changes when that count does",
   },
   ...["ElevenLabs", "Cartesia", "Deepgram"].map((name) => ({
     file: "hackathon.md",
@@ -350,11 +359,12 @@ export function isShipped(f) {
     !/(^|\/)test\.setup\.ts$/.test(f) &&
     !f.startsWith("src/test/") &&
     !f.startsWith("scripts/check-") &&
+    f !== "scripts/facts.mjs" &&
     !f.startsWith("convex/_generated/")
   );
 }
 
-function trackedFiles() {
+export function trackedFiles() {
   return execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], {
     encoding: "utf8",
   })
@@ -672,4 +682,6 @@ function vendorSelftest() {
   return failed;
 }
 
-process.exit(process.argv.includes("--selftest") ? selftest() : check());
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  process.exitCode = process.argv.includes("--selftest") ? selftest() : check();
+}
