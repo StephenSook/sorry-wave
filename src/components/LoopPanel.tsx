@@ -1,4 +1,12 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { cornerLexicon } from "../../convex/parse/corners";
 import {
@@ -172,6 +180,9 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
   const waiting = useRef<Told | null>(null);
   const client = useRoomClient(corner, kind);
   const [step, setStep] = useState<Step>({ kind: "idle" });
+  // The sheet mounts one interruptible render after the step that opens it, so the frame that
+  // starts the arrow's motion does not also build the sheet. It still closes at once.
+  const sheetStep = useDeferredValue(step);
   const [line, setLine] = useState<string | null>(null);
   const talk = useRef<TalkHandle>(null);
   /** The person opened a second screen on this room, from this page. */
@@ -182,6 +193,22 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
   const legs = pile?.corner.legs ?? null;
   const ready = kernel !== null && legs !== null && legs.length > 0 && lexicon !== undefined;
   const replay = hasReplay(corner);
+  // Whether words read as the arrow the person confirmed. Stable while one telling waits on
+  // the sheet, so the sheet parses its words once rather than on every render.
+  const matchesArrow = useCallback(
+    (reading: Movement) => {
+      if (step.kind !== "confirm" && step.kind !== "saving") return false;
+      if (!kernel || !legs || reading.movement !== step.told.movement.movement) return false;
+      // Where both directions fit, keep the person's explicit approach choice.
+      const placed = placeWords(kernel, legs, reading, step.move.fromLeg);
+      return (
+        placed.status === "placed" &&
+        placed.move.fromLeg === step.move.fromLeg &&
+        placed.move.toLeg === step.move.toLeg
+      );
+    },
+    [kernel, legs, step],
+  );
 
   // Leaving the page (or the room kind) takes this page's telling off the room.
   const stopRoom = client.stop;
@@ -486,30 +513,23 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
           ))}
         </div>
       )}
-      {(step.kind === "confirm" || step.kind === "saving") && lexicon && (
-        <ConsentSheet
-          key={step.told.heard}
-          attempt={step.attempt}
-          heard={step.told.heard}
-          corner={lexicon}
-          matchesArrow={(reading) => {
-            if (!kernel || !legs || reading.movement !== step.told.movement.movement) return false;
-            // Where both directions fit, keep the person's explicit approach choice.
-            const placed = placeWords(kernel, legs, reading, step.move.fromLeg);
-            return (
-              placed.status === "placed" &&
-              placed.move.fromLeg === step.move.fromLeg &&
-              placed.move.toLeg === step.move.toLeg
-            );
-          }}
-          onConfirm={(kept, consent) => void onConfirm(kept, consent)}
-          onCancel={() => {
-            client.stop("CANCELLED");
-            setStep({ kind: "idle" });
-            setLine(null);
-          }}
-        />
-      )}
+      {(step.kind === "confirm" || step.kind === "saving") &&
+        (sheetStep.kind === "confirm" || sheetStep.kind === "saving") &&
+        lexicon && (
+          <ConsentSheet
+            key={step.told.heard}
+            attempt={step.attempt}
+            heard={step.told.heard}
+            corner={lexicon}
+            matchesArrow={matchesArrow}
+            onConfirm={(kept, consent) => void onConfirm(kept, consent)}
+            onCancel={() => {
+              client.stop("CANCELLED");
+              setStep({ kind: "idle" });
+              setLine(null);
+            }}
+          />
+        )}
       {screen && <p className="text-body text-ink-body">{LOOP_LINES.screen}</p>}
       {lexicon && (
         <TalkControl
