@@ -59,6 +59,18 @@ test("hashed assets are cached for a year and the page is not cached", async ({ 
   expect(maxAge(page.headers()["cache-control"])).toBe(0);
 });
 
+// The deploy workflow checks that the sha is the commit it just deployed; this checks
+// the shape every day, so a deploy that lost the file or its sha cannot go unseen.
+test("status.json names a full commit SHA and is not cached", async ({ request }) => {
+  const response = await request.get("/status.json");
+  expect(response.status()).toBe(200);
+  expect(maxAge(response.headers()["cache-control"])).toBe(0);
+  const status = await response.json();
+  expect(Object.keys(status).sort()).toEqual(["builtAt", "sha"]);
+  expect(status.sha).toMatch(/^[0-9a-f]{40}$/);
+  expect(Number.isNaN(Date.parse(status.builtAt))).toBe(false);
+});
+
 test("source maps are not served", async ({ request }) => {
   const path = await entryScriptPath(request);
   const body = await (await request.get(path)).text();

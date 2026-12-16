@@ -61,6 +61,13 @@ export default defineConfig({
           environment: "node",
         },
       },
+      {
+        test: {
+          name: "config",
+          include: ["vite.config.test.ts"],
+          environment: "node",
+        },
+      },
     ],
   },
 });
