@@ -6,6 +6,7 @@ import {
   MIN_CHUNK_SAMPLES,
   PcmChunker,
   STARTUP_TIMEOUT_MS,
+  TEARDOWN_STEP_TIMEOUT_MS,
   TERMINATION_TIMEOUT_MS,
   openBrowserMic,
   startSpeech,
@@ -467,6 +468,68 @@ describe("startSpeech startup deadline", () => {
   });
 });
 
+describe("startSpeech when a close never settles", () => {
+  const never = () => new Promise<void>(() => {});
+
+  function start(f: Fakes, closeMic?: () => Promise<void>) {
+    return startSpeech({
+      dispatch: (e) => f.events.push(e),
+      mint: f.mint,
+      keyterms: [],
+      loadSdk: async () => f.sdk,
+      openMic: openMicWith(f, { close: closeMic }),
+    });
+  }
+
+  /** Records when a promise settles, so a test can see one that is still waiting. */
+  function watch<T>(promise: Promise<T>) {
+    const seen: { settled: boolean; value?: T } = { settled: false };
+    void promise.then((value) => {
+      seen.settled = true;
+      seen.value = value;
+    });
+    return seen;
+  }
+
+  it("still reports the startup deadline and resolves null", async () => {
+    vi.useFakeTimers();
+    const f = fakes();
+    f.mint.mockReturnValue(new Promise(() => {}));
+    const started = watch(start(f, never));
+    await vi.advanceTimersByTimeAsync(STARTUP_TIMEOUT_MS);
+    expect(f.mic.closed).toBe(1);
+    await vi.advanceTimersByTimeAsync(TEARDOWN_STEP_TIMEOUT_MS);
+    expect(f.events.at(-1)).toEqual({ type: "error", message: "Voice took too long to start." });
+    expect(started).toEqual({ settled: true, value: null });
+  });
+
+  it("lets stop() resolve within the bound when closing the mic never settles", async () => {
+    vi.useFakeTimers();
+    const f = fakes();
+    const session = await start(f, never);
+    const stopped = watch(session?.stop() ?? Promise.resolve());
+    expect(f.transcriber.closes).toEqual([[true, TERMINATION_TIMEOUT_MS]]);
+    await vi.advanceTimersByTimeAsync(TEARDOWN_STEP_TIMEOUT_MS);
+    expect(stopped.settled).toBe(true);
+  });
+
+  it("lets stop() wait out Termination, then resolve within the bound, when the socket close never settles", async () => {
+    vi.useFakeTimers();
+    const f = fakes();
+    f.transcriber.close = (...args: unknown[]) => {
+      f.transcriber.closes.push(args);
+      return never();
+    };
+    const session = await start(f);
+    const stopped = watch(session?.stop() ?? Promise.resolve());
+    expect(f.mic.closed).toBe(1);
+    await vi.advanceTimersByTimeAsync(TERMINATION_TIMEOUT_MS);
+    expect(stopped.settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(TEARDOWN_STEP_TIMEOUT_MS);
+    expect(stopped.settled).toBe(true);
+  });
+});
+
 describe("startSpeech cancel", () => {
   function start(f: Fakes, signal: AbortSignal, openMic = openMicWith(f)) {
     return startSpeech({
@@ -758,9 +821,11 @@ describe("openBrowserMic", () => {
       disconnectNode?: () => void;
       /** Holds the permission prompt open until it settles. */
       permission?: () => Promise<void>;
+      trackCount?: number;
     } = {},
   ) {
-    const track = { stop: vi.fn() };
+    const tracks = Array.from({ length: options.trackCount ?? 1 }, () => ({ stop: vi.fn() }));
+    const track = tracks[0];
     const source = { connect: vi.fn(), disconnect: vi.fn() };
     const contexts: FakeContext[] = [];
     const nodes: FakeNode[] = [];
@@ -794,12 +859,35 @@ describe("openBrowserMic", () => {
       value: {
         getUserMedia: async () => {
           await options.permission?.();
-          return { getTracks: () => [track] };
+          return { getTracks: () => tracks };
         },
       },
     });
-    return { track, contexts, nodes };
+    return { track, tracks, contexts, nodes };
   }
+
+  it("stops every track before any other close step, even when closing the context hangs", async () => {
+    const audio = browserAudio({ trackCount: 2, closeContext: () => new Promise(() => {}) });
+    const capture = await openBrowserMic(() => {});
+    void capture.close();
+    for (const track of audio.tracks) expect(track.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("still rejects with the worklet failure when closing the context never settles", async () => {
+    vi.useFakeTimers();
+    const audio = browserAudio({
+      addModule: () => Promise.reject(new Error("worklet failed")),
+      closeContext: () => new Promise(() => {}),
+    });
+    let result = "pending";
+    void openBrowserMic(() => {}).then(
+      () => (result = "opened"),
+      (error: Error) => (result = error.message),
+    );
+    await vi.advanceTimersByTimeAsync(TEARDOWN_STEP_TIMEOUT_MS);
+    expect(result).toBe("worklet failed");
+    expect(audio.track.stop).toHaveBeenCalledTimes(1);
+  });
 
   it("stops the tracks at once when aborted while the worklet is still loading", async () => {
     const audio = browserAudio({ addModule: () => new Promise(() => {}) });

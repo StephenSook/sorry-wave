@@ -25,6 +25,14 @@ export const BUFFER_LIMIT_MS = 3_000;
 /** How long stop waits for the Termination message. */
 export const TERMINATION_TIMEOUT_MS = 3_000;
 /**
+ * How long one teardown step may take beyond any wait it asked for itself (the socket's
+ * wait for Termination). Closing a microphone or a socket takes milliseconds, but a
+ * browser or an SDK can leave a close pending forever. Past this bound the teardown stops
+ * waiting, so a failure is still reported and stop() still returns. The microphone's
+ * tracks stop before any wait, so its recording light is already off by then.
+ */
+export const TEARDOWN_STEP_TIMEOUT_MS = 2_000;
+/**
  * How long the token mint plus the socket handshake may take before startup gives up.
  * The SDK already bounds one handshake at about 4 s (three 1 s attempts, 0.5 s apart),
  * and a mint is one Convex action making one token request. 10 s covers both on a slow
@@ -152,12 +160,13 @@ export const openBrowserMic: OpenMic = async (onBlock, signal) => {
   const held: { context?: AudioContext; source?: AudioNode; node?: AudioWorkletNode } = {};
   let closing: Promise<void> | undefined;
   /**
-   * Releases the microphone, once. The tracks stop first, so the browser's recording
-   * light goes off even if a later step throws, and every step runs on its own.
+   * Releases the microphone, once. Every track stops synchronously, before any wait, so
+   * the browser's recording light goes off even if a later step throws or never settles.
+   * Each step after that runs on its own.
    */
   const close = (): Promise<void> =>
     (closing ??= (async () => {
-      for (const track of stream.getTracks()) await settle(() => track.stop());
+      for (const track of stream.getTracks()) settleNow(() => track.stop());
       const { context, source, node } = held;
       if (node) {
         await settle(() => {
@@ -186,7 +195,8 @@ export const openBrowserMic: OpenMic = async (onBlock, signal) => {
     source.connect(node);
     return { sampleRate: context.sampleRate, close };
   } catch (error) {
-    await close();
+    // The tracks are already stopped; a context that never closes must not hide the error.
+    await within(close(), TEARDOWN_STEP_TIMEOUT_MS);
     throw error;
   }
 };
@@ -199,6 +209,28 @@ async function settle(step: () => unknown): Promise<void> {
     // The session is ending either way and the caller cannot act on a failed close.
     // What matters is that the next step (above all, Terminate) still runs.
   }
+}
+
+/** Like settle, for a step that does not wait, so the steps after it run in the same tick. */
+function settleNow(step: () => void): void {
+  try {
+    step();
+  } catch {
+    // Same reason as settle: the next step must still run.
+  }
+}
+
+/**
+ * Waits for a teardown step, but no longer than `ms`. A step that never settles is left
+ * running; the session stops waiting for it. Never rejects, because `step` comes from
+ * settle and close, which never reject.
+ */
+function within(step: Promise<void>, ms: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, ms);
+  });
+  return Promise.race([step, deadline]).finally(() => clearTimeout(timer));
 }
 
 type Outcome<T> = { ok: true; value: T } | { ok: false; error: unknown };
@@ -291,17 +323,31 @@ export async function startSpeech(options: StartSpeech): Promise<SpeechSession |
   };
 
   let micReleased: Promise<void> | undefined;
-  /** Closes the microphone, once, if it has opened. */
+  /** Closes the microphone, once, if it has opened. Waits at most TEARDOWN_STEP_TIMEOUT_MS. */
   const releaseMic = (): Promise<void> => {
     const held = link.mic;
-    if (held) micReleased ??= settle(() => held.close());
+    if (held) {
+      micReleased ??= within(
+        settle(() => held.close()),
+        TEARDOWN_STEP_TIMEOUT_MS,
+      );
+    }
     return micReleased ?? Promise.resolve();
   };
   let socketReleased: Promise<void> | undefined;
-  /** Closes the socket, once: Terminate if it is open, then a bounded wait for Termination. */
+  /**
+   * Closes the socket, once: Terminate if it is open, then a bounded wait for Termination.
+   * Our own wait is longer than the SDK's by TEARDOWN_STEP_TIMEOUT_MS, so it never cuts the
+   * Termination wait short, yet still ends if the SDK's close never settles.
+   */
   const releaseSocket = (): Promise<void> => {
     const held = link.transcriber;
-    if (held) socketReleased ??= settle(() => held.close(true, TERMINATION_TIMEOUT_MS));
+    if (held) {
+      socketReleased ??= within(
+        settle(() => held.close(true, TERMINATION_TIMEOUT_MS)),
+        TERMINATION_TIMEOUT_MS + TEARDOWN_STEP_TIMEOUT_MS,
+      );
+    }
     return socketReleased ?? Promise.resolve();
   };
   /**
