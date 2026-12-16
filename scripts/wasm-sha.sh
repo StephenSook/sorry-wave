@@ -3,6 +3,10 @@
 # convex/kernel/sorry_kernel.wasm. Prints "match" and exits 0 when the rebuilt bytes equal the
 # committed file and the committed .sha256 records that file's hash. Otherwise prints
 # "mismatch" and exits 1. Build output goes to stderr, so stdout is only the verdict lines.
+#
+# kernel/build.sh compiles into a new, empty cargo target directory and copies the .wasm from
+# that exact directory, so an old artifact left in kernel/target (or wherever CARGO_TARGET_DIR
+# points) can never be compared in place of a fresh build.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

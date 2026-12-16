@@ -33,21 +33,31 @@ case "$rustc_version" in
     ;;
 esac
 
-# Remap absolute paths so the bytes do not depend on where the repo is checked out.
+# Build into a new, empty target directory every time and copy the artifact from that exact
+# directory. A reused target directory (kernel/target, or wherever CARGO_TARGET_DIR or a cargo
+# config points) can hold an old sorry_kernel.wasm, and copying that would make a stale file
+# look freshly built. --target-dir wins over CARGO_TARGET_DIR and any cargo config file.
+target_dir="$(cd "$(mktemp -d)" && pwd -P)"
+trap 'rm -rf "$target_dir"' EXIT
+export CARGO_TARGET_DIR="$target_dir"
+
+# Remap absolute paths so the bytes do not depend on where the repo is checked out or which
+# temporary directory the build ran in.
 # CARGO_ENCODED_RUSTFLAGS splits on 0x1f, so paths with spaces survive.
 cargo_home="${CARGO_HOME:-$HOME/.cargo}"
 sep=$'\x1f'
 unset RUSTFLAGS
-export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$root=/sorry-wave${sep}--remap-path-prefix=$cargo_home=/cargo"
+export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$root=/sorry-wave${sep}--remap-path-prefix=$cargo_home=/cargo${sep}--remap-path-prefix=$target_dir=/target"
 export SOURCE_DATE_EPOCH=0
 
 "$cargo_bin" build \
   --manifest-path "$here/Cargo.toml" \
   --release \
   --target wasm32-unknown-unknown \
+  --target-dir "$target_dir" \
   --locked
 
-artifact="$here/target/wasm32-unknown-unknown/release/sorry_kernel.wasm"
+artifact="$target_dir/wasm32-unknown-unknown/release/sorry_kernel.wasm"
 if [ ! -s "$artifact" ]; then
   echo "kernel/build.sh: cargo exited 0 but $artifact is missing or empty" >&2
   exit 1
