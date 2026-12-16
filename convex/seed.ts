@@ -197,7 +197,7 @@ export const upsertCorner = internalMutation({
     if (same(fieldsOf(existing), next)) {
       return { cornerId: existing._id, change: "unchanged" as const };
     }
-    await ctx.db.replace(existing._id, next);
+    await ctx.db.replace("corners", existing._id, next);
     return { cornerId: existing._id, change: "updated" as const };
   },
 });
@@ -300,7 +300,7 @@ export const upsertRecords = internalMutation({
       } else if (same(fieldsOf(existing), next)) {
         unchanged++;
       } else {
-        await ctx.db.replace(existing._id, next);
+        await ctx.db.replace("records", existing._id, next);
         updated++;
       }
     }
@@ -335,7 +335,7 @@ export const finishRecords = internalMutation({
       if (keys.has(record.sourceKey)) {
         if (!record.removed) active++;
       } else if (!record.removed) {
-        await ctx.db.patch(record._id, { removed: true });
+        await ctx.db.patch("records", record._id, { removed: true });
         removed++;
       }
     }
