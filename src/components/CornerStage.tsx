@@ -1,0 +1,202 @@
+import type { FunctionReturnType } from "convex/server";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { api } from "../../convex/_generated/api";
+import { loadCornerGeometry } from "../corner/cornerFiles";
+import { legLabels, roadPaths, type CornerGeometry, type Pt } from "../corner/geometry";
+import { markCoreReady, resetProbe } from "../motion/probe";
+import {
+  playCornerDraw,
+  playRecordsDrop,
+  type RecordPainter,
+  type Running,
+} from "../motion/timeline";
+import { motionMode } from "../prefs/motion";
+import type { CornerSlug } from "../routes/corners";
+import { countLine, GEORGIA_BANNER } from "./count";
+import { RecordLayer } from "./RecordLayer";
+import { RoadLabels, RoadLayer } from "./RoadLayer";
+
+export type CornerPile = FunctionReturnType<typeof api.corners.pile>;
+export type CornerLive = FunctionReturnType<typeof api.corners.live>;
+
+type Intro = "none" | "reduce" | "full";
+
+/** How the intro runs: not at all with ?nointro, as a fade in reduced motion, else in full. */
+function introMode(): Intro {
+  if (new URLSearchParams(window.location.search).has("nointro")) return "none";
+  return motionMode() === "reduce" ? "reduce" : "full";
+}
+
+/** The corner's road file, or "failed", or undefined while it loads. */
+function useGeometry(corner: CornerSlug): CornerGeometry | "failed" | undefined {
+  const [state, setState] = useState<{ corner: CornerSlug; geometry: CornerGeometry | "failed" }>();
+  useEffect(() => {
+    let alive = true;
+    loadCornerGeometry(corner).then(
+      (geometry) => alive && setState({ corner, geometry }),
+      () => alive && setState({ corner, geometry: "failed" }),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [corner]);
+  return state?.corner === corner ? state.geometry : undefined;
+}
+
+/**
+ * The corner drawing: the real streets of the corner (from its static road file) with every
+ * crash on file drawn where it happened (from corners.pile), and beside it the count and the
+ * credit for the data. `pile` and `live` are undefined while their queries load; a null pile
+ * means the backend has no records for this corner.
+ */
+export function CornerStage({
+  corner,
+  pile,
+  live,
+}: {
+  corner: CornerSlug;
+  pile: CornerPile | undefined;
+  live: CornerLive | undefined;
+}) {
+  const geometry = useGeometry(corner);
+  const ready = geometry !== undefined && geometry !== "failed" ? geometry : null;
+  const roads = useMemo(() => (ready ? roadPaths(ready) : []), [ready]);
+  const labels = useMemo(() => (ready ? legLabels(ready) : []), [ready]);
+  const radiusM = pile?.corner.radiusM ?? ready?.radius_m ?? 40;
+
+  const records = pile?.records;
+  const points = useMemo<Pt[]>(() => (records ?? []).map((r) => [r.x, r.y] as const), [records]);
+
+  const [intro] = useState(introMode);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const painter = useRef<RecordPainter>(null);
+  /** When records.drop may start (performance.now() ms); null until corner.draw has begun. */
+  const dropFrom = useRef<number | null>(null);
+  const dropped = useRef(false);
+
+  useEffect(() => {
+    resetProbe();
+  }, []);
+
+  // M1 corner.draw, as soon as the roads are in the page and before they first paint.
+  useLayoutEffect(() => {
+    const stage = stageRef.current;
+    if (!stage || roads.length === 0) return;
+    if (intro === "none") {
+      dropFrom.current = 0;
+      return;
+    }
+    const draw = playCornerDraw(stage, intro);
+    dropFrom.current = draw.dropFrom;
+    return () => {
+      dropFrom.current = null;
+      draw.kill();
+    };
+  }, [roads, intro]);
+
+  // M2 records.drop, once M1 is far enough along and the records are here. It runs after the
+  // M1 effect above, so it sees M1's start. Records that change after the drop has run are
+  // drawn at once, with no new motion.
+  useLayoutEffect(() => {
+    const from = dropFrom.current;
+    if (from === null || painter.current === null || points.length === 0) return;
+    if (intro === "none" || dropped.current) {
+      painter.current.settle();
+      return;
+    }
+    let drop: Running | null = playRecordsDrop(points.length, intro, from - performance.now(), {
+      drop: (t) => painter.current?.drop(t),
+      fade: (a) => painter.current?.fade(a),
+      settle: () => {
+        dropped.current = true;
+        drop = null;
+        painter.current?.settle();
+      },
+    });
+    return () => drop?.kill();
+  }, [roads, points, intro]);
+
+  // bb:core-ready: the first frame that shows the roads, once the records query has answered.
+  const answered = pile !== undefined;
+  useEffect(() => {
+    if (roads.length === 0 || !answered) return;
+    let second = 0;
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => markCoreReady());
+    });
+    return () => {
+      cancelAnimationFrame(first);
+      cancelAnimationFrame(second);
+    };
+  }, [roads, answered]);
+
+  const hidden = pile?.rowsHidden === true;
+  const georgia = corner.startsWith("ga-");
+  const count =
+    pile && live
+      ? countLine({
+          recordsTotal: live.recordsTotal,
+          radiusM: pile.corner.radiusM,
+          windowStart: pile.corner.windowStart,
+          windowEnd: pile.corner.windowEnd,
+          neighboursPublic: live.neighboursPublic,
+        })
+      : null;
+
+  return (
+    <section
+      aria-label="Corner drawing"
+      className="flex flex-col gap-6 lg:flex-row lg:items-start lg:gap-10"
+    >
+      <div
+        ref={stageRef}
+        data-testid="stage"
+        className="@container reticle relative aspect-square w-full shrink-0 overflow-hidden border border-line bg-bg lg:w-[min(100%,max(24rem,calc(100svh-19rem)))]"
+      >
+        {ready && (
+          <>
+            <div data-fade="" className="absolute inset-0">
+              <RoadLayer roads={roads} radiusM={radiusM} />
+            </div>
+            <div data-fade="" className="absolute inset-0">
+              <RoadLabels labels={labels} radiusM={radiusM} />
+            </div>
+          </>
+        )}
+        <RecordLayer ref={painter} points={points} />
+        {geometry === "failed" && (
+          <p className="absolute inset-0 grid place-items-center p-6 text-center text-body text-ink-dim">
+            The street drawing did not load. Reload the page to try again.
+          </p>
+        )}
+      </div>
+
+      <div className="flex min-w-0 flex-col gap-4 lg:max-w-sm lg:pt-1">
+        <p data-testid="count-line" className="min-h-[2lh] text-body text-ink text-pretty">
+          {count}
+        </p>
+        {!hidden && points.length > 0 && (
+          <p className="flex items-center gap-2.5 text-micro text-ink-body">
+            <svg aria-hidden="true" viewBox="0 0 12 12" className="size-3 shrink-0" fill="none">
+              <circle cx="6" cy="6" r="4" stroke="#fff" strokeOpacity="0.8" strokeWidth="1.25" />
+            </svg>
+            {georgia ? GEORGIA_BANNER : "One ring is one crash on file."}
+          </p>
+        )}
+        {/* The list lays out as its lines. On a phone the first line, the crash data's own
+            credit, sits right under the drawing, so it shows on the first screen with the dots;
+            any longer notice follows the count. */}
+        <ul data-testid="credits" role="list" className="contents">
+          {pile?.corner.attribution.map((line, i) => (
+            <li
+              key={line}
+              className={`text-micro text-ink-dim ${i === 0 ? "max-lg:order-first" : "lg:-mt-2.5"}`}
+            >
+              {line}
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}

@@ -1,0 +1,164 @@
+import { expect, test, type Page } from "@playwright/test";
+import { setGeorgiaRowsPublic } from "./local-convex";
+
+// The corner drawing: its two intro motions, the bb:core-ready mark, ?nointro, reduced motion,
+// and the credit for the crash data on every corner.
+// Georgia records come from synthetic test rows (e2e/seed.setup.ts), never real crashes.
+
+interface Motion {
+  name: string;
+  startedAt: number;
+  endedAt: number | null;
+}
+
+/** The plan's numbers, written out here so the test does not read them from the app. */
+const DRAW_MS = 600;
+const DRAW_STAGGER_MS = 60;
+const DROP_MS = 200;
+const expectedDrawMs = (roads: number) => DRAW_MS + (roads - 1) * DRAW_STAGGER_MS;
+const expectedDropMs = (n: number) => DROP_MS + (n - 1) * Math.min(15, 900 / n);
+
+async function motions(page: Page): Promise<Motion[]> {
+  return page.evaluate(() => {
+    const probe = (window as unknown as { __corner?: { motion: Motion[] } }).__corner;
+    return probe?.motion.map((m) => ({ ...m })) ?? [];
+  });
+}
+
+/** Waits until both named motions have ended, and returns them. */
+async function bothMotions(page: Page): Promise<[Motion, Motion]> {
+  await expect
+    .poll(async () => (await motions(page)).filter((m) => m.endedAt !== null).length, {
+      timeout: 15_000,
+    })
+    .toBe(2);
+  const list = await motions(page);
+  const draw = list.find((m) => m.name === "corner.draw");
+  const drop = list.find((m) => m.name === "records.drop");
+  expect(draw, "corner.draw ran").toBeDefined();
+  expect(drop, "records.drop ran").toBeDefined();
+  return [draw!, drop!];
+}
+
+const lasted = (m: Motion) => (m.endedAt ?? Number.NaN) - m.startedAt;
+
+async function roadCount(page: Page): Promise<number> {
+  return page.locator("[data-road]").count();
+}
+
+async function recordsDrawn(page: Page): Promise<number> {
+  return Number(await page.getByTestId("record-layer").getAttribute("data-records"));
+}
+
+test.describe("the intro", () => {
+  test("draws the corner, then drops the records, each within 15% of its planned length", async ({
+    page,
+  }) => {
+    await page.goto("/c/chi-halsted-roosevelt");
+    const [draw, drop] = await bothMotions(page);
+    const roads = await roadCount(page);
+    const records = await recordsDrawn(page);
+    expect(roads).toBeGreaterThan(1);
+    expect(records).toBeGreaterThan(0);
+
+    const drawMs = expectedDrawMs(roads);
+    expect(Math.abs(lasted(draw) - drawMs) / drawMs).toBeLessThanOrEqual(0.15);
+    const dropMs = expectedDropMs(records);
+    expect(Math.abs(lasted(drop) - dropMs) / dropMs).toBeLessThanOrEqual(0.15);
+
+    // M2 starts once M1 is 70% done, never before.
+    expect(drop.startedAt - draw.startedAt).toBeGreaterThanOrEqual(0.7 * drawMs * 0.85);
+    expect(draw.startedAt).toBeLessThan(drop.startedAt);
+  });
+
+  test("marks bb:core-ready once", async ({ page }) => {
+    await page.goto("/c/nyc-atlantic-flatbush");
+    await bothMotions(page);
+    const marks = await page.evaluate(
+      () => performance.getEntriesByName("bb:core-ready", "mark").length,
+    );
+    expect(marks).toBe(1);
+  });
+
+  test("?nointro shows the finished drawing with no motion", async ({ page }) => {
+    await page.goto("/c/chi-halsted-roosevelt?nointro");
+    await expect(page.getByTestId("record-layer")).not.toHaveAttribute("data-records", "0");
+    await expect
+      .poll(() => page.evaluate(() => performance.getEntriesByName("bb:core-ready", "mark").length))
+      .toBe(1);
+    expect(await motions(page)).toEqual([]);
+    // Every road is drawn in full: no dash left from a draw motion.
+    const dashed = await page
+      .locator("[data-road]")
+      .evaluateAll((els) => els.filter((el) => el.getAttribute("style")?.includes("dash")).length);
+    expect(dashed).toBe(0);
+  });
+
+  test("reduced motion fades both end states in over 150 ms", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/c/chi-halsted-roosevelt");
+    const [draw, drop] = await bothMotions(page);
+    for (const m of [draw, drop]) {
+      expect(lasted(m)).toBeGreaterThanOrEqual(150 * 0.85);
+      expect(lasted(m)).toBeLessThanOrEqual(150 + 50);
+    }
+    const dashed = await page
+      .locator("[data-road]")
+      .evaluateAll((els) => els.filter((el) => el.getAttribute("style")?.includes("dash")).length);
+    expect(dashed).toBe(0);
+  });
+});
+
+test.describe("crash data credits", () => {
+  for (const [slug, credit] of [
+    ["nyc-atlantic-flatbush", /NYC Open Data/],
+    ["chi-halsted-roosevelt", /City of Chicago/],
+  ] as const) {
+    test(`${slug} shows its stored credit beside the drawing`, async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto(`/c/${slug}?nointro`);
+      await expect(page.getByTestId("credits").getByText(credit).first()).toBeInViewport();
+      await expect(page.getByTestId("credits")).toContainText("OpenStreetMap");
+    });
+  }
+});
+
+test.describe("Georgia", () => {
+  test.describe.configure({ mode: "serial" });
+  test.afterAll(() => setGeorgiaRowsPublic(false));
+
+  const GA_CREDIT = /^Source: Georgia DOT GeoPI crash data, snapshot \d{4}-\d{2}-\d{2}$/;
+
+  test("rows hidden: no dots, and one plain count line", async ({ page }) => {
+    setGeorgiaRowsPublic(false);
+    await page.goto("/c/ga-chastain-frey");
+    const count = page.getByTestId("count-line");
+    await expect(count).toHaveText(/^\d+ crashes on file within 40 m, .+\.$/);
+    await expect(count).not.toHaveText(/^0 crashes/);
+    await expect(page.getByTestId("record-layer")).toHaveAttribute("data-records", "0");
+    await expect
+      .poll(() => page.evaluate(() => performance.getEntriesByName("bb:core-ready", "mark").length))
+      .toBe(1);
+    expect((await motions(page)).map((m) => m.name)).not.toContain("records.drop");
+  });
+
+  for (const size of [
+    { width: 1440, height: 900 },
+    { width: 390, height: 844 },
+  ]) {
+    test(`rows shown at ${size.width}x${size.height}: dots only, credit on screen`, async ({
+      page,
+    }) => {
+      setGeorgiaRowsPublic(true);
+      await page.setViewportSize(size);
+      await page.goto("/c/ga-chastain-frey");
+      await bothMotions(page);
+      const layer = page.getByTestId("record-layer");
+      await expect(layer).not.toHaveAttribute("data-records", "0");
+      await expect(layer).toHaveAttribute("data-marks", "dots");
+      const credit = page.getByTestId("credits").getByText(GA_CREDIT);
+      await expect(credit).toBeInViewport({ ratio: 1 });
+      await expect(page.getByTestId("stage")).toBeInViewport();
+    });
+  }
+});
