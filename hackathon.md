@@ -13,14 +13,18 @@
 - **Auth:** none
 - **AI models:** none
 - **Started:** 2026-12-15T19:27:23Z
-- **Last updated:** 2026-12-16T04:14:06Z
+- **Last updated:** 2026-12-16T04:28:25Z
 
 ## Partner evidence
 
-- **Convex:** schema, a public query, an internal mutation and action, a `GET /health` HTTP action served under `/api`, an empty crons file, and the static-hosting component registered but not deployed (`convex/schema.ts`, `convex/health.ts`, `convex/http.ts`, `convex/crons.ts`, `convex/convex.config.ts`, `src/App.tsx`)
-- **Sentry:** browser SDK with an error boundary and React 19 error hooks, off by default until `VITE_SENTRY_DSN` is set (`src/sentry.ts`, `src/main.tsx`); source map upload script is build tooling and has not been run (`scripts/sentry-sourcemaps.sh`)
+- **Convex:** schema, a public query, an internal mutation and action, a `GET /health` HTTP action served under `/api`, an empty crons file; the site itself is served by the static-hosting component on the production deployment (`convex/schema.ts`, `convex/health.ts`, `convex/http.ts`, `convex/crons.ts`, `convex/convex.config.ts`, `src/App.tsx`, `scripts/deploy.sh`)
+- **Sentry:** browser SDK with an error boundary and React 19 error hooks, on in production builds (`src/sentry.ts`, `src/main.tsx`, `.env.production`); release set to the commit SHA, hidden source maps uploaded and then removed before upload to hosting (`scripts/deploy.sh`, `scripts/sentry-sourcemaps.sh`); an uptime monitor checks `/api/health`
+- **Entire:** coding sessions are recorded as checkpoints in a separate private repository; public commits carry an `Entire-Checkpoint` id (`.entire/settings.json`)
 
 ## Log
+
+### 2026-12-16 - CI guards and live smoke (M0)
+Added a pre-publish guard that fails on private planning files, real env files, Georgia DOT rows and credential-shaped strings, and that fails when it walks too few files (`scripts/check-public.sh`). Added guards for dashes, claimed partners and env names, banned call paths and the bundle budget, each with a selftest that plants a violation first (`scripts/check-*.mjs`, `scripts/check-*.sh`, `.github/workflows/ci.yml`). Asset names now end in `-0` so static hosting caches every hashed file as immutable (`vite.config.ts`). The live smoke suite checks the title, health route, immutable cache header, that source maps are not served, and zero console errors at 390 and 1360 px (`e2e-live/smoke.spec.ts`, `.github/workflows/live.yml`). Added `AGENTS.md` and `SECURITY.md`.
 
 ### 2026-12-16 - setup (M0)
 Renamed the starter to Sorry Wave (`package.json`, `index.html`, `src/App.tsx`). Entire session capture enabled with checkpoints sent to a separate private repo (`.entire/settings.json`). Public GitHub repo created with CI (lint, format, typecheck, unit with convex-test, build, e2e, gitleaks, no AI co-author lines). Fixed a CI race: e2e now waits for `/api/health`, which exists only after functions are pushed (`playwright.config.ts`). Deployed backend and site to Convex production; `npm run e2e:live` passes 3 of 3 on the live URL and fails 2 of 3 against a deployment with no site (control). Sentry: project sorry-wave, release = commit SHA, hidden source maps uploaded then removed from `dist/` (`scripts/deploy.sh`), uptime monitor on `/api/health`.
