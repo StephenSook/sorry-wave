@@ -40,14 +40,15 @@ export function driver(
   const view = buildScene(slug, rows, axis);
   const { u, group, slab, stem, arrow, tip } = view;
   const { handle, rail, range } = controls;
-  const labels = view.stacks.map((stack) => {
+  function stackLabel(stack: Glyph[]) {
     const label = document.createElement("span");
     label.className =
       "absolute -translate-x-1/2 rounded bg-panel px-2 font-display text-label whitespace-nowrap text-ink-body uppercase tabular-nums";
     label.hidden = true;
     controls.labels.append(label);
     return { label, stack, point: new Vector3() };
-  });
+  }
+  let labels = view.stacks().map(stackLabel);
   const canvas = gl.domElement;
   const reduced = () => motionMode() === "reduce";
   const pose = { tilt: reduced() ? 1 : 0, pan: 0 };
@@ -138,6 +139,8 @@ export function driver(
   function select(key?: string) {
     pendingKey = key;
     if (!warm || !view.select(key)) return;
+    controls.labels.replaceChildren();
+    labels = view.stacks(key).map(stackLabel);
     gsap.killTweensOf(u.uBlend);
     if (reduced()) u.uBlend.value = 1;
     else

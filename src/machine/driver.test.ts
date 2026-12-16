@@ -3,6 +3,7 @@ import { Group, InstancedMesh, Mesh, OrthographicCamera, Scene, ShaderMaterial }
 import type { RootState } from "@react-three/fiber";
 import { driver } from "./driver";
 import { STACK_MERGE_M } from "./scene";
+import { groupSpots } from "../corner/geometry";
 import { setMotion } from "../prefs/motion";
 import { HEIGHT, type Glyph } from "./glyphs";
 import chicago from "../../data/corners/chi-halsted-roosevelt.json";
@@ -115,6 +116,46 @@ it("sizes marks in CSS pixels on a high density screen and updates on resize", (
     expect(uniforms.uZoom.value).toBe(camera.zoom);
     api.frame(220, 460);
     expect(uniforms.uZoom.value).toBe(camera.zoom);
+  } finally {
+    api.dispose();
+  }
+});
+
+it("regroups lit records before counting stacks and restores all spots on clear", () => {
+  setMotion("reduce");
+  // The busiest point joins both sides until the movement hides it from the count.
+  const key = "halsted-s:STRAIGHT";
+  const rows = Array.from({ length: 128 }, (_, i): Glyph => ({
+    id: String(i),
+    x: (i < 45 ? 0 : i < 86 ? -0.75 : 0.75) * STACK_MERGE_M,
+    y: 0,
+    kind: i < 45 ? "dot" : "arrow",
+    key: i < 45 ? undefined : key,
+    occurredAt: Date.UTC(2021, 0),
+    z: HEIGHT / 2,
+  }));
+  const { api, frame, controls } = setup(rows);
+  function check(points: Glyph[]) {
+    frame();
+    const spots = groupSpots(
+      points.map((g) => [g.x, g.y]),
+      STACK_MERGE_M,
+    );
+    const labels = controls.labels.querySelectorAll("span:not([hidden])");
+    expect(Array.from(labels, (label) => label.textContent)).toEqual(
+      spots.map((spot) => spot.count + " AT ONE SPOT"),
+    );
+  }
+  try {
+    frame();
+    frame();
+    check(rows);
+    api.select(key);
+    check(rows.filter((g) => g.key === key));
+    api.select("halsted-s:LEFT");
+    check([]);
+    api.select();
+    check(rows);
   } finally {
     api.dispose();
   }

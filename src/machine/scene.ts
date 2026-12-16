@@ -162,8 +162,17 @@ export function buildScene(slug: string, rows: Glyph[], axis: Axis) {
   // Group before splitting into draw calls so a dot and an arrow can share a spot. Spots use
   // the 2D drawing's rule and merge distance, so a stack's count matches the 2D spot count.
   const spotOf = spotMembers(rows, STACK_MERGE_M);
-  const stacks = [...new Set(spotOf.values())].filter((spot) => spot.length > STACK_LIMIT);
-  for (const stack of stacks) stack.sort((a, b) => a.z - b.z);
+  function stacks(key?: string) {
+    // Like RecordLayer, filter before grouping. Dim records cannot anchor a lit spot.
+    const members = key
+      ? spotMembers(
+          rows.filter((g) => g.key === key),
+          STACK_MERGE_M,
+        )
+      : spotOf;
+    const large = [...new Set(members.values())].filter((spot) => spot.length > STACK_LIMIT);
+    return large.map((stack) => stack.sort((a, b) => a.z - b.z));
+  }
   const u = {
     uZoom: { value: 1 },
     uPixelRatio: { value: 1 },
