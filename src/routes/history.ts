@@ -1,0 +1,198 @@
+// A small router on the History API: no dependency, no data loading.
+// It keeps one fact (the address), takes clicks on in-app links, and looks
+// after scroll and focus when the page changes.
+
+type ScrollIntent =
+  { kind: "top" } | { kind: "restore"; y: number } | { kind: "anchor"; id: string };
+
+const BASE = import.meta.env.BASE_URL.replace(/\/+$/, "");
+const SCROLL_PREFIX = "sw:scroll:";
+
+const listeners = new Set<() => void>();
+const positions = new Map<string, number>();
+let intent: ScrollIntent | null = null;
+let moveFocus = false;
+let entryKey = "";
+let entryCount = 0;
+
+/** The address a link should carry for an in-app path. */
+export function href(path: string): string {
+  return BASE + path;
+}
+
+/** The in-app path for a browser pathname, or null when it is outside this app. */
+function appPath(pathname: string): string | null {
+  if (!BASE) return pathname;
+  if (pathname === BASE) return "/";
+  return pathname.startsWith(`${BASE}/`) ? pathname.slice(BASE.length) : null;
+}
+
+/** Path, query and hash of the current page, as one string that is stable between changes. */
+export function getLocation(): string {
+  const { pathname, search, hash } = window.location;
+  return (appPath(pathname) ?? pathname) + search + hash;
+}
+
+export function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+function emit() {
+  for (const listener of [...listeners]) listener();
+}
+
+function newKey(): string {
+  entryCount += 1;
+  return `${Date.now().toString(36)}-${entryCount}`;
+}
+
+function savePosition() {
+  if (!entryKey) return;
+  const y = Math.round(window.scrollY);
+  positions.set(entryKey, y);
+  try {
+    window.sessionStorage.setItem(SCROLL_PREFIX + entryKey, String(y));
+  } catch {
+    // Storage can be full or switched off. The in-memory copy still serves this visit.
+  }
+}
+
+function savedPosition(key: string): number | null {
+  const held = positions.get(key);
+  if (held !== undefined) return held;
+  try {
+    const stored = window.sessionStorage.getItem(SCROLL_PREFIX + key);
+    if (stored === null) return null;
+    const y = Number(stored);
+    return Number.isFinite(y) ? y : null;
+  } catch {
+    return null;
+  }
+}
+
+function anchorIntent(hash: string): ScrollIntent {
+  let id = hash.slice(1);
+  try {
+    id = decodeURIComponent(id);
+  } catch {
+    // A hash that is not valid percent-encoding is used as written.
+  }
+  return { kind: "anchor", id };
+}
+
+/** Goes to an in-app path. Call settle() after the new page has rendered. */
+export function navigate(to: string, options: { replace?: boolean } = {}) {
+  const hashAt = to.indexOf("#");
+  const hash = hashAt === -1 ? "" : to.slice(hashAt);
+  intent = hash.length > 1 ? anchorIntent(hash) : { kind: "top" };
+  moveFocus = true;
+
+  if (to === getLocation()) {
+    // Already here: no new history entry, but still go to the top or the anchor.
+    settle();
+    return;
+  }
+  if (options.replace) {
+    window.history.replaceState({ key: entryKey }, "", href(to));
+  } else {
+    savePosition();
+    entryKey = newKey();
+    window.history.pushState({ key: entryKey }, "", href(to));
+  }
+  emit();
+}
+
+function focusWithoutScroll(target: Element | null) {
+  if (!(target instanceof HTMLElement)) return;
+  if (!target.hasAttribute("tabindex")) target.tabIndex = -1;
+  target.focus({ preventScroll: true });
+}
+
+/**
+ * Applies the scroll and focus the last move asked for. Does nothing when there
+ * was no move, so it is safe to call after every render.
+ */
+export function settle() {
+  const pending = intent;
+  const focus = moveFocus;
+  intent = null;
+  moveFocus = false;
+  if (!pending) return;
+
+  if (pending.kind === "anchor") {
+    const target = pending.id ? document.getElementById(pending.id) : null;
+    if (target) {
+      target.scrollIntoView?.();
+      if (focus) focusWithoutScroll(target);
+      return;
+    }
+  }
+  window.scrollTo(0, pending.kind === "restore" ? pending.y : 0);
+  if (focus) focusWithoutScroll(document.querySelector("[data-page-title]"));
+}
+
+function onPopState(event: PopStateEvent) {
+  savePosition();
+  const state = event.state as { key?: unknown } | null;
+  entryKey = typeof state?.key === "string" ? state.key : "";
+  const saved = entryKey ? savedPosition(entryKey) : null;
+  const { hash } = window.location;
+  intent =
+    saved === null && hash.length > 1 ? anchorIntent(hash) : { kind: "restore", y: saved ?? 0 };
+  moveFocus = true;
+  emit();
+}
+
+function onClick(event: MouseEvent) {
+  if (event.defaultPrevented || event.button !== 0) return;
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  if (!(event.target instanceof Element)) return;
+  const anchor = event.target.closest("a[href]");
+  if (!(anchor instanceof HTMLAnchorElement)) return;
+  if (anchor.target && anchor.target !== "_self") return;
+  if (anchor.hasAttribute("download") || anchor.relList.contains("external")) return;
+
+  const url = new URL(anchor.href, window.location.href);
+  if (url.origin !== window.location.origin) return;
+  const path = appPath(url.pathname);
+  if (path === null) return;
+  // The server answers /api and anything that looks like a file.
+  if (path === "/api" || path.startsWith("/api/")) return;
+  if (path.slice(path.lastIndexOf("/") + 1).includes(".")) return;
+
+  event.preventDefault();
+  navigate(path + url.search + url.hash);
+}
+
+/** Starts listening. Returns a function that stops. */
+export function startRouter(): () => void {
+  if ("scrollRestoration" in window.history) window.history.scrollRestoration = "manual";
+
+  const state = window.history.state as { key?: unknown } | null;
+  if (typeof state?.key === "string") {
+    entryKey = state.key;
+  } else {
+    entryKey = newKey();
+    window.history.replaceState({ ...state, key: entryKey }, "");
+  }
+  // On load the browser no longer scrolls for us: put a reloaded page back, or
+  // go to the anchor a deep link names.
+  const saved = savedPosition(entryKey);
+  const { hash } = window.location;
+  if (saved !== null) intent = { kind: "restore", y: saved };
+  else if (hash.length > 1) intent = anchorIntent(hash);
+  else intent = null;
+  moveFocus = false;
+
+  document.addEventListener("click", onClick);
+  window.addEventListener("popstate", onPopState);
+  window.addEventListener("pagehide", savePosition);
+  return () => {
+    document.removeEventListener("click", onClick);
+    window.removeEventListener("popstate", onPopState);
+    window.removeEventListener("pagehide", savePosition);
+  };
+}
