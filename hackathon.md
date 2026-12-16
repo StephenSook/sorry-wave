@@ -23,6 +23,9 @@
 
 ## Log
 
+### 2026-12-16 - browsers from the Playwright image
+The end-to-end, live smoke and deploy jobs now run in the official Playwright image, pinned to the locked Playwright version (1.66.0) and to one image digest, so no apt step runs in CI. A Microsoft apt mirror answering 403 had failed a green tree on main inside `playwright install --with-deps`. `scripts/check-workflows.mjs` now fails when a browser job leaves the image, when the tag drifts from `package-lock.json`, when the digest is missing, malformed or differs between jobs, when the container runs as any user but 1001, or when any step runs `playwright install`, however it is spaced (10 planted violations in the selftest, each caught by its own guard under mutation, and 2 planted in the real files).
+
 ### 2026-12-16 - deploy on merge
 A merge to main now deploys itself: after the CI workflow passes on a push to main, `.github/workflows/deploy.yml` pushes the backend, uploads the site, runs the live smoke suite, then checks that the live script carries the merged commit as its Sentry release. The two deploy secrets live in a GitHub environment that only main can use, and `scripts/check-workflows.mjs` fails CI if any pull request path, any other workflow or any other branch could reach them (10 planted violations, each caught).
 

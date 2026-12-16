@@ -5,6 +5,12 @@
 // 2. No workflow uses pull_request_target, and no workflow but deploy.yml uses
 //    workflow_run.
 // 3. No other workflow reads any secret except GITHUB_TOKEN.
+// 4. Every job that drives a browser (npm run e2e, npm run e2e:live, playwright test or
+//    scripts/deploy.sh) runs in the official Playwright image whose tag equals the locked
+//    @playwright/test version, pinned by digest (one digest across every job), as the
+//    runner's user 1001. No step runs `playwright install`:
+//    the image already holds the browsers and their system packages, so no apt mirror is
+//    on the path (an apt mirror 403 once failed a green tree on main).
 // The production environment itself releases its secrets only to main; that
 // rule lives in the repository settings, outside these files.
 // Usage: node scripts/check-workflows.mjs [--selftest]
@@ -23,6 +29,68 @@ const REQUIRED_IF = [
   "github.event.workflow_run.head_repository.full_name == github.repository",
 ];
 const MIN_WORKFLOWS = 3;
+const BROWSER_STEP =
+  /\bnpm run(?:-script)? e2e(?::live)?\b|\bplaywright test\b|scripts\/deploy\.sh/;
+const INSTALL_STEP = /\bplaywright install\b/;
+const RUNNER_UID = "1001";
+
+/** The values of every --user / -u flag in a container's docker options. */
+function userFlags(options) {
+  const tokens = String(options ?? "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  const users = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
+    const eq = /^(?:--user|-u)=(.*)$/.exec(tok);
+    if (eq) users.push(eq[1]);
+    else if (tok === "--user" || tok === "-u") users.push(tokens[i + 1] ?? "");
+  }
+  return users;
+}
+
+/** The locked @playwright/test version, which the container tag must match. */
+function lockedPlaywrightVersion() {
+  const lock = JSON.parse(readFileSync("package-lock.json", "utf8"));
+  const version = lock.packages?.["node_modules/@playwright/test"]?.version;
+  if (typeof version !== "string") throw new Error("package-lock.json has no @playwright/test");
+  return version;
+}
+
+/** Every step's command text, with runs of spaces and tabs collapsed to one space. */
+function stepText(job) {
+  return (job.steps ?? [])
+    .map((s) => `${s.run ?? ""} ${s.uses ?? ""}`.replace(/[ \t]+/g, " "))
+    .join("\n");
+}
+
+/** Problems with one job's browser setup; adds the job's image to `images`. */
+function browserProblems(file, id, job, playwrightVersion, images) {
+  const problems = [];
+  const steps = stepText(job);
+  if (INSTALL_STEP.test(steps)) {
+    problems.push(`${file}: job ${id} runs playwright install; use the Playwright image instead`);
+  }
+  if (!BROWSER_STEP.test(steps)) return problems;
+  const tag = `mcr.microsoft.com/playwright:v${playwrightVersion}-noble`;
+  const container = typeof job.container === "string" ? { image: job.container } : job.container;
+  const image = String(container?.image ?? "");
+  const pinned = image.startsWith(`${tag}@sha256:`) && /@sha256:[0-9a-f]{64}$/.test(image);
+  if (!pinned) {
+    problems.push(
+      `${file}: job ${id} drives a browser, so its container must be ${tag}@sha256:<digest>` +
+        " (read the digest from the registry when Playwright is bumped)",
+    );
+    return problems;
+  }
+  images.add(image);
+  const users = userFlags(container.options);
+  if (users.length !== 1 || users[0] !== RUNNER_UID) {
+    problems.push(`${file}: job ${id} container must run as exactly one --user ${RUNNER_UID}`);
+  }
+  return problems;
+}
 
 function same(a, b) {
   return JSON.stringify(a) === JSON.stringify(b);
@@ -35,7 +103,7 @@ function envName(job) {
 }
 
 /** Returns a list of problems; empty means the workflows pass. */
-export function checkWorkflows(dir) {
+export function checkWorkflows(dir, { playwrightVersion } = {}) {
   const problems = [];
   const files = readdirSync(dir).filter((f) => /\.ya?ml$/.test(f));
   if (files.length < MIN_WORKFLOWS) {
@@ -47,6 +115,7 @@ export function checkWorkflows(dir) {
   if (!files.includes(DEPLOY_FILE)) problems.push(`${DEPLOY_FILE} is missing`);
 
   let ciFound = false;
+  const images = new Set();
   for (const file of files) {
     const text = readFileSync(join(dir, file), "utf8");
     const wf = parse(text);
@@ -67,6 +136,9 @@ export function checkWorkflows(dir) {
     const secretsRead = [...text.matchAll(/secrets\.([A-Za-z0-9_]+)/g)].map((m) => m[1]);
     const jobs = Object.entries(wf.jobs ?? {});
     if (jobs.length === 0) problems.push(`${file}: has no jobs`);
+    for (const [id, job] of jobs) {
+      problems.push(...browserProblems(file, id, job, playwrightVersion, images));
+    }
 
     if (file !== DEPLOY_FILE) {
       for (const name of secretsRead) {
@@ -111,6 +183,9 @@ export function checkWorkflows(dir) {
       if (/\|\|/.test(cond)) problems.push(`${file}: job ${id} if must not contain ||`);
     }
   }
+  if (images.size > 1) {
+    problems.push(`browser jobs use ${images.size} different Playwright images; pin one digest`);
+  }
   if (!ciFound) problems.push(`no workflow is named ${CI_NAME}, so ${DEPLOY_FILE} would never run`);
   return problems;
 }
@@ -132,6 +207,9 @@ on:
 jobs:
   live:
     runs-on: ubuntu-24.04
+    container:
+      image: mcr.microsoft.com/playwright:v9.9.9-noble@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      options: --user 1001
     steps:
       - run: npm run e2e:live
 `;
@@ -151,6 +229,9 @@ jobs:
       github.event.workflow_run.head_branch == 'main' &&
       github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-24.04
+    container:
+      image: mcr.microsoft.com/playwright:v9.9.9-noble@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      options: --user 1001
     environment:
       name: production
     steps:
@@ -219,6 +300,74 @@ function selftest() {
       false,
     ],
     ["a missing deploy file fails", { "deploy.yml": null }, false],
+    [
+      "a browser job outside the Playwright container fails",
+      { "live.yml": GOOD_LIVE.replace(/ {4}container:\n.*\n.*\n/, "") },
+      false,
+    ],
+    [
+      "a container tag other than the locked version fails",
+      { "live.yml": GOOD_LIVE.replace("v9.9.9-noble", "v9.9.8-noble") },
+      false,
+    ],
+    [
+      "a container without a digest fails",
+      { "live.yml": GOOD_LIVE.replace(/@sha256:[0-9a-f]{64}/, "") },
+      false,
+    ],
+    [
+      "a malformed digest fails, even when every job shares it",
+      {
+        "live.yml": GOOD_LIVE.replace(/@sha256:a{64}/, "@sha256:abc"),
+        "deploy.yml": GOOD_DEPLOY.replace(/@sha256:a{64}/, "@sha256:abc"),
+      },
+      false,
+    ],
+    [
+      "two browser jobs on different digests fail",
+      { "live.yml": GOOD_LIVE.replace(/@sha256:a{64}/, `@sha256:${"b".repeat(64)}`) },
+      false,
+    ],
+    [
+      "a container as another user fails",
+      { "live.yml": GOOD_LIVE.replace("--user 1001", "--user 10010") },
+      false,
+    ],
+    [
+      "the --user=1001 form passes",
+      { "live.yml": GOOD_LIVE.replace("--user 1001", "--user=1001") },
+      true,
+    ],
+    [
+      "a spaced-out playwright install fails",
+      {
+        "ci.yml": GOOD_CI.replace(
+          "- run: npm test",
+          "- run: npx playwright   install chromium\n      - run: npm test",
+        ),
+      },
+      false,
+    ],
+    [
+      "npm run-script e2e outside the container fails",
+      { "ci.yml": GOOD_CI.replace("- run: npm test", "- run: npm run-script e2e") },
+      false,
+    ],
+    [
+      "a container without the runner user fails",
+      { "deploy.yml": GOOD_DEPLOY.replace("      options: --user 1001\n", "") },
+      false,
+    ],
+    [
+      "a playwright install step fails",
+      {
+        "ci.yml": GOOD_CI.replace(
+          "- run: npm test",
+          "- run: npx playwright install --with-deps chromium\n      - run: npm test",
+        ),
+      },
+      false,
+    ],
   ];
   let failed = 0;
   for (const [label, overrides, shouldPass] of cases) {
@@ -234,7 +383,7 @@ function selftest() {
         if (body !== null) writeFileSync(join(dir, name), body);
       }
       if (overrides["deploy.yml"] === null) writeFileSync(join(dir, "other.yml"), GOOD_LIVE);
-      const problems = checkWorkflows(dir);
+      const problems = checkWorkflows(dir, { playwrightVersion: "9.9.9" });
       const passed = problems.length === 0;
       if (passed === shouldPass) {
         console.log(`selftest ok: ${label}`);
@@ -252,10 +401,13 @@ function selftest() {
 if (process.argv.includes("--selftest")) {
   process.exit(selftest() ? 0 : 1);
 } else {
-  const problems = checkWorkflows(".github/workflows");
+  const problems = checkWorkflows(".github/workflows", {
+    playwrightVersion: lockedPlaywrightVersion(),
+  });
   if (problems.length > 0) {
     for (const p of problems) console.error(`check-workflows: ${p}`);
     process.exit(1);
   }
   console.log("check-workflows: deploy secrets reach only the main-branch deploy after green CI.");
+  console.log("check-workflows: every browser job runs in the locked Playwright image.");
 }
