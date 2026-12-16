@@ -13,7 +13,7 @@
 - **Auth:** none
 - **AI models:** none
 - **Started:** 2026-12-15T19:27:23Z
-- **Last updated:** 2026-12-16T06:51:09Z
+- **Last updated:** 2026-12-16T06:53:00Z
 
 ## Partner evidence
 
@@ -22,6 +22,9 @@
 - **Entire:** coding sessions are recorded as checkpoints in a separate private repository; public commits carry an `Entire-Checkpoint` id (`.entire/settings.json`)
 
 ## Log
+
+### 2026-12-16 - the About text and package description are claims too
+The vendor check now also reads the `package.json` description and the repository's GitHub About text. CI reads the About text with `gh repo view` into a file and passes it as `--about-file`; a failed read fails the step. A local run without the flag prints that the About text was not checked, and a missing file or a flag with no path fails (8 new selftest cases; each of 4 rule mutations is caught by its own case; a vendor name planted in the About text and one planted in `README.md` each fail the real run).
 
 ### 2026-12-16 - every action pinned by commit SHA
 All 23 `uses:` lines in the three workflows now name a full commit SHA with the tag kept as a comment (`actions/checkout`, `actions/setup-node` and `actions/upload-artifact` at v7, `gitleaks/gitleaks-action` at v3), each resolved through the GitHub API and confirmed to exist, so a moved tag cannot change what CI runs. `scripts/check-workflows.mjs` now fails on any `uses:`, in a step or at job level, that is not a local `./` path or `owner/repo[/path]@` 40 lowercase hex characters, and fails when it finds no `uses:` at all (6 new selftest cases; each of 7 rule mutations is caught by its own case, and a short SHA planted in `live.yml` fails the real run).

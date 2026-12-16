@@ -5,11 +5,13 @@
 //    variable the code reads must be listed in .env.example (or be a standard
 //    name set by a tool).
 // 3. Every vendor name on a judge-facing surface (README.md, hackathon.md,
-//    docs/*.md, index.html and the app's .tsx copy) must be invoked by product
-//    code (src/, convex/, kernel/ or scripts/deploy.sh). One direction only: a
-//    vendor the code calls need not be named. A mention that is not a product
-//    claim needs an exception naming its file, an exact phrase and a reason.
-// Usage: node scripts/check-claims.mjs [--selftest]
+//    docs/*.md, index.html, the app's .tsx copy, package.json's description and,
+//    with --about-file, the repository's GitHub About text) must be invoked by
+//    product code (src/, convex/, kernel/ or scripts/deploy.sh). One direction
+//    only: a vendor the code calls need not be named. A mention that is not a
+//    product claim needs an exception naming its file, an exact phrase and a reason.
+//    Without --about-file the run says the About text was not checked.
+// Usage: node scripts/check-claims.mjs [--selftest] [--about-file <path>]
 import { execFileSync } from "node:child_process";
 import { readFileSync, existsSync } from "node:fs";
 
@@ -204,6 +206,26 @@ export function isSurface(f) {
     /^docs\/.+\.md$/.test(f) ||
     (/^src\/.+\.tsx$/.test(f) && !/\.test\.tsx$/.test(f) && !f.startsWith("src/test/"))
   );
+}
+
+const PACKAGE_DESCRIPTION = "package.json description";
+const ABOUT_TEXT = "GitHub About text";
+
+/** package.json's description and, when it was read, the repository's GitHub About text. */
+export function metaSurfaces(packageJson, aboutText) {
+  const description = JSON.parse(packageJson).description;
+  const surfaces = [[PACKAGE_DESCRIPTION, typeof description === "string" ? description : ""]];
+  if (aboutText !== undefined) surfaces.push([ABOUT_TEXT, aboutText]);
+  return surfaces;
+}
+
+/** The --about-file value: undefined when the flag is absent, an error when it has no path. */
+export function aboutFileArg(argv) {
+  const i = argv.indexOf("--about-file");
+  if (i === -1) return undefined;
+  const path = argv[i + 1];
+  if (!path || path.startsWith("--")) return { error: "--about-file needs a path" };
+  return { path };
 }
 
 /** Where a vendor named on a surface must be invoked: product code and the deploy script. */
@@ -422,7 +444,28 @@ function check() {
     }
   }
 
-  const surfaces = files.filter(isSurface).map((f) => [f, readFileSync(f, "utf8")]);
+  const about = aboutFileArg(process.argv.slice(2));
+  let aboutText;
+  if (about === undefined) {
+    console.log(
+      "About text: NOT CHECKED, no --about-file given (CI passes the repository's About text).",
+    );
+  } else if (about.error) {
+    console.error(`FAIL: ${about.error}`);
+    bad++;
+  } else if (!existsSync(about.path)) {
+    console.error(
+      `FAIL: --about-file ${about.path} does not exist, so the About text was not read`,
+    );
+    bad++;
+  } else {
+    aboutText = readFileSync(about.path, "utf8");
+    console.log(`About text: checked, ${aboutText.trim().length} characters from ${about.path}`);
+  }
+  const surfaces = [
+    ...files.filter(isSurface).map((f) => [f, readFileSync(f, "utf8")]),
+    ...metaSurfaces(readFileSync("package.json", "utf8"), aboutText),
+  ];
   const evidence = sources.filter(([f]) => isEvidenceSource(f));
   const vendors = vendorProblems(surfaces, evidence);
   const groups = new Map();
@@ -496,6 +539,31 @@ function selftest() {
   expect("the deploy script is evidence", isEvidenceSource("scripts/deploy.sh"), true);
   expect("a guard is not evidence", isEvidenceSource("scripts/check-claims.mjs"), false);
   expect("a test is not evidence", isEvidenceSource("convex/health.test.ts"), false);
+  expect("the package description is a surface", metaSurfaces('{"description":"On Mastra"}'), [
+    [PACKAGE_DESCRIPTION, "On Mastra"],
+  ]);
+  expect("a missing package description is an empty surface", metaSurfaces("{}"), [
+    [PACKAGE_DESCRIPTION, ""],
+  ]);
+  expect("the About text is a surface when it was read", metaSurfaces("{}", "On Apify\n"), [
+    [PACKAGE_DESCRIPTION, ""],
+    [ABOUT_TEXT, "On Apify\n"],
+  ]);
+  expect("an empty About text is still a surface", metaSurfaces("{}", "").length, 2);
+  expect("no --about-file flag means not read", aboutFileArg(["--selftest"]), undefined);
+  expect("--about-file takes a path", aboutFileArg(["--about-file", "/tmp/a.txt"]), {
+    path: "/tmp/a.txt",
+  });
+  expect(
+    "--about-file with no path is an error",
+    "error" in (aboutFileArg(["--about-file"]) ?? {}),
+    true,
+  );
+  expect(
+    "--about-file followed by a flag is an error",
+    "error" in (aboutFileArg(["--about-file", "--selftest"]) ?? {}),
+    true,
+  );
   return ok | vendorSelftest();
 }
 

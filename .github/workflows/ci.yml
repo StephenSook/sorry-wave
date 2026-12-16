@@ -171,7 +171,13 @@ jobs:
         with:
           node-version-file: .nvmrc
       - run: node scripts/check-claims.mjs --selftest
-      - run: node scripts/check-claims.mjs
+      # The About text lives on GitHub, not in the tree, so it is read here and
+      # checked like any other surface. A failed read fails this step.
+      - name: Read the repository's GitHub About text
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh repo view "$GITHUB_REPOSITORY" --json description --jq .description > "$RUNNER_TEMP/about.txt"
+      - run: node scripts/check-claims.mjs --about-file "$RUNNER_TEMP/about.txt"
 
   banned:
     name: Banned call paths

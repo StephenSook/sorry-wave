@@ -100,9 +100,9 @@ What exists today:
 
 Wired today: Convex (backend and hosting), Sentry (errors, releases, source maps, uptime), Entire
 (session checkpoints). `scripts/check-claims.mjs` fails CI when a listed partner has no call in the
-shipped code, and when this README, `hackathon.md`, `docs/`, `index.html` or the app's own copy
-names a vendor that no shipped code calls, unless a written exception says why the mention is not
-a product claim.
+shipped code, and when this README, `hackathon.md`, `docs/`, `index.html`, the app's own copy, the
+`package.json` description or the repository's GitHub About text names a vendor that no shipped
+code calls, unless a written exception says why the mention is not a product claim.
 
 Considered and not used:
 
