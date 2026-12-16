@@ -175,7 +175,7 @@ What exists today:
 | Photon     | `const seat = await assignments.create({`                               | `convex/photonSeats.ts:124`        | Gives you an iMessage line to text what happened to                                                               |
 | Photon     | `await ctx.runMutation(components.photon.inbound.enqueue, {`            | `convex/photonData.ts:117`         | Queues your texts as one turn, so a burst gets one answer                                                         |
 | Photon     | `const sent = await photon.sendMessage(ctx, {`                          | `convex/photonTurn.ts:124`         | Texts back what it read and, after YES, the corner link                                                           |
-| Photon     | `photon.client.projects.downloadAttachment({ path })`                   | `convex/photonVoice.ts:156`        | Fetches a voice note you texted into memory, never into storage                                                   |
+| Photon     | `photon.client.projects.downloadAttachment({ path })`                   | `convex/photonVoice.ts:162`        | Fetches a voice note you texted into memory, never into storage                                                   |
 
 Also used while building: Entire (session checkpoints), sent to a separate private repository.
 

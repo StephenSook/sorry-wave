@@ -143,8 +143,14 @@ export const hear = internalAction({
     });
     if (!claim.go || !apiKey || photon === null) return null;
 
-    // STOP can land part way: check before each step that moves the audio.
-    const stillWanted = () => ctx.runQuery(internal.photonData.voiceWorking, { messageId });
+    // STOP, the off switch or a pause can land part way: check before each step that moves
+    // the audio. STOP has already answered the note; the switch and the pause answer it busy.
+    const stillWanted = async () => {
+      if (!(await ctx.runQuery(internal.photonData.voiceWorking, { messageId }))) return false;
+      if (photonOn() && !paused()) return true;
+      await ctx.runMutation(internal.photonData.finishVoice, { messageId, outcome: "busy" });
+      return false;
+    };
     let transcriptId: string;
     try {
       const path = { id: photon.projectId, attachmentId: claim.attachmentId };

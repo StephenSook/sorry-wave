@@ -997,6 +997,16 @@ describe("photon voice notes", () => {
     });
   });
 
+  it("texting switched off while a voice note's file is being checked means it is never downloaded", async () => {
+    const t = setup();
+    await consented(t);
+    onAttachmentInfo = async () => vi.stubEnv("SW_PHOTON", "");
+    await deliver(t, delivery(voiceNote("att_v18")));
+    expect(sent.some((s) => s.path.endsWith("/content"))).toBe(false);
+    expect(toAssembly()).toEqual([]);
+    expect((await rows(t)).find((r) => r.kind === "voice")).toMatchObject({ voiceState: "busy" });
+  });
+
   it("with texting switched off, a voice note already held is not heard", async () => {
     const t = setup();
     await consented(t);
