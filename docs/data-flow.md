@@ -63,9 +63,10 @@ See [AssemblyAI documentation](https://www.assemblyai.com/docs).
    with the device key hash, to `photonSeats.optIn`, which normalizes it, turns it
    into an HMAC with a server secret (`SW_PHOTON_HMAC_KEY`), and sends the number to
    Photon to create a shared-line assignment. The seat row keeps the HMAC and the
-   assignment id and the device key hash that asked. The browser gets back only the
-   line to text and, for the device that asked, whether Photon is still waiting for a
-   first text from that number. Only that device can move the seat to the other room. If Photon's answer to the create
+   assignment id. The browser gets back only the line to text, the same answer for a
+   new or an existing seat, so it shows no one whether a number has texted. No ask
+   from the site changes an existing seat or its thread; a thread keeps the room of
+   its first text. If Photon's answer to the create
    is lost, the seat stays "creating" and the next ask resends the same idempotency
    key (`convex/photonSeats.ts`).
 2. Photon delivers each text to `POST /api/photon/webhook`. The route checks the

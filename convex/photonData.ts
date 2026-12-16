@@ -117,9 +117,9 @@ export const receive = internalMutation({
     } else {
       await ctx.db.patch("photonThreads", thread._id, {
         rev: thread.rev + 1,
-        ...(restart
-          ? { stopped: undefined, consentSent: false, draft: undefined, room: seat.room }
-          : {}),
+        // The room stays the one set by the first text: a seat asked for after STOP may come
+        // from anyone who typed the number.
+        ...(restart ? { stopped: undefined, consentSent: false, draft: undefined } : {}),
       });
     }
 

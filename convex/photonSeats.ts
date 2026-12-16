@@ -58,10 +58,9 @@ export function failure(error: unknown): string {
 }
 
 type Refusal = "OFF" | "PAUSED" | "BAD_NUMBER" | "SLOW_DOWN" | "BUSY" | "FULL" | "UPSTREAM";
-type OptInResult = { ok: true; line: string; waiting: boolean } | { ok: false; reason: Refusal };
+type OptInResult = { ok: true; line: string } | { ok: false; reason: Refusal };
 type ClaimResult =
-  | { ok: true; seatId: Id<"photonSeats">; assignmentId: string; owner: boolean }
-  | { ok: false; reason: Refusal };
+  { ok: true; seatId: Id<"photonSeats">; assignmentId: string } | { ok: false; reason: Refusal };
 
 const refusal = v.union(
   v.literal("OFF"),
@@ -80,13 +79,14 @@ function refused(error: unknown): boolean {
 }
 
 /**
- * Asks for a seat. Returns the line to text and whether Photon is still waiting for the first
- * text from that number. The number itself is never returned, stored or logged.
+ * Asks for a seat and returns the line to text, and nothing else. Anyone can type a number, so
+ * the answer is the same whether the seat is new or old, texted or not. The number itself is
+ * never returned, stored or logged.
  */
 export const optIn = action({
   args: { handle: v.string(), keyHash: v.string(), room: roomKind },
   returns: v.union(
-    v.object({ ok: v.literal(true), line: v.string(), waiting: v.boolean() }),
+    v.object({ ok: v.literal(true), line: v.string() }),
     v.object({ ok: v.literal(false), reason: refusal }),
   ),
   handler: async (ctx, args): Promise<OptInResult> => {
@@ -115,13 +115,7 @@ export const optIn = action({
           path: { projectId: api.projectId, assignmentId: claim.assignmentId },
         });
         if (seat.releasedAt === undefined) {
-          // Only the device that asked learns whether the person has texted; to anyone else
-          // who types the same number, an existing seat looks like a new one.
-          return {
-            ok: true as const,
-            line: seat.assignedPhoneNumber,
-            waiting: !claim.owner || seat.optIn.state !== "received",
-          };
+          return { ok: true as const, line: seat.assignedPhoneNumber };
         }
         // Released at Photon's end: record it, and the person can ask again.
         await ctx.runMutation(internal.photonSeats.markReleased, { seatId: claim.seatId });
@@ -138,11 +132,7 @@ export const optIn = action({
         seatId: claim.seatId,
         assignmentId: seat.id,
       });
-      return {
-        ok: true as const,
-        line: seat.assignedPhoneNumber,
-        waiting: seat.optIn.state !== "received",
-      };
+      return { ok: true as const, line: seat.assignedPhoneNumber };
     } catch (error) {
       // A refusal created nothing, so the place is freed. Any other failure may have created
       // the assignment: the seat stays "creating", the next ask retries with the same key, and
@@ -155,40 +145,30 @@ export const optIn = action({
   },
 });
 
-/** Seats a room has in use, the one being moved left out. */
-async function seatsInUse(
-  ctx: MutationCtx,
-  room: "public" | "judge",
-  except?: Id<"photonSeats">,
-): Promise<number> {
+/** Seats a room has in use. */
+async function seatsInUse(ctx: MutationCtx, room: "public" | "judge"): Promise<number> {
   let taken = 0;
   for (const state of ["creating", "pending", "active", "releasing"] as const) {
-    const rows = await ctx.db
-      .query("photonSeats")
-      .withIndex("by_room_state", (q) => q.eq("room", room).eq("state", state))
-      .collect();
-    taken += rows.filter((r) => r._id !== except).length;
+    taken += (
+      await ctx.db
+        .query("photonSeats")
+        .withIndex("by_room_state", (q) => q.eq("room", room).eq("state", state))
+        .collect()
+    ).length;
   }
   return taken;
 }
 
 /**
  * Holds a place for one seat: the device's limit, then the person's existing seat if they have
- * one, then the room's seat cap, then the room's daily limit. A new seat starts as "creating"
- * and records the device that asked. When that same device asks from the other room, the seat
- * moves there and the thread's draft is cleared, so nothing is saved to the room it left. Any
- * other device gets the line and changes nothing: typing someone's number is not proof of
- * being them.
+ * one, then the room's seat cap, then the room's daily limit. A new seat starts as "creating".
+ * An existing seat is returned as it is, whichever room or device asks: typing someone's
+ * number is not proof of being them, so no ask from the site changes a seat or its thread.
  */
 export const claim = internalMutation({
   args: { keyHash: v.string(), handleKey: v.string(), room: roomKind },
   returns: v.union(
-    v.object({
-      ok: v.literal(true),
-      seatId: v.id("photonSeats"),
-      assignmentId: v.string(),
-      owner: v.boolean(),
-    }),
+    v.object({ ok: v.literal(true), seatId: v.id("photonSeats"), assignmentId: v.string() }),
     v.object({ ok: v.literal(false), reason: refusal }),
   ),
   handler: async (ctx, { keyHash, handleKey: key, room }): Promise<ClaimResult> => {
@@ -203,33 +183,8 @@ export const claim = internalMutation({
       .filter((s) => s.state !== "released")
       .at(-1);
     if (existing?.state === "releasing") return { ok: false as const, reason: "BUSY" as const };
-    if (existing) {
-      const owner = existing.deviceKey === keyHash;
-      if (owner && existing.room !== room) {
-        if ((await seatsInUse(ctx, room, existing._id)) >= PHOTON_SEATS[room])
-          return { ok: false as const, reason: "FULL" as const };
-        await ctx.db.patch("photonSeats", existing._id, { room });
-        const thread = existing.spaceId
-          ? await ctx.db
-              .query("photonThreads")
-              .withIndex("by_space", (q) => q.eq("spaceId", existing.spaceId!))
-              .unique()
-          : null;
-        if (thread) {
-          await ctx.db.patch("photonThreads", thread._id, {
-            room,
-            draft: undefined,
-            rev: thread.rev + 1,
-          });
-        }
-      }
-      return {
-        ok: true as const,
-        seatId: existing._id,
-        assignmentId: existing.assignmentId,
-        owner,
-      };
-    }
+    if (existing)
+      return { ok: true as const, seatId: existing._id, assignmentId: existing.assignmentId };
     if ((await seatsInUse(ctx, room)) >= PHOTON_SEATS[room])
       return { ok: false as const, reason: "FULL" as const };
     const daily = await rateLimiter.limit(ctx, "photonOptInDaily", { key: room });
@@ -240,9 +195,8 @@ export const claim = internalMutation({
       room,
       state: "creating",
       createdAt: Date.now(),
-      deviceKey: keyHash,
     });
-    return { ok: true as const, seatId, assignmentId: "", owner: true };
+    return { ok: true as const, seatId, assignmentId: "" };
   },
 });
 

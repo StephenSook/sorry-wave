@@ -313,11 +313,6 @@ export default defineSchema({
     /** Set by the first message from this seat. */
     spaceId: v.optional(v.string()),
     releasedAt: v.optional(v.number()),
-    /**
-     * The device key hash that asked for the seat. Anyone can type a number on the site, so
-     * only this device may move the seat to the other room or learn whether it was texted.
-     */
-    deviceKey: v.optional(v.string()),
   })
     .index("by_handleKey", ["handleKey"])
     .index("by_state_createdAt", ["state", "createdAt"])

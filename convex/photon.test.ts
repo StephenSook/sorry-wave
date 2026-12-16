@@ -541,8 +541,9 @@ describe("photon thread", () => {
     await optIn(t);
     await deliver(t, delivery(text(SAID)));
     await deliver(t, delivery(text("STOP")));
-    // Anyone can type the number on the site: that makes a new seat, not a restart.
-    await optIn(t, HANDLE, "public", "b".repeat(64));
+    // Anyone can type the number on the site, from either room: that makes a new seat, not a
+    // restart, and it cannot choose the thread's room.
+    await optIn(t, HANDLE, "judge", "b".repeat(64));
     const before = replies().length;
     await deliver(t, delivery(text(SAID)));
     expect(replies().slice(before)).toEqual([LINES.restart]);
@@ -553,6 +554,7 @@ describe("photon thread", () => {
 
     await deliver(t, delivery(text("START")));
     expect(replies().slice(before + 1)).toEqual([CONSENT_LINE, LINES.typeIt]);
+    expect((await threads(t))[0]).toMatchObject({ room: "public" });
     expect((await threads(t))[0]!.stopped).toBeUndefined();
     expect((await seats(t)).at(-1)!.state).toBe("active");
     await deliver(t, delivery(text(SAID)));
@@ -596,7 +598,7 @@ describe("photon seats", () => {
   it("opt-in returns only the line, stores only an HMAC, and reuses the seat", async () => {
     const t = setup();
     const first = await optIn(t, "(678) 555-0123");
-    expect(first).toEqual({ ok: true, line: LINE, waiting: true });
+    expect(first).toEqual({ ok: true, line: LINE });
     const create = sent.find((s) => s.method === "POST")!;
     expect(create.body).toEqual({ handle: HANDLE });
     expect(create.headers["idempotency-key"]).toBeDefined();
@@ -667,38 +669,27 @@ describe("photon seats", () => {
     expectNoneOf(logged.join("\n"));
   });
 
-  it("the device that asked can move its seat to the other room, which clears its draft", async () => {
-    const t = setup();
-    await seedGeorgia(t);
-    await optIn(t);
-    await deliver(t, delivery(text(SAID)));
-    expect((await threads(t))[0]!.draft).toBeDefined();
-    expect(await optIn(t, HANDLE, "judge")).toMatchObject({ ok: true });
-    expect((await seats(t))[0]!.room).toBe("judge");
-    expect((await threads(t))[0]).toMatchObject({ room: "judge" });
-    expect((await threads(t))[0]!.draft).toBeUndefined();
-    await deliver(t, delivery(text("YES")));
-    expect(await accounts(t)).toEqual([]);
-  });
-
-  it("another device typing the same number changes nothing and learns nothing", async () => {
+  it("no ask from the site changes a seat or its thread, from either room or any device", async () => {
     const t = setup();
     await seedGeorgia(t);
     await optIn(t);
     texted.add(HANDLE);
     await deliver(t, delivery(text(SAID)));
-    const before = await threads(t);
-    // The device that asked sees the first text arrived; any other device sees a new seat.
-    expect(await optIn(t)).toEqual({ ok: true, line: LINE, waiting: false });
-    const other = "b".repeat(64);
-    expect(await optIn(t, HANDLE, "public", other)).toEqual({
-      ok: true,
-      line: LINE,
-      waiting: true,
-    });
-    expect(await optIn(t, HANDLE, "judge", other)).toEqual({ ok: true, line: LINE, waiting: true });
-    expect((await seats(t))[0]!.room).toBe("public");
-    expect(await threads(t)).toEqual(before);
+    const seatsBefore = await seats(t);
+    const threadsBefore = await threads(t);
+    // The answer is the same for every caller: the line, and nothing about the person.
+    for (const [room, key] of [
+      ["public", KEY],
+      ["judge", KEY],
+      ["judge", "b".repeat(64)],
+    ] as const) {
+      expect(await optIn(t, HANDLE, room, key)).toEqual({ ok: true, line: LINE });
+    }
+    expect(await seats(t)).toEqual(seatsBefore);
+    expect(await threads(t)).toEqual(threadsBefore);
+    await deliver(t, delivery(text("YES")));
+    expect(await accounts(t)).toHaveLength(1);
+    expect((await accounts(t))[0]).toMatchObject({ engine: "thread" });
   });
 
   it("a first text keeps a seat active through settle and an expiry release", async () => {

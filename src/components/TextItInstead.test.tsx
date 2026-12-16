@@ -52,7 +52,7 @@ describe("TextItInstead", () => {
   });
 
   it("asks with the room's kind and shows the line to text, not the number", async () => {
-    optIn.mockResolvedValue({ ok: true, line: LINE, waiting: true });
+    optIn.mockResolvedValue({ ok: true, line: LINE });
     ask("judge");
     const link = await screen.findByRole("link", { name: LINE });
     expect(link).toHaveAttribute("href", `sms:${LINE}`);
