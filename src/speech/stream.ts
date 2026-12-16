@@ -81,8 +81,16 @@ export interface MicCapture {
   close(): Promise<void>;
 }
 
-/** Opens the microphone and calls onBlock with each block of samples. */
-export type OpenMic = (onBlock: (block: Float32Array) => void) => Promise<MicCapture>;
+/**
+ * Opens the microphone and calls onBlock with each block of samples. When `signal`
+ * aborts, at any point, the microphone is released at once; during setup that also
+ * stops the setup, which then rejects. An implementation may ignore the signal, so the
+ * caller still closes any capture it gets back.
+ */
+export type OpenMic = (
+  onBlock: (block: Float32Array) => void,
+  signal?: AbortSignal,
+) => Promise<MicCapture>;
 
 /** The parts of the SDK's StreamingTranscriber this file uses. */
 export interface Transcriber {
@@ -136,7 +144,7 @@ export async function loadAssemblyAi(): Promise<SpeechSdk> {
 }
 
 /** The browser microphone through an AudioWorklet. Rejects when the microphone is refused. */
-export const openBrowserMic: OpenMic = async (onBlock) => {
+export const openBrowserMic: OpenMic = async (onBlock, signal) => {
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
   });
@@ -160,9 +168,15 @@ export const openBrowserMic: OpenMic = async (onBlock) => {
       if (source) await settle(() => source.disconnect());
       if (context && context.state !== "closed") await settle(() => context.close());
     })());
+  // Listen as soon as the tracks exist, so an abort stops them at once, even while a
+  // setup step below is still waiting (a worklet that never loads).
+  signal?.addEventListener("abort", () => void close(), { once: true });
   try {
+    // Checked after every wait: the caller may have given up while it ran.
+    signal?.throwIfAborted();
     const context = (held.context = new AudioContext());
     await context.audioWorklet.addModule(new URL("./capture.worklet.js", import.meta.url));
+    signal?.throwIfAborted();
     const source = (held.source = context.createMediaStreamSource(stream));
     const node = (held.node = new AudioWorkletNode(context, "sorry-wave-capture", {
       numberOfInputs: 1,
@@ -241,6 +255,11 @@ export async function startSpeech(options: StartSpeech): Promise<SpeechSession |
   const endedNow = new Promise<void>((resolve) => {
     markEnded = resolve;
   });
+  /**
+   * Aborts when the session ends. The microphone listens to it, so a cancel that lands
+   * while the microphone is still being set up stops its tracks at once.
+   */
+  const over = new AbortController();
   const early: ArrayBuffer[] = [];
   const earlyLimit = Math.ceil(BUFFER_LIMIT_MS / 100);
 
@@ -283,6 +302,7 @@ export async function startSpeech(options: StartSpeech): Promise<SpeechSession |
     clearTimeout(link.startupTimer);
     clearTimeout(link.capTimer);
     signal?.removeEventListener("abort", onAbort);
+    over.abort();
     markEnded();
   };
 
@@ -343,7 +363,7 @@ export async function startSpeech(options: StartSpeech): Promise<SpeechSession |
   const sdk = loading.value;
 
   // Blocks that arrive before the chunker exists (a few milliseconds) are dropped.
-  const opening = outcome(() => openMic(onBlock));
+  const opening = outcome(() => openMic(onBlock, over.signal));
   // Hold the capture even if startup has already ended, so it is closed, not leaked.
   void opening.then((result) => {
     if (!result.ok) return;

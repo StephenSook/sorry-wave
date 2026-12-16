@@ -644,11 +644,14 @@ describe("openBrowserMic", () => {
       addModule?: () => Promise<void>;
       closeContext?: () => Promise<void>;
       disconnectNode?: () => void;
+      /** Holds the permission prompt open until it settles. */
+      permission?: () => Promise<void>;
     } = {},
   ) {
     const track = { stop: vi.fn() };
     const source = { connect: vi.fn(), disconnect: vi.fn() };
     const contexts: FakeContext[] = [];
+    const nodes: FakeNode[] = [];
     class FakeContext {
       sampleRate = MIC_RATE;
       state = "running";
@@ -668,15 +671,91 @@ describe("openBrowserMic", () => {
     class FakeNode {
       port: { onmessage: unknown } = { onmessage: null };
       disconnect = vi.fn(options.disconnectNode ?? (() => {}));
+      constructor() {
+        nodes.push(this);
+      }
     }
     vi.stubGlobal("AudioContext", FakeContext);
     vi.stubGlobal("AudioWorkletNode", FakeNode);
     Object.defineProperty(navigator, "mediaDevices", {
       configurable: true,
-      value: { getUserMedia: async () => ({ getTracks: () => [track] }) },
+      value: {
+        getUserMedia: async () => {
+          await options.permission?.();
+          return { getTracks: () => [track] };
+        },
+      },
     });
-    return { track, contexts };
+    return { track, contexts, nodes };
   }
+
+  it("stops the tracks at once when aborted while the worklet is still loading", async () => {
+    const audio = browserAudio({ addModule: () => new Promise(() => {}) });
+    const controller = new AbortController();
+    void openBrowserMic(() => {}, controller.signal);
+    await settleAll();
+    expect(audio.contexts[0]?.audioWorklet.addModule).toHaveBeenCalledTimes(1);
+    expect(audio.track.stop).not.toHaveBeenCalled();
+    controller.abort();
+    expect(audio.track.stop).toHaveBeenCalledTimes(1);
+    await settleAll();
+    expect(audio.contexts[0]?.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops the tracks and builds nothing when aborted while permission is pending", async () => {
+    const permission = deferred<void>();
+    const audio = browserAudio({ permission: () => permission.promise });
+    const controller = new AbortController();
+    const opening = openBrowserMic(() => {}, controller.signal);
+    controller.abort();
+    permission.resolve();
+    await expect(opening).rejects.toMatchObject({ name: "AbortError" });
+    expect(audio.track.stop).toHaveBeenCalledTimes(1);
+    expect(audio.contexts).toHaveLength(0);
+  });
+
+  it("builds no worklet node when aborted while the worklet loads and it then loads", async () => {
+    const loaded = deferred<void>();
+    const audio = browserAudio({ addModule: () => loaded.promise });
+    const controller = new AbortController();
+    const opening = openBrowserMic(() => {}, controller.signal);
+    await settleAll();
+    controller.abort();
+    loaded.resolve();
+    await expect(opening).rejects.toMatchObject({ name: "AbortError" });
+    expect(audio.nodes).toHaveLength(0);
+    expect(audio.track.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes once when the signal aborts after setup, and close() is still safe", async () => {
+    const audio = browserAudio();
+    const controller = new AbortController();
+    const capture = await openBrowserMic(() => {}, controller.signal);
+    controller.abort();
+    await capture.close();
+    expect(audio.track.stop).toHaveBeenCalledTimes(1);
+    expect(audio.contexts[0]?.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops the tracks when startSpeech is cancelled while the worklet is still loading", async () => {
+    const audio = browserAudio({ addModule: () => new Promise(() => {}) });
+    const f = fakes();
+    const controller = new AbortController();
+    const started = startSpeech({
+      dispatch: (e) => f.events.push(e),
+      mint: f.mint,
+      keyterms: [],
+      loadSdk: async () => f.sdk,
+      signal: controller.signal,
+    });
+    await settleAll();
+    expect(audio.contexts[0]?.audioWorklet.addModule).toHaveBeenCalledTimes(1);
+    controller.abort();
+    expect(audio.track.stop).toHaveBeenCalledTimes(1);
+    await expect(started).resolves.toBeNull();
+    expect(f.events.at(-1)).toEqual({ type: "cancelled" });
+    expect(f.mint).not.toHaveBeenCalled();
+  });
 
   it("stops the tracks when the AudioContext cannot be made", async () => {
     const audio = browserAudio({
