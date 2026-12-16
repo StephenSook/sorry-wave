@@ -24,6 +24,7 @@ import type * as parse_grammar from "../parse/grammar.js";
 import type * as parse_keyterms from "../parse/keyterms.js";
 import type * as parse_lexicon from "../parse/lexicon.js";
 import type * as parse_scrub from "../parse/scrub.js";
+import type * as parse_wilson from "../parse/wilson.js";
 import type * as proof from "../proof.js";
 import type * as rooms from "../rooms.js";
 import type * as seed from "../seed.js";
@@ -53,6 +54,7 @@ declare const fullApi: ApiFromModules<{
   "parse/keyterms": typeof parse_keyterms;
   "parse/lexicon": typeof parse_lexicon;
   "parse/scrub": typeof parse_scrub;
+  "parse/wilson": typeof parse_wilson;
   proof: typeof proof;
   rooms: typeof rooms;
   seed: typeof seed;

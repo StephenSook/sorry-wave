@@ -94,20 +94,27 @@ it("distinguishes a failed parity check from no check and no snapshots", () => {
   expect(screen.getByText("Not checked")).toBeVisible();
 });
 
-it("shows each step's median from visitors' browsers, and says when a step has no samples", () => {
+it("lists only steps with samples, each with its median from visitors' browsers", () => {
   const view = render(<ProofPage summary={summary} timings={timings} />);
   const speed = screen.getByRole("list", { name: "Speed" });
   // Live readings: the proof spec's documented-numbers check leaves this list out.
   expect(speed).toHaveAttribute("data-live");
-  expect(within(speed).getAllByRole("listitem")).toHaveLength(ALLOWED.timings.length);
+  expect(within(speed).getAllByRole("listitem")).toHaveLength(1);
   expect(within(speed).getByText("First words on screen").closest("li")).toHaveTextContent(
     "First words on screen412 msmedian of 37",
   );
-  expect(within(speed).getAllByText("No samples yet")).toHaveLength(ALLOWED.timings.length - 1);
+  expect(screen.queryByText("No tellings measured yet.")).toBeNull();
   expect(screen.getByText(/measured in visitors' own browsers/i)).toHaveTextContent(/Sentry/);
-  // While the query loads, no step claims to have no samples.
+  // While the query loads, nothing claims there are no samples.
   view.rerender(<ProofPage summary={summary} timings={undefined} />);
-  expect(screen.queryByText("No samples yet")).toBeNull();
+  expect(screen.queryByText("No tellings measured yet.")).toBeNull();
+});
+
+it("says in one line when no telling has been measured", () => {
+  const empty = ALLOWED.timings.map((name) => ({ name, n: 0, p50: null }));
+  render(<ProofPage summary={summary} timings={empty} />);
+  expect(screen.getByText("No tellings measured yet.")).toHaveAttribute("data-live");
+  expect(screen.queryByRole("list", { name: "Speed" })).toBeNull();
 });
 
 it("shows a step with one sample as one try, never as a median", () => {
