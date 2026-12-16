@@ -84,6 +84,16 @@ const SENTENCE = "A car on Roosevelt turning left onto Halsted almost hit me whi
 let lands: CustomEvent[] = [];
 const onLand = (e: Event) => lands.push(e as CustomEvent);
 
+const ADDED = {
+  accountId: "acc1",
+  fromLeg: "roosevelt-w",
+  movement: "LEFT",
+  matchCount: 2,
+  stamp: "MATCH",
+  basis: "records",
+  held: false,
+};
+
 beforeEach(() => {
   window.localStorage.clear();
   window.history.replaceState(null, "", "/c/chi-halsted-roosevelt?nointro");
@@ -93,15 +103,7 @@ beforeEach(() => {
   handlers["rooms:open"] = vi.fn(async () => ({ roomId: "room1", expiresAt: Date.now() + 864e5 }));
   handlers["rooms:pushPartial"] = vi.fn(async () => ({ written: true }));
   handlers["rooms:stop"] = vi.fn(async () => null);
-  handlers["accounts:add"] = vi.fn(async () => ({
-    accountId: "acc1",
-    fromLeg: "roosevelt-w",
-    movement: "LEFT",
-    matchCount: 2,
-    stamp: "MATCH",
-    basis: "records",
-    held: false,
-  }));
+  handlers["accounts:add"] = vi.fn(async () => ADDED);
   handlers["speech:mintToken"] = vi.fn();
   vi.stubGlobal(
     "fetch",
@@ -158,6 +160,34 @@ async function save(publicCorner: boolean) {
 }
 
 describe("CornerLoop: typed", () => {
+  it("locks every way in until the pending save lands", async () => {
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    handlers["accounts:add"].mockImplementationOnce(async () => {
+      await pending;
+      return ADDED;
+    });
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    await typeIt(SENTENCE);
+    fireEvent.click(screen.getByRole("button", { name: "From the west on Roosevelt Rd" }));
+    await save(false);
+    await waitFor(() => expect(handlers["accounts:add"]).toHaveBeenCalledTimes(1));
+    for (const name of ["Tap it", "Draw it", "Tell what happened", "Save"]) {
+      expect(screen.getByRole("button", { name })).toBeDisabled();
+    }
+    const box = screen.getByRole("textbox");
+    expect(box).toBeDisabled();
+    fireEvent.submit(box.closest("form")!);
+    expect(screen.getByRole("region", { name: "Check your words" })).toBeVisible();
+    await act(async () => finish());
+    await screen.findByText("Same way as 2 on file");
+    expect(box).toBeEnabled();
+    expect(handlers["accounts:add"]).toHaveBeenCalledTimes(1);
+  });
+
   it("asks which approach, saves only after the confirm, then lands and lights the pile", async () => {
     render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
     await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
@@ -194,7 +224,9 @@ describe("CornerLoop: typed", () => {
     );
     expect(screen.getByTestId("voice-arrow")).toHaveAttribute("data-engine", "typed");
     expect(screen.getByText("Same way as 2 on file")).toBeVisible();
-    expect(screen.getByTestId("record-layer")).toHaveAttribute("data-lit", "2");
+    await waitFor(() =>
+      expect(screen.getByTestId("record-layer")).toHaveAttribute("data-lit", "2"),
+    );
     expect(lands.map((e) => e.detail)).toEqual([
       { slug: "chi-halsted-roosevelt", movementKey: "roosevelt-w:LEFT" },
     ]);

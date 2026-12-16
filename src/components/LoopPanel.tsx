@@ -59,7 +59,7 @@ type Step =
   | { kind: "pick"; told: Told; options: PlacedMove[] }
   | { kind: "tap-leg" }
   | { kind: "tap-turn"; fromLeg: string }
-  | { kind: "confirm"; told: Told; move: PlacedMove; attempt: number }
+  | { kind: "confirm"; told: Told; move: PlacedMove; attempt: number; error?: string }
   | { kind: "saving"; told: Told; move: PlacedMove; attempt: number }
   | {
       kind: "landed";
@@ -336,7 +336,9 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
     if (step.kind !== "confirm") return;
     const { told, move, attempt } = step;
     if (told.engine === "replay") return;
-    setStep({ kind: "saving", told, move, attempt });
+    talk.current?.stopVoice();
+    const pending: Step = { kind: "saving", told, move, attempt };
+    setStep(pending);
     setLine(null);
     try {
       // The save carries the arrow the person confirmed: its leg, and the turn read here.
@@ -357,7 +359,7 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
         result.fromLeg === move.fromLeg && result.movement === told.movement.movement
           ? move
           : ((kernel && legs && moveFor(kernel, legs, result.fromLeg, result.movement)) ?? move);
-      setStep({
+      const resultStep: Step = {
         kind: "landed",
         engine: told.engine,
         move: landed,
@@ -368,11 +370,15 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
             : { kind: "FIRST_HERE" },
         id: result.accountId,
         accountId: result.accountId,
-      });
+      };
+      // Only the telling that started this request can receive its result.
+      setStep((current) => (current === pending ? resultStep : current));
     } catch (error) {
       const code = refusalCode(error);
-      setStep({ kind: "confirm", told, move, attempt: attempt + 1 });
-      setLine((code !== null ? REFUSAL_LINES[code] : undefined) ?? LOOP_LINES.saveFailed);
+      const message = (code !== null ? REFUSAL_LINES[code] : undefined) ?? LOOP_LINES.saveFailed;
+      setStep((current) =>
+        current === pending ? { ...step, attempt: attempt + 1, error: message } : current,
+      );
     }
   };
 
@@ -394,7 +400,9 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
           .filter((leg) => TURNS.some(([turn]) => moveFor(kernel, legs, leg.legId, turn) !== null))
           .map((leg) => leg.legId)
       : [];
+  const saving = step.kind === "saving";
   const prompt =
+    (step.kind === "confirm" ? step.error : undefined) ??
     line ??
     (step.kind === "pick"
       ? LOOP_LINES.pick
@@ -481,6 +489,7 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
       {lexicon && (
         <TalkControl
           ref={talk}
+          disabled={saving}
           corner={lexicon}
           keyterms={keyterms}
           mint={client.mint}
@@ -496,7 +505,7 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
             <>
               <button
                 type="button"
-                disabled={!ready}
+                disabled={saving || !ready}
                 onClick={() => {
                   // Another way in: the microphone and the paid stream stop first.
                   talk.current?.stopVoice();
@@ -510,6 +519,7 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
               {replay && (
                 <button
                   type="button"
+                  disabled={saving}
                   onClick={() => {
                     talk.current?.stopVoice();
                     void playReplay();
