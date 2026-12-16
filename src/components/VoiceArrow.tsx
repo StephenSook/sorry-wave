@@ -119,8 +119,11 @@ export function VoiceArrow({
 
   if (moves.length === 0) return null;
   const first = moves[0];
-  const tail = viewPercent(first.arc[0], first.arc[1]);
   const n = first.arc.length;
+  // The engine label sits where the approach meets the turn: clear of the street name near the
+  // leg's end, and on the person's own line.
+  const bend = Math.floor((n / 2 - 1) / 3);
+  const tag = viewPercent(first.arc[2 * bend], first.arc[2 * bend + 1]);
   const dashed = look === "draft";
 
   return (
@@ -159,7 +162,7 @@ export function VoiceArrow({
                     stroke="var(--color-accent)"
                     strokeWidth={lit ? 5 : 3}
                     vectorEffect="non-scaling-stroke"
-                    {...(dashed ? { strokeDasharray: "1.6 1.4" } : {})}
+                    {...(dashed ? { strokeDasharray: "8 6" } : {})}
                   />
                 );
               })}
@@ -184,8 +187,8 @@ export function VoiceArrow({
       <span
         className="absolute bg-bg/80 px-[0.4em] py-[0.2em] font-display text-label leading-none whitespace-nowrap text-accent uppercase"
         style={{
-          left: `${tail.left}%`,
-          top: `${tail.top}%`,
+          left: `${tag.left}%`,
+          top: `${tag.top}%`,
           transform: "translate(-50%, -150%)",
         }}
       >
