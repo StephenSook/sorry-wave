@@ -1,0 +1,15 @@
+{
+  "set": "B",
+  "sampleSize": 300,
+  "n": 31,
+  "right": 7,
+  "refusals": 16,
+  "wrong": 8,
+  "lo": 0.11394991594498799,
+  "hi": 0.3981276005869738,
+  "confidence": 95,
+  "sha256": "5f62dc9a11c20f37b0645cc1e01ecbdcd7fb2f7484c3baaf3578f01c57c2c7ea",
+  "parseVersion": 1,
+  "labelStatus": "labelled blind by two AI models, Codex and Claude, which agreed on 282 of 300; a third Claude read settled the other 18",
+  "date": "2026-12-16"
+}

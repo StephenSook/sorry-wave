@@ -50,6 +50,30 @@ Partner counts include each shipped file once per partner, including type import
 
 - **Generated speech, not human recordings: noisy takes**: 114 (MEASURED). `fixtures/speech/*.json rows where noise is true`
 
+- **Set B labels**: labelled blind by two AI models, Codex and Claude, which agreed on 282 of 300; a third Claude read settled the other 18 (SOURCED). `data/evals/setB/result.json labelStatus`
+
+- **Set B sample size**: 300 (SOURCED). `data/evals/setB/result.json sampleSize`
+
+- **Set B labels both passes agreed on**: 282 (SOURCED). `data/evals/setB/manifest.json passes.agreement.kind`
+
+- **Set B labels settled by a third read**: 18 (SOURCED). `data/evals/setB/manifest.json passes.adjudicated`
+
+- **Set B comments with a movement**: 31 (SOURCED). `data/evals/setB/result.json n`
+
+- **Set B drawn right (approach street and movement)**: 7 (SOURCED). `data/evals/setB/result.json right`
+
+- **Set B refusals**: 16 (SOURCED). `data/evals/setB/result.json refusals`
+
+- **Set B wrong answers**: 8 (SOURCED). `data/evals/setB/result.json wrong`
+
+- **Set B Wilson confidence (%)**: 95 (SOURCED). `data/evals/setB/result.json confidence`
+
+- **Set B lower bound (%)**: 11.4 (MEASURED). `data/evals/setB/result.json lo as a percent`
+
+- **Set B upper bound (%)**: 39.8 (MEASURED). `data/evals/setB/result.json hi as a percent`
+
+- **Set B sha256**: 5f62dc9a11c20f37b0645cc1e01ecbdcd7fb2f7484c3baaf3578f01c57c2c7ea (SOURCED). `data/evals/setB/result.json sha256`
+
 - **Convex files**: 27 (MEASURED). `npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)`
   - `convex/accounts.ts`
   - `convex/clerk.ts`

@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { ConnectedApp } from "../../App";
 import { api } from "../../../convex/_generated/api";
 import { getFunctionName, type FunctionReturnType } from "convex/server";
+import result from "../../../data/evals/setB/result.json";
 import manifest from "../../../data/snapshots/chi-halsted-roosevelt/manifest.json";
 import { KERNEL_SHA256 } from "../../kernel/artifact";
 import { ALLOWED } from "../../telemetry";
@@ -119,6 +120,22 @@ it("shows a step with one sample as one try, never as a median", () => {
   const row = within(speed).getByText("Whole telling").closest("li");
   expect(row).toHaveTextContent("Whole telling2480 msfrom 1 try");
   expect(speed).not.toHaveTextContent(/median of 1\b/);
+});
+
+it("shows the pinned set B score, interval, label status and missing set A", () => {
+  render(<ProofPage summary={summary} />);
+  const section = screen.getByRole("region", { name: "Drawn right" });
+  expect(section).toHaveTextContent(
+    `Drawn right ${result.right} of ${result.n} real comments (${result.confidence}% interval ${(result.lo * 100).toFixed(1)}% to ${(result.hi * 100).toFixed(1)}%), set B, ${result.labelStatus}.`,
+  );
+  expect(section).toHaveTextContent(`sha256 ${result.sha256}`);
+  expect(within(section).getByRole("link", { name: "set B" })).toHaveAttribute(
+    "href",
+    "https://github.com/StephenSook/sorry-wave/blob/main/data/evals/setB/items.jsonl",
+  );
+  expect(section).toHaveTextContent(
+    "Set A (NHTSA CISS) dropped: its public crash files carry no narratives.",
+  );
 });
 
 it("shows live clerk events and requests fresh answers on each click", async () => {

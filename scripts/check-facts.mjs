@@ -55,11 +55,13 @@ const rules = [
 export function scan(file, text, facts) {
   const errors = [];
   const warnings = [];
-  const known = new Set(
-    facts
-      .filter((f) => f.tag !== "NOT VERIFIED" && typeof f.value === "number")
-      .map((f) => f.value),
-  );
+  const known = new Set();
+  const percentages = new Set();
+  for (const fact of facts) {
+    if (fact.tag === "NOT VERIFIED" || typeof fact.value !== "number") continue;
+    const values = fact.name.endsWith(" (%)") ? percentages : known;
+    values.add(fact.value);
+  }
   let count = 0;
   const blank = (s) => s.replace(/[^\n]/g, " ");
   for (const [name, , rule] of rules) {
@@ -101,8 +103,10 @@ export function scan(file, text, facts) {
     for (const [token] of line.matchAll(number)) {
       count++;
       const word = words.indexOf(token.toLowerCase());
-      const value = word < 0 ? Number(token.replaceAll(",", "")) : word;
-      if (!known.has(value)) errors.push(`${file}:${i + 1}: ${token} missing from docs/facts.json`);
+      const values = token.endsWith("%") ? percentages : known;
+      const value = word < 0 ? Number(token.replaceAll(",", "").replace(/%$/, "")) : word;
+      if (!values.has(value))
+        errors.push(`${file}:${i + 1}: ${token} missing from docs/facts.json`);
     }
   });
   return { count, errors, warnings, logCount };

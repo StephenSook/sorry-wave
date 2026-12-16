@@ -1,0 +1,300 @@
+{"id":"dc:32225","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:231","gold":{"kind":"none","why":"approach not named"}}
+{"id":"dc:1981","gold":{"kind":"none","why":"corridor speeding, no intersection movement"}}
+{"id":"dc:40994","gold":{"kind":"none","why":"signal violation alone"}}
+{"id":"dc:3548","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:854","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:2123","gold":{"kind":"none","why":"proposal alone"}}
+{"id":"dc:742","gold":{"kind":"none","why":"approach not named"}}
+{"id":"dc:4965","gold":{"kind":"movement","fromLeg":"Park Pl","movement":"straight","mover":"driver"}}
+{"id":"dc:1928","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:2915","gold":{"kind":"none","why":"proposal alone"}}
+{"id":"dc:5691","gold":{"kind":"none","why":"proposal alone"}}
+{"id":"dc:4014","gold":{"kind":"none","why":"proposal alone"}}
+{"id":"dc:2006","gold":{"kind":"none","why":"approach not named"}}
+{"id":"dc:2706","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:3510","gold":{"kind":"movement","fromLeg":"R","movement":"right","mover":"driver"}}
+{"id":"dc:659","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:5605","gold":{"kind":"none","why":"approach not named"}}
+{"id":"dc:12050","gold":{"kind":"none","why":"approach not named"}}
+{"id":"dc:4029","gold":{"kind":"none","why":"movement not stated, approach only"}}
+{"id":"dc:729","gold":{"kind":"none","why":"proposal alone"}}
+{"id":"dc:278","gold":{"kind":"none","why":"turn direction not stated"}}
+{"id":"dc:1608","gold":{"kind":"movement","fromLeg":"7th","movement":"straight","mover":"pedestrian"}}
+{"id":"dc:2940","gold":{"kind":"movement","fromLeg":"8th Street SE","movement":"straight","mover":"pedestrian"}}
+{"id":"dc:34834","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:6155","gold":{"kind":"none","why":"approach not named"}}
+{"id":"dc:4089","gold":{"kind":"none","why":"competing paths"}}
+{"id":"dc:939","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:3492","gold":{"kind":"movement","fromLeg":"E","movement":"straight","mover":"pedestrian"}}
+{"id":"dc:1170","gold":{"kind":"none","why":"signal violation alone"}}
+{"id":"dc:66114","gold":{"kind":"none","why":"approach not named"}}
+{"id":"dc:16025","gold":{"kind":"none","why":"competing paths"}}
+{"id":"dc:55809","gold":{"kind":"none","why":"movement not stated, approach only"}}
+{"id":"dc:32276","gold":{"kind":"movement","fromLeg":"north capitol street","movement":"right","mover":"driver"}}
+{"id":"dc:405","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:3644","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:943","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:1171","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:5267","gold":{"kind":"none","why":"approach not named"}}
+{"id":"dc:3077","gold":{"kind":"movement","fromLeg":"15th","movement":"right","mover":"driver"}}
+{"id":"dc:4562","gold":{"kind":"none","why":"competing paths"}}
+{"id":"dc:37745","gold":{"kind":"none","why":"signal violation alone"}}
+{"id":"dc:1698","gold":{"kind":"none","why":"approach not named"}}
+{"id":"dc:5127","gold":{"kind":"none","why":"signal violation alone"}}
+{"id":"dc:61","gold":{"kind":"none","why":"competing paths"}}
+{"id":"dc:5858","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:21633","gold":{"kind":"none","why":"signal violation alone"}}
+{"id":"dc:885","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:3412","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:7762","gold":{"kind":"none","why":"approach not named"}}
+{"id":"dc:3208","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:4265","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:3899","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:2794","gold":{"kind":"none","why":"no intersection movement"}}
+{"id":"dc:3669","gold":{"kind":"none","why":"approach not named"}}
+{"id":"dc:32242","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:37115","gold":{"kind":"none","why":"approach not named"}}
+{"id":"dc:1172","gold":{"kind":"movement","fromLeg":"Quincy","movement":"straight","mover":"driver"}}
+{"id":"dc:2965","gold":{"kind":"none","why":"signal violation alone"}}
+{"id":"dc:425","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:46517","gold":{"kind":"none","why":"approach not named"}}
+{"id":"dc:6797","gold":{"kind":"none","why":"approach not named"}}
+{"id":"dc:3993","gold":{"kind":"none","why":"approach not named"}}
+{"id":"dc:5552","gold":{"kind":"none","why":"competing paths"}}
+{"id":"dc:3335","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:31265","gold":{"kind":"movement","fromLeg":"Massachusetts","movement":"right","mover":"driver"}}
+{"id":"dc:286","gold":{"kind":"none","why":"approach not named"}}
+{"id":"dc:2627","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:5642","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:5541","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:655","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:4594","gold":{"kind":"none","why":"signal violation alone"}}
+{"id":"dc:394","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:12596","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:8386","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:2806","gold":{"kind":"movement","fromLeg":"East Capitol Street","movement":"straight","mover":"bus"}}
+{"id":"dc:379","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:3476","gold":{"kind":"none","why":"competing paths"}}
+{"id":"dc:45239","gold":{"kind":"none","why":"competing paths (two turns)"}}
+{"id":"dc:3303","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:1948","gold":{"kind":"none","why":"proposal alone"}}
+{"id":"dc:3549","gold":{"kind":"none","why":"turn direction not stated"}}
+{"id":"dc:621","gold":{"kind":"none","why":"competing paths"}}
+{"id":"dc:3606","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:3218","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:6183","gold":{"kind":"none","why":"proposal alone"}}
+{"id":"dc:467","gold":{"kind":"none","why":"approach not named"}}
+{"id":"dc:47489","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:2325","gold":{"kind":"none","why":"signal violation alone"}}
+{"id":"dc:5608","gold":{"kind":"none","why":"competing paths"}}
+{"id":"dc:1287","gold":{"kind":"none","why":"approach not named"}}
+{"id":"dc:953","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:15921","gold":{"kind":"movement","fromLeg":"Wisconsin","movement":"straight","mover":"pedestrian"}}
+{"id":"dc:2774","gold":{"kind":"none","why":"proposal alone"}}
+{"id":"dc:3324","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:1901","gold":{"kind":"none","why":"competing paths"}}
+{"id":"dc:5018","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:5991","gold":{"kind":"movement","fromLeg":"Penn","movement":"left","mover":"driver"}}
+{"id":"dc:15968","gold":{"kind":"none","why":"approach not named"}}
+{"id":"dc:3104","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:2967","gold":{"kind":"none","why":"signal violation alone"}}
+{"id":"dc:408","gold":{"kind":"none","why":"corridor speeding, no intersection movement"}}
+{"id":"dc:16211","gold":{"kind":"movement","fromLeg":"Rittenhouse","movement":"left","mover":"driver"}}
+{"id":"dc:3006","gold":{"kind":"movement","fromLeg":"M St","movement":"left","mover":"trucks and buses"}}
+{"id":"dc:25155","gold":{"kind":"movement","fromLeg":"4th","movement":"left","mover":"driver"}}
+{"id":"dc:17474","gold":{"kind":"none","why":"not at an intersection"}}
+{"id":"dc:3988","gold":{"kind":"none","why":"proposal alone"}}
+{"id":"dc:3894","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:15857","gold":{"kind":"none","why":"corridor speeding, no intersection movement"}}
+{"id":"dc:5228","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:756","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:4053","gold":{"kind":"none","why":"proposal alone"}}
+{"id":"dc:2738","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:878","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:3525","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:3679","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:3067","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:3304","gold":{"kind":"none","why":"approach not named"}}
+{"id":"dc:6780","gold":{"kind":"none","why":"proposal alone"}}
+{"id":"dc:812","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:462","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:740","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:59","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:3990","gold":{"kind":"none","why":"proposal alone"}}
+{"id":"dc:24177","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:5947","gold":{"kind":"none","why":"approach not named"}}
+{"id":"dc:47514","gold":{"kind":"none","why":"approach not named"}}
+{"id":"dc:3046","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:868","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:825","gold":{"kind":"none","why":"proposal alone"}}
+{"id":"dc:5268","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:1640","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:16196","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:30673","gold":{"kind":"movement","fromLeg":"exit from 395","movement":"right","mover":"driver"}}
+{"id":"dc:808","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:245","gold":{"kind":"none","why":"approach not named"}}
+{"id":"dc:3102","gold":{"kind":"none","why":"approach not named"}}
+{"id":"dc:968","gold":{"kind":"none","why":"signal violation alone"}}
+{"id":"dc:3035","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:256","gold":{"kind":"movement","fromLeg":"Virginia Ave","movement":"straight","mover":"cyclist"}}
+{"id":"dc:6773","gold":{"kind":"none","why":"proposal alone"}}
+{"id":"dc:1604","gold":{"kind":"movement","fromLeg":"7th","movement":"straight","mover":"pedestrian"}}
+{"id":"dc:20657","gold":{"kind":"none","why":"corridor speeding, no intersection movement"}}
+{"id":"dc:981","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:1050","gold":{"kind":"none","why":"corridor speeding, no intersection movement"}}
+{"id":"dc:7457","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:1715","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:47508","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:48129","gold":{"kind":"none","why":"approach not named"}}
+{"id":"dc:1837","gold":{"kind":"none","why":"proposal alone"}}
+{"id":"dc:47509","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:34177","gold":{"kind":"none","why":"proposal alone"}}
+{"id":"dc:2632","gold":{"kind":"none","why":"approach not named"}}
+{"id":"dc:464","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:630","gold":{"kind":"none","why":"approach not named (the tunnel)"}}
+{"id":"dc:3972","gold":{"kind":"none","why":"proposal alone"}}
+{"id":"dc:3261","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:34802","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:367","gold":{"kind":"none","why":"corridor speeding, no intersection movement"}}
+{"id":"dc:2340","gold":{"kind":"movement","fromLeg":"Quincy","movement":"straight","mover":"unspecified"}}
+{"id":"dc:31267","gold":{"kind":"none","why":"approach not named"}}
+{"id":"dc:524","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:1084","gold":{"kind":"none","why":"approach not named"}}
+{"id":"dc:32241","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:1069","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:2648","gold":{"kind":"movement","fromLeg":"6th","movement":"straight","mover":"cyclist"}}
+{"id":"dc:5665","gold":{"kind":"none","why":"approach not named"}}
+{"id":"dc:12053","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:15963","gold":{"kind":"movement","fromLeg":"Garrison","movement":"straight","mover":"driver"}}
+{"id":"dc:31585","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:824","gold":{"kind":"movement","fromLeg":"16th","movement":"right","mover":"driver"}}
+{"id":"dc:3585","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:5604","gold":{"kind":"none","why":"approach not named"}}
+{"id":"dc:567","gold":{"kind":"none","why":"approach not named"}}
+{"id":"dc:3432","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:2858","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:27409","gold":{"kind":"none","why":"signal violation alone"}}
+{"id":"dc:2995","gold":{"kind":"none","why":"approach not named"}}
+{"id":"dc:15862","gold":{"kind":"none","why":"no intersection movement"}}
+{"id":"dc:2764","gold":{"kind":"none","why":"corridor speeding, no intersection movement"}}
+{"id":"dc:2034","gold":{"kind":"none","why":"proposal alone"}}
+{"id":"dc:5543","gold":{"kind":"none","why":"approach not named"}}
+{"id":"dc:60305","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:1772","gold":{"kind":"none","why":"turn direction not stated"}}
+{"id":"dc:4958","gold":{"kind":"movement","fromLeg":"1st St. NE","movement":"straight","mover":"cyclist"}}
+{"id":"dc:3306","gold":{"kind":"movement","fromLeg":"Piney Branch","movement":"left","mover":"driver"}}
+{"id":"dc:3108","gold":{"kind":"none","why":"proposal alone"}}
+{"id":"dc:2330","gold":{"kind":"none","why":"approach not named (signal location only)"}}
+{"id":"dc:1917","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:1697","gold":{"kind":"none","why":"signal violation alone"}}
+{"id":"dc:5005","gold":{"kind":"movement","fromLeg":"10th Street","movement":"straight","mover":"pedestrian"}}
+{"id":"dc:5710","gold":{"kind":"none","why":"proposal alone"}}
+{"id":"dc:361","gold":{"kind":"movement","fromLeg":"14th","movement":"straight","mover":"pedestrian"}}
+{"id":"dc:3162","gold":{"kind":"none","why":"competing paths"}}
+{"id":"dc:596","gold":{"kind":"movement","fromLeg":"Washington circle","movement":"right","mover":"driver"}}
+{"id":"dc:1744","gold":{"kind":"movement","fromLeg":"12th Street","movement":"straight","mover":"driver"}}
+{"id":"dc:14508","gold":{"kind":"none","why":"approach not named"}}
+{"id":"dc:5260","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"dc:2886","gold":{"kind":"none","why":"proposal alone"}}
+{"id":"dc:4035","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"bos:180","gold":{"kind":"none","why":"approach not named"}}
+{"id":"bos:301","gold":{"kind":"none","why":"approach not named"}}
+{"id":"bos:412","gold":{"kind":"none","why":"approach not named"}}
+{"id":"bos:101","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"bos:315","gold":{"kind":"none","why":"approach not named"}}
+{"id":"bos:642","gold":{"kind":"none","why":"proposal alone"}}
+{"id":"bos:151","gold":{"kind":"none","why":"competing paths"}}
+{"id":"bos:162","gold":{"kind":"movement","fromLeg":"New Minton","movement":"straight","mover":"driver"}}
+{"id":"bos:429","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"bos:157","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"bos:37","gold":{"kind":"none","why":"competing paths"}}
+{"id":"bos:486","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"bos:236","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"bos:481","gold":{"kind":"none","why":"approach not named"}}
+{"id":"bos:530","gold":{"kind":"movement","fromLeg":"Webster St","movement":"right","mover":"driver"}}
+{"id":"bos:518","gold":{"kind":"none","why":"approach not named"}}
+{"id":"bos:91","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"bos:491","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"bos:156","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"bos:248","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"bos:663","gold":{"kind":"movement","fromLeg":"Sudbury Street","movement":"left","mover":"driver"}}
+{"id":"bos:294","gold":{"kind":"none","why":"competing paths"}}
+{"id":"bos:103","gold":{"kind":"none","why":"corridor speeding, no intersection movement"}}
+{"id":"bos:348","gold":{"kind":"none","why":"approach not named"}}
+{"id":"bos:586","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"bos:84","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"bos:465","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"bos:299","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"bos:389","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"bos:415","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"bos:656","gold":{"kind":"none","why":"competing paths"}}
+{"id":"bos:64","gold":{"kind":"none","why":"proposal alone"}}
+{"id":"bos:349","gold":{"kind":"none","why":"signal violation alone"}}
+{"id":"bos:216","gold":{"kind":"movement","fromLeg":"Mass Ave","movement":"straight","mover":"cyclist"}}
+{"id":"bos:35","gold":{"kind":"none","why":"turn direction not stated"}}
+{"id":"bos:618","gold":{"kind":"none","why":"competing paths"}}
+{"id":"bos:238","gold":{"kind":"none","why":"approach not named"}}
+{"id":"bos:329","gold":{"kind":"none","why":"signal violation alone"}}
+{"id":"bos:137","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"bos:158","gold":{"kind":"movement","fromLeg":"Comm Ave","movement":"straight","mover":"cyclist"}}
+{"id":"bos:365","gold":{"kind":"none","why":"approach not named"}}
+{"id":"bos:8","gold":{"kind":"none","why":"approach not named"}}
+{"id":"bos:313","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"bos:121","gold":{"kind":"movement","fromLeg":"Mass Ave","movement":"straight","mover":"driver"}}
+{"id":"bos:655","gold":{"kind":"none","why":"corridor speeding, no intersection movement"}}
+{"id":"bos:164","gold":{"kind":"none","why":"proposal alone"}}
+{"id":"bos:310","gold":{"kind":"none","why":"approach not named"}}
+{"id":"bos:650","gold":{"kind":"none","why":"movement not stated, approach only"}}
+{"id":"bos:416","gold":{"kind":"none","why":"proposal alone"}}
+{"id":"bos:536","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"bos:648","gold":{"kind":"none","why":"approach not named"}}
+{"id":"bos:528","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"bos:487","gold":{"kind":"none","why":"approach not named"}}
+{"id":"bos:287","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"bos:291","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"bos:229","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"bos:268","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"bos:197","gold":{"kind":"none","why":"signal violation alone"}}
+{"id":"bos:246","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"bos:302","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"bos:253","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"bos:472","gold":{"kind":"none","why":"turn direction not stated"}}
+{"id":"bos:11","gold":{"kind":"none","why":"corridor speeding, no intersection movement"}}
+{"id":"bos:104","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"bos:579","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"bos:673","gold":{"kind":"none","why":"approach not named"}}
+{"id":"bos:639","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"bos:280","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"bos:183","gold":{"kind":"none","why":"approach not named"}}
+{"id":"bos:77","gold":{"kind":"none","why":"proposal alone"}}
+{"id":"bos:587","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"bos:488","gold":{"kind":"none","why":"movement not stated, approach only"}}
+{"id":"bos:125","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"bos:494","gold":{"kind":"none","why":"approach not named"}}
+{"id":"bos:254","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"bos:334","gold":{"kind":"none","why":"corridor speeding, no intersection movement"}}
+{"id":"bos:447","gold":{"kind":"none","why":"approach not named"}}
+{"id":"bos:638","gold":{"kind":"none","why":"approach not named"}}
+{"id":"bos:474","gold":{"kind":"none","why":"signal violation alone"}}
+{"id":"bos:436","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"bos:603","gold":{"kind":"none","why":"signal violation alone"}}
+{"id":"bos:670","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"bos:565","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"bos:537","gold":{"kind":"none","why":"corridor speeding, no intersection movement"}}
+{"id":"bos:505","gold":{"kind":"none","why":"movement type unclear (turn/follow)"}}
+{"id":"bos:128","gold":{"kind":"none","why":"corridor speeding, no intersection movement"}}
+{"id":"bos:141","gold":{"kind":"none","why":"approach not named"}}
+{"id":"bos:108","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"bos:279","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"bos:340","gold":{"kind":"none","why":"proposal alone"}}
+{"id":"bos:644","gold":{"kind":"none","why":"proposal alone"}}
+{"id":"bos:73","gold":{"kind":"none","why":"approach not named"}}
+{"id":"bos:480","gold":{"kind":"none","why":"approach not named"}}
+{"id":"bos:298","gold":{"kind":"none","why":"approach not named"}}
+{"id":"bos:455","gold":{"kind":"none","why":"approach not named"}}
+{"id":"bos:483","gold":{"kind":"movement","fromLeg":"South St","movement":"right","mover":"driver"}}
+{"id":"bos:10","gold":{"kind":"movement","fromLeg":"South Street","movement":"right","mover":"driver"}}
+{"id":"bos:437","gold":{"kind":"none","why":"approach not named"}}
+{"id":"bos:558","gold":{"kind":"none","why":"no movement stated"}}
+{"id":"bos:435","gold":{"kind":"none","why":"no movement stated"}}
