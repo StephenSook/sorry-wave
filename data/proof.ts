@@ -21,12 +21,13 @@ const hasSpeechFixture = facts.some(
 
 // Only work performed in this read counts as real. Speech test inputs are recorded
 // transcripts of generated speech. Neither a dependency nor a build log proves a call.
+// "Not built yet" names only parts that are still an empty frame on the site.
 export function whatIsReal(cornerCount: number, checkedKernel: boolean) {
   const features = [
     { name: "Crash counts", evidence: cornerCount ? "query" : null },
     { name: "Kernel parity", evidence: checkedKernel ? "query" : null },
     { name: "Generated speech transcripts", evidence: hasSpeechFixture ? "fixture" : null },
-    { name: "Sentry traces", evidence: "unbuilt" },
+    { name: "Neighbors' stories page", evidence: "unbuilt" },
   ];
   const categories = [
     { status: "real", evidence: "query" },
