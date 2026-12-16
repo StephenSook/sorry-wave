@@ -11,6 +11,7 @@
   "retrieved_at": "2026-12-16T01:12:30Z",
   "row_count": 113,
   "flagged_count": 0,
+  "missing_coords_count": 0,
   "sha256": "42badfed6105fdeb3a82710a4acc511762cba54654a4db284ac0abd231217fbd",
   "records_in_repo": false
 }

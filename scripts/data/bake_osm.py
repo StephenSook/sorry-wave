@@ -100,26 +100,6 @@ def fetch_overpass(lat: float, lon: float) -> tuple[bytes, str]:
     raise AssertionError("unreachable")
 
 
-def segment_circle_hits(
-    p0: tuple[float, float], p1: tuple[float, float], r: float
-) -> list[tuple[float, float]]:
-    dx, dy = p1[0] - p0[0], p1[1] - p0[1]
-    a = dx * dx + dy * dy
-    if a == 0:
-        return []
-    b = 2 * (p0[0] * dx + p0[1] * dy)
-    c = p0[0] ** 2 + p0[1] ** 2 - r * r
-    disc = b * b - 4 * a * c
-    if disc < 0:
-        return []
-    root = disc**0.5
-    hits = []
-    for t in ((-b - root) / (2 * a), (-b + root) / (2 * a)):
-        if 0.0 <= t <= 1.0:
-            hits.append((p0[0] + t * dx, p0[1] + t * dy))
-    return hits
-
-
 def point_segment_dist(p0: tuple[float, float], p1: tuple[float, float]) -> float:
     dx, dy = p1[0] - p0[0], p1[1] - p0[1]
     a = dx * dx + dy * dy
@@ -142,18 +122,88 @@ def crossings(points: list[tuple[float, float]], r: float) -> list[float]:
     return [pos for pos, _ in cuts(points, r)]
 
 
+def _cut(at: tuple[float, float], direction: tuple[float, float]) -> tuple[float, float]:
+    """(position bearing of `at` seen from the centre, outward azimuth of `direction`)."""
+    pos = lib.bearing_deg(at[0], at[1])
+    azimuth = lib.bearing_deg(direction[0], direction[1])
+    if lib.ang_diff(azimuth, pos) > 90.0:
+        azimuth = (azimuth + 180.0) % 360.0
+    return pos, azimuth
+
+
+def _interior_crossings(
+    p0: tuple[float, float], p1: tuple[float, float], r: float
+) -> list[float]:
+    """Segment parameters t, strictly between 0 and 1, where the segment crosses the circle.
+
+    A tangent touch is not a crossing. A crossing exactly at either end of the segment is left
+    to the vertex rule in `cuts`, so a vertex shared by two segments is counted once.
+    """
+    dx, dy = p1[0] - p0[0], p1[1] - p0[1]
+    a = dx * dx + dy * dy
+    if a == 0:
+        return []
+    b = 2 * (p0[0] * dx + p0[1] * dy)
+    f0 = p0[0] ** 2 + p0[1] ** 2 - r * r  # < 0 inside, 0 on, > 0 outside
+    f1 = p1[0] ** 2 + p1[1] ** 2 - r * r
+    if f0 < 0 < f1 or f1 < 0 < f0:
+        # Exactly one crossing: the root that leaves (start inside) or enters (start outside).
+        root = max(b * b - 4 * a * f0, 0.0) ** 0.5
+        t = (-b + root) / (2 * a) if f0 < 0 else (-b - root) / (2 * a)
+        return [min(max(t, 0.0), 1.0)]
+    if f0 == 0 and f1 == 0:
+        return []
+    if f0 == 0 or f1 == 0:
+        # One root is the end on the circle; the other, if strictly inside, is a crossing.
+        other = -b / a if f0 == 0 else f0 / a
+        return [other] if 0.0 < other < 1.0 else []
+    if f0 > 0 and f1 > 0:
+        disc = b * b - 4 * a * f0
+        if disc <= 0:
+            return []  # misses the circle, or only touches it
+        root = disc**0.5
+        ts = [(-b - root) / (2 * a), (-b + root) / (2 * a)]
+        return ts if all(0.0 < t < 1.0 for t in ts) else []
+    return []  # both ends inside
+
+
 def cuts(points: list[tuple[float, float]], r: float) -> list[tuple[float, float]]:
-    """Each place the polyline crosses the circle: (position bearing seen from the centre,
-    outward azimuth of the road there). Azimuth is what a vehicle heading compares with."""
+    """Each place the polyline crosses the circle, once: (position bearing seen from the
+    centre, outward azimuth of the road there). Azimuth is what a vehicle heading compares
+    with.
+
+    A crossing between vertices uses its segment's direction. A vertex exactly on the circle
+    is a crossing only when the road is inside on one side of it and outside on the other; its
+    direction is the segment that lies outside the circle. A first or last vertex exactly on
+    the circle is a crossing only when its one segment runs outside. A vertex that only
+    touches the circle, and a segment tangent to it, are not crossings.
+    """
+
+    def outside(vertex: tuple[float, float], toward: tuple[float, float]) -> bool:
+        # Leaving a point on the circle toward `toward`: outside unless it heads inward.
+        dx, dy = toward[0] - vertex[0], toward[1] - vertex[1]
+        return vertex[0] * dx + vertex[1] * dy >= 0
+
     out: list[tuple[float, float]] = []
-    for i in range(len(points) - 1):
-        for hx, hy in segment_circle_hits(points[i], points[i + 1], r):
-            pos = lib.bearing_deg(hx, hy)
-            dx, dy = points[i + 1][0] - points[i][0], points[i + 1][1] - points[i][1]
-            azimuth = lib.bearing_deg(dx, dy)
-            if lib.ang_diff(azimuth, pos) > 90.0:
-                azimuth = (azimuth + 180.0) % 360.0
-            out.append((pos, azimuth))
+    n = len(points)
+    for k in range(n):
+        v = points[k]
+        if v[0] ** 2 + v[1] ** 2 == r * r:
+            before = outside(v, points[k - 1]) if k > 0 else None
+            after = outside(v, points[k + 1]) if k < n - 1 else None
+            out_side = [s for s in (before, after) if s is not None]
+            crossing = (before is not None and after is not None and before != after) or (
+                len(out_side) == 1 and out_side[0]
+            )
+            if crossing:
+                neighbour = points[k + 1] if after else points[k - 1]
+                out.append(_cut(v, (neighbour[0] - v[0], neighbour[1] - v[1])))
+        if k < n - 1:
+            p0, p1 = v, points[k + 1]
+            direction = (p1[0] - p0[0], p1[1] - p0[1])
+            for t in _interior_crossings(p0, p1, r):
+                hit = (p0[0] + t * direction[0], p0[1] + t * direction[1])
+                out.append(_cut(hit, direction))
     return out
 
 

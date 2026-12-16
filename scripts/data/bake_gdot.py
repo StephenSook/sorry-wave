@@ -5,6 +5,8 @@ GDOT rows do NOT enter the git repo until GDOT answers about reuse terms. This s
 - <private-dir>/<slug>/records.json  (outside the repo; dots only, no vehicles, no arrows)
 - <private-dir>/gdot-flags.json      (every future-dated or unusable row in the box, excluded)
 - <manifest-dir>/<slug>/manifest.json (committed: source, query, window, count, sha256)
+- <box stem>.capture.json beside the box (outside the repo; first bake only): the time the box
+  was pulled and the box's sha256, so the time never comes from the file's modified time
 
 The GDOT fields PEDESTRIAN and FIRST_HARMFUL_EVENT are never written to any output.
 
@@ -18,6 +20,7 @@ from __future__ import annotations
 import argparse
 import collections
 import datetime as dt
+import math
 import sys
 from pathlib import Path
 from typing import Any
@@ -58,15 +61,79 @@ def validate_box(rows: Any) -> list[dict[str, Any]]:
             lib.fail(f"box row {i} has a non-integer ACCIDENT_ID")
         if not isinstance(row["ACCIDENT_DATE"], int) or isinstance(row["ACCIDENT_DATE"], bool):
             lib.fail(f"box row {i} has a non-integer ACCIDENT_DATE")
-        for key in ("X", "Y"):
-            if row[key] is not None and not isinstance(row[key], (int, float)):
+        # Both X and Y null is a missing position: counted in the manifest, never placed.
+        # Anything else must be a finite longitude and latitude in range.
+        for key, limit in (("X", 180.0), ("Y", 90.0)):
+            value = row[key]
+            if value is None:
+                continue
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
                 lib.fail(f"box row {i} has a non-numeric {key}")
+            if not math.isfinite(value) or abs(value) > limit:
+                lib.fail(f"box row {i} has a {key} that is not finite or out of range")
+        if (row["X"] is None) != (row["Y"] is None):
+            lib.fail(f"box row {i} has only one of X and Y")
         if row["COLLISION_TYPE"] is not None and not isinstance(row["COLLISION_TYPE"], str):
             lib.fail(f"box row {i} has a non-text COLLISION_TYPE")
         if row["ACCIDENT_ID"] in seen:
             lib.fail(f"box row {i} repeats ACCIDENT_ID {row['ACCIDENT_ID']}")
         seen.add(row["ACCIDENT_ID"])
     return rows
+
+
+CAPTURE_NOTE = (
+    "Written by bake_gdot.py from --retrieved-at the first time this box was baked. Later "
+    "bakes, recount.py and verify_private.py read the retrieval time from here, never from "
+    "the box file's modified time, which a copy or a touch can change."
+)
+
+
+def capture_path(box: Path) -> Path:
+    """The box's capture record: <box stem>.capture.json in the box's own folder."""
+    return box.with_name(f"{box.stem}.capture.json")
+
+
+def resolve_retrieved(
+    box: Path, box_bytes: bytes, n_rows: int, given: str | None
+) -> tuple[dt.datetime, bytes | None]:
+    """The time the box was pulled, and a new capture record to write (None to keep the old).
+
+    The time comes from the capture record saved with the box. The first bake of a box has no
+    record, so it needs --retrieved-at and writes one. A box whose bytes differ from the record
+    is a new pull: it needs --retrieved-at too, and its record is replaced.
+    """
+    path = capture_path(box)
+    box_sha = lib.sha256_bytes(box_bytes)
+    stated = lib.parse_iso_utc(given) if given else None
+    if path.is_file():
+        cap = lib.read_json_file(path, "GDOT box capture record")
+        if not isinstance(cap, dict) or not all(
+            isinstance(cap.get(k), str) for k in ("retrieved_at", "box_sha256")
+        ):
+            lib.fail(f"box capture record {path} lacks retrieved_at or box_sha256")
+        saved = lib.parse_iso_utc(cap["retrieved_at"])
+        if cap["box_sha256"] == box_sha:
+            if stated is not None and stated != saved:
+                lib.fail(
+                    f"--retrieved-at {given} disagrees with the retrieval time saved for "
+                    f"this box ({cap['retrieved_at']}, in {path})"
+                )
+            return saved, None
+        if stated is None:
+            lib.fail(
+                f"the box file changed since its retrieval time was saved in {path}; "
+                "give --retrieved-at for the new pull"
+            )
+    elif stated is None:
+        lib.fail(f"no saved retrieval time for this box ({path}); give --retrieved-at")
+    assert stated is not None
+    record = {
+        "retrieved_at": lib.iso_utc(stated),
+        "box_sha256": box_sha,
+        "row_count": n_rows,
+        "note": CAPTURE_NOTE,
+    }
+    return stated, lib.pretty_bytes(record)
 
 
 def flag_reason(row: dict[str, Any], retrieved_ms: int) -> str | None:
@@ -135,6 +202,7 @@ def manifest_for(
     retrieved: dt.datetime,
     sha: str,
     n_box: int,
+    missing: int,
 ) -> dict[str, Any]:
     if not records:
         lib.fail(f"{slug}: no records within 40 m; refusing to write an empty snapshot")
@@ -149,6 +217,7 @@ def manifest_for(
         "retrieved_at": lib.iso_utc(retrieved),
         "row_count": len(records),
         "flagged_count": flagged,
+        "missing_coords_count": missing,
         "sha256": sha,
         "records_in_repo": False,
     }
@@ -162,7 +231,10 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--manifest-dir", type=Path, default=lib.SNAPSHOTS_DIR)
     ap.add_argument(
         "--retrieved-at",
-        help="ISO UTC time the box was pulled (default: the box file's modified time)",
+        help=(
+            "ISO UTC time the box was pulled. Needed on the first bake of a box; it is then "
+            "saved in <box stem>.capture.json and read from there"
+        ),
     )
     args = ap.parse_args(argv)
 
@@ -174,11 +246,11 @@ def main(argv: list[str]) -> int:
         lib.fail(f"box file not found: {args.box}")
     if args.private_dir.resolve().is_relative_to(lib.REPO_ROOT.resolve()):
         lib.fail("refusing to write Georgia records inside the git repo")
-    rows = validate_box(lib.read_json_file(args.box, "GDOT box file"))
-    if args.retrieved_at:
-        retrieved = lib.parse_iso_utc(args.retrieved_at)
-    else:
-        retrieved = dt.datetime.fromtimestamp(int(args.box.stat().st_mtime), dt.timezone.utc)
+    if capture_path(args.box).resolve().is_relative_to(lib.REPO_ROOT.resolve()):
+        lib.fail("refusing to keep a Georgia box or its capture record inside the git repo")
+    box_bytes = args.box.read_bytes()
+    rows = validate_box(lib.parse_json_body(box_bytes, "GDOT box file"))
+    retrieved, capture = resolve_retrieved(args.box, box_bytes, len(rows), args.retrieved_at)
 
     retrieved_ms = int(retrieved.timestamp() * 1000)
     flags = []
@@ -193,7 +265,11 @@ def main(argv: list[str]) -> int:
                 }
             )
     flags.sort(key=lambda f: f["sourceKey"])
-    print(f"box rows {len(rows)}, retrieved {lib.iso_utc(retrieved)}, flagged box-wide {len(flags)}")
+    missing = sum(1 for row in rows if row["X"] is None and row["Y"] is None)
+    print(
+        f"box rows {len(rows)}, retrieved {lib.iso_utc(retrieved)}, flagged box-wide "
+        f"{len(flags)}, rows with no coordinates {missing}"
+    )
 
     outputs: list[tuple[Path, bytes]] = []
     manifests: list[tuple[Path, bytes]] = []
@@ -201,7 +277,7 @@ def main(argv: list[str]) -> int:
         records, flagged, stats = bake_corner(slug, rows, retrieved)
         payload = lib.records_bytes(records)
         sha = lib.sha256_bytes(payload)
-        manifest = manifest_for(slug, records, flagged, retrieved, sha, len(rows))
+        manifest = manifest_for(slug, records, flagged, retrieved, sha, len(rows), missing)
         types = collections.Counter(r["collisionType"] for r in records)
         print(
             f"{slug}: {len(records)} records within 40 m "
@@ -213,6 +289,8 @@ def main(argv: list[str]) -> int:
         outputs.append((args.private_dir / slug / "records.json", payload))
         manifests.append((args.manifest_dir / slug / "manifest.json", lib.pretty_bytes(manifest)))
     outputs.append((args.private_dir / "gdot-flags.json", lib.pretty_bytes(flags)))
+    if capture is not None:
+        outputs.append((capture_path(args.box), capture))
     lib.write_all_atomic(outputs + manifests)
     for path, _ in outputs + manifests:
         print(f"wrote {path}")

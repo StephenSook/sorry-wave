@@ -8,7 +8,7 @@ the Python standard library only.
 
 | Path                                         | What it is                                                         |
 | -------------------------------------------- | ------------------------------------------------------------------ |
-| `snapshots/<slug>/manifest.json`             | Source, query, centre name, 40 m radius, window, count, sha256     |
+| `snapshots/<slug>/manifest.json`             | Source, query, centre, radius, window, counts, sha256              |
 | `snapshots/<slug>/records.json`              | The crash records (NYC and Chicago only, see Georgia below)        |
 | `snapshots/<slug>/verification.json`         | Georgia only: proof the private records match the manifest         |
 | `corners/<slug>.json`                        | Centre, legs with bearings, road lines in local metres, OSM credit |
@@ -40,6 +40,17 @@ No row at any of the four corners was dated after its retrieval time, so every
 GDOT layer, not in the saved Kennesaw box. A test proves the flag rule on a synthetic row
 dated year 3202 and a synthetic future row.
 
+## Coordinates
+
+A crash row whose latitude and longitude (GDOT: `Y` and `X`) are both absent, null or blank
+has no position. The bake counts it in the manifest's `missing_coords_count` and never
+places it. Any other bad position stops the bake and writes nothing: text that is not a
+number (such as `unknown`), NaN or infinity, a latitude past 90 or a longitude past 180,
+or one coordinate without the other. `missing_coords_count` is 0 at all four corners. For
+NYC and Chicago it can only count rows that came back from the server's 60 m circle
+query; that query matches on the row's location, so a crash with no location anywhere in
+the city never reaches the pull. For Georgia it counts rows in the whole saved box.
+
 ## Georgia rows stay out of this repo
 
 GDOT has not answered about reuse terms yet. So:
@@ -53,6 +64,13 @@ GDOT has not answered about reuse terms yet. So:
    bake.
 4. Georgia records are dots only: `vehicles` is always empty and `pedBike` is `null`. The
    GDOT `PEDESTRIAN` and `FIRST_HARMFUL_EVENT` fields are never written anywhere.
+5. The time the box was pulled is saved beside it, outside the repo, in
+   `<box stem>.capture.json` with the box's sha256. The first bake of a box needs
+   `--retrieved-at` and writes that record. Every later bake, `recount.py` and
+   `verify_private.py` read the time from the record, never from the box file's modified
+   time, which a copy or a touch can move. A bake stops if `--retrieved-at` disagrees with
+   the record, or if the box changed and no new time is given. NYC and Chicago already keep
+   their time in `raw/<slug>/capture.json`.
 
 ## Rebuild
 
@@ -72,11 +90,29 @@ Every script checks its input before it writes anything. A missing or malformed 
 stops the script with a non-zero exit and leaves the old outputs as they were. Writes go to
 a temp file first and then replace the target. SODA replies must be a JSON list; an
 Overpass reply must be a JSON object with an `elements` list; an HTML page is refused.
+Every vehicle row must carry its own id (NYC `unique_id`, Chicago `crash_unit_id`), and the
+bake stops if an id is missing or appears twice, so one vehicle can never be counted twice.
 
-`recount.py` shares no code with the bake scripts. It measures distance a second way
-(straight-line distance between earth-centred WGS84 points) and parses dates on its own. It
-prints `slug count window sha256` and exits non-zero if anything differs from the manifest
-or the records file.
+`recount.py` shares no code with the bake scripts. From the raw pull alone it rebuilds what
+each records file should hold, then compares the two record by record. It checks:
+
+- which crashes are in: the exact set of (`sourceKey`, `date`) pairs, picked with a second
+  distance method (straight-line distance between earth-centred WGS84 points) and its own
+  date parsing, so a crash swapped for another at the same time is caught;
+- each record's `x` and `y` (to 0.006 m), `collisionType` and `pedBike`;
+- NYC and Chicago: each record's vehicles, joined from the raw vehicle pull by its own code,
+  in order, with each vehicle's `leg` (its own leg rule, worked in whole tenths of a degree),
+  `maneuver` and `onRed`;
+- each manifest's count, window, sha256, `retrieved_at` (against the raw capture) and
+  `missing_coords_count`.
+
+It refuses a raw pull with a repeated crash key, a repeated or missing vehicle id, or a
+malformed coordinate. It prints `slug count window sha256 missing=N` and exits non-zero on
+any difference. For Georgia its messages give counts only, never a row's date or type.
+
+What it does not prove: the heading and maneuver tables in it are typed again from the
+table below, so it checks the bakes' code, not that table. It uses the corner files' leg
+bearings as given; `bake_osm.py --from-raw` is what rebuilds those.
 
 ## Distance
 
@@ -95,7 +131,12 @@ the research.
 A leg is one road leaving the corner. The legs come from OpenStreetMap through Overpass:
 
 1. Take every named road way within 150 m of the corner (link roads and busways left out).
-2. Cut each way of a corner's streets with a 45 m circle around the centre.
+2. Cut each way of a corner's streets with a 45 m circle around the centre. Each crossing
+   counts once. A point that sits exactly on the circle is a cut only when the road is
+   inside on one side of it and outside on the other, and its direction is the part outside
+   the circle. A road that only touches the circle is not cut. No point of a cut street at
+   the four corners sits exactly on the circle (the nearest is about 0.09 m off, at Chicago),
+   so this rule changes no leg.
 3. At each cut, record two bearings, both in degrees clockwise from north:
    - `carriagewayBearings`: where the cut is, seen from the centre.
    - `carriagewayAzimuths`: which way the road runs at the cut, pointing away from the centre.
@@ -181,10 +222,20 @@ Maneuvers:
 not say which way the vehicle turned). NYC files no collision type, so its `collisionType`
 is `null`. Chicago's is `first_crash_type`; Georgia's is GDOT `COLLISION_TYPE`.
 
-`pedBike` is true when the crash hurt or killed a walker or cyclist (NYC), or the first
-crash type or a unit is a walker or cyclist (Chicago). A Chicago pedestrian unit is not a
-vehicle, so it is left out of `vehicles`; bicycles stay in, as they do in NYC's vehicle
-table.
+`pedBike` means a different thing in each city, because the two sources file different
+things:
+
+- NYC: the crash hurt or killed a walker or cyclist. It comes from the crash row's four
+  counts (`number_of_pedestrians_injured`, `number_of_pedestrians_killed`,
+  `number_of_cyclist_injured`, `number_of_cyclist_killed`) and nothing else. A bicycle in
+  the vehicle table with no one hurt leaves it `false`. NYC files a walker only when the
+  walker is hurt, so a "walker or cyclist involved" flag could not be built for NYC.
+- Chicago: a walker or cyclist was involved, hurt or not. It is true when the first crash
+  type is PEDESTRIAN or PEDALCYCLIST, or any unit is a PEDESTRIAN, BICYCLE or NON-MOTOR
+  VEHICLE.
+
+A Chicago pedestrian unit is not a vehicle, so it is left out of `vehicles`; bicycles stay
+in, as they do in NYC's vehicle table.
 
 ## Credits and licences
 

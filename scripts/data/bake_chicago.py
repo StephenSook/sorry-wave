@@ -59,13 +59,9 @@ PED_BIKE_UNITS = {"PEDESTRIAN", "BICYCLE", "NON-MOTOR VEHICLE"}
 PED_BIKE_CRASH_TYPES = {"PEDESTRIAN", "PEDALCYCLIST"}
 
 
-def parse_crash(row: dict[str, Any], tz: ZoneInfo) -> arrow_bake.Crash | None:
-    try:
-        lat = float(row["latitude"])
-        lon = float(row["longitude"])
-    except (KeyError, TypeError, ValueError):
-        return None
-    text = str(row.get("crash_date", ""))[:19]
+def parse_crash(row: dict[str, Any], tz: ZoneInfo) -> arrow_bake.Crash:
+    lat, lon = arrow_bake.read_lat_lon(row, f"Chicago crash {row.get('crash_record_id')}")
+    text =str(row.get("crash_date", ""))[:19]
     try:
         local = dt.datetime.strptime(text, "%Y-%m-%dT%H:%M:%S").replace(tzinfo=tz)
     except ValueError:
@@ -92,8 +88,12 @@ def parse_unit(row: dict[str, Any]) -> arrow_bake.Unit | None:
     )
 
 
-def is_ped_bike_unit(row: dict[str, Any]) -> bool:
-    return str(row.get("unit_type", "")).upper() in PED_BIKE_UNITS
+def ped_bike(crash: arrow_bake.Crash, units: list[dict[str, Any]]) -> bool:
+    """Chicago pedBike: a walker or cyclist was involved, from the first crash type or any
+    unit's type (Chicago files every unit, hurt or not)."""
+    return crash.ped_bike or any(
+        str(u.get("unit_type", "")).upper() in PED_BIKE_UNITS for u in units
+    )
 
 
 def unmapped(rows: list[dict[str, Any]]) -> dict[str, int]:
@@ -115,6 +115,7 @@ ADAPTER = arrow_bake.Adapter(
     crash_meta="https://data.cityofchicago.org/api/views/85ca-t3if.json",
     veh_meta="https://data.cityofchicago.org/api/views/68nd-jvt3.json",
     key="crash_record_id",
+    veh_id="crash_unit_id",
     crash_select=("crash_record_id", "crash_date", "latitude", "longitude", "first_crash_type"),
     veh_select=(
         "crash_unit_id",
@@ -129,7 +130,7 @@ ADAPTER = arrow_bake.Adapter(
     tz="America/Chicago",
     parse_crash=parse_crash,
     parse_unit=parse_unit,
-    is_ped_bike_unit=is_ped_bike_unit,
+    ped_bike=ped_bike,
     unmapped=unmapped,
 )
 

@@ -3,7 +3,15 @@
 // manifest and verification files. Script refusal tests run the bake scripts on temp files.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -24,6 +32,7 @@ type Manifest = {
   retrieved_at: string;
   row_count: number;
   flagged_count: number;
+  missing_coords_count: number;
   sha256: string;
   records_in_repo: boolean;
 };
@@ -59,6 +68,7 @@ const MANIFEST_KEYS = [
   "center_name",
   "dataset_ids",
   "flagged_count",
+  "missing_coords_count",
   "query",
   "radius_m",
   "records_in_repo",
@@ -108,6 +118,131 @@ const run = (script: string, args: string[]) =>
     env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" },
   });
 
+const tmp = () => mkdtempSync(join(tmpdir(), "sorry-wave-data-"));
+
+// Synthetic NYC and Chicago pulls for the bake and recount tests. Every row below is made up
+// and sits at the real corner centre, so it falls inside the 40 m circle. None is a real crash.
+type Row = Record<string, string>;
+const synthCity = {
+  nyc: {
+    slug: "nyc-atlantic-flatbush",
+    script: "bake_nyc.py",
+    crash: (id: string, extra: Row = {}): Row => {
+      const { lat, lon } = corner("nyc-atlantic-flatbush").center;
+      return {
+        collision_id: id,
+        crash_date: "2025-03-01T00:00:00.000",
+        crash_time: "12:00",
+        latitude: String(lat),
+        longitude: String(lon),
+        number_of_pedestrians_injured: "0",
+        number_of_pedestrians_killed: "0",
+        number_of_cyclist_injured: "0",
+        number_of_cyclist_killed: "0",
+        ...extra,
+      };
+    },
+    vehicle: (crashId: string, vehId: string, extra: Row = {}): Row => ({
+      collision_id: crashId,
+      unique_id: vehId,
+      vehicle_type: "Sedan",
+      travel_direction: "North",
+      pre_crash: "Going Straight Ahead",
+      ...extra,
+    }),
+  },
+  chi: {
+    slug: "chi-halsted-roosevelt",
+    script: "bake_chicago.py",
+    crash: (id: string, extra: Row = {}): Row => {
+      const { lat, lon } = corner("chi-halsted-roosevelt").center;
+      return {
+        crash_record_id: id,
+        crash_date: "2025-03-01T12:00:00.000",
+        latitude: String(lat),
+        longitude: String(lon),
+        first_crash_type: "ANGLE",
+        ...extra,
+      };
+    },
+    vehicle: (crashId: string, vehId: string, extra: Row = {}): Row => ({
+      crash_unit_id: vehId,
+      crash_record_id: crashId,
+      unit_no: "1",
+      unit_type: "DRIVER",
+      travel_direction: "N",
+      maneuver: "STRAIGHT AHEAD",
+      ...extra,
+    }),
+  },
+} as const;
+
+/** Writes a synthetic pull under <dir>/raw/<slug>/ with the real capture note (same centre). */
+function synthPull(
+  city: keyof typeof synthCity,
+  crashes: Row[],
+  vehicles: Row[],
+): { dir: string; raw: string; out: string } {
+  const { slug } = synthCity[city];
+  const dir = tmp();
+  const raw = join(dir, "raw");
+  mkdirSync(join(raw, slug), { recursive: true });
+  writeFileSync(join(raw, slug, "crashes.json"), JSON.stringify(crashes));
+  writeFileSync(join(raw, slug, "vehicles.json"), JSON.stringify(vehicles));
+  writeFileSync(
+    join(raw, slug, "capture.json"),
+    readFileSync(join(DATA, "raw", slug, "capture.json")),
+  );
+  return { dir, raw, out: join(dir, "snapshots") };
+}
+
+function bakeSynth(city: keyof typeof synthCity, crashes: Row[], vehicles: Row[]) {
+  const pull = synthPull(city, crashes, vehicles);
+  const res = run(synthCity[city].script, [
+    "--from-raw",
+    "--raw-dir",
+    pull.raw,
+    "--out-dir",
+    pull.out,
+  ]);
+  return { ...pull, res, slug: synthCity[city].slug };
+}
+
+// Synthetic GDOT box rows at the Chastain x Frey centre. Made up, not real crashes.
+const gaRow = (id: number, x: unknown, y: unknown, when = "2025-03-01T12:00:00Z") =>
+  `{"ACCIDENT_ID":${id},"ACCIDENT_DATE":${Date.parse(when)},` +
+  `"COLLISION_TYPE":"01-Angle","X":${x},"Y":${y}}`;
+
+function gaBox(rows: string[]) {
+  const dir = tmp();
+  const box = join(dir, "box.json");
+  writeFileSync(box, `[${rows.join(",")}]`);
+  return {
+    dir,
+    box,
+    capture: join(dir, "box.capture.json"),
+    priv: join(dir, "private"),
+    man: join(dir, "manifests"),
+  };
+}
+
+const runGdot = (b: ReturnType<typeof gaBox>, extra: string[] = []) =>
+  run("bake_gdot.py", [
+    "--box",
+    b.box,
+    "--slug",
+    "ga-chastain-frey",
+    "--private-dir",
+    b.priv,
+    "--manifest-dir",
+    b.man,
+    ...extra,
+  ]);
+
+/** Runs recount.py on one slug of a synthetic pull and its baked output. */
+const recountSynth = (pull: { raw: string; out: string }, slug: string) =>
+  run("recount.py", ["--slug", slug, "--raw-dir", pull.raw, "--snapshots-dir", pull.out]);
+
 function walkJson(dir: string): string[] {
   const out: string[] = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -141,6 +276,7 @@ describe("Georgia manifests (records stay outside the repo)", () => {
     expect(Object.keys(m).sort()).toEqual(MANIFEST_KEYS);
     expect(m.radius_m).toBe(40);
     expect(m.flagged_count).toBe(0);
+    expect(m.missing_coords_count).toBe(0);
     expect(m.window_end <= m.retrieved_at.slice(0, 10)).toBe(true);
     expect(m.sha256).toMatch(/^[0-9a-f]{64}$/);
   });
@@ -180,6 +316,8 @@ describe.each(ARROW)("%s snapshot", (slug) => {
     expect(Object.keys(m).sort()).toEqual(MANIFEST_KEYS);
     expect(m.records_in_repo).toBe(true);
     expect(m.radius_m).toBe(40);
+    // The committed pulls hold no row without coordinates.
+    expect(m.missing_coords_count).toBe(0);
     expect(records.length).toBe(m.row_count);
     expect(records.length).toBeGreaterThan(50);
     expect(sha256(join(dir, "records.json"))).toBe(m.sha256);
@@ -319,15 +457,14 @@ describe("recount from the raw pulls agrees with the snapshots", () => {
     for (const [i, slug] of ARROW.entries()) {
       const m = manifest(slug);
       expect(lines[i]).toBe(
-        `${slug} ${m.row_count} ${m.window_start}..${m.window_end} ${m.sha256}`,
+        `${slug} ${m.row_count} ${m.window_start}..${m.window_end} ${m.sha256} ` +
+          `missing=${m.missing_coords_count}`,
       );
     }
   });
 });
 
 describe("the bake scripts refuse bad input and write nothing", () => {
-  const tmp = () => mkdtempSync(join(tmpdir(), "sorry-wave-data-"));
-
   it("bake_osm refuses an Overpass body without an elements list", () => {
     const dir = tmp();
     const raw = join(dir, "raw.json");
@@ -426,5 +563,461 @@ describe("the bake scripts refuse bad input and write nothing", () => {
     expect(readFileSync(join(priv, "ga-chastain-frey", "records.json"), "utf8")).not.toMatch(
       /PEDESTRIAN/,
     );
+  });
+});
+
+describe("arrow bakes on synthetic pulls (made-up rows, not real crashes)", () => {
+  it("a clean synthetic pull bakes one record with one vehicle", () => {
+    const { res, out, slug } = bakeSynth(
+      "nyc",
+      [synthCity.nyc.crash("A")],
+      [synthCity.nyc.vehicle("A", "17")],
+    );
+    expect(res.stderr).toBe("");
+    expect(res.status).toBe(0);
+    const records = readJson<CrashRecord[]>(join(out, slug, "records.json"));
+    expect(records.map((r) => [r.sourceKey, r.vehicles.length])).toEqual([["A", 1]]);
+  });
+
+  it.each([
+    ["nyc", "unique_id"],
+    ["chi", "crash_unit_id"],
+  ] as const)("%s bake refuses a repeated vehicle %s and writes nothing", (city, field) => {
+    const c = synthCity[city];
+    const { res, out } = bakeSynth(
+      city,
+      [c.crash("A")],
+      [c.vehicle("A", "17"), c.vehicle("A", "17")],
+    );
+    expect(res.status).not.toBe(0);
+    expect(res.stderr).toMatch(new RegExp(`REFUSED.*${field}`));
+    expect(existsSync(out)).toBe(false);
+  });
+
+  it.each(["nyc", "chi"] as const)("%s bake refuses a vehicle row with no id", (city) => {
+    const c = synthCity[city];
+    const vehicle = c.vehicle("A", "17");
+    delete vehicle[city === "nyc" ? "unique_id" : "crash_unit_id"];
+    const { res, out } = bakeSynth(city, [c.crash("A")], [vehicle]);
+    expect(res.status).not.toBe(0);
+    expect(res.stderr).toMatch(/REFUSED/);
+    expect(existsSync(out)).toBe(false);
+  });
+
+  // NYC pedBike comes from the four injury and death counts only (data/README.md).
+  it("NYC pedBike is false for a bicycle in the vehicle table with no one hurt", () => {
+    const { res, out, slug } = bakeSynth(
+      "nyc",
+      [synthCity.nyc.crash("A"), synthCity.nyc.crash("B", { number_of_cyclist_injured: "1" })],
+      [
+        synthCity.nyc.vehicle("A", "17", { vehicle_type: "Bicycle" }),
+        synthCity.nyc.vehicle("B", "18", { vehicle_type: "Bicycle" }),
+      ],
+    );
+    expect(res.stderr).toBe("");
+    expect(res.status).toBe(0);
+    const records = readJson<CrashRecord[]>(join(out, slug, "records.json"));
+    expect(records.map((r) => [r.sourceKey, r.pedBike])).toEqual([
+      ["A", false],
+      ["B", true],
+    ]);
+  });
+
+  it("Chicago pedBike is true when a unit is a bicycle (involvement, as documented)", () => {
+    const { res, out, slug } = bakeSynth(
+      "chi",
+      [synthCity.chi.crash("A"), synthCity.chi.crash("B")],
+      [
+        synthCity.chi.vehicle("A", "17", { unit_type: "BICYCLE" }),
+        synthCity.chi.vehicle("B", "18"),
+      ],
+    );
+    expect(res.stderr).toBe("");
+    expect(res.status).toBe(0);
+    const records = readJson<CrashRecord[]>(join(out, slug, "records.json"));
+    expect(records.map((r) => [r.sourceKey, r.pedBike])).toEqual([
+      ["A", true],
+      ["B", false],
+    ]);
+  });
+});
+
+describe("coordinates: malformed stops the bake, missing is counted (synthetic rows)", () => {
+  it.each([
+    ["nyc", "latitude", "unknown"],
+    ["chi", "latitude", "unknown"],
+    ["nyc", "latitude", "NaN"],
+    ["chi", "longitude", "Infinity"],
+    ["nyc", "latitude", "123.4"],
+    ["chi", "longitude", "-200"],
+    ["nyc", "latitude", ""],
+  ] as const)("%s bake refuses %s %j beside a valid crash", (city, field, value) => {
+    const c = synthCity[city];
+    const { res, out } = bakeSynth(
+      city,
+      [c.crash("A"), c.crash("B", { [field]: value })],
+      [c.vehicle("A", "17")],
+    );
+    expect(res.status).not.toBe(0);
+    expect(res.stderr).toMatch(/REFUSED.*(latitude|longitude)/);
+    expect(existsSync(out)).toBe(false);
+  });
+
+  it.each(["nyc", "chi"] as const)(
+    "%s counts a crash with no coordinates in the manifest and recount agrees",
+    (city) => {
+      const c = synthCity[city];
+      const noCoords = c.crash("B");
+      delete noCoords.latitude;
+      delete noCoords.longitude;
+      const baked = bakeSynth(city, [c.crash("A"), noCoords], [c.vehicle("A", "17")]);
+      expect(baked.res.stderr).toBe("");
+      expect(baked.res.status).toBe(0);
+      const dir = join(baked.out, baked.slug);
+      const records = readJson<CrashRecord[]>(join(dir, "records.json"));
+      expect(records.map((r) => r.sourceKey)).toEqual(["A"]);
+      expect(readJson<Manifest>(join(dir, "manifest.json")).missing_coords_count).toBe(1);
+      const rc = recountSynth(baked, baked.slug);
+      expect(rc.stderr).toBe("");
+      expect(rc.status).toBe(0);
+    },
+  );
+
+  it("recount refuses a raw pull with a malformed coordinate", () => {
+    const c = synthCity.nyc;
+    const baked = bakeSynth("nyc", [c.crash("A")], [c.vehicle("A", "17")]);
+    expect(baked.res.status).toBe(0);
+    writeFileSync(
+      join(baked.raw, baked.slug, "crashes.json"),
+      JSON.stringify([c.crash("A"), c.crash("B", { latitude: "unknown" })]),
+    );
+    const rc = recountSynth(baked, baked.slug);
+    expect(rc.status).toBe(1);
+    expect(rc.stderr).toMatch(/cannot recount.*latitude/);
+  });
+
+  const bakeGa = (rows: string[]) => {
+    const b = gaBox(rows);
+    return { ...b, res: runGdot(b, ["--retrieved-at", "2026-12-16T00:00:00Z"]) };
+  };
+
+  it.each([
+    ["X out of range", "500", "34.03299"],
+    ["Y not finite", "-84.57977", "NaN"],
+    ["only X missing", "null", "34.03299"],
+    ["X a boolean", "true", "34.03299"],
+  ])("bake_gdot refuses a box row with %s", (_name, x, y) => {
+    const { res, priv, man } = bakeGa([gaRow(1, -84.57977, 34.03299), gaRow(2, x, y)]);
+    expect(res.status).not.toBe(0);
+    expect(res.stderr).toMatch(/REFUSED/);
+    expect(existsSync(priv)).toBe(false);
+    expect(existsSync(man)).toBe(false);
+  });
+
+  it("bake_gdot counts a box row with no coordinates in the manifest", () => {
+    const { res, man } = bakeGa([gaRow(1, -84.57977, 34.03299), gaRow(2, "null", "null")]);
+    expect(res.stderr).toBe("");
+    expect(res.status).toBe(0);
+    const m = readJson<Manifest>(join(man, "ga-chastain-frey", "manifest.json"));
+    expect([m.row_count, m.missing_coords_count]).toEqual([1, 1]);
+  });
+});
+
+describe("Georgia retrieval time is saved with the box, not read from its file clock", () => {
+  // Synthetic box: one crash before the pull (Dec 1) and one after it (Dec 2). The box file's
+  // modified time is then moved to Dec 3, as a copy or a touch would do.
+  const PULLED = "2026-12-01T00:00:00Z";
+  const twoRows = () =>
+    gaBox([
+      gaRow(1, -84.57977, 34.03299, "2025-03-01T12:00:00Z"),
+      gaRow(2, -84.57977, 34.03299, "2026-12-02T12:00:00Z"),
+    ]);
+  const touch = (path: string) => {
+    const later = new Date("2026-12-03T00:00:00Z");
+    utimesSync(path, later, later);
+  };
+
+  it("the first bake saves the retrieval time beside the box", () => {
+    const b = twoRows();
+    const res = runGdot(b, ["--retrieved-at", PULLED]);
+    expect(res.stderr).toBe("");
+    expect(res.status).toBe(0);
+    const capture = readJson<{ retrieved_at: string; box_sha256: string }>(b.capture);
+    expect(capture.retrieved_at).toBe(PULLED);
+    expect(capture.box_sha256).toBe(sha256(b.box));
+  });
+
+  it("a rebake after the file clock moved keeps the original time and count", () => {
+    const b = twoRows();
+    expect(runGdot(b, ["--retrieved-at", PULLED]).status).toBe(0);
+    touch(b.box);
+    const res = runGdot(b);
+    expect(res.stderr).toBe("");
+    expect(res.status).toBe(0);
+    const m = readJson<Manifest>(join(b.man, "ga-chastain-frey", "manifest.json"));
+    expect([m.retrieved_at, m.row_count, m.flagged_count]).toEqual([PULLED, 1, 1]);
+  });
+
+  it("recount uses the saved time, so it still agrees after the file clock moved", () => {
+    const b = twoRows();
+    expect(runGdot(b, ["--retrieved-at", PULLED]).status).toBe(0);
+    touch(b.box);
+    const rc = run("recount.py", [
+      "--slug",
+      "ga-chastain-frey",
+      "--box",
+      b.box,
+      "--private-dir",
+      b.priv,
+      "--snapshots-dir",
+      b.man,
+    ]);
+    expect(rc.stderr).toBe("");
+    expect(rc.status).toBe(0);
+  });
+
+  it("bake_gdot refuses a --retrieved-at that disagrees with the saved time", () => {
+    const b = twoRows();
+    expect(runGdot(b, ["--retrieved-at", PULLED]).status).toBe(0);
+    const res = runGdot(b, ["--retrieved-at", "2026-12-05T00:00:00Z"]);
+    expect(res.status).not.toBe(0);
+    expect(res.stderr).toMatch(/REFUSED.*retriev/);
+  });
+
+  it("bake_gdot refuses a first bake with no --retrieved-at and writes nothing", () => {
+    const b = twoRows();
+    const res = runGdot(b);
+    expect(res.status).not.toBe(0);
+    expect(res.stderr).toMatch(/REFUSED.*--retrieved-at/);
+    expect(existsSync(b.capture)).toBe(false);
+    expect(existsSync(b.priv)).toBe(false);
+  });
+
+  it("bake_gdot refuses a box that changed since its time was saved", () => {
+    const b = twoRows();
+    expect(runGdot(b, ["--retrieved-at", PULLED]).status).toBe(0);
+    writeFileSync(b.box, `[${gaRow(1, -84.57977, 34.03299)}]`);
+    const res = runGdot(b);
+    expect(res.status).not.toBe(0);
+    expect(res.stderr).toMatch(/REFUSED.*changed/);
+  });
+});
+
+describe("recount rebuilds every record from the raw pull (synthetic rows)", () => {
+  type Baked = { out: string; slug: string };
+
+  /** Edits a baked records file and re-pins the manifest's sha256 to the edited bytes, the way
+   * a bake bug would leave things: count, dates, window and hash all still agree. */
+  function tamper(baked: Baked, edit: (records: CrashRecord[]) => void) {
+    const dir = join(baked.out, baked.slug);
+    const records = readJson<CrashRecord[]>(join(dir, "records.json"));
+    edit(records);
+    writeFileSync(join(dir, "records.json"), JSON.stringify(records));
+    const m = readJson<Manifest>(join(dir, "manifest.json"));
+    m.sha256 = sha256(join(dir, "records.json"));
+    writeFileSync(join(dir, "manifest.json"), JSON.stringify(m));
+  }
+
+  // A sits at the centre. B is 50 m north: inside the 60 m pull, outside the 40 m snapshot,
+  // at the same time as A. Each has one vehicle heading north.
+  const pair = (city: keyof typeof synthCity) => {
+    const c = synthCity[city];
+    const { lat } = corner(c.slug).center;
+    return bakeSynth(
+      city,
+      [c.crash("A"), c.crash("B", { latitude: String(lat + 50 / 110540) })],
+      [c.vehicle("A", "17"), c.vehicle("B", "18")],
+    );
+  };
+
+  it.each(["nyc", "chi"] as const)("%s: an untouched bake recounts clean", (city) => {
+    const baked = pair(city);
+    expect(baked.res.status).toBe(0);
+    const records = readJson<CrashRecord[]>(join(baked.out, baked.slug, "records.json"));
+    expect(records.map((r) => [r.sourceKey, r.vehicles.length])).toEqual([["A", 1]]);
+    expect(records[0].vehicles[0].leg).not.toBeNull();
+    const rc = recountSynth(baked, baked.slug);
+    expect(rc.stderr).toBe("");
+    expect(rc.status).toBe(0);
+  });
+
+  const otherLeg = (slug: string, leg: string | null) =>
+    corner(slug).legs.find((l) => l.legId !== leg)!.legId;
+
+  it.each([
+    [
+      "a crash from outside 40 m swapped in at the same time",
+      (r: CrashRecord[]) => {
+        r[0].sourceKey = "B";
+      },
+    ],
+    [
+      "a vehicle moved to another leg",
+      (r: CrashRecord[], slug: string) => {
+        r[0].vehicles[0].leg = otherLeg(slug, r[0].vehicles[0].leg);
+      },
+    ],
+    [
+      "a vehicle's maneuver changed",
+      (r: CrashRecord[]) => {
+        r[0].vehicles[0].maneuver = "LEFT";
+      },
+    ],
+    [
+      "a vehicle dropped",
+      (r: CrashRecord[]) => {
+        r[0].vehicles = [];
+      },
+    ],
+    [
+      "pedBike flipped",
+      (r: CrashRecord[]) => {
+        r[0].pedBike = !r[0].pedBike;
+      },
+    ],
+    [
+      "the point moved 1 m",
+      (r: CrashRecord[]) => {
+        r[0].x += 1;
+      },
+    ],
+  ])("recount catches %s, with the manifest hash re-pinned", (_name, edit) => {
+    for (const city of ["nyc", "chi"] as const) {
+      const baked = pair(city);
+      expect(baked.res.status).toBe(0);
+      tamper(baked, (r) => edit(r, baked.slug));
+      const rc = recountSynth(baked, baked.slug);
+      expect(rc.status).toBe(1);
+      expect(rc.stderr).toMatch(/MISMATCH/);
+    }
+  });
+
+  it.each([
+    ["a repeated crash key", "crashes.json"],
+    ["a repeated vehicle id", "vehicles.json"],
+  ])("recount refuses a raw pull with %s", (_name, file) => {
+    const baked = pair("nyc");
+    expect(baked.res.status).toBe(0);
+    const path = join(baked.raw, baked.slug, file);
+    const rows = readJson<Row[]>(path);
+    writeFileSync(path, JSON.stringify([...rows, rows[0]]));
+    const rc = recountSynth(baked, baked.slug);
+    expect(rc.status).toBe(1);
+    expect(rc.stderr).toMatch(/cannot recount.*twice/);
+  });
+});
+
+describe("bake_osm counts each road crossing of the 45 m circle once (made-up lines)", () => {
+  /** Runs bake_osm.cuts on a polyline in local metres; returns [position, azimuth] pairs. */
+  const cutsOf = (points: number[][]) => {
+    const code = [
+      "import json, sys",
+      `sys.path.insert(0, ${JSON.stringify(join(ROOT, "scripts", "data"))})`,
+      "import bake_osm",
+      "pts = [tuple(p) for p in json.loads(sys.argv[1])]",
+      "out = [[round(p, 6), round(a, 6)] for p, a in bake_osm.cuts(pts, 45.0)]",
+      "print(json.dumps(out))",
+    ].join("\n");
+    const res = spawnSync(PY, ["-c", code, JSON.stringify(points)], {
+      cwd: ROOT,
+      encoding: "utf8",
+      env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" },
+    });
+    expect(res.stderr).toBe("");
+    return JSON.parse(res.stdout) as number[][];
+  };
+
+  it.each([
+    // The review's input: one crossing at the bend (0, 45). The road's direction there is the
+    // segment outside the circle, (0, 45) to (10, 55): azimuth 45.
+    [
+      "a bend exactly on the circle",
+      [
+        [0, 0],
+        [0, 45],
+        [10, 55],
+      ],
+      [[0, 45]],
+    ],
+    [
+      "a straight road through a vertex on the circle",
+      [
+        [0, 0],
+        [0, 45],
+        [0, 90],
+      ],
+      [[0, 0]],
+    ],
+    [
+      "a segment tangent to the circle",
+      [
+        [-10, 45],
+        [10, 45],
+      ],
+      [],
+    ],
+    [
+      "a vertex touching the circle from outside",
+      [
+        [-10, 50],
+        [0, 45],
+        [10, 50],
+      ],
+      [],
+    ],
+    [
+      "a vertex touching the circle from inside",
+      [
+        [-10, 40],
+        [0, 45],
+        [10, 40],
+      ],
+      [],
+    ],
+    [
+      "a road ending on the circle from inside",
+      [
+        [0, 0],
+        [0, 45],
+      ],
+      [],
+    ],
+    [
+      "a road starting on the circle going out",
+      [
+        [0, 45],
+        [0, 90],
+      ],
+      [[0, 0]],
+    ],
+    [
+      "a road starting on the circle going in, out the far side",
+      [
+        [0, 45],
+        [0, -90],
+      ],
+      [[180, 180]],
+    ],
+    [
+      "a chord in and out of the circle",
+      [
+        [-60, 0],
+        [60, 0],
+      ],
+      [
+        [270, 270],
+        [90, 90],
+      ],
+    ],
+    [
+      "one crossing between vertices",
+      [
+        [0, 0],
+        [0, 90],
+      ],
+      [[0, 0]],
+    ],
+  ])("%s", (_name, points, want) => {
+    expect(cutsOf(points)).toEqual(want);
   });
 });
