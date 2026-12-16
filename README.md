@@ -63,7 +63,7 @@ npm run check:text     # no em or en dashes in user-facing text and docs
 npm run check:claims   # every claimed partner and env name is used by shipped code
 npm run check:banned   # call paths this project has ruled out
 npm run check:bundle   # after a build: core JS at most 185 KB gzip, no 3D code in it,
-                       # fonts woff2 only and at most 63,964 bytes
+                       # both fonts present, real woff2 and at most 63,964 bytes
 ```
 
 A separate workflow (`.github/workflows/live.yml`) runs the smoke suite against the deployed site
