@@ -349,15 +349,12 @@ export function playArrowLand(
   ring: Element | null,
   mode: "full" | "reduce",
 ): Running {
-  let entry: MotionEntry | null = null;
   let tl: gsap.core.Timeline | null = null;
   const landMs = mode === "reduce" ? REDUCED_FADE_MS : ARROW_LAND.durationMs;
+  // The land's first state renders at once (fromTo), so it starts now, not on the next tick.
+  const entry: MotionEntry = motionStart(ARROW_LAND.name);
   const ctx = gsap.context(() => {
-    const timeline = gsap.timeline({
-      onStart: () => {
-        entry = motionStart(ARROW_LAND.name, (tl?.time() ?? 0) * 1000);
-      },
-    });
+    const timeline = gsap.timeline();
     tl = timeline;
     if (mode === "reduce") {
       timeline.fromTo(arrow, { opacity: 0 }, { opacity: 1, duration: landMs / 1000, ease: "none" });
@@ -383,13 +380,7 @@ export function playArrowLand(
         );
       }
     }
-    timeline.call(
-      () => {
-        if (entry !== null) motionEnd(entry);
-      },
-      [],
-      landMs / 1000,
-    );
+    timeline.call(() => motionEnd(entry), [], landMs / 1000);
   });
   return {
     kill: () => {
