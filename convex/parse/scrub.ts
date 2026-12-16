@@ -99,26 +99,40 @@ const placeCues = new Set(
     .split(/\s+/u),
 );
 
-// Words a speaker often puts first in a sentence, where they are capitalized only
-// because they start it. Capitalized or not, they are never part of a name.
-const ordinaryWords = new Set(
-  `um uh uhh umm er hmm bro bruh dude man yeah yep yes no nope okay ok well like oh hey
+// Fillers, hedges, pronouns and contractions a speaker puts anywhere, often first in a
+// sentence. Capitalized or not, they are never part of a name.
+const fillerWords = new Set(
+  `um uh uhh umm er hmm bro bruh dude yeah yep yes no nope okay ok well like oh hey
    hi wow anyway anyways also plus because cause literally honestly basically seriously
    apparently suddenly luckily somehow maybe please thanks sorry look listen wait there
    here what why how who where which whatever everyone everybody someone somebody
-   nobody anyone anybody nothing everything something people police cops cop mom dad
-   grandma grandpa traffic construction rain weather parking school class work downtown
+   nobody anyone anybody nothing everything something anything
    didn't don't can't couldn't wasn't isn't won't wouldn't`
     .trim()
     .split(/\s+/u),
 );
 
+// Ordinary nouns, and "-ing" words, that are capitalized when they open a sentence ("Traffic
+// was bad", "Police said", "Waiting was the worst part"). Only that lone opening word is
+// skipped: mid-sentence or beside another capitalized word they can be a name ("I saw Rain
+// Lee", "Grandma Rose"). A name that ends in "ing" ("Ming", "Irving") is not on this list.
+const openingWords = new Set(
+  `man people police cops cop mom dad grandma grandpa traffic construction rain weather
+   parking school class work downtown horn horns ambulance ambulances neighbor neighbors
+   witness witnesses security
+   running waiting standing looking trying coming merging honking braking swerving passing
+   yielding sitting jogging skating getting leaving heading backing pulling racing slowing
+   stopping starting watching talking calling shopping working building meeting`
+    .trim()
+    .split(/\s+/u),
+);
+
 // One capitalized word that starts a sentence is a name only when a person's verb
-// comes next: "Jordan crossed", "Maria was walking".
+// comes next: "Jordan crossed", "Maria was walking", "Jordan called for help".
 const personFollowers = new Set(
   `was is were got had has saw sees crossed walked walks ran runs nearly almost and said
-   says told yelled screamed waved stepped stopped tried went came turned didn't wasn't
-   couldn't`
+   says told yelled screamed waved stepped stopped tried went came turned called honked
+   drove didn't wasn't couldn't`
     .trim()
     .split(/\s+/u),
 );
@@ -138,12 +152,18 @@ const plateFillers = new Set(
 const HOUR = String.raw`(?:(?<!\b(?:no|every|some|any|the|this|that|which|each|another)\s+)one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)`;
 const HOUR_OR_DIGITS = String.raw`(?:${HOUR}|1[0-2]|0?[1-9])`;
 const UNIT = String.raw`(?:one|two|three|four|five|six|seven|eight|nine)`;
-const MINUTES = String.raw`(?:oh[\s-]+${UNIT}|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|(?:twenty|thirty|forty|fifty)(?:[\s-]+${UNIT})?)`;
+const MINUTES = String.raw`(?:(?:oh|zero)[\s-]+${UNIT}|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|(?:twenty|thirty|forty|fifty)(?:[\s-]+${UNIT})?)`;
+// Minutes said before "past" or "to": "five", "twenty-five", "10".
+const CLOCK_MINUTES = String.raw`(?:(?:twenty|thirty|forty|fifty)(?:[\s-]+${UNIT})?|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|${UNIT}|[1-5]\d|[1-9])`;
 const MERIDIEM = String.raw`[ap]\.?m\b`;
 const BEFORE = String.raw`(?<![\p{L}\p{N}_'’-])`;
 const AFTER = String.raw`(?![\p{L}\p{N}_]|[-'’]\p{L})`;
 const PART_OF_DAY = String.raw`(?:in\s+the\s+(?:morning|afternoon|evening)|at\s+night|tonight|this\s+(?:morning|afternoon|evening)|last\s+night|(?:yesterday|today)\s+(?:morning|afternoon|evening))`;
 const TIME_LEAD = String.raw`(?<=\b(?:at|around|about|by|until|till|before|after|like|was|is|it's|maybe|probably|nearly|almost|past)\s+)`;
+// What may follow "ten to seven" for it to be a time and not a count ("five to six cars"):
+// punctuation, the end, am or pm, a part of day, or a word that starts the next clause. A
+// removal label ("[time]") is not punctuation here, so scrubbing kept text again finds nothing.
+const CLOCK_END = String.raw`(?=\s*(?:[^\p{L}\p{N}\s[]|$)|\s+(?:${MERIDIEM}|o['’]?\s?clock|${PART_OF_DAY}|(?:and|when|while|i|we|he|she|they|this|so|but|or|then|yesterday|today|tonight)(?![\p{L}\p{N}_])))`;
 
 // Spoken times. A part of day only marks the number before it as a time; it stays.
 const spokenTimes: readonly RegExp[] = [
@@ -152,6 +172,14 @@ const spokenTimes: readonly RegExp[] = [
   new RegExp(`${BEFORE}${HOUR}\\s*${MERIDIEM}`, "giu"),
   new RegExp(
     `${BEFORE}(?:half|quarter)\\s+(?:past|to|after|till|til)\\s+${HOUR_OR_DIGITS}${AFTER}`,
+    "giu",
+  ),
+  // "twenty past seven", "10 after 7".
+  new RegExp(`${BEFORE}${CLOCK_MINUTES}\\s+(?:past|after)\\s+${HOUR_OR_DIGITS}${AFTER}`, "giu"),
+  // "at ten to seven": "two to three cars" is a count, so this needs a lead word before it and
+  // a clause end after it.
+  new RegExp(
+    `${BEFORE}${TIME_LEAD}${CLOCK_MINUTES}\\s+(?:to|till|til|before)\\s+${HOUR_OR_DIGITS}${AFTER}${CLOCK_END}`,
     "giu",
   ),
   new RegExp(`${BEFORE}${HOUR_OR_DIGITS}-?ish${AFTER}`, "giu"),
@@ -213,30 +241,32 @@ function isContextWord(word: Word): boolean {
   return contextWords.has(word.key) || streetSuffixes.has(word.key) || makes.has(word.key);
 }
 
+// A plate with no cue: 5 to 8 letters and digits in one or two groups, with at least one
+// of each ("ABC1234", "KJH-4821", "ABC 1234").
 function isPlate(value: string): boolean {
-  return isCuedPlate(value) && /[a-z]/iu.test(value);
-}
-
-// After a plate cue, digits alone are enough.
-function isCuedPlate(value: string): boolean {
   if (!/^[a-z0-9]+(?:[ -][a-z0-9]+)?$/iu.test(value)) return false;
 
   const compact = value.replace(/[ -]/u, "");
-  return compact.length >= 5 && compact.length <= 8 && /\d/u.test(compact);
+  return (
+    compact.length >= 5 && compact.length <= 8 && /\d/u.test(compact) && /[a-z]/iu.test(compact)
+  );
 }
 
 /**
  * Which words are the corner's own street or landmark words used as a place: before a street
  * suffix ("Frey Road"), after a place cue ("on Frey", "Chastain and Frey"), inside a
- * multi-word street or landmark ("Barrett Lakes", "Barclays Center"), or beside another of
- * the corner's words ("Chastain Frey"). Without a corner, no word is a place.
+ * multi-word street or landmark ("Barrett Lakes", "Barclays Center"), beside another of the
+ * corner's words ("Chastain Frey") or joined to one by "and" ("Chastain and Frey Lighter").
+ * cueOnly marks the words that are a place only because a place cue comes before them; a
+ * name can still start there ("near Frey Smith"). Without a corner, no word is a place.
  */
 function placesIn(
   words: Word[],
   corner: CornerLexicon | undefined,
-): { placeAt: boolean[]; cornerWords: Set<string> } {
+): { placeAt: boolean[]; cueOnly: boolean[]; cornerWords: Set<string> } {
   const placeAt = words.map(() => false);
-  if (corner === undefined) return { placeAt, cornerWords: new Set() };
+  const cueOnly = words.map(() => false);
+  if (corner === undefined) return { placeAt, cueOnly, cornerWords: new Set() };
 
   const phrases = [...corner.streets.flatMap((street) => street.variants), ...corner.landmarks].map(
     (phrase) => phrase.toLowerCase().split(/\s+/u).join(" "),
@@ -249,6 +279,19 @@ function placesIn(
     for (let j = i; j <= last; j++) placeAt[j] = true;
   }
 
+  // "Chastain and Frey": the words from a to b (a < b) are a corner word, "and", a corner word.
+  function joinedByAnd(a: number, b: number): boolean {
+    return (
+      a >= 0 &&
+      b < words.length &&
+      words[a + 1].key === "and" &&
+      words[a + 1].spaced &&
+      words[b].spaced &&
+      cornerWords.has(words[a].key) &&
+      cornerWords.has(words[b].key)
+    );
+  }
+
   for (let i = 0; i < words.length; i++) {
     if (!cornerWords.has(words[i].key)) continue;
 
@@ -257,17 +300,20 @@ function placesIn(
     const afterPrevious = previous !== undefined && words[i].spaced;
     const beforeNext = next !== undefined && next.spaced;
 
-    if (
+    const named =
+      placeAt[i] ||
       (beforeNext && streetSuffixes.has(next.key)) ||
-      (afterPrevious && placeCues.has(previous.key)) ||
       (afterPrevious && cornerWords.has(previous.key)) ||
-      (beforeNext && cornerWords.has(next.key))
-    ) {
-      placeAt[i] = true;
-    }
+      (beforeNext && cornerWords.has(next.key)) ||
+      joinedByAnd(i, i + 2) ||
+      joinedByAnd(i - 2, i);
+    const cued = afterPrevious && placeCues.has(previous.key);
+
+    placeAt[i] = named || cued;
+    cueOnly[i] = cued && !named;
   }
 
-  return { placeAt, cornerWords };
+  return { placeAt, cueOnly, cornerWords };
 }
 
 export function scrub(
@@ -283,7 +329,7 @@ export function scrub(
 ): { kept: string; removed: Removed[] } {
   const words = tokenize(text);
   const removed: Removed[] = [];
-  const { placeAt, cornerWords } = placesIn(words, opts?.corner);
+  const { placeAt, cueOnly, cornerWords } = placesIn(words, opts?.corner);
 
   // Each position refers to a UTF-16 offset in the original input.
   const occupied = new Uint8Array(text.length);
@@ -391,23 +437,52 @@ export function scrub(
     }
   }
 
-  function tryPlate(i: number, split: boolean, cue?: number): boolean {
+  // A plate with no cue: one mixed token ("ABC1234") or two ("ABC 1234").
+  function tryPlate(i: number, split: boolean): boolean {
     const first = words[i];
     const last = words[split ? i + 1 : i];
 
     if (!first || !last) return false;
-
-    if (split) {
-      if (!last.spaced) return false;
-      if (cue === undefined && (isContextWord(first) || isContextWord(last))) return false;
-      if (cue !== undefined && plateFillers.has(first.key)) return false;
-    }
+    if (split && (!last.spaced || isContextWord(first) || isContextWord(last))) return false;
 
     const value = split ? `${first.raw} ${last.raw}` : first.raw;
-    if (!(cue === undefined ? isPlate(value) : isCuedPlate(value))) return false;
+    if (!isPlate(value)) return false;
 
-    const start = cue === undefined ? first.start : words[cue].start;
-    return remove("plate", start, last.end);
+    return remove("plate", first.start, last.end);
+  }
+
+  // One group of a plate read after its cue: digits, or letters and digits ("482", "KJH-48"),
+  // or letters said as capitals ("ABC"). A short lowercase run ("abc") counts only first.
+  function plateGroup(j: number, first: boolean): boolean {
+    const word = words[j];
+
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/iu.test(word.raw)) return false;
+    if (!available(word.start, word.end)) return false;
+    if (/\d/u.test(word.raw)) return true;
+    if (plateFillers.has(word.key) || fillerWords.has(word.key) || isContextWord(word)) {
+      return false;
+    }
+
+    return word.raw === word.raw.toUpperCase() || (first && word.raw.length <= 3);
+  }
+
+  // After a plate cue, the plate is the longest run of groups that fits one: 5 to 8 letters
+  // and digits with a digit among them, spaces and hyphens aside ("12345 67", "ABC 12 34").
+  function tryCuedPlate(i: number, cue: number): boolean {
+    let compact = "";
+    let last = -1;
+
+    for (
+      let j = i;
+      j < words.length && (j === i || words[j].spaced) && plateGroup(j, j === i);
+      j++
+    ) {
+      compact += words[j].raw.replace(/-/gu, "");
+      if (compact.length > 8) break;
+      if (compact.length >= 5 && /\d/u.test(compact)) last = j;
+    }
+
+    return last !== -1 && remove("plate", words[cue].start, words[last].end);
   }
 
   function plateGap(i: number): boolean {
@@ -420,15 +495,17 @@ export function scrub(
     if (!plateCues.has(words[cue].key)) continue;
 
     for (let i = cue + 1; i <= cue + 4 && i < words.length && plateGap(i); i++) {
-      if (tryPlate(i, false, cue) || tryPlate(i, true, cue)) break;
+      if (tryCuedPlate(i, cue)) break;
       if (!plateFillers.has(words[i].key)) break;
     }
   }
 
-  // Seven-digit local numbers, after plates so "tag 482 9915" stays a plate.
-  // A number glued to a word by "-" or "." ("Lopez404-555 1234") is part of that word.
+  // Seven-digit local numbers, split or run together ("555-0142", "5550142"), after plates so
+  // "tag 482 9915" and "tag 5550142" stay plates. A number glued to a word by "-" or "."
+  // ("Lopez404-555 1234") is part of that word, and stays glued once that word is a label
+  // ("[plate].1234567"), so a second scrub removes nothing new.
   scan(
-    /(?<![\p{L}\p{N}_]|[\p{L}\p{N}][-.'’])\d{3}(?:\s*[-.]\s*|\s+)\d{4}(?![\p{L}\p{N}_]|[-.'’]\p{N})/gu,
+    /(?<![\p{L}\p{N}_]|[\p{L}\p{N}\]][-.'’])\d{3}(?:\s*[-.]\s*|\s+)?\d{4}(?![\p{L}\p{N}_]|[-.'’]\p{N})/gu,
     "phone",
   );
 
@@ -448,7 +525,38 @@ export function scrub(
     if (!/^\p{L}[\p{L}\p{M}'’-]*$/u.test(word.raw)) return false;
     if (introduced) return true;
 
-    return isCapitalized(word) && !placeAt[i] && !ordinaryWords.has(word.key);
+    return (
+      isCapitalized(word) && (!placeAt[i] || startsNameAfterCue(i)) && !fillerWords.has(word.key)
+    );
+  }
+
+  // A street word that is a place only by its cue starts a name when a name-like word follows
+  // it: "near Frey Smith". A suffix, landmark, street, ordinary word, vehicle model or acronym
+  // after it ("near Frey Road", "near Frey KSU", "near Frey Police") keeps it a place. So does
+  // a person's verb after the capitalized words: in "By Halsted Maria waved", Maria is who
+  // waved, so Halsted ends the place.
+  function startsNameAfterCue(i: number): boolean {
+    if (!cueOnly[i] || !nameFollower(i + 1)) return false;
+
+    let end = i + 1;
+    while (end - i < 4 && nameFollower(end + 1)) end++;
+
+    const verb = words[end + 1];
+    return !(verb?.spaced && personFollowers.has(verb.key));
+  }
+
+  function nameFollower(i: number): boolean {
+    const word = words[i];
+
+    return (
+      word !== undefined &&
+      word.spaced &&
+      !cornerWords.has(word.key) &&
+      !openingWords.has(word.key) &&
+      !modelWords.has(word.key) &&
+      word.raw !== word.raw.toUpperCase() &&
+      nameCandidate(i, false)
+    );
   }
 
   function removeName(i: number, introduced: boolean): void {
@@ -461,11 +569,14 @@ export function scrub(
 
     let last = hasSecond ? i + 1 : i;
 
-    // "Maria Lopez Garcia": an unintroduced name keeps the capitalized words after it.
+    // "Maria Lopez Garcia": a name of two words, introduced or not, keeps the capitalized words
+    // after it, up to four words. It stops at a place and before the corner's own words, so
+    // "Maria Lopez Halsted was packed" keeps Halsted.
     while (
-      !introduced &&
+      hasSecond &&
       last - i < 3 &&
       words[last + 1]?.spaced &&
+      !cornerWords.has(words[last + 1].key) &&
       nameCandidate(last + 1, false)
     ) {
       last++;
@@ -479,7 +590,8 @@ export function scrub(
   }
 
   // One word alone at the start of a sentence: "Jordan crossed the street." The corner's own
-  // street and landmark words are left alone here ("Halsted was packed.").
+  // street and landmark words and ordinary nouns are left alone here ("Halsted was packed.",
+  // "Traffic was bad.").
   function singleStartName(i: number): boolean {
     const word = words[i];
     const next = words[i + 1];
@@ -487,9 +599,9 @@ export function scrub(
     return (
       nameCandidate(i, false) &&
       !cornerWords.has(word.key) &&
+      !openingWords.has(word.key) &&
       word.raw.length > 1 &&
       word.raw !== word.raw.toUpperCase() &&
-      !/ing$/iu.test(word.key) &&
       !modelWords.has(word.key) &&
       next !== undefined &&
       next.spaced &&
