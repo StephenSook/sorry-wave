@@ -182,13 +182,13 @@ export async function startSpeech(options: StartSpeech): Promise<SpeechSession |
   const loadSdk = options.loadSdk ?? loadAssemblyAi;
   dispatch({ type: "connecting" });
 
-  let mic: MicCapture | undefined;
   let chunker: PcmChunker | undefined;
   /**
    * What startup has made so far. The teardown below reads these before startup assigns
    * them, so they live in one holder from the first line.
    */
   const link: {
+    mic?: MicCapture;
     /** Set once it is created. Closing it sends Terminate if its socket is open. */
     transcriber?: Transcriber;
     capTimer?: ReturnType<typeof setTimeout>;
@@ -214,7 +214,7 @@ export async function startSpeech(options: StartSpeech): Promise<SpeechSession |
   let micReleased: Promise<void> | undefined;
   /** Closes the microphone, once, if it has opened. */
   const releaseMic = (): Promise<void> => {
-    const held = mic;
+    const held = link.mic;
     if (held) micReleased ??= settle(() => held.close());
     return micReleased ?? Promise.resolve();
   };
@@ -247,6 +247,12 @@ export async function startSpeech(options: StartSpeech): Promise<SpeechSession |
   };
   let stopping: Promise<void> | undefined;
   const stop = (): Promise<void> => (stopping ??= shutDown());
+  /** Ends a startup that failed: releases whatever is open, then reports why. */
+  const fail = async (event: SpeechEvent): Promise<null> => {
+    await shutDown();
+    dispatch(event);
+    return null;
+  };
 
   let sdk: SpeechSdk;
   try {
@@ -256,11 +262,10 @@ export async function startSpeech(options: StartSpeech): Promise<SpeechSession |
     return null;
   }
 
+  let capture: MicCapture;
   try {
-    // Blocks that arrive before openMic resolves (a few milliseconds) have no chunker yet
-    // and are dropped.
-    mic = await openMic(onBlock);
-    chunker = new PcmChunker(sdk.createResampler(mic.sampleRate, TARGET_RATE), sdk.toPcm16);
+    // Blocks that arrive before the chunker exists (a few milliseconds) are dropped.
+    capture = await openMic(onBlock);
   } catch (error) {
     dispatch(
       isMicRefusal(error)
@@ -269,26 +274,29 @@ export async function startSpeech(options: StartSpeech): Promise<SpeechSession |
     );
     return null;
   }
+  link.mic = capture;
+  try {
+    chunker = new PcmChunker(sdk.createResampler(capture.sampleRate, TARGET_RATE), sdk.toPcm16);
+  } catch {
+    return fail({ type: "error", message: "The microphone did not start." });
+  }
 
   const minted = await mint().catch(() => null);
-  if (minted === null) {
-    await shutDown();
-    dispatch({ type: "mint_refused", reason: "UPSTREAM" });
-    return null;
-  }
-  if (!minted.ok) {
-    await shutDown();
-    dispatch({ type: "mint_refused", reason: minted.reason });
-    return null;
-  }
+  if (minted === null) return fail({ type: "mint_refused", reason: "UPSTREAM" });
+  if (!minted.ok) return fail({ type: "mint_refused", reason: minted.reason });
 
-  const session = sdk.createTranscriber({
-    token: minted.token,
-    sampleRate: TARGET_RATE,
-    encoding: "pcm_s16le",
-    speechModel: minted.model as StreamingTranscriberParams["speechModel"],
-    keytermsPrompt: keyterms,
-  });
+  let session: Transcriber;
+  try {
+    session = sdk.createTranscriber({
+      token: minted.token,
+      sampleRate: TARGET_RATE,
+      encoding: "pcm_s16le",
+      speechModel: minted.model as StreamingTranscriberParams["speechModel"],
+      keytermsPrompt: keyterms,
+    });
+  } catch {
+    return fail({ type: "error", message: "Voice could not connect." });
+  }
   link.transcriber = session;
   session.on("open", (begin) => dispatch({ type: "begin", begin: begin as BeginMessage }));
   session.on("turn", (turn) => dispatch({ type: "turn", turn }));
@@ -299,11 +307,14 @@ export async function startSpeech(options: StartSpeech): Promise<SpeechSession |
   try {
     await session.connect();
   } catch {
-    await shutDown();
-    dispatch({ type: "error", message: "Voice could not connect." });
-    return null;
+    return fail({ type: "error", message: "Voice could not connect." });
   }
-  for (const chunk of early.splice(0)) session.sendAudio(chunk);
+  try {
+    for (const chunk of early.splice(0)) session.sendAudio(chunk);
+  } catch {
+    // The socket went away between Begin and the first send.
+    return fail({ type: "error", message: "Voice could not connect." });
+  }
   live = true;
 
   // The server ends the session at the minted cap; stopping first sends a clean Terminate.

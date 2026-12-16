@@ -153,6 +153,63 @@ describe("startSpeech", () => {
     expect(f.events.at(-1)).toEqual({ type: "mint_refused", reason: "BUSY" });
   });
 
+  it("closes the microphone and spends no token when the resampler cannot be made", async () => {
+    const f = fakes();
+    f.sdk.createResampler = () => {
+      throw new Error("sourceRate and targetRate must be positive");
+    };
+    const session = await startSpeech({
+      dispatch: (e) => f.events.push(e),
+      mint: f.mint,
+      keyterms: [],
+      loadSdk: async () => f.sdk,
+      openMic: openMicWith(f),
+    });
+    expect(session).toBeNull();
+    expect(f.mic.closed).toBe(1);
+    expect(f.mint).not.toHaveBeenCalled();
+    expect(f.events.at(-1)).toEqual({ type: "error", message: "The microphone did not start." });
+  });
+
+  it("closes the microphone when the transcriber cannot be made", async () => {
+    const f = fakes();
+    f.sdk.createTranscriber = () => {
+      throw new Error("`sampleRate` is required");
+    };
+    const session = await startSpeech({
+      dispatch: (e) => f.events.push(e),
+      mint: f.mint,
+      keyterms: [],
+      loadSdk: async () => f.sdk,
+      openMic: openMicWith(f),
+    });
+    expect(session).toBeNull();
+    expect(f.mic.closed).toBe(1);
+    expect(f.events.at(-1)).toEqual({ type: "error", message: "Voice could not connect." });
+  });
+
+  it("releases the microphone and the socket when early audio cannot be sent", async () => {
+    const f = fakes({
+      connect: async () => {
+        for (let i = 0; i < 25; i++) f.mic.feed(tone(BLOCK));
+        f.transcriber.sendAudio = () => {
+          throw new Error("Socket is not open for communication");
+        };
+      },
+    });
+    const session = await startSpeech({
+      dispatch: (e) => f.events.push(e),
+      mint: f.mint,
+      keyterms: [],
+      loadSdk: async () => f.sdk,
+      openMic: openMicWith(f),
+    });
+    expect(session).toBeNull();
+    expect(f.mic.closed).toBe(1);
+    expect(f.transcriber.closes).toEqual([[true, TERMINATION_TIMEOUT_MS]]);
+    expect(f.events.at(-1)).toEqual({ type: "error", message: "Voice could not connect." });
+  });
+
   it("asks for the minted model, 16 kHz PCM and the corner's keyterms, and nothing else", async () => {
     const f = fakes();
     await startSpeech({
