@@ -257,9 +257,51 @@ describe("rooms.pushPartial", () => {
       movement: "LEFT",
       progress: 0.5,
       engine: "voice",
-      updatedAt: expect.any(Number),
     });
-    expect((live?.room?.live?.updatedAt ?? 0) - NOW).toBeLessThan(1000);
+    // The owner's own view keeps the time of the last write.
+    const mine = await t.query(api.rooms.current, { roomId, keyHash: KEY });
+    expect((mine?.live?.updatedAt ?? 0) - NOW).toBeLessThan(1000);
+  });
+
+  it("the public view of a room carries no exact time, before or after an account lands", async () => {
+    const t = setup();
+    const roomId = await openRoom(t);
+    await t.mutation(api.rooms.pushPartial, {
+      roomId,
+      keyHash: KEY,
+      words: "a car on Roosevelt turning left",
+      fromLeg: "roosevelt-w",
+      movement: "LEFT",
+      progress: 0.5,
+      engine: "typed",
+    });
+    const times = (view: unknown): string[] => {
+      const found: string[] = [];
+      JSON.stringify(view, (key, value: unknown) => {
+        if (key === "updatedAt" || key === "expiresAt") found.push(key);
+        if (typeof value === "number" && value > 1e12) found.push(`${key}=${value}`);
+        return value;
+      });
+      return found;
+    };
+    const talking = await t.query(api.corners.live, { slug: SLUG, roomId });
+    expect(talking?.room).toMatchObject({ _id: roomId, kind: "public", expired: false });
+    expect(times(talking)).toEqual([]);
+
+    const added = await t.mutation(api.accounts.add, {
+      roomId,
+      keyHash: KEY,
+      text: "A car on Roosevelt turning left onto Halsted almost hit me while I was walking.",
+      engine: "typed",
+      consent: { publicCorner: true, storeWords: false, trainingDisclosed: true },
+    });
+    const landed = await t.query(api.corners.live, { slug: SLUG, roomId });
+    expect(landed?.room?.live?.landed?.accountId).toBe(added.accountId);
+    expect(times(landed)).toEqual([]);
+
+    // A second past expiry (the test clock drifts a few ms per commit).
+    vi.setSystemTime(NOW + ROOM_TTL_MS + 1000);
+    expect((await t.query(api.corners.live, { slug: SLUG, roomId }))?.room?.expired).toBe(true);
   });
 
   it("scrubs plates, phone numbers and times out of the live words before writing them", async () => {

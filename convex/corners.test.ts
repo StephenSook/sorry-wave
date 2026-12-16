@@ -1761,11 +1761,12 @@ describe("corners.live", () => {
       slug: "chi-halsted-roosevelt",
       roomId: judgeRoom,
     });
+    // No exact time in the public view: expired, not expiresAt, and no updatedAt.
     expect(live?.room).toEqual({
       _id: judgeRoom,
       kind: "judge",
-      expiresAt: Date.UTC(2030, 0, 1),
-      live: { words: "a car turned left", progress: 0.4, engine: "voice", updatedAt: 7 },
+      expired: false,
+      live: { words: "a car turned left", progress: 0.4, engine: "voice" },
     });
     expect(JSON.stringify(live)).not.toContain("d".repeat(64));
 

@@ -94,13 +94,24 @@ const dotsRecordView = v.object({
 
 const recordView = v.union(arrowsRecordView, dotsRecordView);
 
-/** A room as the page sees it. The key hash never leaves the server. */
+/**
+ * A room as anyone holding its id sees it. The key hash never leaves the server, and neither
+ * does an exact time: no expiresAt (it gives the minute the room opened) and no live
+ * updatedAt (it gives the minute an account landed). The owner's rooms.current keeps both.
+ */
 const roomView = v.object({
   _id: v.id("rooms"),
   kind: roomKind,
-  expiresAt: v.number(),
-  live: v.union(roomLive, v.null()),
+  expired: v.boolean(),
+  live: v.union(roomLive.omit("updatedAt"), v.null()),
 });
+
+/** The live block without its write time, for the public room view. */
+function withoutTime(live: Infer<typeof roomLive>): Infer<typeof roomView>["live"] {
+  const rest: Partial<Infer<typeof roomLive>> = { ...live };
+  delete rest.updatedAt;
+  return rest as Infer<typeof roomView>["live"];
+}
 
 const cornerSummary = v.object({
   slug: v.string(),
@@ -247,7 +258,12 @@ export const live = query({
     if (room === null || room.cornerId !== corner._id) return { ...counts, room: null };
     return {
       ...counts,
-      room: { _id: room._id, kind: room.kind, expiresAt: room.expiresAt, live: room.live ?? null },
+      room: {
+        _id: room._id,
+        kind: room.kind,
+        expired: Date.now() >= room.expiresAt,
+        live: room.live === undefined ? null : withoutTime(room.live),
+      },
     };
   },
 });
