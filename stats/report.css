@@ -1,0 +1,147 @@
+:root {
+  color-scheme: dark;
+  background: #070912;
+  color: #c7cad1;
+  font:
+    105%/1.55 system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+body {
+  margin: 0;
+}
+main {
+  width: min(66rem, 92%);
+  margin: 3rem auto;
+}
+h1,
+h2,
+h3,
+strong,
+summary {
+  color: white;
+  line-height: 1.16;
+}
+h1 {
+  font-size: clamp(2.4rem, 6vw, 4.8rem);
+  margin: 0.25em 0;
+  letter-spacing: -0.055em;
+}
+h2 {
+  margin: 0 0 0.65em;
+  font-size: clamp(1.55rem, 4vw, 2rem);
+  letter-spacing: -0.03em;
+}
+h3 {
+  margin: 1.65em 0 0.5em;
+}
+p {
+  max-width: 78ch;
+  margin: 0.65em 0;
+}
+a,
+.brand,
+.nyc h3 {
+  color: #ffd21f;
+}
+.brand {
+  text-transform: uppercase;
+  font:
+    bold 0.85rem ui-monospace,
+    monospace;
+  letter-spacing: 0.14em;
+}
+.chi h3 {
+  color: #8faaf2;
+}
+section,
+aside {
+  margin-top: 2rem;
+  padding-top: 1.6rem;
+  border-top: 1px solid #353b49;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  margin-top: 1rem;
+}
+.grid > div,
+aside {
+  background: #10131c;
+  padding: 1.1rem;
+  border-radius: 0.45rem;
+}
+.grid h3 {
+  margin: 0;
+}
+img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+figure {
+  margin: 0;
+}
+details {
+  margin: 1.2em 0;
+}
+summary {
+  cursor: pointer;
+  padding: 0.9rem 0;
+  font-weight: 650;
+}
+summary:hover,
+summary:focus-visible {
+  color: #ffd21f;
+}
+.scroll,
+pre {
+  overflow-x: auto;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+td,
+th {
+  padding: 0.5rem 0.6rem;
+  border-bottom: 1px solid #272c38;
+}
+th {
+  background: #171b26;
+  color: white;
+}
+td:first-child {
+  color: white;
+}
+tr:hover td {
+  background: #171b26;
+}
+code {
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
+aside {
+  font-size: 0.9rem;
+}
+aside p {
+  max-width: none;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 47rem) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+  main {
+    margin: 1.5rem auto;
+  }
+  td:first-child,
+  th:first-child {
+    position: sticky;
+    left: 0;
+    background: #10131c;
+  }
+}
