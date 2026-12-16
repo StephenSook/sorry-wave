@@ -24,6 +24,15 @@ export const MIN_CHUNK_SAMPLES = TARGET_RATE / 20;
 export const BUFFER_LIMIT_MS = 3_000;
 /** How long stop waits for the Termination message. */
 export const TERMINATION_TIMEOUT_MS = 3_000;
+/**
+ * How long the token mint plus the socket handshake may take before startup gives up.
+ * The SDK already bounds one handshake at about 4 s (three 1 s attempts, 0.5 s apart),
+ * and a mint is one Convex action making one token request. 10 s covers both on a slow
+ * phone network. Past that the person has a live microphone that nothing is listening
+ * to, so it is better to release it and say so. The microphone prompt is not timed:
+ * a person may take a while to answer it.
+ */
+export const STARTUP_TIMEOUT_MS = 10_000;
 
 export interface Resampler {
   process(input: Float32Array): Float32Array;
@@ -162,6 +171,16 @@ async function settle(step: () => unknown): Promise<void> {
   }
 }
 
+type Outcome<T> = { ok: true; value: T } | { ok: false; error: unknown };
+
+/** Runs a step that may throw or reject, and says how it went instead of throwing. */
+function outcome<T>(step: () => Promise<T>): Promise<Outcome<T>> {
+  return (async () => step())().then(
+    (value): Outcome<T> => ({ ok: true, value }),
+    (error: unknown): Outcome<T> => ({ ok: false, error }),
+  );
+}
+
 function isMicRefusal(error: unknown): boolean {
   return (
     error instanceof Error &&
@@ -173,8 +192,9 @@ function isMicRefusal(error: unknown): boolean {
 
 /**
  * Starts one voice session. Resolves with a handle to stop it, or null when it never
- * started (microphone refused, token refused, SDK or socket failure). In every case the
- * reason has already gone to `dispatch`.
+ * started (microphone refused, token refused, SDK or socket failure, or the mint plus the
+ * handshake took longer than STARTUP_TIMEOUT_MS). In every case the reason has already
+ * gone to `dispatch`, and whatever startup had opened has been released.
  */
 export async function startSpeech(options: StartSpeech): Promise<SpeechSession | null> {
   const { dispatch, mint, keyterms } = options;
@@ -191,12 +211,20 @@ export async function startSpeech(options: StartSpeech): Promise<SpeechSession |
     mic?: MicCapture;
     /** Set once it is created. Closing it sends Terminate if its socket is open. */
     transcriber?: Transcriber;
+    startupTimer?: ReturnType<typeof setTimeout>;
     capTimer?: ReturnType<typeof setTimeout>;
   } = {};
   /** True once the socket is open and early audio has gone out. Audio before then waits in `early`. */
   let live = false;
   /** True once the session is over for any reason. No audio is kept or sent after that. */
   let ended = false;
+  /** Why startup ended before it finished, reported once the teardown has run. */
+  let endedBy: SpeechEvent | undefined;
+  let markEnded = () => {};
+  /** Resolves when the session ends, so startup stops waiting on a step that never settles. */
+  const endedNow = new Promise<void>((resolve) => {
+    markEnded = resolve;
+  });
   const early: ArrayBuffer[] = [];
   const earlyLimit = Math.ceil(BUFFER_LIMIT_MS / 100);
 
@@ -225,6 +253,13 @@ export async function startSpeech(options: StartSpeech): Promise<SpeechSession |
     if (held) socketReleased ??= settle(() => held.close(true, TERMINATION_TIMEOUT_MS));
     return socketReleased ?? Promise.resolve();
   };
+  /** Marks the session over and stops its timers. The teardown calls it first. */
+  const end = () => {
+    ended = true;
+    clearTimeout(link.startupTimer);
+    clearTimeout(link.capTimer);
+    markEnded();
+  };
 
   /**
    * The one teardown. Ends the session and releases what it holds: the microphone, the
@@ -232,8 +267,7 @@ export async function startSpeech(options: StartSpeech): Promise<SpeechSession |
    * again: each resource is released once, and a failing step never skips the ones after it.
    */
   const shutDown = async (): Promise<void> => {
-    ended = true;
-    clearTimeout(link.capTimer);
+    end();
     const micClosed = releaseMic();
     if (live) {
       try {
@@ -251,6 +285,22 @@ export async function startSpeech(options: StartSpeech): Promise<SpeechSession |
   const fail = async (event: SpeechEvent): Promise<null> => {
     await shutDown();
     dispatch(event);
+    return null;
+  };
+
+  /** Ends a startup that is still waiting. Startup then tears down and reports `reason`. */
+  const abandon = (reason: SpeechEvent) => {
+    if (ended || live) return;
+    endedBy = reason;
+    end();
+  };
+  /** Waits for one startup step, or resolves null if the session ends first. */
+  const orEnd = <T>(step: Promise<Outcome<T>>): Promise<Outcome<T> | null> =>
+    Promise.race([step, endedNow.then(() => null)]);
+  /** Tears down a startup that ended early, then reports why. */
+  const giveUp = async (): Promise<null> => {
+    if (endedBy) return fail(endedBy);
+    await shutDown();
     return null;
   };
 
@@ -281,8 +331,17 @@ export async function startSpeech(options: StartSpeech): Promise<SpeechSession |
     return fail({ type: "error", message: "The microphone did not start." });
   }
 
-  const minted = await mint().catch(() => null);
-  if (minted === null) return fail({ type: "mint_refused", reason: "UPSTREAM" });
+  // From here the mint plus the handshake must finish within STARTUP_TIMEOUT_MS.
+  link.startupTimer = setTimeout(
+    () => abandon({ type: "error", message: "Voice took too long to start." }),
+    STARTUP_TIMEOUT_MS,
+  );
+
+  // A token that arrives after startup gave up is left unused: nothing connects with it.
+  const minting = await orEnd(outcome(mint));
+  if (minting === null || ended) return giveUp();
+  if (!minting.ok) return fail({ type: "mint_refused", reason: "UPSTREAM" });
+  const minted = minting.value;
   if (!minted.ok) return fail({ type: "mint_refused", reason: minted.reason });
 
   let session: Transcriber;
@@ -298,17 +357,25 @@ export async function startSpeech(options: StartSpeech): Promise<SpeechSession |
     return fail({ type: "error", message: "Voice could not connect." });
   }
   link.transcriber = session;
-  session.on("open", (begin) => dispatch({ type: "begin", begin: begin as BeginMessage }));
+  session.on("open", (begin) => {
+    // A handshake that finishes after startup gave up is not a session.
+    if (!ended) dispatch({ type: "begin", begin: begin as BeginMessage });
+  });
   session.on("turn", (turn) => dispatch({ type: "turn", turn }));
   session.on("termination", (termination) => dispatch({ type: "termination", termination }));
   session.on("error", (error) => dispatch({ type: "error", message: error.message }));
   session.on("close", (code, reason) => dispatch({ type: "close", code, reason }));
 
-  try {
-    await session.connect();
-  } catch {
-    return fail({ type: "error", message: "Voice could not connect." });
-  }
+  const connecting = outcome(() => session.connect());
+  // A handshake that finishes after startup gave up (the SDK retries on its own) has
+  // opened a socket that nothing will use: close it again.
+  void connecting.then((result) => {
+    if (result.ok && ended) void settle(() => session.close(true, TERMINATION_TIMEOUT_MS));
+  });
+  const connected = await orEnd(connecting);
+  if (connected === null || ended) return giveUp();
+  if (!connected.ok) return fail({ type: "error", message: "Voice could not connect." });
+  clearTimeout(link.startupTimer);
   try {
     for (const chunk of early.splice(0)) session.sendAudio(chunk);
   } catch {

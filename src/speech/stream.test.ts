@@ -5,6 +5,7 @@ import {
   CHUNK_SAMPLES,
   MIN_CHUNK_SAMPLES,
   PcmChunker,
+  STARTUP_TIMEOUT_MS,
   TERMINATION_TIMEOUT_MS,
   startSpeech,
   type MicCapture,
@@ -19,6 +20,15 @@ const BLOCK = MIC_RATE / 50;
 
 function tone(n: number): Float32Array {
   return Float32Array.from({ length: n }, (_, i) => Math.sin(i / 10) * 0.5);
+}
+
+/** A promise the test settles by hand, to hold a step open. */
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
 }
 
 afterEach(() => {
@@ -362,5 +372,86 @@ describe("startSpeech", () => {
       "termination",
       "close",
     ]);
+  });
+});
+
+describe("startSpeech startup deadline", () => {
+  const TOO_SLOW = { type: "error", message: "Voice took too long to start." };
+
+  function start(f: Fakes) {
+    return startSpeech({
+      dispatch: (e) => f.events.push(e),
+      mint: f.mint,
+      keyterms: [],
+      loadSdk: async () => f.sdk,
+      openMic: openMicWith(f),
+    });
+  }
+
+  it("closes the mic and says so when the token never arrives", async () => {
+    vi.useFakeTimers();
+    const f = fakes();
+    f.mint.mockReturnValue(new Promise(() => {}));
+    const started = start(f);
+    await vi.advanceTimersByTimeAsync(STARTUP_TIMEOUT_MS - 1);
+    expect(f.mint).toHaveBeenCalledTimes(1);
+    expect(f.mic.closed).toBe(0);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(f.mic.closed).toBe(1);
+    expect(f.transcriber.params).toBeUndefined();
+    expect(f.events.at(-1)).toEqual(TOO_SLOW);
+    await expect(started).resolves.toBeNull();
+  });
+
+  it("closes the mic and the socket and says so when the handshake never finishes", async () => {
+    vi.useFakeTimers();
+    const f = fakes({ connect: () => new Promise(() => {}) });
+    const started = start(f);
+    await vi.advanceTimersByTimeAsync(STARTUP_TIMEOUT_MS);
+    expect(f.mic.closed).toBe(1);
+    expect(f.transcriber.closes).toEqual([[true, TERMINATION_TIMEOUT_MS]]);
+    expect(f.events.at(-1)).toEqual(TOO_SLOW);
+    await expect(started).resolves.toBeNull();
+  });
+
+  it("connects nothing with a token that arrives after the deadline", async () => {
+    vi.useFakeTimers();
+    const f = fakes();
+    const token = deferred<MintResult>();
+    f.mint.mockReturnValue(token.promise);
+    const started = start(f);
+    await vi.advanceTimersByTimeAsync(STARTUP_TIMEOUT_MS);
+    token.resolve(OK_MINT);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(f.transcriber.params).toBeUndefined();
+    expect(f.events.at(-1)).toEqual(TOO_SLOW);
+    await expect(started).resolves.toBeNull();
+  });
+
+  it("closes a socket whose handshake finishes after the deadline, and reports no Begin", async () => {
+    vi.useFakeTimers();
+    const gate = deferred<void>();
+    const f = fakes({ connect: () => gate.promise });
+    const started = start(f);
+    await vi.advanceTimersByTimeAsync(STARTUP_TIMEOUT_MS);
+    expect(f.transcriber.closes).toHaveLength(1);
+    gate.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(f.transcriber.closes).toHaveLength(2);
+    expect(f.events.map((e) => e.type)).not.toContain("begin");
+    await expect(started).resolves.toBeNull();
+  });
+
+  it("leaves a session that started in time running past the deadline", async () => {
+    vi.useFakeTimers();
+    const f = fakes();
+    const session = await start(f);
+    expect(session).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(STARTUP_TIMEOUT_MS + 1_000);
+    const before = f.transcriber.sent.length;
+    for (let i = 0; i < 5; i++) f.mic.feed(tone(BLOCK));
+    expect(f.transcriber.sent.length).toBe(before + 1);
+    expect(f.mic.closed).toBe(0);
+    expect(f.events.map((e) => e.type)).not.toContain("error");
   });
 });
