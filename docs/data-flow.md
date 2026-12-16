@@ -1,9 +1,6 @@
 # Where a report goes
 
-The current page asks the backend for health status (`src/App.tsx:31-34`).
-I found no screen that starts a voice session or saves a story. The streaming
-module exports `startSpeech` (`src/speech/stream.ts:307`). Only tests call it
-in this checkout. The paths below describe what the code does when called.
+A person can tell a story without signing in. Saving it and publishing it are separate steps.
 
 ## AssemblyAI streaming
 
@@ -34,10 +31,11 @@ See [AssemblyAI documentation](https://www.assemblyai.com/docs).
 - Seed operations write street corners and crash records
   (`convex/seed.ts:254,364,440-457`, `convex/schema.ts:63-124`).
   These are separate from a visitor's report.
-- The schema allows live words, a device key hash, movement details, a month,
-  optional saved words and consent choices (`convex/schema.ts:126-133,148-185`).
-  I found no current app mutation writing those room, account or consent rows.
-  A schema alone gives no guarantee about deletion, consent or future storage.
+- The scrub removes names as best it can. The person always sees the exact text and can remove any word before saving.
+- A room holds a device key hash and short-lived scrubbed words. On confirmation,
+  `accounts.add` clears the live words and saves the movement, month and consent.
+  It keeps scrubbed words only with permission. Private and held stories stay out
+  of the public count.
 
 See [Convex documentation](https://docs.convex.dev/).
 
@@ -81,17 +79,35 @@ replay. It never receives a person's words or audio.
 
 See [Sentry documentation](https://docs.sentry.io/).
 
-## Identity
+## Corner clerk
 
-This build does not send identity to WorkOS. I found no client, SDK import
-or API call in the frontend or backend. The app mounts a backend provider
-without a sign-in provider (`src/main.tsx:23-35`, `package.json:34-44`).
-The device key hash above can still link token requests.
+A public save in either pile starts as pending. The server checks the clerk's
+organization API key with WorkOS. The clerk needs `story:scrub` for a second
+rule-based scrub and `story:publish` to publish. Counts and lists use only
+published stories. If WorkOS is unavailable, the story stays pending. The
+clerk retries after 5 seconds, 30 seconds, 2 minutes and 10 minutes. After
+that, a cron tries the oldest stale pending stories again every 10 minutes.
 
-Identity service terms page not checked.
+WorkOS receives the key for validation. Audit events contain the action, time,
+clerk and story IDs, location and an event reference. Metadata contains only
+the story ID, corner slug, pile and parser version. WorkOS never receives the
+story words, audio or device hash. Convex stores the reference, action, story
+ID, time and outcome in `clerkEvents`. The /proof feed shows the last five
+actions and outcomes, without times. A caller without a key WorkOS accepts for
+this organization writes no event. Local end-to-end tests use bypass mode and
+label their events `bypass`.
 
 ## Limits of this review
 
 The documentation links are starting points. This was an offline source review.
 Vendor terms page not checked for any service. I did not verify retention,
 training, network logs, account settings or the deployed build.
+
+## AR models
+
+"See it on your table" shows only on phones that can open AR. An iPhone opens
+`/api/models/<corner>.usdz` in AR Quick Look; an Android phone hands
+`/api/models/<corner>-ar.glb` to Google's Scene Viewer app, which downloads it. The route
+reads the same file from the static site and returns it with a model content type
+(`convex/models.ts`). The models hold roads, the lidar ground and the crash records on file;
+no story, account or device data goes into them or into the request.

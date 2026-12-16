@@ -119,12 +119,6 @@ const TEST_VOICES_PHRASE = "19 stock voices (macOS, ElevenLabs, Cartesia and Dee
  */
 const VENDOR_EXCEPTIONS = [
   {
-    file: "docs/data-flow.md",
-    name: "WorkOS",
-    phrase: "This build does not send identity to WorkOS.",
-    reason: "The data flow explicitly records the absence of this identity integration.",
-  },
-  {
     file: "README.md",
     name: "Entire",
     phrase: "Coding sessions are recorded with Entire (`.entire/settings.json`)",
@@ -190,11 +184,19 @@ const VENDOR_EXCEPTIONS = [
   },
   {
     file: "docs/FACTS.md",
-    name: "WorkOS",
-    phrase: "**WorkOS files**: 0 (MEASURED)",
+    name: "Codex",
+    phrase:
+      "**Set B labels**: labelled blind by two AI models, Codex and Claude, which agreed on 282 of 300; a third Claude read settled the other 18",
     reason:
-      "the generated fact sheet reports a measured count of 0 shipped files that call WorkOS;" +
-      " it says the code does not use it, and the phrase changes when that count does",
+      "Identifies who labeled the public evaluation comments. The app runs the local grammar.",
+  },
+  {
+    file: "docs/FACTS.md",
+    name: "Claude",
+    phrase:
+      "**Set B labels**: labelled blind by two AI models, Codex and Claude, which agreed on 282 of 300; a third Claude read settled the other 18",
+    reason:
+      "Identifies who labeled the public evaluation comments. The app runs the local grammar.",
   },
   ...["ElevenLabs", "Cartesia", "Deepgram"].map((name) => ({
     file: "hackathon.md",

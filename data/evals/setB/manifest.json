@@ -1,0 +1,50 @@
+{
+  "set": "B",
+  "sources": {
+    "dc": {
+      "name": "Washington DC Vision Zero Safety, Open Data DC",
+      "url": "https://maps2.dcgis.dc.gov/dcgis/rest/services/DDOT/VisionZero/FeatureServer/0",
+      "item": "3f28bc3ad77f49079efee0ac05d8464c",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "downloadDate": "2026-12-16",
+      "rawSha256": "7aa6c5e304a336306b25025cd352fdd965f1f5d72b4db17c5c0d40441180ce66",
+      "comment": "COMMENTS",
+      "id": "OBJECTID",
+      "eligible": 4940,
+      "sampleSize": 200
+    },
+    "bos": {
+      "name": "Boston Vision Zero Safety Concerns (current), City of Boston",
+      "url": "https://services.arcgis.com/sFnw0xNflSi8J0uh/arcgis/rest/services/survey123_9c1eb48670794d348ba0f99e1d942028/FeatureServer/0",
+      "dataset": "https://data.boston.gov/dataset/vision-zero-safety-concerns-current",
+      "license": "ODC PDDL",
+      "downloadDate": "2026-12-16",
+      "rawSha256": "36c44f001358772b413fdb590e09467a71374c2112f3acee8ffff100d6bec74d",
+      "comment": "additional_comments",
+      "id": "objectid",
+      "eligible": 616,
+      "sampleSize": 100
+    }
+  },
+  "seed": 209,
+  "sampling": "Keep rows with a nonblank comment and sort by numeric ID ascending per city. Use one CPython 3.14 random.Random(seed) and sample without replacement with sample(pool, sampleSize), DC then Boston. Keep draw order and exact comment text. Starting at 204, use the first seed with no long dashes, @ signs or phone patterns (three, three and four digits separated by spaces, periods or hyphens).",
+  "labelStatus": "labelled blind by two AI models, Codex and Claude, which agreed on 282 of 300; a third Claude read settled the other 18",
+  "labelRule": "We added streets in mention order and labeled from text alone before scoring. Count a single identifiable movement from a named approach, including repeated or attempted turns. A crossing along a named street counts as straight. A signal violation alone does not say which way someone went. Exclude competing paths, proposals alone and unclear approaches.",
+  "counts": {
+    "movement": 31,
+    "none": 269
+  },
+  "sha256": "5f62dc9a11c20f37b0645cc1e01ecbdcd7fb2f7484c3baaf3578f01c57c2c7ea",
+  "passes": {
+    "first": "Codex, from the label rule",
+    "second": "Claude, blind: comment ids and texts only, same rule",
+    "agreement": {
+      "kind": 282,
+      "of": 300,
+      "kappa": 0.686,
+      "note": "movement or none; where both said movement, street and turn agreed on 23 of 23"
+    },
+    "adjudicated": 18
+  }
+}

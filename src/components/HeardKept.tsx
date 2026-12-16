@@ -1,4 +1,4 @@
-import { Fragment, useId, type ReactNode } from "react";
+import { Fragment, type ReactNode, type Ref } from "react";
 import type { Removed } from "../../convex/parse/scrub";
 
 const KIND_WORD: Record<Removed["kind"], string> = {
@@ -10,61 +10,51 @@ const KIND_WORD: Record<Removed["kind"], string> = {
   vehicle_model: "car model",
 };
 
-/** The heard text cut into kept runs and removed spans, in order. Bad spans are skipped. */
-function pieces(heard: string, removed: Removed[]) {
-  const spans = removed
-    .filter(({ span: [s, e] }) => s >= 0 && e <= heard.length && s < e)
-    .sort((a, b) => a.span[0] - b.span[0]);
-  const out: { text: string; kind?: Removed["kind"] }[] = [];
-  let at = 0;
-  for (const { kind, span } of spans) {
-    const [s, e] = span;
-    if (s < at) continue;
-    if (s > at) out.push({ text: heard.slice(at, s) });
-    out.push({ text: heard.slice(s, e), kind });
-    at = e;
+/** Each scrubbed span becomes one placeholder, even when the span contains spaces.
+ * Count gaps outside spans so punctuation and literal "[name]" text stay in place. */
+function removalsByWord(heard: string, removed: Removed[]) {
+  const byWord = new Map<number, Removed[]>();
+  let cursor = 0;
+  let index = 0;
+  for (const removal of removed) {
+    const [start, end] = removal.span;
+    if (start < cursor || end > heard.length || start >= end) continue;
+    const gap = heard.slice(cursor, start);
+    index += (cursor === 0 ? gap.trimStart() : gap).match(/\s+/gu)?.length ?? 0;
+    byWord.set(index, [...(byWord.get(index) ?? []), removal]);
+    cursor = end;
   }
-  if (at < heard.length) out.push({ text: heard.slice(at) });
-  return out;
+  return byWord;
 }
 
 export interface HeardKeptProps {
-  /** The words as heard or typed. Shown on this screen only; never saved by this component. */
   heard: string;
-  /** What the scrub removed from `heard`, as character spans. */
   removed: Removed[];
-  /** What will be kept: the scrubbed text, or a control that edits it. */
-  kept: ReactNode;
+  kept: string;
+  renderWord?: (word: string, index: number) => ReactNode;
+  ref?: Ref<HTMLDivElement>;
 }
 
-/** What was heard beside what is kept. Side by side on wide screens, stacked on phones. */
-export function HeardKept({ heard, removed, kept }: HeardKeptProps) {
-  const id = useId();
+/** One editable sentence. Only the owner sees the original words behind each deletion. */
+export function HeardKept({ heard, removed, kept, renderWord, ref }: HeardKeptProps) {
+  const byWord = removalsByWord(heard, removed);
   return (
-    <div className="grid gap-4 sm:grid-cols-2">
-      <section role="group" aria-labelledby={`${id}-heard`} className="flex flex-col gap-2">
-        <h3 id={`${id}-heard`} className="font-display text-label text-ink-dim uppercase">
-          Heard
-        </h3>
-        <p className="text-body text-ink-body">
-          {pieces(heard, removed).map((piece, i) =>
-            piece.kind ? (
-              <Fragment key={i}>
-                <del className="text-ink-dim decoration-fail">{piece.text}</del>
-                <span className="sr-only"> (removed: {KIND_WORD[piece.kind]})</span>
+    <div ref={ref} role="group" aria-label="Kept" className="text-body text-ink wrap-anywhere">
+      {kept &&
+        kept.split(" ").map((word, index) => (
+          <Fragment key={index}>
+            {index > 0 && " "}
+            {byWord.get(index)?.map(({ kind, span: [start, end] }) => (
+              <Fragment key={start}>
+                <del className="text-ink-dim decoration-fail decoration-2">
+                  {heard.slice(start, end)}
+                </del>
+                <span className="sr-only"> (removed: {KIND_WORD[kind]})</span>{" "}
               </Fragment>
-            ) : (
-              <span key={i}>{piece.text}</span>
-            ),
-          )}
-        </p>
-      </section>
-      <section role="group" aria-labelledby={`${id}-kept`} className="flex flex-col gap-2">
-        <h3 id={`${id}-kept`} className="font-display text-label text-accent uppercase">
-          Kept
-        </h3>
-        {typeof kept === "string" ? <p className="text-body text-ink">{kept}</p> : kept}
-      </section>
+            ))}
+            {renderWord ? renderWord(word, index) : word}
+          </Fragment>
+        ))}
     </div>
   );
 }

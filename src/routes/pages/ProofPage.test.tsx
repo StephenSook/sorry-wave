@@ -1,15 +1,16 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { ConnectedApp } from "../../App";
 import { api } from "../../../convex/_generated/api";
 import { getFunctionName, type FunctionReturnType } from "convex/server";
+import result from "../../../data/evals/setB/result.json";
 import manifest from "../../../data/snapshots/chi-halsted-roosevelt/manifest.json";
 import { KERNEL_SHA256 } from "../../kernel/artifact";
 import { ALLOWED } from "../../telemetry";
 import { ProofPage } from "./ProofPage";
 
-const { useQuery } = vi.hoisted(() => ({ useQuery: vi.fn() }));
-vi.mock("convex/react", () => ({ useQuery }));
+const { useQuery, demo } = vi.hoisted(() => ({ useQuery: vi.fn(), demo: vi.fn() }));
+vi.mock("convex/react", () => ({ useQuery, useAction: () => demo }));
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -45,7 +46,13 @@ it("renders the live proof query and copyable API commands at /proof", () => {
   window.history.replaceState(null, "", "/proof");
   useQuery.mockImplementation((ref) => {
     const name = getFunctionName(ref);
-    return name === "proof:summary" ? summary : name === "timings:p50" ? timings : { ok: true };
+    return name === "proof:summary"
+      ? summary
+      : name === "timings:p50"
+        ? timings
+        : name === "clerkData:recent"
+          ? undefined
+          : { ok: true };
   });
   render(<ConnectedApp />);
   const queried = useQuery.mock.calls.map(([ref]) => getFunctionName(ref));
@@ -113,4 +120,73 @@ it("shows a step with one sample as one try, never as a median", () => {
   const row = within(speed).getByText("Whole telling").closest("li");
   expect(row).toHaveTextContent("Whole telling2480 msfrom 1 try");
   expect(speed).not.toHaveTextContent(/median of 1\b/);
+});
+
+it("shows the pinned set B score, interval, label status and missing set A", () => {
+  render(<ProofPage summary={summary} />);
+  const section = screen.getByRole("region", { name: "Drawn right" });
+  expect(section).toHaveTextContent(
+    `Drawn right ${result.right} of ${result.n} real comments (${result.confidence}% interval ${(result.lo * 100).toFixed(1)}% to ${(result.hi * 100).toFixed(1)}%), set B, ${result.labelStatus}.`,
+  );
+  expect(section).toHaveTextContent(`sha256 ${result.sha256}`);
+  expect(within(section).getByRole("link", { name: "set B" })).toHaveAttribute(
+    "href",
+    "https://github.com/StephenSook/sorry-wave/blob/main/data/evals/setB/items.jsonl",
+  );
+  expect(section).toHaveTextContent(
+    "Set A (NHTSA CISS) dropped: its public crash files carry no narratives.",
+  );
+});
+
+it("shows live clerk events and requests fresh answers on each click", async () => {
+  vi.stubEnv("VITE_CONVEX_URL", "http://127.0.0.1:3210");
+  window.history.replaceState(null, "", "/proof");
+  // Test data for the proof view only.
+  const recent = {
+    pending: true,
+    events: [{ action: "story.scrubbed", outcome: "sent" }],
+  };
+  useQuery.mockImplementation((ref) => {
+    const name = getFunctionName(ref);
+    return name === "proof:summary"
+      ? summary
+      : name === "clerkData:recent"
+        ? recent
+        : name === "timings:p50"
+          ? timings
+          : { ok: true };
+  });
+  demo
+    .mockResolvedValueOnce({
+      testBackend: true,
+      revoked: { status: 403, body: { error: "clerk_key_revoked" }, validation: "invalid" },
+      scoped: {
+        status: 403,
+        body: { error: "missing story:publish" },
+        validation: "valid, missing story:publish",
+      },
+    })
+    .mockRejectedValueOnce(new Error("test limit"));
+  render(<ConnectedApp />);
+  const section = screen.getByRole("region", { name: "Corner clerk" });
+  expect(section).toHaveAttribute("data-live");
+  expect(section).toHaveTextContent("API key, not Agent Auth");
+  expect(section).toHaveTextContent("Clerk: pending");
+  expect(section).toHaveTextContent("story.scrubbed");
+  expect(section).toHaveTextContent("sent");
+  expect(section.querySelector("time")).toBeNull();
+  expect(section).toHaveTextContent("checks story:scrub, story:publish or story:takedown");
+  expect(section).toHaveTextContent(
+    'curl -s -X POST http://127.0.0.1:3211/api/clerk/publish -H "Authorization: Bearer not-a-key"',
+  );
+  const button = within(section).getByRole("button", { name: "Try a revoked key" });
+  expect(demo).not.toHaveBeenCalled();
+  fireEvent.click(button);
+  await within(section).findByText(/test backend/);
+  expect(section).toHaveTextContent(/403.*clerk_key_revoked.*invalid/);
+  expect(section).toHaveTextContent(/403.*missing story:publish.*valid, missing story:publish/);
+  fireEvent.click(button);
+  await within(section).findByRole("alert");
+  expect(demo).toHaveBeenCalledTimes(2);
+  expect(section).not.toHaveTextContent("clerk_key_revoked");
 });

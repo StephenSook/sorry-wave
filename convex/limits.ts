@@ -19,11 +19,25 @@ export const ACCOUNT_DAILY_PER_PILE = 200;
  */
 export const ACCOUNT_HELD_DAILY_PER_PILE = 1000;
 
+/** Delays between clerk attempts after a failed one. The save itself is attempt 0. */
+export const CLERK_RETRY_DELAYS = [5000, 30000, 120000, 600000];
+/** A pending story older than this has used every retry; the sweep tries it again. */
+export const CLERK_STALE_MS = CLERK_RETRY_DELAYS.reduce((a, b) => a + b, 0) + 5 * 60_000;
+/** The most stale stories one sweep retries, least-retried first. */
+export const CLERK_SWEEP_BATCH = 20;
+/** How often the sweep runs. */
+export const CLERK_SWEEP_MINUTES = 10;
+
 export const rateLimiter = new RateLimiter(components.rateLimiter, {
   // Anonymous browser timings, site-wide. Drop excess samples without blocking speech.
   timingGlobal: { kind: "token bucket", rate: 60, period: MINUTE, capacity: 30 },
   // All public data routes share one window. The health probe stays independent.
   publicApi: { kind: "fixed window", rate: 600, period: MINUTE },
+  clerkApi: { kind: "fixed window", rate: 60, period: MINUTE },
+  // AR model downloads, site-wide. Each answer is megabytes, so they have their own window
+  // and a flood of them cannot lock out the public data routes.
+  models: { kind: "fixed window", rate: 60, period: MINUTE },
+  clerkDemo: { kind: "fixed window", rate: 10, period: MINUTE },
   // One device may open up to 3 voice sessions in a burst, then 3 a minute.
   mintPerDevice: { kind: "token bucket", rate: 3, period: MINUTE, capacity: 3 },
   // A site-wide brake on new paid sessions. Pay as you go allows far more, but
