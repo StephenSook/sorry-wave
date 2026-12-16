@@ -24,7 +24,7 @@ interface FixtureRow {
   expect: "LEFT" | "RIGHT" | "STRAIGHT" | "U_TURN";
 }
 
-const FIXTURE_FILES = ["stress-macos-say.json"];
+const FIXTURE_FILES = ["stress-macos-say.json", "stress-elevenlabs.json"];
 const SLUGS = Object.keys(CORNER_LEXICONS);
 
 let module: WebAssembly.Module;
@@ -220,7 +220,7 @@ describe("every turn at every corner has exactly the exits written above", () =>
 
 describe("generated speech, through the parser and the kernel", () => {
   it("covers every fixture row and every written sentence", () => {
-    expect(rows.length).toBeGreaterThanOrEqual(72);
+    expect(rows.length).toBeGreaterThanOrEqual(144);
     expect(new Set(rows.map((r) => r.said))).toEqual(new Set(Object.keys(EXPECTED)));
   });
 
