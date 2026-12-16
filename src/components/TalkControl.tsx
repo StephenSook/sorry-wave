@@ -125,7 +125,10 @@ export function TalkControl({
     <div className="flex flex-col gap-4">
       <LiveWords words={words} segments={segments} />
 
-      <div role="status" className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1">
+      <div
+        role="status"
+        className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1 empty:hidden"
+      >
         {notice?.stamp && <Stamp kind={notice.stamp} />}
         {notice?.line && <span className="text-body text-ink-body">{notice.line}</span>}
       </div>
@@ -140,7 +143,7 @@ export function TalkControl({
               setDismissed(stamp);
               store.press({ start, mint, keyterms });
             }}
-            className={`inline-flex min-h-12 cursor-pointer items-center gap-2 rounded-full border-2 border-accent px-3 font-display text-button tracking-wider uppercase transition-colors duration-150 ease-house sm:px-5 ${
+            className={`inline-flex min-h-12 cursor-pointer items-center gap-2 rounded-full border-2 border-accent px-3 font-display text-button tracking-wider uppercase transition-colors duration-150 ease-house max-sm:px-2 max-sm:text-[0.8125rem] max-sm:tracking-normal sm:px-5 ${
               listening ? "text-accent hover:bg-accent/10" : "bg-accent text-on-accent"
             }`}
           >

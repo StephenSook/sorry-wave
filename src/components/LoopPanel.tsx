@@ -569,7 +569,7 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
             <button
               type="button"
               onClick={openScreen}
-              className={`inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border px-3 font-display text-button tracking-wider uppercase hover:border-accent hover:text-accent ${
+              className={`inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border px-3 font-display text-button tracking-wider uppercase hover:border-accent hover:text-accent max-sm:px-2 max-sm:text-[0.8125rem] max-sm:tracking-normal ${
                 kind === "judge" ? "border-accent text-accent" : "border-line text-ink-body"
               }`}
             >
