@@ -84,10 +84,19 @@ const contextWords = new Set(
    day days night nights morning afternoon evening noon midnight today
    yesterday tonight monday tuesday wednesday thursday friday saturday sunday
    route highway interstate exit mile miles mph plate phone call name friend
-   model fault drunk idiot maniac texting`
+   model fault drunk idiot maniac texting
+   make makes making made hang hangs hanging take takes taking took swing swings
+   swinging swung hook hooks hooked hooking whip whips whipped whipping pull pulls pulled
+   pulling head heads heading headed come comes coming fly flies flying flew speed speeds
+   speeding sped barrel barreled barrelled barreling barrelling zoom zoomed zooming race
+   races raced racing cruise cruises cruised cruising runs running shot roll rolls rolled
+   rolling blast blasts blasted blasting blew blow blows blowing`
     .trim()
     .split(/\s+/u),
 );
+// The grammar's turn and through verbs (grammar.ts MANEUVER_PATTERNS) are kept above, so
+// "I'm making a left" keeps the words that say how they moved. "Hung" is left out on
+// purpose: it is also a given name, so "my friend Hung" stays removed.
 
 const introductions = ["my name is", "my friend", "i'm", "i am"] as const;
 
