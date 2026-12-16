@@ -153,6 +153,35 @@ describe("routes", () => {
   });
 });
 
+describe("page title", () => {
+  it.each([
+    ["/", "Sorry Wave"],
+    ["/c/chi-halsted-roosevelt", "Halsted St x Roosevelt Rd | Sorry Wave"],
+    ["/c/chi-halsted-roosevelt/stories", "Stories: Halsted St x Roosevelt Rd | Sorry Wave"],
+    ["/proof", "Proof | Sorry Wave"],
+    ["/about#judges", "About | Sorry Wave"],
+    ["/nope", "Page not found | Sorry Wave"],
+  ])("is set on a direct load of %s", (path, title) => {
+    document.title = "stale";
+    at(path);
+    render(<UnconfiguredApp />);
+    expect(document.title).toBe(title);
+  });
+
+  it("follows a link, then the back button", async () => {
+    render(<UnconfiguredApp />);
+    expect(document.title).toBe("Sorry Wave");
+    fireEvent.click(screen.getByRole("link", { name: /Halsted St x Roosevelt Rd/ }));
+    expect(document.title).toBe("Halsted St x Roosevelt Rd | Sorry Wave");
+    fireEvent.click(screen.getByRole("link", { name: "Proof" }));
+    expect(document.title).toBe("Proof | Sorry Wave");
+    window.history.back();
+    await waitFor(() => expect(document.title).toBe("Halsted St x Roosevelt Rd | Sorry Wave"));
+    window.history.back();
+    await waitFor(() => expect(document.title).toBe("Sorry Wave"));
+  });
+});
+
 describe("moving between pages", () => {
   it("follows an in-app link without a page load", () => {
     render(<UnconfiguredApp />);

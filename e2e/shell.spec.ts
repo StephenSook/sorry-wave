@@ -23,6 +23,26 @@ test("an unknown corner shows the 404 page", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1, name: "Sorry Wave" })).toBeVisible();
 });
 
+test("each page names itself in the browser title", async ({ page }) => {
+  await page.goto("/");
+  await expect(page).toHaveTitle("Sorry Wave");
+  await page.getByRole("link", { name: "Halsted St x Roosevelt Rd" }).click();
+  await expect(page).toHaveTitle("Halsted St x Roosevelt Rd | Sorry Wave");
+  await page.getByRole("link", { name: "Proof" }).click();
+  await expect(page).toHaveTitle("Proof | Sorry Wave");
+  await page.goBack();
+  await expect(page).toHaveTitle("Halsted St x Roosevelt Rd | Sorry Wave");
+  await page.goBack();
+  await expect(page).toHaveTitle("Sorry Wave");
+
+  await page.goto("/c/nyc-atlantic-flatbush/stories");
+  await expect(page).toHaveTitle("Stories: Atlantic Ave x Flatbush Ave | Sorry Wave");
+  await page.goto("/about");
+  await expect(page).toHaveTitle("About | Sorry Wave");
+  await page.goto("/c/not-a-real-corner");
+  await expect(page).toHaveTitle("Page not found | Sorry Wave");
+});
+
 test("a deep link to the judges section lands on it", async ({ page }) => {
   await page.goto("/about#judges");
   await expect(page.getByRole("heading", { level: 2, name: "For judges" })).toBeInViewport();
