@@ -300,20 +300,33 @@ function History({ pile, live, ...props }: Props & { pile: HistoryPile; live: Li
         />
       </label>
       {nyc && <Eras go={go} />}
-      <div className="flex flex-wrap gap-4 p-4 text-micro text-ink-dim">
-        <span>
-          Higher means later.{" "}
-          {pile.corner.sourceKind === "arrows"
-            ? "Arrows show approaches."
-            : "Dots show locations only."}
-        </span>
+      <div className="space-y-2 p-4 text-micro text-ink-dim">
+        <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-ink-body">
+          <span>Higher is later.</span>
+          <span className="inline-flex items-center gap-1.5">
+            <svg
+              aria-hidden="true"
+              width="13"
+              height="13"
+              viewBox="0 0 16 16"
+              className="fill-accent"
+            >
+              <path d="M8 1 15 9H10V15H6V9H1Z" />
+            </svg>
+            Arrow: approach.
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span aria-hidden="true" className="size-2 rounded-full bg-accent" />
+            Dot: location only.
+          </span>
+        </p>
         {/* The crash source's own credit stays in view wherever its records are drawn. */}
         {attribution[0] && (
-          <span>
+          <p className="max-w-[70ch]">
             <CreditLine text={attribution[0]} />
-          </span>
+          </p>
         )}
-        <a href={OSM_COPYRIGHT_URL} className="underline">
+        <a href={OSM_COPYRIGHT_URL} className="block w-fit underline">
           {OSM_CREDIT}
         </a>
         {(eraNotes || moreSources.length > 0) && (
