@@ -2,7 +2,7 @@ import { Component, lazy, Suspense, type ReactNode } from "react";
 import { CornerName } from "../../components/CornerName";
 import { CornerStage } from "../../components/CornerStage";
 import { Page } from "../../components/Page";
-import { Eyebrow, PageHeading } from "../../components/PageHeading";
+import { PageHeading } from "../../components/PageHeading";
 import type { CornerSlug } from "../corners";
 
 // The second screen, its arrow and the geometry kernel load after the page shell.
@@ -28,6 +28,7 @@ class RoomBoundary extends Component<
     if (!this.state.failed) return this.props.children;
     return (
       <CornerStage
+        secondScreen
         corner={this.props.corner}
         pile={undefined}
         live={undefined}
@@ -52,30 +53,22 @@ export function RoomPage({
   connected: boolean;
 }) {
   return (
-    <Page className="min-h-full">
-      <div className="flex flex-col gap-3">
-        <Eyebrow>
-          <CornerName corner={corner} cross="text-ink-dim" />
-        </Eyebrow>
-        <PageHeading>Room</PageHeading>
-        <p className="flex flex-wrap items-baseline gap-x-3 font-display text-label text-ink-dim uppercase">
-          Room code
-          <code
-            data-testid="room-code"
-            className="font-mono text-sm tracking-normal break-all text-ink normal-case"
-          >
-            {room}
-          </code>
-        </p>
-      </div>
+    <Page className="min-h-full lg:max-w-[120rem] lg:gap-5 lg:py-5">
+      <PageHeading>
+        <CornerName corner={corner} />
+      </PageHeading>
       {connected ? (
         <RoomBoundary key={`${corner}/${room}`} corner={corner}>
-          <Suspense fallback={<CornerStage corner={corner} pile={undefined} live={undefined} />}>
+          <Suspense
+            fallback={
+              <CornerStage secondScreen corner={corner} pile={undefined} live={undefined} />
+            }
+          >
             <RoomScreen corner={corner} room={room} />
           </Suspense>
         </RoomBoundary>
       ) : (
-        <CornerStage key={corner} corner={corner} pile={null} live={undefined} />
+        <CornerStage secondScreen key={corner} corner={corner} pile={null} live={undefined} />
       )}
     </Page>
   );

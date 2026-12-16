@@ -16,7 +16,7 @@ import { SorryKernel } from "../kernel/api";
 import { PUSH_EVERY_MS } from "../room/pusher";
 import type { StartSpeech } from "../speech/stream";
 import { fakeVoice, OK_MINT, turnOf, type FakeVoice } from "../test/speechFakes";
-import { CornerPage } from "../routes/pages/CornerPage";
+import { ConnectedApp } from "../App";
 import { CornerLoop } from "./CornerLoop";
 import type { CornerPile } from "./CornerStage";
 
@@ -574,9 +574,70 @@ describe("CornerLoop: the second screen", () => {
 });
 
 describe("CornerPage: the room kind", () => {
-  it("a draft made in a judge room never reaches a public save after the address drops ?judge", async () => {
+  const path = "/c/chi-halsted-roosevelt";
+
+  function openJudge() {
     window.history.replaceState(null, "", "/c/chi-halsted-roosevelt?judge&nointro");
-    const view = render(<CornerPage corner="chi-halsted-roosevelt" connected />);
+    return render(<ConnectedApp />);
+  }
+
+  it.each(["Proof", "About"])(
+    "returns from %s by the corner link and opens a judge room",
+    async (page) => {
+      openJudge();
+      await screen.findByText(/^Judge room\./);
+      fireEvent.click(screen.getByRole("link", { name: page }));
+      expect(screen.getByRole("heading", { level: 1, name: page })).toBeVisible();
+      fireEvent.click(within(screen.getByTestId("corner-label")).getByRole("link"));
+      expect(window.location.search).toBe("?judge");
+      expect(await screen.findByText(/^Judge room\./)).toBeVisible();
+      stubTab();
+      fireEvent.click(screen.getByRole("button", { name: "Open a second screen" }));
+      await waitFor(() =>
+        expect(handlers["rooms:open"]).toHaveBeenCalledWith(
+          expect.objectContaining({ kind: "judge" }),
+        ),
+      );
+    },
+  );
+
+  it("carries judge through stories, home, corner choices and the judges anchor", () => {
+    openJudge();
+    function follow(name: string, href: string) {
+      const link = screen.getByRole("link", { name });
+      expect(link).toHaveAttribute("href", href);
+      fireEvent.click(link);
+    }
+    follow("Stories", path + "/stories?judge");
+    follow("Corner", path + "?judge");
+    follow("Sorry Wave, home", "/?judge");
+    const choices = within(screen.getByRole("navigation", { name: "Corners" }));
+    for (const link of choices.getAllByRole("link")) {
+      expect(link.getAttribute("href")).toMatch(/\?judge$/);
+    }
+    follow("For judges", "/about?judge#judges");
+    expect(window.location.hash).toBe("#judges");
+    follow("Proof", "/proof?judge");
+    follow("About", "/about?judge");
+  });
+
+  it("keeps judge on a plain corner reload and leaves even without a query", async () => {
+    openJudge().unmount();
+    window.history.replaceState(null, "", path);
+    const view = render(<ConnectedApp />);
+    await screen.findByTestId("loop");
+    expect(screen.getByText(/^Judge room\./)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Leave judge room" }));
+    expect(screen.queryByText(/^Judge room\./)).toBeNull();
+    expect(screen.getByRole("link", { name: "Proof" })).toHaveAttribute("href", "/proof");
+    view.unmount();
+    render(<ConnectedApp />);
+    await screen.findByTestId("loop");
+    expect(screen.queryByText(/^Judge room\./)).toBeNull();
+  });
+
+  it("Leave judge room clears the draft and consent before a public room opens", async () => {
+    openJudge();
     await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
     await typeIt(SENTENCE);
     fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
@@ -586,10 +647,15 @@ describe("CornerPage: the room kind", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open a second screen" }));
     await screen.findByRole("link", { name: "Open a second screen" });
     expect(screen.getByText(SCREEN_LINE)).toBeVisible();
+    expect(screen.getByRole("link", { name: "Open a second screen" })).toHaveAttribute(
+      "href",
+      path + "/r/room1?judge",
+    );
 
-    // The corner's own link drops ?judge: from here the page writes to a public room.
-    window.history.replaceState(null, "", "/c/chi-halsted-roosevelt?nointro");
-    view.rerender(<CornerPage corner="chi-halsted-roosevelt" connected />);
+    fireEvent.click(screen.getByRole("button", { name: "Leave judge room" }));
+    const params = new URLSearchParams(window.location.search);
+    expect(params.has("judge")).toBe(false);
+    expect(params.has("nointro")).toBe(true);
 
     expect(screen.queryByRole("region", { name: "Check your words" })).toBeNull();
     expect(screen.queryByText(/^Judge room\./)).toBeNull();
@@ -598,6 +664,12 @@ describe("CornerPage: the room kind", () => {
     await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
     expect(screen.queryByRole("region", { name: "Check your words" })).toBeNull();
     expect(handlers["accounts:add"]).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Open a second screen" }));
+    await waitFor(() =>
+      expect(handlers["rooms:open"]).toHaveBeenLastCalledWith(
+        expect.objectContaining({ kind: "public" }),
+      ),
+    );
   });
 });
 

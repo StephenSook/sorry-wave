@@ -3,6 +3,7 @@ import { lazy, Suspense, useState } from "react";
 import { api } from "../../convex/_generated/api";
 import type { RoomKind } from "../room/device";
 import type { CornerSlug } from "../routes/corners";
+import { leaveJudgeRoom } from "../routes/judgeRoom";
 import { CornerStage, type StageLight } from "./CornerStage";
 
 // The talk panel, its parser, scrub and speech client load after the corner has drawn.
@@ -26,6 +27,15 @@ export function CornerLoop({ corner, kind }: { corner: CornerSlug; kind: RoomKin
       aside={
         <Suspense fallback={null}>
           <LoopPanel corner={corner} kind={kind} pile={pile} host={host} onLight={setLight} />
+          {kind === "judge" && (
+            <button
+              type="button"
+              onClick={leaveJudgeRoom}
+              className="min-h-11 self-start text-micro text-ink-body underline underline-offset-4 hover:text-ink"
+            >
+              Leave judge room
+            </button>
+          )}
         </Suspense>
       }
       light={light}

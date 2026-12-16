@@ -1,4 +1,5 @@
 import { isCornerSlug, type CornerSlug } from "./corners";
+import { judgePath } from "./judgeRoom";
 
 export type Route =
   | { name: "home" }
@@ -38,11 +39,11 @@ export function routeCorner(route: Route): CornerSlug | null {
 }
 
 export const paths = {
-  home: () => "/",
-  corner: (corner: CornerSlug) => `/c/${corner}`,
-  room: (corner: CornerSlug, room: string) => `/c/${corner}/r/${room}`,
-  stories: (corner: CornerSlug) => `/c/${corner}/stories`,
-  proof: () => "/proof",
-  about: () => "/about",
-  judges: () => "/about#judges",
+  home: () => judgePath("/"),
+  corner: (corner: CornerSlug) => judgePath(`/c/${corner}`),
+  room: (corner: CornerSlug, room: string) => judgePath(`/c/${corner}/r/${room}`),
+  stories: (corner: CornerSlug) => judgePath(`/c/${corner}/stories`),
+  proof: () => judgePath("/proof"),
+  about: () => judgePath("/about"),
+  judges: () => judgePath("/about#judges"),
 };

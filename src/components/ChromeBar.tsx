@@ -1,4 +1,5 @@
 import { Link } from "../routes/Link";
+import { useJudgeRoom } from "../routes/judgeRoom";
 import { paths, routeCorner, type Route } from "../routes/match";
 import { CornerName } from "./CornerName";
 import { MotionToggle } from "./MotionToggle";
@@ -31,7 +32,9 @@ const NAV_LINK =
  * eye does.
  */
 export function ChromeBar({ route }: { route: Route }) {
-  const corner = routeCorner(route);
+  const current = routeCorner(route);
+  const { lastCorner } = useJudgeRoom(current);
+  const corner = current ?? (route.name === "proof" || route.name === "about" ? lastCorner : null);
   return (
     <header className="relative border-b border-line">
       <div className="px-inset xl:flex xl:min-h-[3.4375rem] xl:items-stretch xl:gap-8">
