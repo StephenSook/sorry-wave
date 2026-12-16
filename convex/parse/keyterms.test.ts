@@ -21,6 +21,12 @@ describe("keytermsFor", () => {
     expect(terms.map((t) => t.toLowerCase())).not.toContain("allstate");
   });
 
+  it("keeps Frey Road primed and never primes the misheard Fireway", () => {
+    const terms = keytermsFor(CHASTAIN_FREY);
+    expect(terms).toContain("Frey Road");
+    expect(terms.map((t) => t.toLowerCase())).not.toContain("fireway");
+  });
+
   it("adds landmarks and drops case-insensitive duplicates", () => {
     const terms = keytermsFor(CHASTAIN_FREY, ["KSU", "frey", "Town Point"]);
     expect(terms.filter((t) => t.toLowerCase() === "frey")).toHaveLength(1);

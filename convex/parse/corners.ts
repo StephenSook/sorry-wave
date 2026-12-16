@@ -27,7 +27,7 @@ export const CORNER_LEXICONS: Readonly<Record<string, CornerLexicon>> = {
     slug: "ga-chastain-frey",
     streets: [
       { id: "chastain", name: "Chastain Rd", variants: ["chastain", "chastaine", "chasten"] },
-      { id: "frey", name: "Frey Rd", variants: ["frey", "frye", "fry"] },
+      { id: "frey", name: "Frey Rd", variants: ["frey", "frye", "fry", "fireway"] },
       { id: "barrett-lakes", name: "Barrett Lakes Blvd", variants: ["barrett lakes", "barrett"] },
     ],
     landmarks: ["KSU", "Kennesaw State"],
@@ -35,7 +35,7 @@ export const CORNER_LEXICONS: Readonly<Record<string, CornerLexicon>> = {
   "ga-frey-skipspann": {
     slug: "ga-frey-skipspann",
     streets: [
-      { id: "frey", name: "Frey Rd", variants: ["frey", "frye", "fry"] },
+      { id: "frey", name: "Frey Rd", variants: ["frey", "frye", "fry", "fireway"] },
       { id: "skip-spann", name: "Skip Spann Connector", variants: ["skip spann", "skip span"] },
     ],
     landmarks: ["KSU", "Kennesaw State"],
