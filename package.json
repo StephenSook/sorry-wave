@@ -43,6 +43,7 @@
     "@sentry/react": "11.27.0",
     "assemblyai": "4.44.1",
     "convex": "1.51.2",
+    "gsap": "3.15.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

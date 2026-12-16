@@ -93,15 +93,21 @@ What exists today:
   `health.status` Convex query.
 - `src/routes/`: a small router on the History API, with no added dependency. It serves the home
   page, a page for each of three corners with a room view and a stories view, a proof page, an
-  about page and a 404. Every page but the home page is an empty frame that says what will go
-  there.
+  about page and a 404. A corner page draws that corner (below); the room, stories, proof and
+  about pages are still frames that say what will go there.
 - `src/styles/`: the design tokens (`tokens.css`, with the measured contrast of every text
   colour), and the two typefaces, Saira and Nunito Sans. The fonts are self-hosted from
   exact-pinned Fontsource packages: weight axis only, latin subset only.
 - `src/components/`: the header, with a sound switch (off until the reader turns it on) and a
-  motion switch (starts from the system's reduced-motion setting). No sound plays yet.
-- `convex/`: schema, one public query, one internal mutation, one internal action, a cron file,
-  and a `GET /health` HTTP action.
+  motion switch (starts from the system's reduced-motion setting). No sound plays yet. Also the
+  corner drawing: the corner's streets from its road file in `data/corners/`, and every crash
+  on file from `corners.pile` as marks on a 2D canvas, one mark per spot with its count, plus
+  the count line and the data credits.
+- `convex/`: the schema and the backend functions. `health.ts` holds the `health.status` query,
+  plus an internal mutation and an internal action that record a health check. `kernel.ts`
+  holds the `kernel.selfTest` query. `speech.ts` holds the `speech.mintToken` action and the
+  internal mutation that applies its rate limits. `crons.ts` schedules no job yet. `http.ts`
+  serves `GET /health`.
 - `convex/corners.ts`: public queries `corners.list`, `corners.pile` (a corner and its crash
   records, which change only when the seed runs) and `corners.live` (the counts that move).
   `convex/seed.ts`: the internal mutations `npm run seed` calls.
