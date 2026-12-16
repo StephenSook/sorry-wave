@@ -95,6 +95,8 @@ export function TalkControl({
   );
   const state = useSyncExternalStore(store.subscribe, store.getState);
   const [text, setText] = useState("");
+  // A new attempt can report its own error. A later land supplies a fresh stamp.
+  const [dismissed, setDismissed] = useState<ServerStamp>();
   const inputId = useId();
 
   useEffect(() => {
@@ -105,12 +107,14 @@ export function TalkControl({
 
   const status = state.speech.status;
   const listening = status === "connecting" || status === "live";
-  const notice = noticeOf(state, corner) ?? (stamp ? serverNotice(stamp) : null);
+  const notice = stamp && stamp !== dismissed ? serverNotice(stamp) : noticeOf(state, corner);
   const words = state.landed === "typed" ? [] : heardWords(state.speech);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (!disabled) store.submitTyped(text);
+    if (disabled || !text.trim()) return;
+    setDismissed(stamp);
+    store.submitTyped(text);
   };
 
   return (
@@ -127,7 +131,10 @@ export function TalkControl({
           <button
             type="button"
             disabled={disabled}
-            onClick={() => store.press({ start, mint, keyterms })}
+            onClick={() => {
+              setDismissed(stamp);
+              store.press({ start, mint, keyterms });
+            }}
             className={`inline-flex min-h-12 cursor-pointer items-center gap-3 rounded-full border-2 border-accent px-5 font-display text-button uppercase transition-colors duration-150 ease-house ${
               listening ? "text-accent hover:bg-accent/10" : "bg-accent text-on-accent"
             }`}

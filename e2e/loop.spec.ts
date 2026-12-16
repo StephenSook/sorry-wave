@@ -86,6 +86,19 @@ test("mic denied: MIC BLOCKED shows, the typed path still lands, nothing goes to
   const arrow = page.getByTestId("voice-arrow");
   await expect(arrow).toHaveAttribute("data-look", "landed");
   await expect(arrow).toHaveAttribute("data-engine", "typed");
+  await expect(page.getByText("Mic blocked")).toHaveCount(0);
+  await expect(page.getByText(/^Same way as \d+ on file$/)).toBeVisible();
+  expect(partner).toEqual([]);
+
+  await page.getByRole("button", { name: "Tell what happened" }).click();
+  await expect(page.getByText("Mic blocked")).toBeVisible();
+  await page.getByRole("button", { name: "Tap it" }).click();
+  await page.getByRole("button", { name: WEST_ON_ROOSEVELT }).click();
+  await page.getByRole("button", { name: "Left", exact: true }).click();
+  await save(page, false);
+  await expect(arrow).toHaveAttribute("data-look", "landed");
+  await expect(arrow).toHaveAttribute("data-engine", "tap");
+  await expect(page.getByText("Mic blocked")).toHaveCount(0);
   await expect(page.getByText(/^Same way as \d+ on file$/)).toBeVisible();
   expect(partner).toEqual([]);
 });

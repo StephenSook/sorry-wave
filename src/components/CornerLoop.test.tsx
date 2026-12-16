@@ -284,6 +284,35 @@ describe("CornerLoop: typed", () => {
 });
 
 describe("CornerLoop: tap", () => {
+  it.each([
+    ["denied", "Mic blocked", "Match"],
+    ["cap", "Voice is off for today. Type what happened below.", "First here"],
+  ])("shows the new tap stamp after mic failure (%s)", async (reason, message, stamp) => {
+    fakeSpeech.voice = fakeVoice({ micRefused: reason === "denied" });
+    handlers["speech:mintToken"].mockResolvedValue({
+      ok: false,
+      reason: "DAILY_LIMIT",
+      retryAfterMs: 60000,
+    });
+    if (reason === "cap")
+      handlers["accounts:add"].mockResolvedValue({ ...ADDED, stamp: "FIRST_HERE", matchCount: 0 });
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    fireEvent.click(screen.getByRole("button", { name: "Tell what happened" }));
+    await screen.findByText(message);
+    fireEvent.click(screen.getByRole("button", { name: "Tap it" }));
+    fireEvent.click(screen.getByRole("button", { name: "From the west on Roosevelt Rd" }));
+    fireEvent.click(screen.getByRole("button", { name: "Left" }));
+    await save(false);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-account", "acc1"));
+    expect(screen.queryByText(message)).toBeNull();
+    expect(screen.getByText(stamp)).toBeVisible();
+    if (reason === "denied") {
+      fireEvent.click(screen.getByRole("button", { name: "Tell what happened" }));
+      expect(await screen.findByText(message)).toBeVisible();
+    }
+  });
+
   it("a tapped leg and turn give the same Movement and the same claim as the typed words", async () => {
     render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
     await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
