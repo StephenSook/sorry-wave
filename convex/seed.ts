@@ -4,12 +4,13 @@
 //   1. upsertCorner   once per corner
 //   2. upsertRecords  per batch of at most MAX_RECORDS_PER_CALL rows
 //   3. finishRecords  once per corner, with every sourceKey in the snapshot
-// Every step is idempotent, so running the whole seed twice changes nothing. A new snapshot is
-// all or nothing as far as the page can see: upsertCorner stages it on an existing corner,
-// new rows arrive hidden, and only finishRecords shows them and moves the corner onto it. A
-// seed that stops halfway leaves the corner on its old snapshot, and the next run finishes it.
-// Rows the old and new snapshot share are updated in place, so their new values can show
-// before finishRecords; scripts/seed.mjs checks every row first, so a bad row cannot stop it.
+// Every step is idempotent, so running the whole seed twice changes nothing the page shows. A
+// new snapshot is all or nothing as far as the page can see: upsertCorner stages it on an
+// existing corner, upsertRecords writes each record's new values only into its `staged` slot
+// (a new record also arrives hidden), and only finishRecords copies those values into the
+// fields the page reads, shows new records and moves the corner onto the snapshot, all in one
+// transaction. A seed that stops partway leaves every shown value as it was, and the next run
+// finishes it. scripts/seed.mjs checks every row first, so a bad row cannot stop it partway.
 import { ConvexError, v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
@@ -130,6 +131,22 @@ function fieldsOf<D extends { _id: unknown; _creationTime: number }>(doc: D) {
   return rest;
 }
 
+/** The values a snapshot sets on a record (recordValueFields in convex/schema.ts). */
+type RecordValues = Omit<NonNullable<Doc<"records">["staged"]>, "snapshotSha256">;
+
+/** The values the page shows for a record now. */
+function shownValuesOf(record: Doc<"records">): RecordValues {
+  return {
+    occurredAt: record.occurredAt,
+    x: record.x,
+    y: record.y,
+    collisionType: record.collisionType,
+    vehicles: record.vehicles,
+    ...(record.movementKey === undefined ? {} : { movementKey: record.movementKey }),
+    pedBike: record.pedBike,
+  };
+}
+
 async function cornerBySlug(ctx: MutationCtx, slug: string) {
   return await ctx.db
     .query("corners")
@@ -189,7 +206,8 @@ const change = v.union(
  * Inserts a corner row, or stages a changed one. A corner that is new is inserted as it is; its
  * records stay hidden until finishRecords. On an existing corner a different snapshot (or
  * catalog entry) is only staged in `pending`, and the corner keeps its fields until
- * finishRecords; when nothing differs, any stale staging is cleared. With `createOnly` (the
+ * finishRecords; when nothing differs, any stale staging is cleared. Whenever `pending` changes,
+ * every record's `staged` slot is cleared too. With `createOnly` (the
  * seed sends it when a corner's private records file is missing) an existing corner is left
  * exactly as it is, and only a missing one is inserted.
  */
@@ -244,11 +262,27 @@ export const upsertCorner = internalMutation({
       return { cornerId: existing._id, change: "unchanged" as const };
     }
     await ctx.db.patch("corners", existing._id, { pending: staged });
+    // Every record staged so far was checked against the snapshot this replaces, even one with
+    // the same sha256 (its legs may differ). Drop them all, so a later finishRecords counts only
+    // records staged for the new snapshot.
+    const records = await ctx.db
+      .query("records")
+      .withIndex("by_corner_date", (q) => q.eq("cornerId", existing._id))
+      .collect();
+    for (const record of records) {
+      if (record.staged !== undefined) {
+        await ctx.db.patch("records", record._id, { staged: undefined });
+      }
+    }
     return { cornerId: existing._id, change: "staged" as const };
   },
 });
 
-const snapshotRecord = v.object({
+/**
+ * One row of a snapshot's records.json, as seed:upsertRecords accepts it. data/record-checks.mjs
+ * checks the same fields before the seed sends anything; keep the two in step.
+ */
+export const snapshotRecord = v.object({
   sourceKey: v.string(),
   /** UTC timestamp to the second, as written in records.json: "2015-08-29T19:50:00Z". */
   date: v.string(),
@@ -260,10 +294,11 @@ const snapshotRecord = v.object({
 });
 
 /**
- * Upserts one batch of a corner's records by [source, sourceKey]. A new row arrives hidden
- * (`removed: true`) and an existing row keeps whether it shows; finishRecords decides that.
- * Refuses the whole batch when the file's sha256 differs from the manifest, when the corner
- * waits for another snapshot, or when any row is malformed.
+ * Stages one batch of a corner's records by [source, sourceKey]: each record's values go into
+ * its `staged` slot, tagged with the snapshot's sha256, and the fields the page reads stay as
+ * they are. A new row arrives hidden (`removed: true`) and an existing row keeps whether it
+ * shows; finishRecords decides that. Refuses the whole batch when the file's sha256 differs
+ * from the manifest, when the corner waits for another snapshot, or when any row is malformed.
  */
 export const upsertRecords = internalMutation({
   args: {
@@ -301,10 +336,7 @@ export const upsertRecords = internalMutation({
 
     const rows = args.records.map((r) => {
       const movementKey = movementKeyOf(r.vehicles);
-      return {
-        cornerId: corner._id,
-        source: meta.source,
-        sourceKey: r.sourceKey,
+      const values: RecordValues = {
         occurredAt: occurredAtOf(r.date),
         x: r.x,
         y: r.y,
@@ -313,31 +345,40 @@ export const upsertRecords = internalMutation({
         ...(movementKey === undefined ? {} : { movementKey }),
         pedBike: r.pedBike,
       };
+      return { sourceKey: r.sourceKey, values };
     });
 
+    // `updated` counts records whose shown values change when finishRecords runs; `unchanged`
+    // counts records that will show the same values. Either way only the staged slot is written.
     let inserted = 0;
     let updated = 0;
     let unchanged = 0;
-    for (const row of rows) {
+    for (const { sourceKey, values } of rows) {
+      const staged = { snapshotSha256: args.snapshotSha256, ...values };
       const existing = await ctx.db
         .query("records")
-        .withIndex("by_source_key", (q) =>
-          q.eq("source", row.source).eq("sourceKey", row.sourceKey),
-        )
+        .withIndex("by_source_key", (q) => q.eq("source", meta.source).eq("sourceKey", sourceKey))
         .unique();
       if (existing === null) {
-        await ctx.db.insert("records", { ...row, removed: true });
+        // Hidden until finishRecords, which shows it with the values of its staged slot.
+        await ctx.db.insert("records", {
+          cornerId: corner._id,
+          source: meta.source,
+          sourceKey,
+          ...values,
+          removed: true,
+          staged,
+        });
         inserted++;
         continue;
       }
-      const next = { ...row, removed: existing.removed };
       if (existing.cornerId !== corner._id) {
-        throw new ConvexError(`record ${next.sourceKey} already belongs to another corner`);
-      } else if (same(fieldsOf(existing), next)) {
-        unchanged++;
-      } else {
-        await ctx.db.replace("records", existing._id, next);
-        updated++;
+        throw new ConvexError(`record ${sourceKey} already belongs to another corner`);
+      }
+      if (same(shownValuesOf(existing), values)) unchanged++;
+      else updated++;
+      if (!same(existing.staged, staged)) {
+        await ctx.db.patch("records", existing._id, { staged });
       }
     }
     return { inserted, updated, unchanged };
@@ -346,10 +387,16 @@ export const upsertRecords = internalMutation({
 
 /**
  * Closes a corner's seed, in one transaction. Every snapshot key must already be present. Each
- * record in the snapshot shows (`removed: false`), every other record of the corner is
- * soft-deleted, and a staged snapshot moves into the corner's fields. The key list is one
- * array, so a snapshot can hold at most 8,192 records (Convex's array limit); the scan reads
- * every record of the corner, well under the 32,000 documents a mutation may read.
+ * record in the snapshot takes the values staged for this snapshot and shows
+ * (`removed: false`), every other record of the corner is soft-deleted, every staged slot is
+ * cleared, and a staged snapshot moves into the corner's fields.
+ *
+ * Size. Convex's per-mutation limits (node_modules/convex/docs/production/state/limits.mdx,
+ * "Transactions" and "Values"): 16,000 documents written, 32,000 scanned, 16 MiB read and
+ * 16 MiB written, and 8,192 elements in an array. The key list is one array, so a snapshot can
+ * hold at most 8,192 records. This reads every record of the corner once and writes each at
+ * most once, plus the corner: 675 writes for the largest corner today (Atlantic x Flatbush,
+ * 674 records), far under 16,000. convex/corners.test.ts holds a 674-record finish to that.
  */
 export const finishRecords = internalMutation({
   args: { slug: v.string(), snapshotSha256: v.string(), sourceKeys: v.array(v.string()) },
@@ -371,7 +418,11 @@ export const finishRecords = internalMutation({
       .query("records")
       .withIndex("by_corner_date", (q) => q.eq("cornerId", corner._id))
       .collect();
-    const present = records.filter((r) => keys.has(r.sourceKey)).length;
+    // A key counts only when its record was staged by this snapshot. A record staged by another
+    // snapshot, or shown by an earlier one, does not stand in for a row this seed never sent.
+    const stagedHere = (r: Doc<"records">) =>
+      keys.has(r.sourceKey) && r.staged?.snapshotSha256 === args.snapshotSha256;
+    const present = records.filter(stagedHere).length;
     if (present !== keys.size) {
       throw new ConvexError(
         `${keys.size - present} snapshot record(s) were never seeded: run seed:upsertRecords first`,
@@ -381,14 +432,21 @@ export const finishRecords = internalMutation({
     let removed = 0;
     let revealed = 0;
     for (const record of records) {
-      if (keys.has(record.sourceKey)) {
-        if (record.removed) {
-          await ctx.db.patch("records", record._id, { removed: false });
-          revealed++;
-        }
-      } else if (!record.removed) {
-        await ctx.db.patch("records", record._id, { removed: true });
-        removed++;
+      const { staged } = record;
+      if (stagedHere(record) && staged !== undefined) {
+        if (record.removed) revealed++;
+        const { snapshotSha256, ...values } = staged;
+        void snapshotSha256;
+        await ctx.db.replace("records", record._id, {
+          cornerId: record.cornerId,
+          source: record.source,
+          sourceKey: record.sourceKey,
+          ...values,
+          removed: false,
+        });
+      } else if (!record.removed || staged !== undefined) {
+        if (!record.removed) removed++;
+        await ctx.db.patch("records", record._id, { removed: true, staged: undefined });
       }
     }
 
