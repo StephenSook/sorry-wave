@@ -13,17 +13,20 @@
 - **Auth:** none for visitors; the corner clerk holds a WorkOS organization API key on the server and checks its permission on every call
 - **AI models:** AssemblyAI streaming speech-to-text, `assemblyai-stt-3-7-realtime`
 - **Started:** 2026-12-15T19:27:23Z
-- **Last updated:** 2026-12-16T12:48:24Z
+- **Last updated:** 2026-12-16T13:42:38Z
 
 ## Partner evidence
 
 - **Convex:** schema with indexes; public queries for the corner, its live count, the proof page and the clerk feed; mutations and actions for rooms, accounts, speech tokens and the clerk; HTTP actions under `/api` (health, proof, stats, corners, clerk); a cron for the clerk sweep and scheduled functions for room expiry, word clearing and clerk retries; realtime queries keep every open screen's count and the second screen live; the static-hosting component serves the site and the rate-limiter component bounds every write (`convex/schema.ts`, `convex/corners.ts`, `convex/rooms.ts`, `convex/accounts.ts`, `convex/clerk.ts`, `convex/http.ts`, `convex/crons.ts`, `convex/limits.ts`, `convex/convex.config.ts`, `src/components/CornerLoop.tsx`, `scripts/deploy.sh`)
-- **AssemblyAI:** streaming speech-to-text in the browser through the `assemblyai/streaming` SDK; a Convex action mints a short-lived token so the API key stays on the server, and paid sessions are capped per minute, per day and by `SW_DAILY_USD_CAP` dollars a day (`convex/speech.ts`, `convex/limits.ts`, `src/speech/stream.ts`, `src/speech/turns.ts`)
+- **AssemblyAI:** streaming speech-to-text in the browser through the `assemblyai/streaming` SDK; a Convex action mints a short-lived token so the API key stays on the server, and paid sessions are capped per minute, per day and by `SW_DAILY_USD_CAP` dollars a day; /proof shows the day's sessions and their worst-case charge against that cap (`convex/speech.ts`, `convex/limits.ts`, `src/speech/stream.ts`, `src/speech/turns.ts`, `src/routes/pages/ProofPage.tsx`)
 - **WorkOS:** the corner clerk validates its organization API key with `workos.apiKeys.createValidation`, checks `story:scrub`, `story:publish` or `story:takedown`, and records each step with `auditLogs.createEvent`; /proof shows the feed and both refusals on demand (`convex/clerk.ts`, `convex/clerkData.ts`, `src/routes/pages/ProofPage.tsx`)
-- **Sentry:** browser SDK with an error boundary and React 19 error hooks, on in production builds (`src/sentry.ts`, `src/main.tsx`, `.env.production`); release set to the commit SHA, hidden source maps uploaded and then removed before upload to hosting (`scripts/deploy.sh`, `scripts/sentry-sourcemaps.sh`); an uptime monitor checks `/api/health`
+- **Sentry:** browser SDK with an error boundary and React 19 error hooks, on in production builds (`src/sentry.ts`, `src/main.tsx`, `.env.production`); release set to the commit SHA, hidden source maps uploaded and then removed before upload to hosting (`scripts/deploy.sh`, `scripts/sentry-sourcemaps.sh`); an uptime monitor checks `/api/health`; the clerk sweep cron reports each run to a `clerk-sweep` cron monitor through HTTP check-ins, and the monitor's schedule is set from code (`convex/sentryCron.ts`, `convex/crons.ts`)
 - **Entire:** coding sessions are recorded as checkpoints in a separate private repository; public commits carry an `Entire-Checkpoint` id (`.entire/settings.json`)
 
 ## Log
+
+### 2026-12-16 - voice spend on /proof and a watched clerk sweep
+/proof now has a Voice spend section: voice sessions charged today out of 300, and their worst-case cost against the daily cap, read from the same limiter counters the token mint uses. A session counts when its token is claimed, even if AssemblyAI then fails, so the number can only be high, never low. The clerk sweep cron now runs inside Sentry cron check-ins (in_progress, then ok or error) for a `clerk-sweep` monitor whose 10 minute schedule lives in `convex/sentryCron.ts`. A failed check-in never stops the sweep. The two-way claims check caught one drift on the way: a new import moved the AssemblyAI token call down a line, and the README citation was wrong until it was fixed.
 
 ### 2026-12-16 - the claims match the code, both ways
 `check-claims` now also fails when shipped code uses a partner that `hackathon.md`'s Partner stack does not list, or that has no row in the README's partner table, and when a table row's call is not on the line it cites. It reads which partners the code uses from `docs/facts.json`, which `npm run facts -- --check` keeps current. It failed on its first real run: AssemblyAI and WorkOS were used and not listed. The README now opens with a quick tour and a partner table (partner, call, file and line, what it does for the user), and the About page has a numbered judge walk-through.

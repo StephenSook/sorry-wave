@@ -215,7 +215,7 @@ it("sends no correction when another run published the story first", async () =>
 });
 it("runs the clerk sweep every 10 minutes", () => {
   expect(crons.crons["clerk sweep"]).toEqual({
-    name: "clerkData:sweepPending",
+    name: "sentryCron:clerkSweep",
     args: [{}],
     schedule: { type: "interval", minutes: 10 },
   });

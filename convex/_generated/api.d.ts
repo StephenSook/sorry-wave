@@ -28,6 +28,7 @@ import type * as parse_wilson from "../parse/wilson.js";
 import type * as proof from "../proof.js";
 import type * as rooms from "../rooms.js";
 import type * as seed from "../seed.js";
+import type * as sentryCron from "../sentryCron.js";
 import type * as speech from "../speech.js";
 import type * as timings from "../timings.js";
 
@@ -58,6 +59,7 @@ declare const fullApi: ApiFromModules<{
   proof: typeof proof;
   rooms: typeof rooms;
   seed: typeof seed;
+  sentryCron: typeof sentryCron;
   speech: typeof speech;
   timings: typeof timings;
 }>;

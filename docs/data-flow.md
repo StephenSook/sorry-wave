@@ -72,6 +72,10 @@ replay. It never receives a person's words or audio.
 - **Logs.** `src/speech/stream.ts` reports token refusals from the browser.
   `src/sentry.ts` keeps only a fixed log label and a refusal code. The Convex
   speech action has no Sentry client.
+- **Cron check-ins.** The clerk sweep cron runs `convex/sentryCron.ts`, which
+  sends Sentry's HTTP check-ins for the `clerk-sweep` monitor: `in_progress`
+  with the schedule, then `ok` or `error`, sharing one random check-in id. They
+  carry the monitor name and status only. Without `SENTRY_DSN` none are sent.
 - **Replay.** `REPLAY_ENABLED` in `src/sentry.ts` selects the test build only.
   `src/replay.ts` masks text and inputs, blocks media and disables network
   bodies. The transport strips URLs, styles and DOM attributes. It drops
