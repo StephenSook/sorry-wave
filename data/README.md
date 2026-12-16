@@ -93,10 +93,26 @@ Overpass reply must be a JSON object with an `elements` list; an HTML page is re
 Every vehicle row must carry its own id (NYC `unique_id`, Chicago `crash_unit_id`), and the
 bake stops if an id is missing or appears twice, so one vehicle can never be counted twice.
 
-`recount.py` shares no code with the bake scripts. It measures distance a second way
-(straight-line distance between earth-centred WGS84 points) and parses dates on its own. It
-prints `slug count window sha256 missing=N` and exits non-zero if anything differs from the
-manifest or the records file.
+`recount.py` shares no code with the bake scripts. From the raw pull alone it rebuilds what
+each records file should hold, then compares the two record by record. It checks:
+
+- which crashes are in: the exact set of (`sourceKey`, `date`) pairs, picked with a second
+  distance method (straight-line distance between earth-centred WGS84 points) and its own
+  date parsing, so a crash swapped for another at the same time is caught;
+- each record's `x` and `y` (to 0.006 m), `collisionType` and `pedBike`;
+- NYC and Chicago: each record's vehicles, joined from the raw vehicle pull by its own code,
+  in order, with each vehicle's `leg` (its own leg rule, worked in whole tenths of a degree),
+  `maneuver` and `onRed`;
+- each manifest's count, window, sha256, `retrieved_at` (against the raw capture) and
+  `missing_coords_count`.
+
+It refuses a raw pull with a repeated crash key, a repeated or missing vehicle id, or a
+malformed coordinate. It prints `slug count window sha256 missing=N` and exits non-zero on
+any difference. For Georgia its messages give counts only, never a row's date or type.
+
+What it does not prove: the heading and maneuver tables in it are typed again from the
+table below, so it checks the bakes' code, not that table. It uses the corner files' leg
+bearings as given; `bake_osm.py --from-raw` is what rebuilds those.
 
 ## Distance
 

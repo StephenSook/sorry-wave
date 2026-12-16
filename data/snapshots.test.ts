@@ -802,3 +802,107 @@ describe("Georgia retrieval time is saved with the box, not read from its file c
     expect(res.stderr).toMatch(/REFUSED.*changed/);
   });
 });
+
+describe("recount rebuilds every record from the raw pull (synthetic rows)", () => {
+  type Baked = { out: string; slug: string };
+
+  /** Edits a baked records file and re-pins the manifest's sha256 to the edited bytes, the way
+   * a bake bug would leave things: count, dates, window and hash all still agree. */
+  function tamper(baked: Baked, edit: (records: CrashRecord[]) => void) {
+    const dir = join(baked.out, baked.slug);
+    const records = readJson<CrashRecord[]>(join(dir, "records.json"));
+    edit(records);
+    writeFileSync(join(dir, "records.json"), JSON.stringify(records));
+    const m = readJson<Manifest>(join(dir, "manifest.json"));
+    m.sha256 = sha256(join(dir, "records.json"));
+    writeFileSync(join(dir, "manifest.json"), JSON.stringify(m));
+  }
+
+  // A sits at the centre. B is 50 m north: inside the 60 m pull, outside the 40 m snapshot,
+  // at the same time as A. Each has one vehicle heading north.
+  const pair = (city: keyof typeof synthCity) => {
+    const c = synthCity[city];
+    const { lat } = corner(c.slug).center;
+    return bakeSynth(
+      city,
+      [c.crash("A"), c.crash("B", { latitude: String(lat + 50 / 110540) })],
+      [c.vehicle("A", "17"), c.vehicle("B", "18")],
+    );
+  };
+
+  it.each(["nyc", "chi"] as const)("%s: an untouched bake recounts clean", (city) => {
+    const baked = pair(city);
+    expect(baked.res.status).toBe(0);
+    const records = readJson<CrashRecord[]>(join(baked.out, baked.slug, "records.json"));
+    expect(records.map((r) => [r.sourceKey, r.vehicles.length])).toEqual([["A", 1]]);
+    expect(records[0].vehicles[0].leg).not.toBeNull();
+    const rc = recountSynth(baked, baked.slug);
+    expect(rc.stderr).toBe("");
+    expect(rc.status).toBe(0);
+  });
+
+  const otherLeg = (slug: string, leg: string | null) =>
+    corner(slug).legs.find((l) => l.legId !== leg)!.legId;
+
+  it.each([
+    [
+      "a crash from outside 40 m swapped in at the same time",
+      (r: CrashRecord[]) => {
+        r[0].sourceKey = "B";
+      },
+    ],
+    [
+      "a vehicle moved to another leg",
+      (r: CrashRecord[], slug: string) => {
+        r[0].vehicles[0].leg = otherLeg(slug, r[0].vehicles[0].leg);
+      },
+    ],
+    [
+      "a vehicle's maneuver changed",
+      (r: CrashRecord[]) => {
+        r[0].vehicles[0].maneuver = "LEFT";
+      },
+    ],
+    [
+      "a vehicle dropped",
+      (r: CrashRecord[]) => {
+        r[0].vehicles = [];
+      },
+    ],
+    [
+      "pedBike flipped",
+      (r: CrashRecord[]) => {
+        r[0].pedBike = !r[0].pedBike;
+      },
+    ],
+    [
+      "the point moved 1 m",
+      (r: CrashRecord[]) => {
+        r[0].x += 1;
+      },
+    ],
+  ])("recount catches %s, with the manifest hash re-pinned", (_name, edit) => {
+    for (const city of ["nyc", "chi"] as const) {
+      const baked = pair(city);
+      expect(baked.res.status).toBe(0);
+      tamper(baked, (r) => edit(r, baked.slug));
+      const rc = recountSynth(baked, baked.slug);
+      expect(rc.status).toBe(1);
+      expect(rc.stderr).toMatch(/MISMATCH/);
+    }
+  });
+
+  it.each([
+    ["a repeated crash key", "crashes.json"],
+    ["a repeated vehicle id", "vehicles.json"],
+  ])("recount refuses a raw pull with %s", (_name, file) => {
+    const baked = pair("nyc");
+    expect(baked.res.status).toBe(0);
+    const path = join(baked.raw, baked.slug, file);
+    const rows = readJson<Row[]>(path);
+    writeFileSync(path, JSON.stringify([...rows, rows[0]]));
+    const rc = recountSynth(baked, baked.slug);
+    expect(rc.status).toBe(1);
+    expect(rc.stderr).toMatch(/cannot recount.*twice/);
+  });
+});
