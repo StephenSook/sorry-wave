@@ -255,7 +255,12 @@ describe("the synthetic fixture", () => {
     );
     expect(run.records).toBe(records.length);
     expect(run.countsByKey).toEqual(bruteForce);
-    // Not vacuous: the fixture has records on every key.
+    // Not vacuous: 4 legs times 4 turns, all distinct (Math.min of an empty list is
+    // Infinity, which would pass the check below), and records on every key.
+    const keys = fixtureKeys();
+    expect(keys).toHaveLength(16);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(bruteForce).toHaveLength(16);
     expect(Math.min(...bruteForce)).toBeGreaterThan(0);
   });
 
