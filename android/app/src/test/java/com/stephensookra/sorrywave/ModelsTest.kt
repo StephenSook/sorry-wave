@@ -16,7 +16,7 @@ class ModelsTest {
         val pile = Json.decodeFromString<Pile>("""{
             "corner":{$summary,"_id":"c","_creationTime":42.1,"radiusM":40.0,
                 "legs":[{"legId":"chastain-e","name":"Chastain Road","bearingDeg":68.2}],
-                "snapshotSha256":"hash","attribution":["Source: Georgia DOT GeoPI crash data, snapshot 2026-12-16"]},
+                "snapshotSha256":"hash","attribution":["Source: Georgia DOT Crash Data Dashboard, downloaded 2026-12-16. Locations are approximate."]},
             "records":[{"_id":"r","date":"2026-10-01","x":1.0,"y":2,"collisionType":null}],
             "rowsHidden":false}""")
         assertEquals(list.single().slug, pile.corner.slug)

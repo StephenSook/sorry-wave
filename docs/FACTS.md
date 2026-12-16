@@ -18,21 +18,21 @@ Partner counts include each shipped file once per partner, including type import
 
 - **chi-halsted-roosevelt last date**: 2026-11-18 (SOURCED). `data/snapshots/chi-halsted-roosevelt/manifest.json window_end`
 
-- **ga-chastain-frey crash records**: 113 (SOURCED). `data/snapshots/ga-chastain-frey/manifest.json row_count (private rows)`
+- **ga-chastain-frey crash records**: 226 (SOURCED). `data/snapshots/ga-chastain-frey/manifest.json row_count (private rows)`
 
 - **ga-chastain-frey radius (m)**: 40 (SOURCED). `data/snapshots/ga-chastain-frey/manifest.json radius_m`
 
-- **ga-chastain-frey first date**: 2023-12-18 (SOURCED). `data/snapshots/ga-chastain-frey/manifest.json window_start`
+- **ga-chastain-frey first date**: 2021-01-13 (SOURCED). `data/snapshots/ga-chastain-frey/manifest.json window_start`
 
-- **ga-chastain-frey last date**: 2026-11-17 (SOURCED). `data/snapshots/ga-chastain-frey/manifest.json window_end`
+- **ga-chastain-frey last date**: 2025-12-20 (SOURCED). `data/snapshots/ga-chastain-frey/manifest.json window_end`
 
-- **ga-frey-skipspann crash records**: 45 (SOURCED). `data/snapshots/ga-frey-skipspann/manifest.json row_count (private rows)`
+- **ga-frey-skipspann crash records**: 98 (SOURCED). `data/snapshots/ga-frey-skipspann/manifest.json row_count (private rows)`
 
 - **ga-frey-skipspann radius (m)**: 40 (SOURCED). `data/snapshots/ga-frey-skipspann/manifest.json radius_m`
 
-- **ga-frey-skipspann first date**: 2024-01-10 (SOURCED). `data/snapshots/ga-frey-skipspann/manifest.json window_start`
+- **ga-frey-skipspann first date**: 2021-02-04 (SOURCED). `data/snapshots/ga-frey-skipspann/manifest.json window_start`
 
-- **ga-frey-skipspann last date**: 2026-11-08 (SOURCED). `data/snapshots/ga-frey-skipspann/manifest.json window_end`
+- **ga-frey-skipspann last date**: 2025-12-18 (SOURCED). `data/snapshots/ga-frey-skipspann/manifest.json window_end`
 
 - **nyc-atlantic-flatbush crash records**: 674 (MEASURED). `data/snapshots/nyc-atlantic-flatbush/records.json rows with hypot(x, y) <= data/snapshots/nyc-atlantic-flatbush/manifest.json radius_m`
 

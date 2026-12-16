@@ -222,7 +222,7 @@ From the repository root, run `Rscript stats/render.R`.
 
 `r credit("CHICAGO_DISCLAIMER")`
 
-Georgia DOT GeoPI · [`r credit("OSM_CREDIT")`](https://www.openstreetmap.org/copyright)
+Georgia DOT Crash Data Dashboard · [`r credit("OSM_CREDIT")`](https://www.openstreetmap.org/copyright)
 
 NYC DOT dates come from the Sorry Wave era notes in `src/machine/a11y.tsx`, preserved in `stats/nyc-eras.txt`.
 

@@ -17,7 +17,7 @@ vi.mock("./useHistory", () => ({
         windowEnd: "2021-01-01",
         radiusM: 40,
         sourceKind: "dots",
-        attribution: ["Source: Georgia DOT GeoPI crash data", "Additional note"],
+        attribution: ["Source: Georgia DOT Crash Data Dashboard", "Additional note"],
       },
       records: [{ _id: "dot", x: 0, y: 0, date: "2020-12-24" }],
     },

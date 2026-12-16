@@ -1,19 +1,19 @@
 {
   "slug": "ga-chastain-frey",
-  "checked_at": "2026-12-16T05:12:34Z",
+  "checked_at": "2026-12-16T16:26:40Z",
   "private_file": "research/data/baked/ga-chastain-frey/records.json (outside the git repo)",
-  "manifest_file_sha256": "5608a3e4993eaa5a33d17ec76c8aad3e66234fe256c41525e1fab614ece9667c",
-  "sha256": "42badfed6105fdeb3a82710a4acc511762cba54654a4db284ac0abd231217fbd",
-  "row_count": 113,
-  "window_start": "2023-12-18",
-  "window_end": "2026-11-17",
+  "manifest_file_sha256": "62a5e46e50f55566a0e568c5e2a61ccf9eac199879225af7d62d772e0787f157",
+  "sha256": "99846889a8bb050470a2673ccdc498b7bc0119531bf6ececdb3649301a98b1bb",
+  "row_count": 226,
+  "window_start": "2021-01-13",
+  "window_end": "2025-12-20",
   "checks": [
     {
       "name": "manifest has every field",
       "pass": true
     },
     {
-      "name": "retrieval time equals the one saved with the box (not the file clock)",
+      "name": "retrieval time equals the one saved with the export (not the file clock)",
       "pass": true
     },
     {
@@ -33,11 +33,11 @@
       "pass": true
     },
     {
-      "name": "no record carries PEDESTRIAN or FIRST_HARMFUL_EVENT",
+      "name": "dots only: no record has vehicles",
       "pass": true
     },
     {
-      "name": "dots only: no record has vehicles",
+      "name": "no record carries a pedestrian or cyclist flag",
       "pass": true
     },
     {
@@ -53,7 +53,7 @@
       "pass": true
     },
     {
-      "name": "every record exists in the saved box file with the same date",
+      "name": "every record is a row of the saved export with the same time and collision type",
       "pass": true
     },
     {
@@ -61,15 +61,15 @@
       "pass": true
     },
     {
-      "name": "missing-coordinate count equals the box rows with no X and Y",
+      "name": "missing-coordinate count equals the export rows with no latitude and longitude",
       "pass": true
     },
     {
-      "name": "known answer: 113 records",
+      "name": "known answer: 226 records",
       "pass": true
     },
     {
-      "name": "known answer: dates 2023-12-18 to 2026-11-17",
+      "name": "known answer: dates 2021-01-13 to 2025-12-20",
       "pass": true
     }
   ],
