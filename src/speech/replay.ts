@@ -4,6 +4,7 @@
 // so the button stays hidden: no stand-in recording and no generated speech is ever played as
 // an account. The arrow it draws is labelled "Recorded example", and a replay saves nothing.
 import type { Word } from "../../convex/parse/lexicon";
+import { muteSound } from "../sound/cues";
 
 export interface ReplayWord {
   text: string;
@@ -82,7 +83,8 @@ export function play(
   signal?: AbortSignal,
 ): Promise<boolean> {
   const frames = replayFrames(fixture);
-  return new Promise((resolve) => {
+  const release = muteSound();
+  return new Promise<boolean>((resolve) => {
     const timers: ReturnType<typeof setTimeout>[] = [];
     const stop = () => {
       for (const t of timers) clearTimeout(t);
@@ -101,5 +103,5 @@ export function play(
         }, frame.atMs),
       );
     });
-  });
+  }).finally(release);
 }

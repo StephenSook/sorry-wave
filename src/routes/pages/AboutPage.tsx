@@ -1,7 +1,53 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Page } from "../../components/Page";
 import { PageHeading } from "../../components/PageHeading";
-import { Pending } from "../../components/Pending";
+import { Link } from "../Link";
+import { paths } from "../match";
+
+const sample = "A car on Roosevelt turning left onto Halsted almost hit me while I was walking.";
+const link = "text-accent underline underline-offset-4 hover:text-ink";
+
+// Match ProofPage's HTTP origin. The local Vite and Convex servers use different ports.
+function apiOrigin() {
+  const backend = import.meta.env.VITE_CONVEX_URL;
+  if (!backend) return null;
+  if (window.location.hostname.endsWith(".convex.site")) return window.location.origin;
+  const url = new URL(backend);
+  if (url.port === "3210") url.port = "3211";
+  url.hostname = url.hostname.replace(/\.convex\.cloud$/, ".convex.site");
+  return url.origin;
+}
+
+function Sample() {
+  const [status, setStatus] = useState("");
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(sample);
+      setStatus("Copied");
+    } catch {
+      setStatus("Select the sentence and copy it by hand.");
+    }
+  }
+
+  return (
+    <div className="my-3 border-l-2 border-accent bg-panel px-4 py-3">
+      <p className="select-all">{sample}</p>
+      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <button
+          type="button"
+          className="min-h-11 cursor-pointer border border-accent px-4 font-display text-button text-accent uppercase hover:bg-accent hover:text-on-accent"
+          onClick={copy}
+        >
+          Copy sample
+        </button>
+        <span role="status" className="text-sm text-ink-body">
+          {status}
+        </span>
+      </div>
+    </div>
+  );
+}
 
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
@@ -22,15 +68,69 @@ function Section({ id, title, children }: { id: string; title: string; children:
   );
 }
 
-export function AboutPage() {
+/** `connected` is false when the build has no Convex backend; then no API commands are shown. */
+export function AboutPage({ connected }: { connected: boolean }) {
+  const corner = paths.corner("chi-halsted-roosevelt");
+  const room = corner.endsWith("?judge") ? corner : corner + "?judge";
+  const origin = connected ? apiOrigin() : null;
+
   return (
-    <Page className="gap-12">
+    <Page className="gap-12 text-body text-ink-body">
       <PageHeading>About</PageHeading>
       <Section id="what-is-real" title="What is real">
-        <Pending />
+        <p>Crash counts come from public city and state crash records.</p>
+        <p>Speech tests replay transcripts of generated voices. They use no human recordings.</p>
+        <Link to={paths.proof()} className={`self-start ${link}`}>
+          See the evidence on Proof
+        </Link>
       </Section>
       <Section id="judges" title="For judges">
-        <Pending />
+        <ol className="max-w-2xl list-decimal space-y-5 pl-6 text-ink marker:font-display marker:text-accent *:border-t *:border-line *:pt-3 *:pl-2 [&>li>p]:text-ink-body">
+          <li>
+            <Link to={room} target="_blank" rel="noopener" className={link}>
+              Open the Chicago judge room
+            </Link>{" "}
+            in a new tab.
+            <p>Saving here leaves the public count unchanged.</p>
+          </li>
+          <li>
+            Tap <strong>Type it</strong>, paste the sample and tap <strong>Draw it</strong>.
+            <Sample />
+            <p>It asks which way they were coming.</p>
+          </li>
+          <li>
+            Tap <strong>From the west on Roosevelt Rd</strong>, check your words and tap{" "}
+            <strong>Save</strong>.
+            <p>It shows Match and how many crashes on file went the same way.</p>
+          </li>
+          <li>
+            Optional. In the{" "}
+            <Link to={room} target="_blank" rel="noopener" className={link}>
+              judge room
+            </Link>
+            , tap <strong>Tell what happened</strong> to say it aloud.
+            <p>This uses your microphone.</p>
+          </li>
+          <li>
+            <Link to={paths.proof()} className={link}>
+              Open Proof
+            </Link>
+            <p>See crash counts, file hashes and kernel parity.</p>
+          </li>
+          <li>
+            Read-only API
+            <p>{origin ? "These commands also appear on Proof." : "Backend not configured."}</p>
+            {origin &&
+              ["proof", "stats"].map((path) => {
+                const url = `${origin}/api/${path}`;
+                return (
+                  <a key={path} href={url} className={`mt-2 block w-fit break-all text-sm ${link}`}>
+                    <code className="select-all">{`curl ${url}`}</code>
+                  </a>
+                );
+              })}
+          </li>
+        </ol>
       </Section>
     </Page>
   );

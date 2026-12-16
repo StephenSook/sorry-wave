@@ -6,6 +6,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
@@ -37,9 +38,11 @@ import { countSameMovements, type MovementRecord } from "../kernel/movements";
 import type { PlacedMove } from "../kernel/place";
 import { useKernelLoader } from "../kernel/useKernel";
 import { useLandSignal } from "../corner/useLandSignal";
+import { cornerPath, parseMovement, replaceMovement } from "../corner/urlState";
 import type { RoomKind } from "../room/device";
 import { refusalCode, useRoomClient, type RoomRef } from "../room/useRoomClient";
 import type { CornerSlug } from "../routes/corners";
+import { href, subscribe } from "../routes/history";
 import { matchRoute, paths } from "../routes/match";
 import { hasReplay, loadReplay, play } from "../speech/replay";
 import type { Consent } from "./consent";
@@ -133,6 +136,44 @@ const REFUSAL_LINES: Readonly<Record<string, string>> = {
 
 const TEXT_BUTTON =
   "inline-flex min-h-11 cursor-pointer items-center px-2 font-display text-button text-ink-body uppercase underline-offset-4 hover:text-ink hover:underline";
+
+function CopyLink({ path }: { path: string }) {
+  const url = new URL(href(path), window.location.origin).href;
+  const [status, setStatus] = useState<"ready" | "copied" | "manual">("ready");
+  useEffect(() => {
+    if (status !== "copied") return;
+    const timer = window.setTimeout(() => setStatus("ready"), 2000);
+    return () => window.clearTimeout(timer);
+  }, [status]);
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(url);
+      setStatus("copied");
+    } catch {
+      setStatus("manual");
+    }
+  }
+
+  if (status === "manual") {
+    return (
+      <input
+        aria-label="Corner link"
+        readOnly
+        autoFocus
+        value={url}
+        onFocus={(event) => event.currentTarget.select()}
+        onBlur={() => setStatus("ready")}
+        className="min-h-11 w-full min-w-0 border border-line bg-bg px-2 text-body text-ink"
+      />
+    );
+  }
+  return (
+    <button type="button" className={TEXT_BUTTON} onClick={copy} aria-live="polite">
+      {status === "copied" ? "Copied" : "Copy link"}
+    </button>
+  );
+}
 
 /** The arrow the current step draws, if any. */
 function arrowOf(step: Step): {
@@ -494,11 +535,25 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
   const landedId = step.kind === "landed" ? step.id : null;
   const landedKey = step.kind === "landed" ? `${step.move.fromLeg}:${step.movement}` : null;
   useLandSignal(corner, landedId, landedKey);
+
+  // A link lights records without creating an account or signaling a new land.
+  const search = useSyncExternalStore(subscribe, () => window.location.search);
+  const sharedKey = step.kind === "idle" && legs ? parseMovement(search, legs) : null;
+  const sharedStamp = useMemo<ServerStamp | undefined>(() => {
+    if (!sharedKey || !pile || pile.rowsHidden || pile.corner.sourceKind !== "arrows") return;
+    const count = pile.records.filter(
+      (r) => "movementKey" in r && r.movementKey === sharedKey,
+    ).length;
+    return count > 0 ? { kind: "MATCH", count, basis: "records" } : { kind: "FIRST_HERE" };
+  }, [pile, sharedKey]);
+  const lightKey = landedKey ?? sharedKey;
+  const path = cornerPath(corner, legs ?? [], lightKey);
   useLayoutEffect(() => {
-    onLight(
-      landedId !== null && landedKey !== null ? { id: landedId, movementKey: landedKey } : null,
-    );
-  }, [landedId, landedKey, onLight]);
+    if (step.kind !== "idle") replaceMovement(path);
+  }, [step.kind, path]);
+  useLayoutEffect(() => {
+    onLight(lightKey ? { id: landedId ?? lightKey, movementKey: lightKey } : null);
+  }, [landedId, lightKey, onLight]);
 
   const arrow = arrowOf(step);
   const tappable =
@@ -637,7 +692,7 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
               Big screen
             </button>
           }
-          stamp={step.kind === "landed" ? step.stamp : undefined}
+          stamp={step.kind === "landed" ? step.stamp : sharedStamp}
           segments={step.kind === "live" ? step.segments : undefined}
           actions={
             <>
@@ -665,6 +720,7 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
                   Play a real account
                 </button>
               )}
+              <CopyLink key={path} path={path} />
             </>
           }
         />

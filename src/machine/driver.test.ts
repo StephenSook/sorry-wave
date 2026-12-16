@@ -1,9 +1,19 @@
+import { readFile } from "node:fs/promises";
 import { afterEach, expect, it, vi } from "vitest";
-import { Group, InstancedMesh, Mesh, OrthographicCamera, Scene, ShaderMaterial } from "three";
+import { gsap } from "gsap";
+import {
+  Group,
+  InstancedMesh,
+  Mesh,
+  OrthographicCamera,
+  Points,
+  Scene,
+  ShaderMaterial,
+} from "three";
 import type { RootState } from "@react-three/fiber";
 import { driver } from "./driver";
 import * as motion from "./motion";
-import { STACK_MERGE_M } from "./scene";
+import { buildScene, STACK_MERGE_M } from "./scene";
 import { groupSpots } from "../corner/geometry";
 import { loadKernel } from "../kernel/load";
 import { setMotion } from "../prefs/motion";
@@ -25,19 +35,33 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function setup(rows: Glyph[] = []) {
+function stubCanvas() {
   const fillText = vi.fn();
   const ctx = new Proxy({}, { get: (_, key) => (key === "fillText" ? fillText : () => {}) });
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
     ctx as CanvasRenderingContext2D,
   );
+  return fillText;
+}
+
+function setup(rows: Glyph[] = [], slug = "chi-halsted-roosevelt") {
+  const fetchScan = vi.fn<typeof fetch>().mockRejectedValue(new Error("offline"));
+  vi.stubGlobal("fetch", fetchScan);
+  const invalidate = vi.fn();
+  const fillText = stubCanvas();
   const marks: string[] = [];
   vi.stubGlobal("performance", { now: () => Date.now(), mark: (s: string) => marks.push(s) });
   const canvas = document.createElement("canvas");
   const scene = new Scene();
   const camera = new OrthographicCamera();
+  const context = {
+    RENDERER: 0x1f01,
+    getExtension: vi.fn<() => { UNMASKED_RENDERER_WEBGL: number } | null>(() => null),
+    getParameter: vi.fn(() => "Apple M5 Pro"),
+  };
   const gl = {
     domElement: canvas,
+    getContext: () => context,
     getPixelRatio: () => 2,
     compile: vi.fn(),
     render: vi.fn(),
@@ -45,6 +69,8 @@ function setup(rows: Glyph[] = []) {
   };
   const axis = { start: Date.UTC(2020, 0), end: Date.UTC(2022, 0) };
   const controls = {
+    onLidarLoaded: vi.fn(),
+    onLidarRemoved: vi.fn(),
     handle: document.createElement("div"),
     rail: document.createElement("div"),
     range: document.createElement("input"),
@@ -52,15 +78,464 @@ function setup(rows: Glyph[] = []) {
     readout: document.createElement("span"),
   };
   const api = driver(
-    { scene, camera, gl, invalidate: vi.fn() } as unknown as RootState,
-    "chi-halsted-roosevelt",
+    { scene, camera, gl, invalidate } as unknown as RootState,
+    slug,
     rows,
     axis,
     controls,
   );
   const frame = () => api.frame(360, 460);
-  return { api, frame, gl, marks, canvas, scene, camera, controls, fillText };
+  return {
+    api,
+    frame,
+    gl,
+    marks,
+    canvas,
+    scene,
+    camera,
+    controls,
+    fillText,
+    fetchScan,
+    invalidate,
+  };
 }
+
+it.each([true, false])("avoids fetching on software WebGL (debug info: %s)", (debug) => {
+  const { api, gl, fetchScan, frame } = setup();
+  const context = gl.getContext();
+  const unmasked = 0x9246;
+  if (debug) context.getExtension.mockReturnValue({ UNMASKED_RENDERER_WEBGL: unmasked });
+  context.getParameter.mockReturnValue("SwiftShader");
+  try {
+    frame();
+    frame();
+    expect(fetchScan).not.toHaveBeenCalled();
+    expect(context.getExtension).toHaveBeenCalledWith("WEBGL_debug_renderer_info");
+    expect(context.getParameter).toHaveBeenCalledExactlyOnceWith(
+      debug ? unmasked : context.RENDERER,
+    );
+    expect(gl.render).toHaveBeenCalledTimes(2);
+    expect(gl.domElement.dataset.lidar).toBe("skipped");
+  } finally {
+    api.dispose();
+  }
+});
+
+it.each(["attached", "pending"])("disposes the %s scan exactly once", async (state) => {
+  stubCanvas();
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(new ArrayBuffer(12))));
+  const view = buildScene("chi-halsted-roosevelt", [], {
+    start: Date.UTC(2020, 0),
+    end: Date.UTC(2022, 0),
+  });
+  const points = await view.prepareLidar();
+  expect(points).toBeInstanceOf(Points);
+  expect(points!.parent).toBeNull();
+  const geometryDisposed = vi.spyOn(points!.geometry, "dispose");
+  const materialDisposed = vi.spyOn(points!.material as ShaderMaterial, "dispose");
+  if (state === "attached") {
+    view.addLidar(points!);
+    expect(points!.parent).toBe(view.group);
+  }
+  view.dispose();
+  expect(geometryDisposed).toHaveBeenCalledOnce();
+  expect(materialDisposed).toHaveBeenCalledOnce();
+  if (state === "pending") {
+    view.addLidar(points!);
+    expect(points!.parent).toBeNull();
+  }
+});
+
+function idleScan() {
+  const callbacks = new Map<number, () => void>();
+  let id = 0;
+  const request = vi.fn((callback: () => void) => {
+    callbacks.set(++id, callback);
+    return id;
+  });
+  vi.stubGlobal("requestIdleCallback", request);
+  vi.stubGlobal("cancelIdleCallback", (key: number) => callbacks.delete(key));
+  const runIdle = () => {
+    const ready = [...callbacks.values()];
+    callbacks.clear();
+    for (const callback of ready) callback();
+  };
+  const view = setup();
+  const group = view.scene.children[0];
+  const points = () => group.getObjectByProperty("isPoints", true);
+  view.fetchScan.mockResolvedValue(new Response(new ArrayBuffer(12)));
+  view.frame();
+  view.frame();
+  // Let the fetch and arrayBuffer promises finish without advancing the idle queue.
+  const prepared = new Promise((resolve) => setTimeout(resolve, 0));
+  return { ...view, request, runIdle, points, prepared };
+}
+
+it("reports loading until the scan attaches, then drawn until disposal", async () => {
+  const { api, canvas, prepared, runIdle } = idleScan();
+  try {
+    expect.soft(canvas.dataset.lidar).toBe("loading");
+    await prepared;
+    window.dispatchEvent(new KeyboardEvent("keydown"));
+    expect.soft(canvas.dataset.lidar).toBe("loading");
+    runIdle();
+    expect.soft(canvas.dataset.lidar).toBe("drawn");
+  } finally {
+    api.dispose();
+  }
+  expect(canvas.dataset.lidar).toBe("off");
+});
+
+it.each(["compile", "attach"])("reports a failed scan when %s fails", async (step) => {
+  const { api, canvas, prepared, gl, scene, controls, runIdle, points } = idleScan();
+  try {
+    await prepared;
+    window.dispatchEvent(new KeyboardEvent("keydown"));
+    const fail = (): never => {
+      throw new Error(step);
+    };
+    if (step === "compile") gl.compile.mockImplementationOnce(fail);
+    else vi.spyOn(scene.children[0], "add").mockImplementationOnce(fail);
+    runIdle();
+    expect(points()).toBeUndefined();
+    expect(controls.onLidarLoaded).not.toHaveBeenCalled();
+    expect(canvas.dataset.lidar).toBe("failed");
+  } finally {
+    api.dispose();
+  }
+});
+
+async function timedScan() {
+  const view = idleScan();
+  window.dispatchEvent(new KeyboardEvent("keydown"));
+  await view.prepared;
+  view.runIdle();
+  const layer = view.points() as Points;
+  expect(layer).toBeInstanceOf(Points);
+  const geometryDisposed = vi.spyOn(layer.geometry, "dispose");
+  const materialDisposed = vi.spyOn(layer.material as ShaderMaterial, "dispose");
+  let now = 0;
+  const timer = vi.spyOn(performance, "now").mockImplementation(() => now);
+  function draw(cost: number) {
+    now += 1000; // Idle time between frames is outside gl.render.
+    view.gl.render.mockImplementationOnce(() => {
+      now += cost;
+    });
+    view.frame();
+  }
+  view.invalidate.mockClear();
+  return { ...view, draw, timer, geometryDisposed, materialDisposed };
+}
+
+it("drops a slow scan and hides its credit once after the fourth draw", async () => {
+  const scan = await timedScan();
+  const { api, draw, controls, points, invalidate } = scan;
+  try {
+    for (const ms of [32, 2, 40]) draw(ms);
+    expect(points()).toBeInstanceOf(Points);
+    expect(controls.onLidarLoaded).toHaveBeenCalledOnce();
+    draw(17); // Median (17 + 32) / 2 = 24.5 ms.
+    expect(points()).toBeUndefined();
+    expect(invalidate).toHaveBeenCalledTimes(4); // Includes a clean draw of the road.
+    window.dispatchEvent(new PointerEvent("pointerup"));
+    scan.runIdle();
+    draw(50);
+    expect(scan.fetchScan).toHaveBeenCalledOnce();
+    expect(scan.request).toHaveBeenCalledOnce();
+    expect(controls.onLidarRemoved).toHaveBeenCalledOnce();
+    expect(scan.canvas.dataset.lidar).toBe("dropped");
+  } finally {
+    api.dispose();
+  }
+  expect(scan.geometryDisposed).toHaveBeenCalledOnce();
+  expect(scan.materialDisposed).toHaveBeenCalledOnce();
+});
+
+it("keeps a fast scan at a 24 ms median and stops timing after four draws", async () => {
+  const { api, draw, timer, controls, points, invalidate, canvas } = await timedScan();
+  try {
+    for (const ms of [600, 18, 30, 4, 80, 80, 80, 80]) draw(ms);
+    expect(timer).toHaveBeenCalledTimes(8);
+    expect(canvas.dataset.lidar).toBe("drawn");
+    expect(invalidate).toHaveBeenCalledTimes(3);
+    expect(points()).toBeInstanceOf(Points);
+    expect(controls.onLidarLoaded).toHaveBeenCalledOnce();
+    expect(controls.onLidarRemoved).not.toHaveBeenCalled();
+  } finally {
+    api.dispose();
+  }
+});
+
+it("ignores queued frames after disposal mid-measurement", async () => {
+  const { api, draw, gl, controls, geometryDisposed, materialDisposed } = await timedScan();
+  draw(50);
+  api.dispose();
+  gl.render.mockClear();
+  for (const ms of [50, 50, 50]) draw(ms);
+  expect(gl.render).not.toHaveBeenCalled();
+  expect(controls.onLidarRemoved).not.toHaveBeenCalled();
+  expect(geometryDisposed).toHaveBeenCalledOnce();
+  expect(materialDisposed).toHaveBeenCalledOnce();
+});
+
+it("holds the scan through the intro and every page pointer until idle after release", async () => {
+  const { api, canvas, runIdle, points, prepared, request } = idleScan();
+  try {
+    await prepared;
+    expect(canvas.dataset.phase).toBe("tilting");
+    runIdle();
+    expect(points()).toBeUndefined();
+    window.dispatchEvent(new KeyboardEvent("keydown"));
+    expect(canvas.dataset.phase).toBe("settled");
+    expect(request).toHaveBeenCalledOnce();
+    const pointer = (type: string, pointerId: number) =>
+      document.body.dispatchEvent(new PointerEvent(type, { pointerId, bubbles: true }));
+    pointer("pointerdown", 1);
+    pointer("pointerdown", 2);
+    runIdle();
+    expect(request).toHaveBeenCalledOnce();
+    pointer("pointercancel", 2);
+    runIdle();
+    expect(points()).toBeUndefined();
+    pointer("pointerup", 1);
+    expect(points()).toBeUndefined();
+    runIdle();
+    expect(points()).toBeInstanceOf(Points);
+  } finally {
+    api.dispose();
+  }
+});
+
+it("keeps the scan off the page when preparation finishes during a drag", async () => {
+  const { api, canvas, points, prepared, runIdle } = idleScan();
+  try {
+    window.dispatchEvent(new PointerEvent("pointerdown"));
+    expect(canvas.dataset.phase).toBe("settled");
+    await prepared;
+    runIdle();
+    expect(points()).toBeUndefined();
+    window.dispatchEvent(new PointerEvent("pointerup"));
+    expect(points()).toBeUndefined();
+    runIdle();
+    expect(points()).toBeInstanceOf(Points);
+  } finally {
+    api.dispose();
+  }
+});
+
+it("waits out a scrub snap and adds the scan once on the next idle callback", async () => {
+  const animate = vi.spyOn(motion, "animate");
+  const { api, gl, runIdle, points, prepared, controls, invalidate, request } = idleScan();
+  try {
+    window.dispatchEvent(new KeyboardEvent("keydown"));
+    await prepared;
+    api.scrub(Date.UTC(2021, 0, 10), true);
+    const snap = animate.mock.results.at(-1)!.value;
+    snap.progress(0.5);
+    runIdle();
+    expect(controls.handle.dataset.snapped).toBe("false");
+    expect(gl.compile).toHaveBeenCalledOnce();
+    expect(points()).toBeUndefined();
+    expect(controls.onLidarLoaded).not.toHaveBeenCalled();
+    expect(request).toHaveBeenCalledOnce();
+    snap.progress(1);
+    expect(controls.handle.dataset.snapped).toBe("true");
+    expect(points()).toBeUndefined();
+    invalidate.mockClear();
+    runIdle();
+    expect(points()).toBeInstanceOf(Points);
+    expect(gl.compile).toHaveBeenCalledTimes(2);
+    expect(gl.compile).toHaveBeenCalledBefore(invalidate);
+    window.dispatchEvent(new Event("pointerup"));
+    runIdle();
+    expect(invalidate).toHaveBeenCalledOnce();
+    expect(invalidate).toHaveBeenCalledBefore(controls.onLidarLoaded);
+    expect(controls.onLidarLoaded).toHaveBeenCalledOnce();
+  } finally {
+    api.dispose();
+  }
+});
+
+it("waits for a jump's pulse and the delayed arrival fade before compiling the scan", async () => {
+  const { api, gl, prepared, points, runIdle } = idleScan();
+  try {
+    window.dispatchEvent(new KeyboardEvent("keydown"));
+    await prepared;
+    const to = vi.spyOn(gsap, "to");
+    api.focus({ id: "a", kind: "dot", x: 0, y: 0, z: 0, occurredAt: Date.UTC(2020, 0) });
+    runIdle();
+    expect(points()).toBeUndefined();
+    const jump = to.mock.results.at(-1)!.value;
+    jump.progress(1);
+    const pulse = to.mock.results.at(-1)!.value;
+    runIdle();
+    expect(points()).toBeUndefined();
+    pulse.progress(1);
+    await api.arrive("halsted-s:STRAIGHT", true, false);
+    const [rise, fade] = to.mock.results.slice(-2);
+    rise.value.progress(1);
+    runIdle();
+    expect(points()).toBeUndefined();
+    fade.value.progress(1);
+    runIdle();
+    expect(points()).toBeInstanceOf(Points);
+    expect(gl.compile).toHaveBeenLastCalledWith(
+      points(),
+      expect.any(OrthographicCamera),
+      expect.any(Scene),
+    );
+  } finally {
+    api.dispose();
+  }
+});
+
+it("waits for idle without moving the reduced-motion camera", async () => {
+  setMotion("reduce");
+  const { api, frame, canvas, camera, prepared, points, runIdle, request } = idleScan();
+  try {
+    const before = camera.matrixWorld.clone();
+    gsap.getTweensOf(canvas)[0].progress(1);
+    await prepared;
+    expect(points()).toBeUndefined();
+    expect(request).toHaveBeenCalledWith(expect.any(Function), { timeout: 2000 });
+    runIdle();
+    frame();
+    expect(points()).toBeInstanceOf(Points);
+    expect(camera.matrixWorld.equals(before)).toBe(true);
+  } finally {
+    api.dispose();
+  }
+});
+
+it("ignores even a late idle callback after the corner is disposed", async () => {
+  const { api, prepared, points, runIdle, request, invalidate, controls } = idleScan();
+  window.dispatchEvent(new KeyboardEvent("keydown"));
+  await prepared;
+  api.dispose();
+  invalidate.mockClear();
+  runIdle();
+  expect(points()).toBeUndefined();
+  request.mock.calls[0][0]();
+  expect(points()).toBeUndefined();
+  expect(invalidate).not.toHaveBeenCalled();
+  expect(controls.onLidarLoaded).not.toHaveBeenCalled();
+});
+
+it("loads one scan after the first draw and disposes its clipped points", async () => {
+  setMotion("reduce");
+  const { api, frame, scene, gl, camera, fetchScan, invalidate, controls } = setup();
+  const data = new DataView(new ArrayBuffer(24));
+  for (const offset of [0, 12]) {
+    data.setInt16(offset, 300, true);
+    data.setInt16(offset + 2, offset ? -200 : 300, true);
+    data.setInt16(offset + 4, 500, true);
+    data.setUint8(offset + 6, offset ? 5 : 2);
+  }
+  fetchScan.mockResolvedValue(new Response(data.buffer));
+  expect(fetchScan).not.toHaveBeenCalled();
+  expect.soft(gl.domElement.dataset.lidar).toBe("off");
+  frame();
+  expect(gl.render).toHaveBeenCalledBefore(fetchScan);
+  frame();
+  gsap.getTweensOf(gl.domElement)[0].progress(1);
+  invalidate.mockClear();
+  await vi.waitFor(() => expect(invalidate).toHaveBeenCalledOnce());
+  expect(controls.onLidarLoaded).toHaveBeenCalledOnce();
+  const points = scene.getObjectByProperty("isPoints", true) as Points;
+  expect(points).toBeInstanceOf(Points);
+  const position = points.geometry.getAttribute("position");
+  expect(position.count).toBe(1);
+  expect([position.getX(0), position.getY(0)]).toEqual([30, -20]);
+  expect(position.getZ(0)).toBeGreaterThan(-0.3);
+  expect(position.getZ(0)).toBeLessThan(0);
+  const color = points.geometry.getAttribute("color");
+  expect(color.count).toBe(1);
+  expect(color.getY(0)).toBeGreaterThan(color.getX(0));
+  expect(points.renderOrder).toBeLessThan(0);
+  const material = points.material as ShaderMaterial;
+  expect(material.depthWrite).toBe(false);
+  expect(material.uniforms.uZoom.value).toBe(camera.zoom);
+  expect(material.uniforms.uPixelRatio.value).toBe(2);
+  const geometryDisposed = vi.spyOn(points.geometry, "dispose");
+  const materialDisposed = vi.spyOn(material, "dispose");
+  frame();
+  expect(fetchScan).toHaveBeenCalledOnce();
+  api.dispose();
+  expect(geometryDisposed).toHaveBeenCalledOnce();
+  expect(materialDisposed).toHaveBeenCalledOnce();
+});
+
+const scans = [
+  "ga-chastain-frey",
+  "ga-frey-skipspann",
+  "nyc-atlantic-flatbush",
+  "chi-halsted-roosevelt",
+];
+
+it.each(scans)("draws only the returns inside the road disc for %s", async (slug) => {
+  const bytes = await readFile(`data/lidar/${slug}.bin`);
+  const { radius_m } = JSON.parse(await readFile(`data/corners/${slug}.json`, "utf8"));
+  let inside = 0;
+  for (let i = 0; i < bytes.length; i += 12) {
+    if (Math.hypot(bytes.readInt16LE(i), bytes.readInt16LE(i + 2)) <= 10 * radius_m) inside++;
+  }
+  expect(inside).toBeGreaterThan(0);
+  const { api, frame, scene, fetchScan } = setup([], slug);
+  fetchScan.mockResolvedValue(new Response(new Uint8Array(bytes)));
+  frame();
+  frame();
+  window.dispatchEvent(new KeyboardEvent("keydown"));
+  try {
+    await vi.waitFor(() => {
+      const points = scene.getObjectByProperty("isPoints", true) as Points;
+      expect(points?.geometry.getAttribute("position").count).toBe(inside);
+    });
+  } finally {
+    api.dispose();
+  }
+});
+
+it.each(scans)(
+  "aborts %s and ignores a late response even if fetch ignores the abort",
+  async (slug) => {
+    const { api, frame, scene, fetchScan, invalidate, controls, canvas } = setup([], slug);
+    const group = scene.children[0];
+    let finish!: (response: Response) => void;
+    fetchScan.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    frame();
+    const [url, options] = fetchScan.mock.calls[0];
+    expect(url).toContain(slug + ".bin");
+    expect(options?.signal?.aborted).toBe(false);
+    api.dispose();
+    expect(options?.signal?.aborted).toBe(true);
+    invalidate.mockClear();
+    finish(new Response(new ArrayBuffer(12)));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(group.getObjectByProperty("isPoints", true)).toBeUndefined();
+    expect(canvas.dataset.lidar).toBe("off");
+    expect(controls.onLidarLoaded).not.toHaveBeenCalled();
+    expect(invalidate).not.toHaveBeenCalled();
+  },
+);
+
+it.each(["offline", "http", "truncated", "empty"])(
+  "keeps the original floor on %s",
+  async (mode) => {
+    const { api, frame, scene, fetchScan, invalidate, controls, canvas } = setup();
+    if (mode === "http")
+      fetchScan.mockResolvedValue(new Response(new ArrayBuffer(12), { status: 404 }));
+    if (mode === "truncated") fetchScan.mockResolvedValue(new Response(new ArrayBuffer(13)));
+    if (mode === "empty") fetchScan.mockResolvedValue(new Response(new ArrayBuffer(0)));
+    frame();
+    invalidate.mockClear();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(scene.getObjectByProperty("isPoints", true)).toBeUndefined();
+    expect.soft(canvas.dataset.lidar).toBe("failed");
+    expect(controls.onLidarLoaded).not.toHaveBeenCalled();
+    expect(invalidate).not.toHaveBeenCalled();
+    api.dispose();
+  },
+);
 
 it("paints each road leg and the north marker into the floor once", () => {
   const { api, frame, fillText } = setup();

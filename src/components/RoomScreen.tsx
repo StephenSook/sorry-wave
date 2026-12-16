@@ -7,6 +7,7 @@ import { useLandSignal } from "../corner/useLandSignal";
 import type { PlacedMove } from "../kernel/place";
 import { useKernel } from "../kernel/useKernel";
 import type { CornerSlug } from "../routes/corners";
+import { play } from "../sound/cues";
 import { CornerStage } from "./CornerStage";
 import { Stamp } from "./Stamp";
 import { matchLine } from "./matchLine";
@@ -18,6 +19,7 @@ const ROOM_TEXT = "font-sans text-[clamp(1.5rem,2.75vw,4rem)] leading-[1.2] font
 function LiveWords({ words }: { words: string }) {
   const paragraph = useRef<HTMLParagraphElement>(null);
   useLayoutEffect(() => {
+    play("tick");
     const node = paragraph.current;
     if (node) node.scrollTop = node.scrollHeight;
   }, [words]);

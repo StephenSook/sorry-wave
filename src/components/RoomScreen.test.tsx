@@ -187,7 +187,10 @@ describe("RoomScreen", () => {
       "text-[clamp(1.5rem,2.75vw,4rem)]",
     );
     expect(screen.getByText("Match")).toBeVisible();
-    expect(screen.getByTestId("record-layer")).toHaveAttribute("data-lit", "1");
+    // The pile lights just after the land, not in the same frame.
+    await waitFor(() =>
+      expect(screen.getByTestId("record-layer")).toHaveAttribute("data-lit", "1"),
+    );
     expect(screen.getByTestId("count-line")).toHaveTextContent(/5 neighbou?rs/);
     expect(lands.map((e) => e.detail)).toEqual([
       { slug: "chi-halsted-roosevelt", movementKey: "roosevelt-w:LEFT" },
