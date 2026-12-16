@@ -42,11 +42,21 @@ test("the page talks to this deployment's backend and nothing else", async ({ pa
   expect(convexHosts).toEqual([`${deploymentName(baseURL)}.convex.cloud`]);
 });
 
-test("entry script is cached as immutable", async ({ request }) => {
+/** The max-age in a Cache-Control header, or -1 when there is none. */
+function maxAge(cacheControl: string | undefined): number {
+  const match = (cacheControl ?? "").match(/max-age=(\d+)/);
+  return match ? Number(match[1]) : -1;
+}
+
+// The component asks for "immutable" too, but Convex's CDN drops that token, so the test
+// checks the part that reaches the browser: hashed files for a year, the page never.
+test("hashed assets are cached for a year and the page is not cached", async ({ request }) => {
   const path = await entryScriptPath(request);
-  const response = await request.get(path);
-  expect(response.status()).toBe(200);
-  expect(response.headers()["cache-control"]).toContain("immutable");
+  const asset = await request.get(path);
+  expect(asset.status()).toBe(200);
+  expect(maxAge(asset.headers()["cache-control"])).toBeGreaterThanOrEqual(31536000);
+  const page = await request.get("/");
+  expect(maxAge(page.headers()["cache-control"])).toBe(0);
 });
 
 test("source maps are not served", async ({ request }) => {

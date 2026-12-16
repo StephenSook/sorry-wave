@@ -1,0 +1,85 @@
+name: Deploy
+
+# Deploys a commit to production only after the CI workflow passed on a push
+# to main. Pull requests never reach this file: the job requires a CI run whose
+# event was a push, from this repository, on main, that succeeded. The two
+# deploy secrets live in the "production" environment, which GitHub releases
+# only to jobs running on main. scripts/check-workflows.mjs asserts all of this.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  # One deploy at a time, and a running deploy is never cancelled halfway.
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to production
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-24.04
+    environment:
+      name: production
+      url: https://moonlit-salmon-276.convex.site
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - name: Skip when a newer commit is already on main
+        id: fresh
+        env:
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin main
+          tip="$(git rev-parse FETCH_HEAD)"
+          if [ "$tip" = "$SHA" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+            echo "Deploying $SHA, the tip of main."
+          else
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+            echo "Not deploying $SHA: main is now at $tip, whose own CI run deploys it." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/setup-node@v7
+        if: steps.fresh.outputs.deploy == 'true'
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - if: steps.fresh.outputs.deploy == 'true'
+        run: npm ci
+      - if: steps.fresh.outputs.deploy == 'true'
+        run: npx playwright install --with-deps chromium
+      - name: Deploy backend and site, then run the live smoke suite
+        if: steps.fresh.outputs.deploy == 'true'
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+        run: bash scripts/deploy.sh
+      - name: The live site serves this commit's release
+        if: steps.fresh.outputs.deploy == 'true'
+        env:
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          LIVE_URL: https://moonlit-salmon-276.convex.site
+        run: |
+          set -euo pipefail
+          page="$RUNNER_TEMP/index.html"
+          curl -fsS "$LIVE_URL/" -o "$page"
+          found=0
+          for asset in $(grep -o -E '/assets/[A-Za-z0-9._-]+\.js' "$page" | sort -u); do
+            if curl -fsS "$LIVE_URL$asset" | grep -q -F "$SHA"; then found=1; fi
+          done
+          if [ "$found" -ne 1 ]; then
+            echo "No script on $LIVE_URL carries release $SHA." >&2
+            exit 1
+          fi
+          echo "Live site serves release $SHA." | tee -a "$GITHUB_STEP_SUMMARY"
