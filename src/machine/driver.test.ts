@@ -1,5 +1,14 @@
+import { readFile } from "node:fs/promises";
 import { afterEach, expect, it, vi } from "vitest";
-import { Group, InstancedMesh, Mesh, OrthographicCamera, Scene, ShaderMaterial } from "three";
+import {
+  Group,
+  InstancedMesh,
+  Mesh,
+  OrthographicCamera,
+  Points,
+  Scene,
+  ShaderMaterial,
+} from "three";
 import type { RootState } from "@react-three/fiber";
 import { driver } from "./driver";
 import * as motion from "./motion";
@@ -25,7 +34,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function setup(rows: Glyph[] = []) {
+function setup(rows: Glyph[] = [], slug = "chi-halsted-roosevelt") {
+  const fetchScan = vi.fn<typeof fetch>().mockRejectedValue(new Error("offline"));
+  vi.stubGlobal("fetch", fetchScan);
+  const invalidate = vi.fn();
   const fillText = vi.fn();
   const ctx = new Proxy({}, { get: (_, key) => (key === "fillText" ? fillText : () => {}) });
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
@@ -52,15 +64,133 @@ function setup(rows: Glyph[] = []) {
     readout: document.createElement("span"),
   };
   const api = driver(
-    { scene, camera, gl, invalidate: vi.fn() } as unknown as RootState,
-    "chi-halsted-roosevelt",
+    { scene, camera, gl, invalidate } as unknown as RootState,
+    slug,
     rows,
     axis,
     controls,
   );
   const frame = () => api.frame(360, 460);
-  return { api, frame, gl, marks, canvas, scene, camera, controls, fillText };
+  return {
+    api,
+    frame,
+    gl,
+    marks,
+    canvas,
+    scene,
+    camera,
+    controls,
+    fillText,
+    fetchScan,
+    invalidate,
+  };
 }
+
+it("loads one scan after the first draw and disposes its clipped points", async () => {
+  setMotion("reduce");
+  const { api, frame, scene, gl, camera, fetchScan, invalidate } = setup();
+  const data = new DataView(new ArrayBuffer(24));
+  for (const offset of [0, 12]) {
+    data.setInt16(offset, 300, true);
+    data.setInt16(offset + 2, offset ? -200 : 300, true);
+    data.setInt16(offset + 4, 500, true);
+    data.setUint8(offset + 6, offset ? 5 : 2);
+  }
+  fetchScan.mockResolvedValue(new Response(data.buffer));
+  expect(fetchScan).not.toHaveBeenCalled();
+  frame();
+  expect(gl.render).toHaveBeenCalledBefore(fetchScan);
+  invalidate.mockClear();
+  await vi.waitFor(() => expect(invalidate).toHaveBeenCalledOnce());
+  const points = scene.getObjectByProperty("isPoints", true) as Points;
+  expect(points).toBeInstanceOf(Points);
+  const position = points.geometry.getAttribute("position");
+  expect(position.count).toBe(1);
+  expect([position.getX(0), position.getY(0)]).toEqual([30, -20]);
+  expect(position.getZ(0)).toBeGreaterThan(-0.3);
+  expect(position.getZ(0)).toBeLessThan(0);
+  const color = points.geometry.getAttribute("color");
+  expect(color.count).toBe(1);
+  expect(color.getY(0)).toBeGreaterThan(color.getX(0));
+  expect(points.renderOrder).toBeLessThan(0);
+  const material = points.material as ShaderMaterial;
+  expect(material.depthWrite).toBe(false);
+  expect(material.uniforms.uZoom.value).toBe(camera.zoom);
+  expect(material.uniforms.uPixelRatio.value).toBe(2);
+  const geometryDisposed = vi.spyOn(points.geometry, "dispose");
+  const materialDisposed = vi.spyOn(material, "dispose");
+  frame();
+  expect(fetchScan).toHaveBeenCalledOnce();
+  api.dispose();
+  expect(geometryDisposed).toHaveBeenCalledOnce();
+  expect(materialDisposed).toHaveBeenCalledOnce();
+});
+
+const scans = [
+  "ga-chastain-frey",
+  "ga-frey-skipspann",
+  "nyc-atlantic-flatbush",
+  "chi-halsted-roosevelt",
+];
+
+it.each(scans)("draws only the returns inside the road disc for %s", async (slug) => {
+  const bytes = await readFile(`data/lidar/${slug}.bin`);
+  const { radius_m } = JSON.parse(await readFile(`data/corners/${slug}.json`, "utf8"));
+  let inside = 0;
+  for (let i = 0; i < bytes.length; i += 12) {
+    if (Math.hypot(bytes.readInt16LE(i), bytes.readInt16LE(i + 2)) <= 10 * radius_m) inside++;
+  }
+  expect(inside).toBeGreaterThan(0);
+  const { api, frame, scene, fetchScan } = setup([], slug);
+  fetchScan.mockResolvedValue(new Response(new Uint8Array(bytes)));
+  frame();
+  try {
+    await vi.waitFor(() => {
+      const points = scene.getObjectByProperty("isPoints", true) as Points;
+      expect(points?.geometry.getAttribute("position").count).toBe(inside);
+    });
+  } finally {
+    api.dispose();
+  }
+});
+
+it.each(scans)(
+  "aborts %s and ignores a late response even if fetch ignores the abort",
+  async (slug) => {
+    const { api, frame, scene, fetchScan, invalidate } = setup([], slug);
+    const group = scene.children[0];
+    let finish!: (response: Response) => void;
+    fetchScan.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    frame();
+    const [url, options] = fetchScan.mock.calls[0];
+    expect(url).toContain(slug + ".bin");
+    expect(options?.signal?.aborted).toBe(false);
+    api.dispose();
+    expect(options?.signal?.aborted).toBe(true);
+    invalidate.mockClear();
+    finish(new Response(new ArrayBuffer(12)));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(group.getObjectByProperty("isPoints", true)).toBeUndefined();
+    expect(invalidate).not.toHaveBeenCalled();
+  },
+);
+
+it.each(["offline", "http", "truncated", "empty"])(
+  "keeps the original floor on %s",
+  async (mode) => {
+    const { api, frame, scene, fetchScan, invalidate } = setup();
+    if (mode === "http")
+      fetchScan.mockResolvedValue(new Response(new ArrayBuffer(12), { status: 404 }));
+    if (mode === "truncated") fetchScan.mockResolvedValue(new Response(new ArrayBuffer(13)));
+    if (mode === "empty") fetchScan.mockResolvedValue(new Response(new ArrayBuffer(0)));
+    frame();
+    invalidate.mockClear();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(scene.getObjectByProperty("isPoints", true)).toBeUndefined();
+    expect(invalidate).not.toHaveBeenCalled();
+    api.dispose();
+  },
+);
 
 it("paints each road leg and the north marker into the floor once", () => {
   const { api, frame, fillText } = setup();

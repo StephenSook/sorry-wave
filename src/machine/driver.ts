@@ -361,6 +361,7 @@ export function driver(
     if (frames === 1) {
       mark("machine.warm");
       repaint();
+      void view.loadLidar(repaint);
     } else if (!warm) {
       warm = true;
       start();
