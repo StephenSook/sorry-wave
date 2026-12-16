@@ -13,7 +13,7 @@ import {
   type SpeechSdk,
   type Transcriber,
 } from "./stream";
-import { initialSpeech, speechReducer, type SpeechEvent } from "./turns";
+import { initialSpeech, speechReducer, transcriptWords, type SpeechEvent } from "./turns";
 
 const MIC_RATE = 48_000;
 /** 20 ms of microphone audio, as the worklet posts it. */
@@ -628,6 +628,118 @@ describe("startSpeech when Begin reports another model", () => {
     const state = f.events.reduce(speechReducer, initialSpeech(OK_MINT.ok ? OK_MINT.model : ""));
     expect(state.status).toBe("error");
     expect(state.modelCheck).toBe("mismatch");
+  });
+});
+
+describe("startSpeech when two sessions share one reducer", () => {
+  /** One reducer that every session dispatches to, as the talk control holds it. */
+  function sharedReducer() {
+    let state = initialSpeech(OK_MINT.ok ? OK_MINT.model : "");
+    return {
+      dispatch: (event: SpeechEvent) => {
+        state = speechReducer(state, event);
+      },
+      state: () => state,
+    };
+  }
+
+  function start(f: Fakes, dispatch: (event: SpeechEvent) => void, signal?: AbortSignal) {
+    return startSpeech({
+      dispatch,
+      mint: f.mint,
+      keyterms: [],
+      loadSdk: async () => f.sdk,
+      openMic: openMicWith(f),
+      signal,
+    });
+  }
+
+  function finalTurn(text: string) {
+    return {
+      type: "Turn",
+      turn_order: 0,
+      turn_is_formatted: true,
+      end_of_turn: true,
+      end_of_turn_confidence: 0.9,
+      transcript: text,
+      words: [{ text, start: 0, end: 250, confidence: 0.9, word_is_final: true }],
+    };
+  }
+
+  /** Session A ends one way, then hands back its fakes so the test can fire on its socket. */
+  const endings: Record<string, (dispatch: (event: SpeechEvent) => void) => Promise<Fakes>> = {
+    "a cancel during the handshake": async (dispatch) => {
+      const a = fakes({ connect: () => new Promise(() => {}) });
+      const controller = new AbortController();
+      const started = start(a, dispatch, controller.signal);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(a.transcriber.params).toBeDefined();
+      controller.abort();
+      await expect(started).resolves.toBeNull();
+      return a;
+    },
+    "the startup deadline during the handshake": async (dispatch) => {
+      const a = fakes({ connect: () => new Promise(() => {}) });
+      const started = start(a, dispatch);
+      await vi.advanceTimersByTimeAsync(STARTUP_TIMEOUT_MS);
+      await expect(started).resolves.toBeNull();
+      return a;
+    },
+    "a handshake that failed": async (dispatch) => {
+      const a = fakes({
+        connect: async () => {
+          throw new Error("handshake failed");
+        },
+      });
+      await expect(start(a, dispatch)).resolves.toBeNull();
+      return a;
+    },
+    "a socket that dropped while live": async (dispatch) => {
+      const a = fakes();
+      await expect(start(a, dispatch)).resolves.not.toBeNull();
+      a.transcriber.fire("close", 1006, "");
+      await vi.advanceTimersByTimeAsync(0);
+      return a;
+    },
+  };
+
+  it.each(Object.keys(endings))(
+    "ignores the old socket after %s, once the next session is live",
+    async (ending) => {
+      vi.useFakeTimers();
+      const shared = sharedReducer();
+      const a = await endings[ending](shared.dispatch);
+      const b = fakes();
+      await expect(start(b, shared.dispatch)).resolves.not.toBeNull();
+      expect(shared.state().status).toBe("live");
+      // Everything the old socket might still say after its session ended.
+      a.transcriber.fire("turn", finalTurn("stale"));
+      a.transcriber.fire("termination", { type: "Termination", session_duration_seconds: 2 });
+      a.transcriber.fire("error", new Error("late error from the old socket"));
+      a.transcriber.fire("close", 1006, "");
+      expect(shared.state()).toMatchObject({ status: "live", turns: [] });
+      expect(shared.state().error).toBeUndefined();
+      expect(shared.state().sessionSeconds).toBeUndefined();
+    },
+  );
+
+  it("still delivers the final turn and Termination that arrive while stop() waits", async () => {
+    const shared = sharedReducer();
+    const a = fakes();
+    const termination = deferred<void>();
+    a.transcriber.close = async (...args: unknown[]) => {
+      a.transcriber.closes.push(args);
+      await termination.promise;
+    };
+    const session = await start(a, shared.dispatch);
+    const stopped = session?.stop();
+    expect(a.transcriber.closes).toEqual([[true, TERMINATION_TIMEOUT_MS]]);
+    a.transcriber.fire("turn", finalTurn("hello"));
+    a.transcriber.fire("termination", { type: "Termination", session_duration_seconds: 2 });
+    termination.resolve();
+    await stopped;
+    expect(transcriptWords(shared.state()).map((w) => w.text)).toEqual(["hello"]);
+    expect(shared.state()).toMatchObject({ status: "ended", sessionSeconds: 2 });
   });
 });
 

@@ -248,6 +248,14 @@ export async function startSpeech(options: StartSpeech): Promise<SpeechSession |
   let live = false;
   /** True once the session is over for any reason. No audio is kept or sent after that. */
   let ended = false;
+  /**
+   * True once the session has ended any way but stop(): a cancel, the startup deadline,
+   * or a failure. Its socket may still emit (a handshake the SDK retried, a late close),
+   * and by then the caller may have started the next session on the same reducer, so
+   * nothing from this socket is dispatched after that. stop() is the exception: it sends
+   * Terminate and waits, and the final turn and Termination must still arrive.
+   */
+  let silenced = false;
   /** Why startup ended before it finished, reported once the teardown has run. */
   let endedBy: SpeechEvent | undefined;
   let markEnded = () => {};
@@ -296,9 +304,13 @@ export async function startSpeech(options: StartSpeech): Promise<SpeechSession |
     if (held) socketReleased ??= settle(() => held.close(true, TERMINATION_TIMEOUT_MS));
     return socketReleased ?? Promise.resolve();
   };
-  /** Marks the session over and stops its timers. The teardown calls it first. */
-  const end = () => {
+  /**
+   * Marks the session over and stops its timers. The teardown calls it first. Any ending
+   * but stop() also silences the socket (see `silenced`).
+   */
+  const end = (byStop = false) => {
     ended = true;
+    if (!byStop) silenced = true;
     clearTimeout(link.startupTimer);
     clearTimeout(link.capTimer);
     signal?.removeEventListener("abort", onAbort);
@@ -311,8 +323,8 @@ export async function startSpeech(options: StartSpeech): Promise<SpeechSession |
    * unsent tail, then the socket with Terminate. It is safe from any point and safe to run
    * again: each resource is released once, and a failing step never skips the ones after it.
    */
-  const shutDown = async (): Promise<void> => {
-    end();
+  const shutDown = async (byStop = false): Promise<void> => {
+    end(byStop);
     const micClosed = releaseMic();
     if (live) {
       try {
@@ -325,7 +337,7 @@ export async function startSpeech(options: StartSpeech): Promise<SpeechSession |
     await Promise.all([micClosed, releaseSocket()]);
   };
   let stopping: Promise<void> | undefined;
-  const stop = (): Promise<void> => (stopping ??= shutDown());
+  const stop = (): Promise<void> => (stopping ??= shutDown(true));
   /** Ends a startup that failed: releases whatever is open, then reports why. */
   const fail = async (event: SpeechEvent): Promise<null> => {
     await shutDown();
@@ -416,16 +428,24 @@ export async function startSpeech(options: StartSpeech): Promise<SpeechSession |
     // A handshake that finishes after startup gave up is not a session.
     if (!ended) dispatch({ type: "begin", begin: begin as BeginMessage });
   });
-  session.on("turn", (turn) => dispatch({ type: "turn", turn }));
-  session.on("termination", (termination) => dispatch({ type: "termination", termination }));
-  // A socket that errors or closes without our stop() is gone: release the microphone
-  // now instead of capturing until the session cap. The close that follows our own
-  // stop() finds the session already ended and only reports.
+  // Every handler below checks `silenced`: a session that ended without stop() reports
+  // nothing more, so it cannot overwrite the next session's state.
+  session.on("turn", (turn) => {
+    if (!silenced) dispatch({ type: "turn", turn });
+  });
+  session.on("termination", (termination) => {
+    if (!silenced) dispatch({ type: "termination", termination });
+  });
+  // A socket that errors or closes without our stop() is gone: report it, then release
+  // the microphone now instead of capturing until the session cap. That teardown
+  // silences the socket. The close that follows our own stop() still reports.
   session.on("error", (error) => {
+    if (silenced) return;
     dispatch({ type: "error", message: error.message });
     if (!ended) void shutDown();
   });
   session.on("close", (code, reason) => {
+    if (silenced) return;
     dispatch({ type: "close", code, reason });
     if (!ended) void shutDown();
   });
