@@ -76,6 +76,20 @@ export const cornerFields = {
   attribution: v.array(v.string()),
   /** True for the one corner the judge door opens on. */
   judgeDoor: v.boolean(),
+  /**
+   * A newer snapshot being seeded. Its records arrive hidden, and seed:finishRecords moves
+   * these fields into the ones above only after every batch is written.
+   */
+  pending: v.optional(
+    v.object({
+      city: v.string(),
+      radiusM: v.number(),
+      legs: v.array(leg),
+      snapshotSha256: v.string(),
+      windowStart: v.string(),
+      windowEnd: v.string(),
+    }),
+  ),
 };
 
 export const recordFields = {

@@ -6,12 +6,15 @@
 //    Georgia rows stay outside the repo, in <private-dir>/baked/<slug>/records.json, where
 //    <private-dir> is SORRY_WAVE_PRIVATE_DIR or <project>/research/data (the same folder
 //    scripts/data/snapshot_lib.py uses). A missing Georgia file is skipped with a printed
-//    line, and that corner's row is still seeded.
-// 3. Checks every file's sha256, row count and keys against its manifest before anything is
-//    sent, and stops at the first mismatch.
+//    line: an existing corner and its rows are left exactly as they are, and only a corner
+//    that does not exist yet is created, with no records.
+// 3. Checks every file's sha256 and row count against its manifest, and every row with the
+//    same rules seed:upsertRecords applies (data/record-checks.mjs), before anything is sent.
+//    It stops at the first problem, so a bad row cannot stop a seed halfway through.
 // 4. Calls seed:upsertCorner, then seed:upsertRecords in batches of at most 500 rows, then
 //    seed:finishRecords, through `npx convex run`. Every call is idempotent, so a second run
-//    changes nothing.
+//    changes nothing. A new snapshot moves onto an existing corner, and its new rows show,
+//    only in seed:finishRecords; a run that stops before then leaves the corner as it was.
 // It refuses to run while CONVEX_DEPLOY_KEY is set or when the deployment is not a local one
 // (anonymous: or local:). It prints counts only, never record contents.
 import { execFileSync } from "node:child_process";
@@ -19,6 +22,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
+import { recordsProblem, SOURCE_KINDS } from "../data/record-checks.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 /** Matches MAX_RECORDS_PER_CALL in convex/seed.ts. */
@@ -71,6 +75,9 @@ function loadCorner(slug, opts) {
   if (!existsSync(manifestFile)) fail(`${slug}: no manifest at ${manifestFile}`);
   const manifest = readJson(manifestFile);
   if (corner.slug !== slug) fail(`${slug}: the corner file names slug "${corner.slug}"`);
+  if (!Object.prototype.hasOwnProperty.call(SOURCE_KINDS, slug)) {
+    fail(`${slug}: not one of the corners in data/record-checks.mjs`);
+  }
   if (!/^[0-9a-f]{64}$/.test(manifest.sha256)) fail(`${slug}: the manifest has no sha256`);
   if (!Number.isInteger(manifest.row_count) || manifest.row_count < 0) {
     fail(`${slug}: the manifest has no row_count`);
@@ -109,9 +116,12 @@ function loadCorner(slug, opts) {
       `${slug}: records.json holds ${records.length} rows, manifest says ${manifest.row_count}; refusing to seed`,
     );
   }
-  const keys = new Set(records.map((r) => r.sourceKey));
-  if (keys.size !== records.length || keys.has(undefined) || keys.has("")) {
-    fail(`${slug}: records.json has a missing or repeated sourceKey; refusing to seed`);
+  const problem = recordsProblem(records, {
+    sourceKind: SOURCE_KINDS[slug],
+    legIds: new Set(cornerArgs.legs.map((l) => l.legId)),
+  });
+  if (problem !== undefined) {
+    fail(`${slug}: row ${problem.index + 1} of records.json ${problem.reason}; refusing to seed`);
   }
   return { slug, manifest, cornerArgs, records, file };
 }
@@ -188,11 +198,14 @@ function convexRunner(deployment) {
 }
 
 function seedCorner(run, c) {
-  const corner = run("seed:upsertCorner", c.cornerArgs);
   if (c.records === undefined) {
-    console.log(`${c.slug}: corner ${corner.change}; records skipped (no private file)`);
+    // No rows to seed: never stage or change an existing corner, only create a missing one.
+    const created = run("seed:upsertCorner", { ...c.cornerArgs, createOnly: true });
+    const what = created.change === "inserted" ? "inserted with no records" : "left as it is";
+    console.log(`${c.slug}: corner ${what}; records skipped (no private file)`);
     return;
   }
+  const corner = run("seed:upsertCorner", c.cornerArgs);
   const totals = { inserted: 0, updated: 0, unchanged: 0 };
   for (const batch of batches(c.records)) {
     const r = run("seed:upsertRecords", {
@@ -215,9 +228,12 @@ function seedCorner(run, c) {
       `${c.slug}: ${finish.active} active records after seeding, manifest says ${c.manifest.row_count}`,
     );
   }
+  // A staged snapshot moves onto the corner only here, after every batch was written.
+  const moved = finish.corner === "updated" ? ", now on this snapshot" : "";
   console.log(
-    `${c.slug}: corner ${corner.change}; records ${totals.inserted} inserted, ${totals.updated} updated, ` +
-      `${totals.unchanged} unchanged; ${finish.removed} removed; ${finish.active} active`,
+    `${c.slug}: corner ${corner.change}${moved}; records ${totals.inserted} inserted, ` +
+      `${totals.updated} updated, ${totals.unchanged} unchanged; ${finish.revealed} shown, ` +
+      `${finish.removed} removed; ${finish.active} active`,
   );
 }
 
@@ -236,7 +252,8 @@ function main() {
   for (const c of corners) {
     if (c.records === undefined) {
       console.log(
-        `${c.slug}: private records file not found at ${c.file}; seeding the corner row only`,
+        `${c.slug}: private records file not found at ${c.file}; an existing corner and its ` +
+          "rows are left as they are",
       );
     } else {
       console.log(`${c.slug}: ${c.records.length} records, sha256 matches the manifest`);
