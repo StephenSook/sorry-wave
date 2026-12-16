@@ -483,9 +483,10 @@ export function scrub(
 
   // Seven-digit local numbers, split or run together ("555-0142", "5550142"), after plates so
   // "tag 482 9915" and "tag 5550142" stay plates. A number glued to a word by "-" or "."
-  // ("Lopez404-555 1234") is part of that word.
+  // ("Lopez404-555 1234") is part of that word, and stays glued once that word is a label
+  // ("[plate].1234567"), so a second scrub removes nothing new.
   scan(
-    /(?<![\p{L}\p{N}_]|[\p{L}\p{N}][-.'’])\d{3}(?:\s*[-.]\s*|\s+)?\d{4}(?![\p{L}\p{N}_]|[-.'’]\p{N})/gu,
+    /(?<![\p{L}\p{N}_]|[\p{L}\p{N}\]][-.'’])\d{3}(?:\s*[-.]\s*|\s+)?\d{4}(?![\p{L}\p{N}_]|[-.'’]\p{N})/gu,
     "phone",
   );
 

@@ -684,6 +684,9 @@ describe("scrub", () => {
       "[name] [plate] [phone] [time] [fault] [vehicle_model]",
       "my name is [name], a Honda [vehicle_model] turning right",
       "I saw Chastain Frey near Barrett Lakes",
+      // A number glued to a removed one stays glued to its label on the second pass.
+      "The plate was 1234567.1234567 at seven",
+      "The plate was 1234567-555-0142",
     ];
 
     for (const input of inputs) {
