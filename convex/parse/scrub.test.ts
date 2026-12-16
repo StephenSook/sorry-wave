@@ -124,6 +124,9 @@ const positiveCases: [RemovedKind, string, string, string][] = [
   ["name", "My name is Maria Lopez Garcia.", "My name is [name].", "Maria Lopez Garcia"],
   ["name", "I'm Dev Patel Kumar and I bike", "I'm [name] and I bike", "Dev Patel Kumar"],
   ["name", "my friend Jordan Lee Smith waved", "my friend [name] waved", "Jordan Lee Smith"],
+  // After an introduction, a lowercase word joins the name too.
+  ["name", "My name is Maria Lopez garcia.", "My name is [name].", "Maria Lopez garcia"],
+  ["name", "my name is maria lopez garcia", "my name is [name]", "maria lopez garcia"],
   // An ordinary first word of a sentence is not part of the name after it.
   ["name", "Dude Maria Lopez crossed", "Dude [name] crossed", "Maria Lopez"],
   // An ordinary noun ("Rain", "Mom") is skipped only as the lone word opening a sentence.
@@ -477,6 +480,34 @@ describe("scrub", () => {
       }),
     ).toEqual({
       kept: "my name is [name] Barrett Lakes",
+      removed: [["name", "Maria Lopez"]],
+    });
+  });
+
+  it("adds lowercase words to an introduced name, never an ordinary word or a place", () => {
+    const corner = lexiconOf("ga-chastain-frey");
+    const cases: [input: string, name: string][] = [
+      ["My name is Maria Lopez garcia.", "Maria Lopez garcia"],
+      ["the driver, tom baker garcia ran", "tom baker garcia"],
+      // Up to four words, as with capitals.
+      ["my name is maria lopez garcia perez ruiz", "maria lopez garcia perez"],
+      ["my name is maria lopez and i bike", "maria lopez"],
+      ["my name is maria lopez was walking", "maria lopez"],
+      ["my name is maria lopez the whole time", "maria lopez"],
+      ["my name is maria lopez coming home", "maria lopez"],
+      ["i am dev patel honked twice", "dev patel"],
+      ["my name is maria lopez yeah", "maria lopez"],
+      ["my name is maria lopez camry", "maria lopez"],
+      ["my name is maria lopez frey road", "maria lopez"],
+      ["my name is maria lopez chastain", "maria lopez"],
+    ];
+
+    for (const [input, name] of cases) {
+      expect(removedText(input, { corner }).removed, input).toEqual([["name", name]]);
+    }
+    // Without an introduction, a lowercase word is not part of the name.
+    expect(removedText("I saw Maria Lopez garcia")).toEqual({
+      kept: "I saw [name] garcia",
       removed: [["name", "Maria Lopez"]],
     });
   });

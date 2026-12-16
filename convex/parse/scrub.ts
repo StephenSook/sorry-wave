@@ -588,18 +588,34 @@ export function scrub(
 
     // "Maria Lopez Garcia": a name of two words, introduced or not, keeps the capitalized words
     // after it, up to four words. It stops at a place and before the corner's own words, so
-    // "Maria Lopez Halsted was packed" keeps Halsted.
+    // "Maria Lopez Halsted was packed" keeps Halsted. After an introduction a lowercase word
+    // counts too ("my name is Maria Lopez garcia").
     while (
       hasSecond &&
       last - i < 3 &&
       words[last + 1]?.spaced &&
       !cornerWords.has(words[last + 1].key) &&
-      nameCandidate(last + 1, false)
+      (nameCandidate(last + 1, false) || (introduced && introducedNamePart(last + 1)))
     ) {
       last++;
     }
 
     remove("name", words[i].start, words[last].end);
+  }
+
+  // A word of any case that can end an introduced name. Not an ordinary word: a context word,
+  // street suffix or make (all refused by nameCandidate), a person's verb, filler, opening
+  // word or vehicle model, so "my name is maria lopez coming home" keeps "coming home".
+  function introducedNamePart(j: number): boolean {
+    const word = words[j];
+
+    return (
+      nameCandidate(j, true) &&
+      !personFollowers.has(word.key) &&
+      !fillerWords.has(word.key) &&
+      !openingWords.has(word.key) &&
+      !modelWords.has(word.key)
+    );
   }
 
   function sentenceStart(i: number): boolean {
