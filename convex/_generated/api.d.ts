@@ -15,6 +15,7 @@ import type * as health from "../health.js";
 import type * as http from "../http.js";
 import type * as kernel from "../kernel.js";
 import type * as limits from "../limits.js";
+import type * as localDate from "../localDate.js";
 import type * as parse_corners from "../parse/corners.js";
 import type * as parse_grammar from "../parse/grammar.js";
 import type * as parse_keyterms from "../parse/keyterms.js";
@@ -40,6 +41,7 @@ declare const fullApi: ApiFromModules<{
   http: typeof http;
   kernel: typeof kernel;
   limits: typeof limits;
+  localDate: typeof localDate;
   "parse/corners": typeof parse_corners;
   "parse/grammar": typeof parse_grammar;
   "parse/keyterms": typeof parse_keyterms;
