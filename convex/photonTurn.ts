@@ -124,8 +124,11 @@ export const respond = internalAction({
         content: { type: "text", format: "plain", text },
       });
       if (!sent.queued) break;
-      if (text === CONSENT_LINE) {
-        await ctx.runMutation(internal.photonData.markConsent, { spaceId: args.spaceId });
+      if (text === CONSENT_LINE && sent.idempotencyKey !== undefined) {
+        await ctx.runMutation(internal.photonData.markConsent, {
+          spaceId: args.spaceId,
+          key: sent.idempotencyKey,
+        });
       }
     }
     return await done();

@@ -106,21 +106,9 @@ describe("sanitizeMessage", () => {
     expect(group).toMatchObject({
       kind: "voice",
       voiceAttachmentId: "pho_att_2",
-      voiceDurationMs: 4000,
       text: "listen",
     });
     expect(JSON.stringify(group.stored)).not.toContain("listen");
-  });
-
-  it("keeps a voice note's length only when Photon reports a real one", () => {
-    const withLength = (durationMs: unknown) =>
-      sanitizeMessage(
-        message({ type: "voice", attachmentId: "pho_att_4", metadata: { voice: { durationMs } } }),
-      ).voiceDurationMs;
-    expect(withLength(4000)).toBe(4000);
-    expect(withLength(0)).toBeUndefined();
-    expect(withLength("4000")).toBeUndefined();
-    expect(withLength(Number.NaN)).toBeUndefined();
   });
 
   it("reads a reaction or read receipt as nothing to answer", () => {

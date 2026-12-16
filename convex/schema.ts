@@ -332,8 +332,6 @@ export default defineSchema({
     /** Set while `words` is held, removed with it: the sweep reads only rows still holding words. */
     wordsExpireAt: v.optional(v.number()),
     voiceAttachmentId: v.optional(v.string()),
-    /** The voice note's length as Photon observed it, when Photon knows it. */
-    voiceDurationMs: v.optional(v.number()),
     /**
      * A voice note's hearing (convex/photonVoice.ts). waiting and working hold the message back
      * from its turn; every other state has been queued for one.
@@ -386,6 +384,13 @@ export default defineSchema({
     spaceId: v.string(),
     room: roomKind,
     consentSent: v.boolean(),
+    /**
+     * The outbox key of the consent line now in use, and when it was queued. Unset until that
+     * line goes out, so a thread sent an older line is sent this one. A voice note is heard
+     * only after Photon delivered it, and only if the note came in later.
+     */
+    consentKey: v.optional(v.string()),
+    consentAt: v.optional(v.number()),
     /** Rises with every message received and every STOP: a turn that read an older value stops. */
     rev: v.number(),
     /** Set by STOP: later texts are not read until the person texts START. */

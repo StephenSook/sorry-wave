@@ -164,8 +164,8 @@ What exists today:
 | Convex     | `app.use(staticHosting, { httpPrefix: "/" })`                           | `convex/convex.config.ts:10`       | Serves this site                                                                                                  |
 | AssemblyAI | `new sdk.StreamingTranscriber(params)`                                  | `src/speech/stream.ts:153`         | Turns what you say into words as you speak                                                                        |
 | AssemblyAI | `fetch(TOKEN_URL, {`                                                    | `convex/speech.ts:148`             | Mints a short-lived token, so the browser never holds the API key                                                 |
-| AssemblyAI | `call(apiKey, "POST", "/v2/upload", audio, "application/octet-stream")` | `convex/photonVoice.ts:101`        | Hears a voice note you text to the line, up to two minutes                                                        |
-| AssemblyAI | `await call(apiKey, "DELETE"`                                           | `convex/photonVoice.ts:124`        | Deletes that transcript, and the audio with it, once it is read                                                   |
+| AssemblyAI | `call(apiKey, "POST", "/v2/upload", audio, "application/octet-stream")` | `convex/photonVoice.ts:95`         | Hears a voice note you text to the line, up to two minutes                                                        |
+| AssemblyAI | `await call(apiKey, "DELETE"`                                           | `convex/photonVoice.ts:118`        | Deletes that transcript, and the audio with it, once it is read                                                   |
 | WorkOS     | `workos.apiKeys.createValidation({ value })`                            | `convex/clerk.ts:33`               | The corner clerk checks its organization API key and permission before it scrubs, publishes or takes down a story |
 | WorkOS     | `clerk.workos.auditLogs.createEvent(`                                   | `convex/clerk.ts:53`               | Records each clerk step as an audit event                                                                         |
 | Sentry     | `Sentry.init({`                                                         | `src/sentry.ts:25`                 | Reports errors from visitors' browsers                                                                            |
@@ -173,9 +173,9 @@ What exists today:
 | Sentry     | `sendCheckIn(url, checkInId, "in_progress")`                            | `convex/sentryCron.ts:84`          | Flags it in Sentry if the clerk sweep misses a run or fails                                                       |
 | Photon     | `verifyWebhook(body, Object.fromEntries(request.headers), { secret })`  | `convex/photonWebhook.ts:50`       | Checks each text really came from Photon before any of it is read                                                 |
 | Photon     | `const seat = await assignments.create({`                               | `convex/photonSeats.ts:124`        | Gives you an iMessage line to text what happened to                                                               |
-| Photon     | `await ctx.runMutation(components.photon.inbound.enqueue, {`            | `convex/photonData.ts:82`          | Queues your texts as one turn, so a burst gets one answer                                                         |
+| Photon     | `await ctx.runMutation(components.photon.inbound.enqueue, {`            | `convex/photonData.ts:111`         | Queues your texts as one turn, so a burst gets one answer                                                         |
 | Photon     | `const sent = await photon.sendMessage(ctx, {`                          | `convex/photonTurn.ts:122`         | Texts back what it read and, after YES, the corner link                                                           |
-| Photon     | `photon.client.projects.downloadAttachment({ path })`                   | `convex/photonVoice.ts:158`        | Fetches a voice note you texted into memory, never into storage                                                   |
+| Photon     | `photon.client.projects.downloadAttachment({ path })`                   | `convex/photonVoice.ts:152`        | Fetches a voice note you texted into memory, never into storage                                                   |
 
 Also used while building: Entire (session checkpoints), sent to a separate private repository.
 

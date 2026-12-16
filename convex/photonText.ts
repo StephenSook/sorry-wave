@@ -63,8 +63,6 @@ export interface Sanitized {
   text: string;
   /** The voice note's attachment id, to download it once. */
   voiceAttachmentId?: string;
-  /** The voice note's length as Photon observed it, when Photon knows it. */
-  voiceDurationMs?: number;
   /** The copy safe to store: ids and content types, no handle, no words. */
   stored: Json;
 }
@@ -107,11 +105,6 @@ export function sanitizeMessage(message: Json): Sanitized {
     .slice(0, MAX_THREAD_TEXT);
   const voice = parts.find(isVoice);
   const voiceAttachmentId = voice ? str(voice.attachmentId) : undefined;
-  const duration = obj(obj(voice?.metadata)?.voice)?.durationMs;
-  const voiceDurationMs =
-    typeof duration === "number" && Number.isFinite(duration) && duration > 0
-      ? duration
-      : undefined;
   const kind: MessageKind = voiceAttachmentId
     ? "voice"
     : text !== ""
@@ -133,13 +126,7 @@ export function sanitizeMessage(message: Json): Sanitized {
       parts: parts.map((p) => ({ type: str(p.type), attachmentId: str(p.attachmentId) })),
     },
   };
-  return {
-    kind,
-    text,
-    ...(voiceAttachmentId ? { voiceAttachmentId } : {}),
-    ...(voiceAttachmentId && voiceDurationMs !== undefined ? { voiceDurationMs } : {}),
-    stored,
-  };
+  return { kind, text, ...(voiceAttachmentId ? { voiceAttachmentId } : {}), stored };
 }
 
 /** Content types that answer nothing: read receipts, typing, reactions and the like. */

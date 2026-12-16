@@ -31,6 +31,35 @@ async function threadOf(ctx: QueryCtx, spaceId: string) {
     .unique();
 }
 
+/** The consent line now in use went out on this thread. An older line does not count. */
+function consentGiven(thread: Doc<"photonThreads"> | null): boolean {
+  return thread?.consentKey !== undefined;
+}
+
+/** How many of a thread's newest sends are searched for its consent line. */
+const CONSENT_LOOKBACK = 100;
+
+/**
+ * When Photon delivered the thread's consent line: "waiting" while it is still being sent,
+ * "failed" when Photon refused it, null when none went out. A line older than the newest
+ * CONSENT_LOOKBACK sends went out long ago; its queue time stands in for its delivery.
+ */
+async function consentDelivered(
+  ctx: MutationCtx,
+  thread: Doc<"photonThreads">,
+): Promise<number | "waiting" | "failed" | null> {
+  if (thread.consentKey === undefined || thread.consentAt === undefined) return null;
+  const sends = await ctx.runQuery(components.photon.outbox.list, {
+    spaceId: thread.spaceId,
+    limit: CONSENT_LOOKBACK,
+  });
+  const line = sends.find((s) => s.idempotencyKey === thread.consentKey);
+  if (line === undefined) return thread.consentAt;
+  if (line.status === "sent") return line.sentAt ?? thread.consentAt;
+  if (line.status === "failed") return "failed";
+  return "waiting";
+}
+
 /** The seat a sender holds that Photon still serves: not released, not being released. */
 async function liveSeatOf(ctx: QueryCtx, handleKey: string) {
   const seats = await ctx.db
@@ -118,7 +147,6 @@ export const receive = internalMutation({
     kind: messageKind,
     words: v.optional(v.string()),
     voiceAttachmentId: v.optional(v.string()),
-    voiceDurationMs: v.optional(v.number()),
     senderKey: v.string(),
     agentSenderId: v.string(),
     spaceKind: v.optional(v.string()),
@@ -159,9 +187,6 @@ export const receive = internalMutation({
       ...(voice
         ? {
             voiceAttachmentId: args.voiceAttachmentId,
-            ...(args.voiceDurationMs !== undefined
-              ? { voiceDurationMs: args.voiceDurationMs }
-              : {}),
             voiceState: hold ? ("waiting" as const) : ("stopped" as const),
           }
         : {}),
@@ -187,7 +212,15 @@ export const receive = internalMutation({
         rev,
         // The room stays the one set by the first text: a seat asked for after STOP may come
         // from anyone who typed the number.
-        ...(restart ? { stopped: undefined, consentSent: false, draft: undefined } : {}),
+        ...(restart
+          ? {
+              stopped: undefined,
+              consentSent: false,
+              consentKey: undefined,
+              consentAt: undefined,
+              draft: undefined,
+            }
+          : {}),
       });
     }
 
@@ -217,7 +250,6 @@ export const claimVoice = internalMutation({
     v.object({
       go: v.literal(true),
       attachmentId: v.string(),
-      durationMs: v.optional(v.number()),
     }),
     v.object({ go: v.literal(false) }),
   ),
@@ -226,7 +258,16 @@ export const claimVoice = internalMutation({
     if (row === null || row.voiceState !== "waiting" || row.voiceAttachmentId === undefined)
       return { go: false as const };
     const thread = await threadOf(ctx, row.spaceId);
-    if (!thread?.consentSent) {
+    const delivered = thread === null ? null : await consentDelivered(ctx, thread);
+    if (delivered === "failed" && thread !== null) {
+      // The person never got the line: the next turn sends it again.
+      await ctx.db.patch("photonThreads", thread._id, {
+        consentSent: false,
+        consentKey: undefined,
+        consentAt: undefined,
+      });
+    }
+    if (typeof delivered !== "number" || row.receivedAt <= delivered) {
       await settleVoice(ctx, row, "early");
       return { go: false as const };
     }
@@ -253,11 +294,7 @@ export const claimVoice = internalMutation({
     }
     for (const [name, opts] of checks) await rateLimiter.limit(ctx, name, opts);
     await ctx.db.patch("photonMessages", row._id, { voiceState: "working" });
-    return {
-      go: true as const,
-      attachmentId: row.voiceAttachmentId,
-      ...(row.voiceDurationMs !== undefined ? { durationMs: row.voiceDurationMs } : {}),
-    };
+    return { go: true as const, attachmentId: row.voiceAttachmentId };
   },
 });
 
@@ -436,7 +473,7 @@ export const turnState = internalQuery({
       receivedAt,
       stopped: thread?.stopped === true,
       room: thread?.room ?? ("public" as const),
-      consentSent: thread?.consentSent ?? false,
+      consentSent: consentGiven(thread),
       draft: liveDraft(thread, Date.now()),
       messages,
     };
@@ -495,7 +532,7 @@ export const takeDraft = internalMutation({
     const held = liveDraft(thread, Date.now());
     if (held === null || held.step !== "yes" || held.cornerSlug === undefined)
       return { status: "nothing" as const };
-    if (!thread.consentSent) return { status: "no_consent" as const };
+    if (!consentGiven(thread)) return { status: "no_consent" as const };
     await ctx.db.patch("photonThreads", thread._id, { draft: undefined });
     await dropWords(ctx, spaceId, messageIds);
     return { status: "taken" as const, draft: held };
@@ -531,13 +568,19 @@ export const markSaved = internalMutation({
   },
 });
 
-/** The consent line went out on the line. */
+/** The consent line was queued on the line, under the outbox key `key`. */
 export const markConsent = internalMutation({
-  args: { spaceId: v.string() },
+  args: { spaceId: v.string(), key: v.string() },
   returns: v.null(),
-  handler: async (ctx, { spaceId }) => {
+  handler: async (ctx, { spaceId, key }) => {
     const thread = await threadOf(ctx, spaceId);
-    if (thread) await ctx.db.patch("photonThreads", thread._id, { consentSent: true });
+    if (thread) {
+      await ctx.db.patch("photonThreads", thread._id, {
+        consentSent: true,
+        consentKey: key,
+        consentAt: Date.now(),
+      });
+    }
     return null;
   },
 });

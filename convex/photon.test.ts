@@ -66,6 +66,8 @@ const byKey = new Map<string, string>();
 /** ok; refuse (422, nothing made); lost (made at Photon, but the answer is a 500). */
 let createMode: "ok" | "refuse" | "lost" = "ok";
 let releaseFails = false;
+/** What Photon answers a send with. */
+let messagesStatus = 202;
 
 /** Voice note audio at Photon, by attachment id. */
 const voiceFiles = new Map<string, { contentType: string; audio: string }>();
@@ -178,7 +180,7 @@ async function photonApi(input: RequestInfo | URL, init?: RequestInit): Promise<
     return json(200, assignment(held));
   }
   if (request.method === "POST" && path === `/v1/projects/${PROJECT}/messages`) {
-    return new Response("", { status: 202 });
+    return new Response("", { status: messagesStatus });
   }
   const attachments = `/v1/projects/${PROJECT}/attachments/`;
   if (request.method === "GET" && path.startsWith(attachments)) {
@@ -352,6 +354,7 @@ beforeEach(() => {
   byKey.clear();
   createMode = "ok";
   releaseFails = false;
+  messagesStatus = 202;
   voiceFiles.clear();
   transcripts.clear();
   spoken = SAID;
@@ -830,8 +833,8 @@ describe("photon voice notes", () => {
     const request = calls[1]!.body as Record<string, unknown>;
     expect(request.speech_models).toEqual([(await voiceModule()).VOICE_MODEL]);
     expect(request.keyterms_prompt).toContain("Chastain Road");
-    // Photon says the note is 9 seconds, so no end point is sent.
-    expect(request.audio_end_at).toBeUndefined();
+    // Billing stops at two minutes on every note, whatever length Photon reports.
+    expect(request.audio_end_at).toBe(PHOTON_VOICE_MAX_MS);
     expect(calls.every((c) => c.headers.authorization === AAI_KEY)).toBe(true);
     expect(transcripts.get("tr_1")!.deleted).toBe(true);
     expect(await voiceJobs(t)).toEqual([]);
@@ -865,15 +868,83 @@ describe("photon voice notes", () => {
     expect((await rows(t))[0]).toMatchObject({ voiceState: "early" });
   });
 
-  it("a voice note of unknown or long length is billed up to two minutes only", async () => {
+  it("a voice note that came in before the consent line was delivered is not sent to AssemblyAI", async () => {
+    const t = setup();
+    await consented(t);
+    // A note that reached us before Photon delivered the line, heard only after it.
+    await t.fetch("/photon/webhook", delivery(voiceNote("att_v6")));
+    await t.run(async (ctx) => {
+      const thread = (await ctx.db.query("photonThreads").collect())[0]!;
+      const note = (await ctx.db.query("photonMessages").collect()).find(
+        (r) => r.kind === "voice",
+      )!;
+      await ctx.db.patch("photonMessages", note._id, { receivedAt: thread.consentAt! - 1 });
+    });
+    await settle(t);
+    expect(toAssembly()).toEqual([]);
+    expect(sent.some((s) => s.path.includes("/attachments/"))).toBe(false);
+    expect((await rows(t)).find((r) => r.kind === "voice")).toMatchObject({ voiceState: "early" });
+  });
+
+  it("a voice note is not heard while Photon has yet to deliver the consent line", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await optIn(t);
+    messagesStatus = 503;
+    await deliver(t, delivery(text("hello")));
+    expect((await threads(t))[0]!.consentKey).toBeDefined();
+    await deliver(t, delivery(voiceNote("att_v7")));
+    expect(toAssembly()).toEqual([]);
+    expect((await rows(t)).find((r) => r.kind === "voice")).toMatchObject({ voiceState: "early" });
+  });
+
+  it("a consent line Photon refused is sent again before a voice note is heard", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await optIn(t);
+    messagesStatus = 400;
+    await deliver(t, delivery(text("hello")));
+    messagesStatus = 202;
+    await deliver(t, delivery(voiceNote("att_v8")));
+    expect(toAssembly()).toEqual([]);
+    expect(replies().filter((r) => r === CONSENT_LINE)).toHaveLength(2);
+    expect(replies().at(-1)).toBe(LINES.voiceEarly);
+    await deliver(t, delivery(voiceNote("att_v9")));
+    expect(
+      (await rows(t)).find(
+        (r) => r.messageId.endsWith("att_v9") || r.voiceAttachmentId === "att_v9",
+      ),
+    ).toMatchObject({ voiceState: "heard" });
+  });
+
+  it("a thread sent the older consent line is sent this one before a voice note is heard", async () => {
+    const t = setup();
+    await consented(t);
+    // As a thread consented before voice notes were heard: no key for the line now in use.
+    await t.run(async (ctx) => {
+      const thread = (await ctx.db.query("photonThreads").collect())[0]!;
+      await ctx.db.patch("photonThreads", thread._id, {
+        consentKey: undefined,
+        consentAt: undefined,
+      });
+    });
+    await deliver(t, delivery(voiceNote("att_v10")));
+    expect(toAssembly()).toEqual([]);
+    expect(replies().slice(-2)).toEqual([CONSENT_LINE, LINES.voiceEarly]);
+    await deliver(t, delivery(voiceNote("att_v11")));
+    expect(toAssembly().some((c) => c.path === "/v2/upload")).toBe(true);
+  });
+
+  it("every voice note is billed up to two minutes only, whatever length it reports", async () => {
     const t = setup();
     await consented(t);
     await deliver(t, delivery(voiceNote("att_v3")));
     await deliver(t, delivery(voiceNote("att_v4", 5 * 60_000)));
+    await deliver(t, delivery(voiceNote("att_v5", 1_000)));
     const ends = toAssembly()
       .filter((c) => c.path === "/v2/transcript")
       .map((c) => (c.body as { audio_end_at?: number }).audio_end_at);
-    expect(ends).toEqual([PHOTON_VOICE_MAX_MS, PHOTON_VOICE_MAX_MS]);
+    expect(ends).toEqual([PHOTON_VOICE_MAX_MS, PHOTON_VOICE_MAX_MS, PHOTON_VOICE_MAX_MS]);
     // Two minutes at $0.21 plus $0.05 an hour.
     expect((await voiceModule()).voiceWorstCaseMicroUsd()).toBe(8667);
   });

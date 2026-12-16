@@ -80,24 +80,18 @@ async function call(
 }
 
 /** The request body for a voice note's transcript. Exported for the tests. */
-export function transcriptRequest(uploadUrl: string, durationMs?: number) {
+export function transcriptRequest(uploadUrl: string) {
   return {
     audio_url: uploadUrl,
     speech_models: [VOICE_MODEL],
     keyterms_prompt: voiceKeyterms(),
-    // Billing stops here. A note Photon reports as shorter needs no end, so none is sent.
-    ...(durationMs === undefined || durationMs > PHOTON_VOICE_MAX_MS
-      ? { audio_end_at: PHOTON_VOICE_MAX_MS }
-      : {}),
+    // Billing stops here on every note, whatever length it claims to be.
+    audio_end_at: PHOTON_VOICE_MAX_MS,
   };
 }
 
 /** Sends one voice note to AssemblyAI and returns the transcript id. */
-async function startTranscript(
-  apiKey: string,
-  audio: Blob,
-  durationMs: number | undefined,
-): Promise<string> {
+async function startTranscript(apiKey: string, audio: Blob): Promise<string> {
   const upload = await call(apiKey, "POST", "/v2/upload", audio, "application/octet-stream");
   if (!upload.ok) throw new VoiceStepError("upload", upload.status);
   const uploadUrl = ((await upload.json()) as { upload_url?: unknown }).upload_url;
@@ -106,7 +100,7 @@ async function startTranscript(
     apiKey,
     "POST",
     "/v2/transcript",
-    JSON.stringify(transcriptRequest(uploadUrl, durationMs)),
+    JSON.stringify(transcriptRequest(uploadUrl)),
     "application/json",
   );
   if (!created.ok) throw new VoiceStepError("transcript", created.status);
@@ -157,14 +151,22 @@ export const hear = internalAction({
       }
       const audio = await photon.client.projects.downloadAttachment({ path });
       if (audio.size === 0 || audio.size > VOICE_MAX_BYTES) throw new VoiceStepError("download");
-      transcriptId = await startTranscript(apiKey, audio, claim.durationMs);
+      transcriptId = await startTranscript(apiKey, audio);
     } catch (error) {
       const step = error instanceof VoiceStepError ? error.message : failure(error);
       console.error(`photon voice: not heard (${step})`);
       await ctx.runMutation(internal.photonData.finishVoice, { messageId, outcome: "failed" });
       return null;
     }
-    await ctx.runMutation(internal.photonData.addVoiceJob, { transcriptId });
+    try {
+      await ctx.runMutation(internal.photonData.addVoiceJob, { transcriptId });
+    } catch (error) {
+      // Nothing would delete it later, so it goes now.
+      console.error(`photon voice: not recorded (${failure(error)})`);
+      await erase(ctx, apiKey, transcriptId);
+      await ctx.runMutation(internal.photonData.finishVoice, { messageId, outcome: "failed" });
+      return null;
+    }
     await ctx.scheduler.runAfter(VOICE_POLL_MS, internal.photonVoice.poll, {
       messageId,
       transcriptId,
