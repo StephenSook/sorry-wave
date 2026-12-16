@@ -133,10 +133,11 @@
   },
   {
     "name": "Convex files",
-    "value": 14,
+    "value": 17,
     "tag": "MEASURED",
     "source": "npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)",
     "files": [
+      "convex/accounts.ts",
       "convex/convex.config.ts",
       "convex/corners.ts",
       "convex/crons.ts",
@@ -144,6 +145,8 @@
       "convex/http.ts",
       "convex/kernel.ts",
       "convex/limits.ts",
+      "convex/proof.ts",
+      "convex/rooms.ts",
       "convex/schema.ts",
       "convex/seed.ts",
       "convex/speech.ts",

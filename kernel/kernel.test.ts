@@ -360,6 +360,7 @@ describe("the browser loader", () => {
     });
     expect(loaded.via).toBe("streaming");
     expect(loaded.sha256).toBe(KERNEL_SHA256);
+    expect(loaded.kernelHash).toBe(loaded.sha256);
     expect(loaded.kernel.abiVersion).toBe(1);
   });
 
