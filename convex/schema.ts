@@ -163,6 +163,12 @@ export const roomLive = v.object({
   progress: v.number(),
   engine,
   updatedAt: v.number(),
+  /**
+   * A counter, raised each time pushPartial arms rooms.clearQuietWords (words going from none
+   * to some) and kept by every other write. A clear job holding an older value ends at once, so
+   * a room has one clear chain however often its sessions stop and start. Never public.
+   */
+  clearGen: v.optional(v.number()),
   /** Set by accounts.add when an account lands, for every screen on the room. Words are "". */
   landed: v.optional(
     v.object({

@@ -287,6 +287,9 @@ describe("rooms.pushPartial", () => {
     const talking = await t.query(api.corners.live, { slug: SLUG, roomId });
     expect(talking?.room).toMatchObject({ _id: roomId, kind: "public", expired: false });
     expect(times(talking)).toEqual([]);
+    // The clear counter is server bookkeeping: the row has it, the public view does not.
+    expect((await roomRow(t, roomId))?.live?.clearGen).toEqual(expect.any(Number));
+    expect(JSON.stringify(talking)).not.toContain("clearGen");
 
     const added = await t.mutation(api.accounts.add, {
       roomId,
@@ -298,6 +301,7 @@ describe("rooms.pushPartial", () => {
     const landed = await t.query(api.corners.live, { slug: SLUG, roomId });
     expect(landed?.room?.live?.landed?.accountId).toBe(added.accountId);
     expect(times(landed)).toEqual([]);
+    expect(JSON.stringify(landed)).not.toContain("clearGen");
 
     // A second past expiry (the test clock drifts a few ms per commit).
     vi.setSystemTime(NOW + ROOM_TTL_MS + 1000);
@@ -613,6 +617,19 @@ describe("live words lifetime", () => {
     await t.finishInProgressScheduledFunctions();
   }
 
+  /** Clear jobs still waiting to run. */
+  async function pendingClears(t: T) {
+    return await t.run(async (ctx) => {
+      const jobs = await ctx.db.system.query("_scheduled_functions").collect();
+      return jobs.filter((j) => j.name.endsWith("clearQuietWords") && j.state.kind === "pending")
+        .length;
+    });
+  }
+
+  async function clearGenOf(t: T, roomId: Id<"rooms">) {
+    return (await roomRow(t, roomId))?.live?.clearGen;
+  }
+
   async function openAt(t: T) {
     await seedCorner(t);
     return (await t.mutation(api.rooms.open, { cornerSlug: SLUG, keyHash: KEY, kind: "public" }))
@@ -756,5 +773,122 @@ describe("live words lifetime", () => {
     expect(row).not.toBeNull();
     expect(row?.live).toBeUndefined();
     expect(JSON.stringify(row)).not.toContain("van");
+  });
+  it("five stop-then-partial cycles leave one clear chain, and the words still clear 15 s after the last partial", async () => {
+    const t = setup();
+    const roomId = await openAt(t);
+    await push(t, roomId, "a car", "voice");
+    for (let i = 0; i < 5; i++) {
+      await t.mutation(api.rooms.stop, { roomId, keyHash: KEY, reason: "STOPPED" });
+      await push(t, roomId, "a car turning", "voice");
+    }
+    // Six clears were armed, one for each time the words went from none to some.
+    expect(await pendingClears(t)).toBe(6);
+    // Partials keep coming, so each job that runs finds the words fresh.
+    await after(t, 10_000);
+    await push(t, roomId, "a car turning left", "voice");
+    await after(t, 6_000);
+    expect((await roomRow(t, roomId))?.live?.words).toBe("a car turning left");
+    // Only the newest session's job checks again; the five older ones ended.
+    expect(await pendingClears(t)).toBe(1);
+    // 14 s after the last partial the words show; 16 s after, they are gone and nothing waits.
+    await after(t, 8_000);
+    expect((await roomRow(t, roomId))?.live?.words).toBe("a car turning left");
+    await after(t, 2_000);
+    expect((await roomRow(t, roomId))?.live?.words).toBe("");
+    expect(await pendingClears(t)).toBe(0);
+  });
+
+  it("a clear job from an older session ends at once and schedules nothing", async () => {
+    const t = setup();
+    const roomId = await openAt(t);
+    await push(t, roomId, "a car", "voice");
+    const first = await clearGenOf(t, roomId);
+    await t.mutation(api.rooms.stop, { roomId, keyHash: KEY, reason: "STOPPED" });
+    await push(t, roomId, "a car turning", "voice");
+    const second = await clearGenOf(t, roomId);
+    if (first === undefined || second === undefined) throw new Error("no clear counter");
+    expect(Number.isInteger(first)).toBe(true);
+    expect(second).toBe(first + 1);
+
+    const waiting = await pendingClears(t);
+    await t.mutation(internal.rooms.clearQuietWords, { roomId, gen: first });
+    expect(await pendingClears(t)).toBe(waiting);
+    // The current session's job, run at the same moment, checks again.
+    await t.mutation(internal.rooms.clearQuietWords, { roomId, gen: second });
+    expect(await pendingClears(t)).toBe(waiting + 1);
+    expect((await roomRow(t, roomId))?.live?.words).toBe("a car turning");
+  });
+
+  it("every write of the live block keeps the clear counter, so a new session never reuses one", async () => {
+    const t = setup();
+    const roomId = await openAt(t);
+    await push(t, roomId, "a car", "typed");
+    const first = await clearGenOf(t, roomId);
+    if (first === undefined) throw new Error("no clear counter");
+    await t.mutation(api.rooms.stop, { roomId, keyHash: KEY, reason: "STOPPED" });
+    expect(await clearGenOf(t, roomId)).toBe(first);
+
+    await push(t, roomId, "a car on Roosevelt turning left", "typed");
+    expect(await clearGenOf(t, roomId)).toBe(first + 1);
+    await t.mutation(api.accounts.add, {
+      roomId,
+      keyHash: KEY,
+      text: LEFT_TEXT,
+      engine: "typed",
+      consent: { publicCorner: true, storeWords: false, trainingDisclosed: true },
+    });
+    expect(await clearGenOf(t, roomId)).toBe(first + 1);
+
+    await push(t, roomId, "a bus", "voice");
+    expect(await clearGenOf(t, roomId)).toBe(first + 2);
+    // A partial that writes no words carries the counter.
+    await after(t, 1_000);
+    await push(t, roomId, "", "voice");
+    expect(await clearGenOf(t, roomId)).toBe(first + 2);
+    await after(t, 1_000);
+    await push(t, roomId, "a bus turning", "voice");
+    expect(await clearGenOf(t, roomId)).toBe(first + 3);
+    // The clear itself, then the watchdog's label.
+    await after(t, LIVE_WORDS_MS + 1_000);
+    expect((await roomRow(t, roomId))?.live).toMatchObject({ words: "", clearGen: first + 3 });
+    await t.mutation(internal.rooms.watchdog, { roomId, mintedAt: NOW });
+    expect((await roomRow(t, roomId))?.live).toMatchObject({
+      ended: "NO_FINAL_TURN",
+      clearGen: first + 3,
+    });
+  });
+
+  it("a watchdog that fires after the room expired leaves the room as expire left it", async () => {
+    const t = setup();
+    const roomId = await openAt(t);
+    await t.run(async (ctx) => {
+      const room = await ctx.db.get("rooms", roomId);
+      if (room === null) throw new Error("test setup: no room");
+      // A TEST DATA account standing in for one accounts.add stored.
+      await ctx.db.insert("accounts", {
+        cornerId: room.cornerId,
+        roomId,
+        pile: "public",
+        seat: "walker",
+        fromLeg: "roosevelt-w",
+        movement: "LEFT",
+        movementKey: "roosevelt-w:LEFT",
+        monthBucket: "2026-12",
+        engine: "typed",
+        status: "published",
+        parseVersion: 1,
+        kernelHash: "0".repeat(64),
+      });
+    });
+    await push(t, roomId, "a van", "voice");
+    vi.setSystemTime(NOW + ROOM_TTL_MS + 1_000);
+    await t.mutation(internal.rooms.expire, { roomId });
+    expect((await roomRow(t, roomId))?.live).toBeUndefined();
+    // A mint 100 s before expiry arms a watchdog that runs 100 s after it.
+    await t.mutation(internal.rooms.watchdog, { roomId, mintedAt: NOW + ROOM_TTL_MS - 100_000 });
+    const row = await roomRow(t, roomId);
+    expect(row).not.toBeNull();
+    expect(row?.live).toBeUndefined();
   });
 });

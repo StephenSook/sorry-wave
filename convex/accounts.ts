@@ -252,6 +252,7 @@ export const add = mutation({
         progress: 1,
         engine: args.engine,
         updatedAt: now,
+        ...(room.live?.clearGen === undefined ? {} : { clearGen: room.live.clearGen }),
         landed: { accountId, matchCount, stamp: result, basis, held },
       },
     });

@@ -174,10 +174,14 @@ export const pushPartial = mutation({
     const talking = last !== undefined && last.landed === undefined && last.ended === undefined;
     if (talking && now - last.updatedAt < PUSH_MIN_GAP_MS) return { written: false };
     const words = scrub(args.words, { corner: cornerLexicon(corner.slug) }).kept;
-    // Words appearing where none showed arm the clear; while they show, a check is pending.
+    // Words appearing where none showed arm a new clear chain under a new counter, which retires
+    // any older chain; while words show, the current chain has a check pending.
+    let clearGen = last?.clearGen;
     if (words !== "" && (last === undefined || last.words === "")) {
+      clearGen = (clearGen ?? 0) + 1;
       await ctx.scheduler.runAfter(LIVE_WORDS_MS, internal.rooms.clearQuietWords, {
         roomId: room._id,
+        gen: clearGen,
       });
     }
     await ctx.db.patch("rooms", room._id, {
@@ -188,6 +192,7 @@ export const pushPartial = mutation({
         progress: args.progress,
         engine: args.engine,
         updatedAt: now,
+        ...(clearGen === undefined ? {} : { clearGen }),
       },
     });
     return { written: true };
@@ -197,18 +202,20 @@ export const pushPartial = mutation({
 /**
  * Clears the live words once no partial has come for LIVE_WORDS_MS, keeping the leg and turn
  * for a save. While partials still come it checks again LIVE_WORDS_MS after the newest, so the
- * words never outlive the last partial by more than that.
+ * words never outlive the last partial by more than that. A job whose counter is not the
+ * room's current clearGen belongs to an older chain and ends without scheduling anything.
  */
 export const clearQuietWords = internalMutation({
-  args: { roomId: v.id("rooms") },
+  args: { roomId: v.id("rooms"), gen: v.number() },
   returns: v.null(),
-  handler: async (ctx, { roomId }) => {
+  handler: async (ctx, { roomId, gen }) => {
     const room = await ctx.db.get("rooms", roomId);
     const live = room?.live;
-    if (live === undefined || live.words === "") return null;
+    if (live === undefined || live.clearGen !== gen || live.words === "") return null;
     if (Date.now() - live.updatedAt < LIVE_WORDS_MS) {
       await ctx.scheduler.runAt(live.updatedAt + LIVE_WORDS_MS, internal.rooms.clearQuietWords, {
         roomId,
+        gen,
       });
       return null;
     }
@@ -241,6 +248,7 @@ export const stop = mutation({
         progress: live.progress,
         engine: live.engine,
         updatedAt: Date.now(),
+        ...(live.clearGen === undefined ? {} : { clearGen: live.clearGen }),
         ended: reason,
       },
     });
@@ -271,8 +279,9 @@ export const watchdog = internalMutation({
   returns: v.null(),
   handler: async (ctx, { roomId, mintedAt }) => {
     const room = await ctx.db.get("rooms", roomId);
-    if (room === null) return null;
     const now = Date.now();
+    // An expired room is rooms.expire's: deleted, or kept with no live block.
+    if (room === null || now >= room.expiresAt) return null;
     const live = room.live;
     if (live?.landed !== undefined && live.updatedAt >= mintedAt) return null;
     if (live !== undefined && live.landed === undefined && live.ended === undefined) {
@@ -293,6 +302,7 @@ export const watchdog = internalMutation({
         progress: live?.progress ?? 0,
         engine: live?.engine ?? "voice",
         updatedAt: now,
+        ...(live?.clearGen === undefined ? {} : { clearGen: live.clearGen }),
         ended: "NO_FINAL_TURN",
       },
     });

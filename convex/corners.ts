@@ -103,13 +103,14 @@ const roomView = v.object({
   _id: v.id("rooms"),
   kind: roomKind,
   expired: v.boolean(),
-  live: v.union(roomLive.omit("updatedAt"), v.null()),
+  live: v.union(roomLive.omit("updatedAt", "clearGen"), v.null()),
 });
 
-/** The live block without its write time, for the public room view. */
+/** The live block without its write time or clear counter, for the public room view. */
 function withoutTime(live: Infer<typeof roomLive>): Infer<typeof roomView>["live"] {
   const rest: Partial<Infer<typeof roomLive>> = { ...live };
   delete rest.updatedAt;
+  delete rest.clearGen;
   return rest as Infer<typeof roomView>["live"];
 }
 
