@@ -10,10 +10,15 @@ import gaFreyManifest from "../../data/snapshots/ga-chastain-frey/manifest.json"
 import gaSkipManifest from "../../data/snapshots/ga-frey-skipspann/manifest.json";
 import facts from "../../docs/facts.json";
 import {
+  ALWAYS_SHOWN_COUNT,
   clipPolyline,
   cornerGeometryProblem,
   extendLooseEnds,
   groupSpots,
+  MARK_HALF_PX,
+  placeLabels,
+  spotCountLabels,
+  spotLabelSize,
   spotMergeM,
   labelLengthM,
   legLabels,
@@ -25,6 +30,7 @@ import {
   VIEW_HALF_M,
   viewPercent,
   type CornerGeometry,
+  type LabelRequest,
   type Pt,
 } from "./geometry";
 
@@ -408,5 +414,154 @@ describe("groupSpots", () => {
     expect(spotMergeM(358)).toBeLessThan(2.7);
     expect(spotMergeM(594)).toBeLessThan(spotMergeM(358));
     expect(Number.isFinite(spotMergeM(0))).toBe(true);
+  });
+});
+
+/** A box on screen, in CSS pixels from the drawing's top left. */
+interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+const overlap = (a: Box, b: Box) =>
+  a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+/** Every pair [i, j] of `boxes` that overlap, or, given `others`, every box i overlapping others[j]. */
+function overlapping(boxes: Box[], others?: Box[]): [number, number][] {
+  const pairs: [number, number][] = [];
+  boxes.forEach((a, i) => {
+    (others ?? boxes).forEach((b, j) => {
+      if ((others !== undefined || j > i) && overlap(a, b)) pairs.push([i, j]);
+    });
+  });
+  return pairs;
+}
+
+const markBox = ([x, y]: Pt): Box => ({
+  x: x - MARK_HALF_PX,
+  y: y - MARK_HALF_PX,
+  w: 2 * MARK_HALF_PX,
+  h: 2 * MARK_HALF_PX,
+});
+
+describe("the overlap check the label tests use", () => {
+  it("finds a planted overlap between two labels and between a label and a mark", () => {
+    // TEST DATA: planted boxes.
+    const labels = [
+      { x: 0, y: 0, w: 20, h: 12 },
+      { x: 15, y: 6, w: 20, h: 12 },
+      { x: 100, y: 100, w: 20, h: 12 },
+    ];
+    expect(overlapping(labels)).toEqual([[0, 1]]);
+    expect(overlapping(labels, [markBox([110, 106])])).toEqual([[2, 0]]);
+    expect(overlapping([labels[0], labels[2]])).toEqual([]);
+  });
+});
+
+describe("spotCountLabels", () => {
+  const pts = (rows: { x: number; y: number }[]): Pt[] => rows.map((r) => [r.x, r.y]);
+  const cases = (
+    [
+      ["nyc-atlantic-flatbush", nycRecords],
+      ["chi-halsted-roosevelt", chicagoRecords],
+    ] as const
+  ).flatMap(([slug, rows]) => [330, 358, 594].map((w) => [slug, w, rows] as const));
+
+  it.each(cases)(
+    "%s at %i px: no label overlaps another label or any mark, and every count of 10 or more shows",
+    (_slug, widthPx, rows) => {
+      const spots = groupSpots(pts(rows), spotMergeM(widthPx));
+      const labels = spotCountLabels(spots, widthPx);
+      expect(labels).toHaveLength(spots.length);
+      const scale = widthPx / (2 * VIEW_HALF_M);
+      const marks = spots.map((s) =>
+        markBox([(s.x + VIEW_HALF_M) * scale, (VIEW_HALF_M - s.y) * scale]),
+      );
+      const shown: Box[] = [];
+      labels.forEach((label, i) => {
+        // A spot of one record has no count; every other spot has one, shown or hidden.
+        expect(label === null).toBe(spots[i].count === 1);
+        if (label === null) return;
+        expect(label.count).toBe(spots[i].count);
+        if (label.count >= ALWAYS_SHOWN_COUNT) expect(label.place).not.toBe("hidden");
+        if (label.place === "hidden") return;
+        shown.push({
+          x: label.x + label.place.dx,
+          y: label.y + label.place.dy,
+          w: label.w,
+          h: label.h,
+        });
+      });
+      // Not vacuous: the busiest spot of each corner holds 10 or more and shows.
+      expect(Math.max(...spots.map((s) => s.count))).toBeGreaterThanOrEqual(ALWAYS_SHOWN_COUNT);
+      expect(shown.length).toBeGreaterThan(0);
+      expect(overlapping(shown)).toEqual([]);
+      expect(overlapping(shown, marks)).toEqual([]);
+      for (const b of shown) {
+        expect(b.x).toBeGreaterThanOrEqual(0);
+        expect(b.y).toBeGreaterThanOrEqual(0);
+        expect(b.x + b.w).toBeLessThanOrEqual(widthPx);
+        expect(b.y + b.h).toBeLessThanOrEqual(widthPx);
+      }
+    },
+  );
+
+  it("sizes a label by its digits and the drawing's width", () => {
+    expect(spotLabelSize(655, 358).w).toBeGreaterThan(spotLabelSize(2, 358).w);
+    expect(spotLabelSize(2, 594).h).toBeGreaterThan(spotLabelSize(2, 330).h);
+    expect(spotLabelSize(2, 0)).toEqual(spotLabelSize(2, 358));
+  });
+});
+
+describe("placeLabels", () => {
+  // TEST DATA: planted positions and sizes, not real spots.
+  const W = 20;
+  const H = 12;
+  const NE = { dx: MARK_HALF_PX + 1, dy: -H };
+  const label = (x: number, y: number, count: number): LabelRequest => ({
+    x,
+    y,
+    count,
+    w: W,
+    h: H,
+  });
+
+  it("gives the free space to the larger count, in whatever order the labels come", () => {
+    // B sits just above A, so B's first choice (up and right) runs into A's.
+    const a = label(100, 100, 2);
+    const b = label(100, 100 - H + 1, 15);
+    const marks: Pt[] = [
+      [a.x, a.y],
+      [b.x, b.y],
+    ];
+    const [small, big] = placeLabels([a, b], marks, 400);
+    expect(big).toEqual(NE);
+    expect(small).not.toEqual(NE);
+    expect(placeLabels([b, a], marks, 400)[0]).toEqual(NE);
+  });
+
+  it("hides a small count with no free space and never a count of 10 or more", () => {
+    // Marks every 8 px leave no gap a label fits in.
+    const marks: Pt[] = [];
+    for (let x = 4; x < 200; x += 8) for (let y = 4; y < 200; y += 8) marks.push([x, y]);
+    const [big, small] = placeLabels([label(100, 100, 12), label(52, 52, 3)], [...marks], 200);
+    expect(small).toBe("hidden");
+    expect(big).not.toBe("hidden");
+    if (big === "hidden") return;
+    expect(100 + big.dx).toBeGreaterThanOrEqual(0);
+    expect(100 + big.dx + W).toBeLessThanOrEqual(200);
+    expect(100 + big.dy).toBeGreaterThanOrEqual(0);
+    expect(100 + big.dy + H).toBeLessThanOrEqual(200);
+  });
+
+  it("keeps a label inside the drawing, moving it off the edge side", () => {
+    // A mark at the right edge: up and right would leave the drawing, so the label goes left.
+    const [place] = placeLabels([label(395, 100, 4)], [[395, 100]], 400);
+    expect(place).not.toBe("hidden");
+    if (place === "hidden") return;
+    expect(395 + place.dx + W).toBeLessThanOrEqual(400);
+    expect(place.dx).toBeLessThan(0);
   });
 });

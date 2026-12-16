@@ -373,3 +373,172 @@ export function groupSpots(points: readonly Pt[], mergeM: number): Spot[] {
   }
   return spots;
 }
+
+/** Half the side of the square a mark covers on screen, ring and line, in CSS pixels. */
+export const MARK_HALF_PX = MARK_RADIUS_PX + MARK_LINE_PX / 2;
+/** A spot that holds this many records or more always shows its count. */
+export const ALWAYS_SHOWN_COUNT = 10;
+/** Clear space kept around a count label, so it never touches a mark or another label. */
+const LABEL_GAP_PX = 1;
+/** How many half-label steps a count of 10 or more may move out from its mark to find room. */
+const LABEL_RINGS = 8;
+/**
+ * One tabular figure, in em. Measured in Chromium: Nunito Sans's figures are 0.600 em wide and
+ * its Arial fallback's 0.563, so the label box holds the digits with either face.
+ */
+const DIGIT_EM = 0.6;
+/** Space on each side of the digits, and the line height, in em. */
+const LABEL_PAD_EM = 0.3;
+const LABEL_LINE = 1.3;
+
+/** The spot count font size: 2.5% of the drawing's width, from 9 px to 12 px. */
+export function spotLabelFontPx(widthPx: number): number {
+  const px = widthPx > 0 ? widthPx : PHONE_DRAWING_PX;
+  return Math.min(12, Math.max(9, 0.025 * px));
+}
+
+/** The box a spot count's label takes on a drawing `widthPx` CSS pixels wide. */
+export function spotLabelSize(count: number, widthPx: number): { w: number; h: number } {
+  const font = spotLabelFontPx(widthPx);
+  return {
+    w: (String(count).length * DIGIT_EM + 2 * LABEL_PAD_EM) * font,
+    h: LABEL_LINE * font,
+  };
+}
+
+/** A spot's count label to place: its mark's centre and the label's size, in CSS pixels. */
+export interface LabelRequest {
+  x: number;
+  y: number;
+  count: number;
+  w: number;
+  h: number;
+}
+
+/** A label's top left, from its mark's centre, in CSS pixels; or hidden. */
+export type LabelPlace = { dx: number; dy: number } | "hidden";
+
+interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** Whether two boxes come closer than `gap` pixels. */
+function crowds(a: Box, b: Box, gap: number): boolean {
+  return (
+    a.x < b.x + b.w + gap && b.x < a.x + a.w + gap && a.y < b.y + b.h + gap && b.y < a.y + a.h + gap
+  );
+}
+
+/**
+ * The places a label may take around its mark, first choice first: up and right, right, down
+ * and right, the same three on the left, then above and below. Each sits `out` pixels further
+ * from the mark than the nearest place that clears it.
+ */
+function aroundMark(w: number, h: number, out: number): { dx: number; dy: number }[] {
+  const d = MARK_HALF_PX + LABEL_GAP_PX + out;
+  return [
+    { dx: d, dy: -h - out },
+    { dx: d, dy: -h / 2 },
+    { dx: d, dy: out },
+    { dx: -d - w, dy: -h - out },
+    { dx: -d - w, dy: -h / 2 },
+    { dx: -d - w, dy: out },
+    { dx: -w / 2, dy: -d - h },
+    { dx: -w / 2, dy: d },
+  ];
+}
+
+const clampTo = (v: number, min: number, max: number) => Math.min(Math.max(v, min), max);
+
+/**
+ * Places each spot's count label beside its mark, so that no label covers a mark or another
+ * label and every label stays inside the drawing, `viewPx` square. Larger counts go first and
+ * win the free space. A label tries eight places around its mark. A count under
+ * ALWAYS_SHOWN_COUNT that fits none is hidden. A larger one moves further out, step by step,
+ * until it fits; with no room anywhere near, it takes its first place, inside the drawing,
+ * so it still shows. Positions and sizes are CSS pixels from the drawing's top left; `marks`
+ * holds every mark, labelled or not. The result lines up with `labels`.
+ */
+export function placeLabels(
+  labels: readonly LabelRequest[],
+  marks: readonly Pt[],
+  viewPx: number,
+): LabelPlace[] {
+  const taken: Box[] = marks.map(([x, y]) => ({
+    x: x - MARK_HALF_PX,
+    y: y - MARK_HALF_PX,
+    w: 2 * MARK_HALF_PX,
+    h: 2 * MARK_HALF_PX,
+  }));
+  const fits = (b: Box) =>
+    b.x >= 0 &&
+    b.y >= 0 &&
+    b.x + b.w <= viewPx &&
+    b.y + b.h <= viewPx &&
+    !taken.some((t) => crowds(b, t, LABEL_GAP_PX));
+  const firstFree = ({ x, y, w, h }: LabelRequest, rings: number) => {
+    for (let ring = 0; ring <= rings; ring++) {
+      const free = aroundMark(w, h, (ring * h) / 2).find((p) =>
+        fits({ x: x + p.dx, y: y + p.dy, w, h }),
+      );
+      if (free) return free;
+    }
+    return undefined;
+  };
+
+  const places: LabelPlace[] = labels.map(() => "hidden");
+  const busiestFirst = labels
+    .map((_, i) => i)
+    .sort((a, b) => labels[b].count - labels[a].count || a - b);
+  for (const i of busiestFirst) {
+    const label = labels[i];
+    const always = label.count >= ALWAYS_SHOWN_COUNT;
+    let place = firstFree(label, always ? LABEL_RINGS : 0);
+    if (place === undefined && always) {
+      const [first] = aroundMark(label.w, label.h, 0);
+      place = {
+        dx: clampTo(label.x + first.dx, 0, Math.max(0, viewPx - label.w)) - label.x,
+        dy: clampTo(label.y + first.dy, 0, Math.max(0, viewPx - label.h)) - label.y,
+      };
+    }
+    if (place === undefined) continue;
+    places[i] = place;
+    taken.push({ x: label.x + place.dx, y: label.y + place.dy, w: label.w, h: label.h });
+  }
+  return places;
+}
+
+/** A spot's count label, placed: where its mark sits, its size and font, and its place. */
+export interface SpotCountLabel extends LabelRequest {
+  fontPx: number;
+  place: LabelPlace;
+}
+
+/**
+ * The count label of every spot on a drawing `widthPx` CSS pixels wide, lined up with `spots`:
+ * null for a spot of one record, which shows no count, else its label, placed by placeLabels
+ * against every mark. A hidden count still counts in the drawing's text alternative.
+ */
+export function spotCountLabels(
+  spots: readonly Spot[],
+  widthPx: number,
+): (SpotCountLabel | null)[] {
+  const px = widthPx > 0 ? widthPx : PHONE_DRAWING_PX;
+  const scale = px / (2 * VIEW_HALF_M);
+  const marks: Pt[] = spots.map((s) => [(s.x + VIEW_HALF_M) * scale, (VIEW_HALF_M - s.y) * scale]);
+  const asked = spots.flatMap((s, i) =>
+    s.count > 1
+      ? [{ spot: i, x: marks[i][0], y: marks[i][1], count: s.count, ...spotLabelSize(s.count, px) }]
+      : [],
+  );
+  const places = placeLabels(asked, marks, px);
+  const fontPx = spotLabelFontPx(px);
+  const out: (SpotCountLabel | null)[] = spots.map(() => null);
+  asked.forEach(({ spot, ...label }, k) => {
+    out[spot] = { ...label, fontPx, place: places[k] };
+  });
+  return out;
+}

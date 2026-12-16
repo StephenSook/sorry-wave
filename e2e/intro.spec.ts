@@ -178,6 +178,56 @@ test("NYC: stacked records show as spots whose counts add up to the count line",
   ).toBeVisible();
 });
 
+test("Chicago on a phone: spot counts never overlap, fit their boxes, and 10 or more always show", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/c/chi-halsted-roosevelt?nointro");
+  const labels = page.locator("[data-spot-count]");
+  await expect(labels.first()).toBeVisible();
+  const stage = await page.getByTestId("record-layer").evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+  });
+  const boxes = await labels.evaluateAll((els) =>
+    els.map((el) => {
+      const r = el.getBoundingClientRect();
+      return {
+        count: Number(el.getAttribute("data-spot-count")),
+        shown: !(el as HTMLElement).hidden,
+        fits: el.scrollWidth <= el.clientWidth,
+        left: r.left,
+        top: r.top,
+        right: r.right,
+        bottom: r.bottom,
+      };
+    }),
+  );
+  const shown = boxes.filter((b) => b.shown);
+  expect(shown.length).toBeGreaterThan(5);
+  for (const b of boxes) if (b.count >= 10) expect(b.shown).toBe(true);
+  for (const b of shown) {
+    expect(b.fits).toBe(true);
+    expect(b.left).toBeGreaterThanOrEqual(stage.left - 0.5);
+    expect(b.top).toBeGreaterThanOrEqual(stage.top - 0.5);
+    expect(b.right).toBeLessThanOrEqual(stage.right + 0.5);
+    expect(b.bottom).toBeLessThanOrEqual(stage.bottom + 0.5);
+  }
+  const overlaps = shown.flatMap((a, i) =>
+    shown
+      .slice(i + 1)
+      .filter(
+        (b) =>
+          a.left < b.right - 0.5 &&
+          b.left < a.right - 0.5 &&
+          a.top < b.bottom - 0.5 &&
+          b.top < a.bottom - 0.5,
+      )
+      .map((b) => `${a.count} and ${b.count}`),
+  );
+  expect(overlaps).toEqual([]);
+});
+
 test.describe("crash data credits", () => {
   for (const [slug, credit] of [
     ["nyc-atlantic-flatbush", /NYC Open Data/],
