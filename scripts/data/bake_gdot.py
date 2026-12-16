@@ -5,6 +5,8 @@ GDOT rows do NOT enter the git repo until GDOT answers about reuse terms. This s
 - <private-dir>/<slug>/records.json  (outside the repo; dots only, no vehicles, no arrows)
 - <private-dir>/gdot-flags.json      (every future-dated or unusable row in the box, excluded)
 - <manifest-dir>/<slug>/manifest.json (committed: source, query, window, count, sha256)
+- <box stem>.capture.json beside the box (outside the repo; first bake only): the time the box
+  was pulled and the box's sha256, so the time never comes from the file's modified time
 
 The GDOT fields PEDESTRIAN and FIRST_HARMFUL_EVENT are never written to any output.
 
@@ -77,6 +79,61 @@ def validate_box(rows: Any) -> list[dict[str, Any]]:
             lib.fail(f"box row {i} repeats ACCIDENT_ID {row['ACCIDENT_ID']}")
         seen.add(row["ACCIDENT_ID"])
     return rows
+
+
+CAPTURE_NOTE = (
+    "Written by bake_gdot.py from --retrieved-at the first time this box was baked. Later "
+    "bakes, recount.py and verify_private.py read the retrieval time from here, never from "
+    "the box file's modified time, which a copy or a touch can change."
+)
+
+
+def capture_path(box: Path) -> Path:
+    """The box's capture record: <box stem>.capture.json in the box's own folder."""
+    return box.with_name(f"{box.stem}.capture.json")
+
+
+def resolve_retrieved(
+    box: Path, box_bytes: bytes, n_rows: int, given: str | None
+) -> tuple[dt.datetime, bytes | None]:
+    """The time the box was pulled, and a new capture record to write (None to keep the old).
+
+    The time comes from the capture record saved with the box. The first bake of a box has no
+    record, so it needs --retrieved-at and writes one. A box whose bytes differ from the record
+    is a new pull: it needs --retrieved-at too, and its record is replaced.
+    """
+    path = capture_path(box)
+    box_sha = lib.sha256_bytes(box_bytes)
+    stated = lib.parse_iso_utc(given) if given else None
+    if path.is_file():
+        cap = lib.read_json_file(path, "GDOT box capture record")
+        if not isinstance(cap, dict) or not all(
+            isinstance(cap.get(k), str) for k in ("retrieved_at", "box_sha256")
+        ):
+            lib.fail(f"box capture record {path} lacks retrieved_at or box_sha256")
+        saved = lib.parse_iso_utc(cap["retrieved_at"])
+        if cap["box_sha256"] == box_sha:
+            if stated is not None and stated != saved:
+                lib.fail(
+                    f"--retrieved-at {given} disagrees with the retrieval time saved for "
+                    f"this box ({cap['retrieved_at']}, in {path})"
+                )
+            return saved, None
+        if stated is None:
+            lib.fail(
+                f"the box file changed since its retrieval time was saved in {path}; "
+                "give --retrieved-at for the new pull"
+            )
+    elif stated is None:
+        lib.fail(f"no saved retrieval time for this box ({path}); give --retrieved-at")
+    assert stated is not None
+    record = {
+        "retrieved_at": lib.iso_utc(stated),
+        "box_sha256": box_sha,
+        "row_count": n_rows,
+        "note": CAPTURE_NOTE,
+    }
+    return stated, lib.pretty_bytes(record)
 
 
 def flag_reason(row: dict[str, Any], retrieved_ms: int) -> str | None:
@@ -174,7 +231,10 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--manifest-dir", type=Path, default=lib.SNAPSHOTS_DIR)
     ap.add_argument(
         "--retrieved-at",
-        help="ISO UTC time the box was pulled (default: the box file's modified time)",
+        help=(
+            "ISO UTC time the box was pulled. Needed on the first bake of a box; it is then "
+            "saved in <box stem>.capture.json and read from there"
+        ),
     )
     args = ap.parse_args(argv)
 
@@ -186,11 +246,11 @@ def main(argv: list[str]) -> int:
         lib.fail(f"box file not found: {args.box}")
     if args.private_dir.resolve().is_relative_to(lib.REPO_ROOT.resolve()):
         lib.fail("refusing to write Georgia records inside the git repo")
-    rows = validate_box(lib.read_json_file(args.box, "GDOT box file"))
-    if args.retrieved_at:
-        retrieved = lib.parse_iso_utc(args.retrieved_at)
-    else:
-        retrieved = dt.datetime.fromtimestamp(int(args.box.stat().st_mtime), dt.timezone.utc)
+    if capture_path(args.box).resolve().is_relative_to(lib.REPO_ROOT.resolve()):
+        lib.fail("refusing to keep a Georgia box or its capture record inside the git repo")
+    box_bytes = args.box.read_bytes()
+    rows = validate_box(lib.parse_json_body(box_bytes, "GDOT box file"))
+    retrieved, capture = resolve_retrieved(args.box, box_bytes, len(rows), args.retrieved_at)
 
     retrieved_ms = int(retrieved.timestamp() * 1000)
     flags = []
@@ -229,6 +289,8 @@ def main(argv: list[str]) -> int:
         outputs.append((args.private_dir / slug / "records.json", payload))
         manifests.append((args.manifest_dir / slug / "manifest.json", lib.pretty_bytes(manifest)))
     outputs.append((args.private_dir / "gdot-flags.json", lib.pretty_bytes(flags)))
+    if capture is not None:
+        outputs.append((capture_path(args.box), capture))
     lib.write_all_atomic(outputs + manifests)
     for path, _ in outputs + manifests:
         print(f"wrote {path}")

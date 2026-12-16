@@ -89,9 +89,22 @@ def position(lat_raw: object, lon_raw: object, what: str) -> tuple[float, float]
     return out[0], out[1]
 
 
+def ga_cutoff(box: Path) -> dt.datetime:
+    """The time the box was pulled, from the capture record saved beside it.
+
+    Never the file's modified time: a copy or a touch moves that.
+    """
+    with open(box, "rb") as fh:
+        box_sha = hashlib.sha256(fh.read()).hexdigest()
+    record = load(box.with_name(box.stem + ".capture.json"))
+    if not isinstance(record, dict) or record.get("box_sha256") != box_sha:
+        raise ValueError("the box capture record does not match the box file's sha256")
+    return dt.datetime.strptime(record["retrieved_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+
+
 def ga_rows(box: Path, center: tuple[float, float, float]) -> tuple[list[str], dt.datetime, int]:
     rows = load(box)
-    cutoff = dt.datetime.fromtimestamp(int(box.stat().st_mtime), UTC)
+    cutoff = ga_cutoff(box)
     dates = []
     missing = 0
     for i, r in enumerate(rows):
@@ -111,7 +124,7 @@ def ga_rows(box: Path, center: tuple[float, float, float]) -> tuple[list[str], d
 
 def socrata_rows(
     slug: str, center: tuple[float, float, float], raw_dir: Path
-) -> tuple[list[str], int]:
+) -> tuple[list[str], dt.datetime, int]:
     raw = raw_dir / slug
     rows = load(raw / "crashes.json")
     capture = load(raw / "capture.json")
@@ -143,7 +156,7 @@ def socrata_rows(
         if dist(center, lat, lon) <= RADIUS and r[key] not in seen:
             seen.add(r[key])
             dates.append(utc_text(local))
-    return dates, missing
+    return dates, cutoff, missing
 
 
 def recount(slug: str, args: argparse.Namespace) -> tuple[str, list[str]]:
@@ -151,10 +164,10 @@ def recount(slug: str, args: argparse.Namespace) -> tuple[str, list[str]]:
     corner = load(REPO / "data" / "corners" / f"{slug}.json")
     center = ecef(corner["center"]["lat"], corner["center"]["lon"])
     if slug.startswith("ga-"):
-        dates, _, missing = ga_rows(args.box, center)
+        dates, cutoff, missing = ga_rows(args.box, center)
         records_path = args.private_dir / slug / "records.json"
     else:
-        dates, missing = socrata_rows(slug, center, args.raw_dir)
+        dates, cutoff, missing = socrata_rows(slug, center, args.raw_dir)
         records_path = args.snapshots_dir / slug / "records.json"
     dates.sort()
     window = f"{dates[0][:10]}..{dates[-1][:10]}" if dates else "none"
@@ -163,6 +176,11 @@ def recount(slug: str, args: argparse.Namespace) -> tuple[str, list[str]]:
     sha = hashlib.sha256(payload).hexdigest()
     manifest = load(args.snapshots_dir / slug / "manifest.json")
     records = json.loads(payload)
+    if utc_text(cutoff) != manifest["retrieved_at"]:
+        problems.append(
+            f"raw capture says retrieved {utc_text(cutoff)} but manifest says "
+            f"{manifest['retrieved_at']}"
+        )
     if len(dates) != manifest["row_count"]:
         problems.append(f"recount {len(dates)} but manifest row_count {manifest['row_count']}")
     if len(dates) != len(records):

@@ -64,6 +64,13 @@ GDOT has not answered about reuse terms yet. So:
    bake.
 4. Georgia records are dots only: `vehicles` is always empty and `pedBike` is `null`. The
    GDOT `PEDESTRIAN` and `FIRST_HARMFUL_EVENT` fields are never written anywhere.
+5. The time the box was pulled is saved beside it, outside the repo, in
+   `<box stem>.capture.json` with the box's sha256. The first bake of a box needs
+   `--retrieved-at` and writes that record. Every later bake, `recount.py` and
+   `verify_private.py` read the time from the record, never from the box file's modified
+   time, which a copy or a touch can move. A bake stops if `--retrieved-at` disagrees with
+   the record, or if the box changed and no new time is given. NYC and Chicago already keep
+   their time in `raw/<slug>/capture.json`.
 
 ## Rebuild
 

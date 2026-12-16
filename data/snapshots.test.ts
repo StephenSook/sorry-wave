@@ -9,6 +9,7 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -206,6 +207,37 @@ function bakeSynth(city: keyof typeof synthCity, crashes: Row[], vehicles: Row[]
   ]);
   return { ...pull, res, slug: synthCity[city].slug };
 }
+
+// Synthetic GDOT box rows at the Chastain x Frey centre. Made up, not real crashes.
+const gaRow = (id: number, x: unknown, y: unknown, when = "2025-03-01T12:00:00Z") =>
+  `{"ACCIDENT_ID":${id},"ACCIDENT_DATE":${Date.parse(when)},` +
+  `"COLLISION_TYPE":"01-Angle","X":${x},"Y":${y}}`;
+
+function gaBox(rows: string[]) {
+  const dir = tmp();
+  const box = join(dir, "box.json");
+  writeFileSync(box, `[${rows.join(",")}]`);
+  return {
+    dir,
+    box,
+    capture: join(dir, "box.capture.json"),
+    priv: join(dir, "private"),
+    man: join(dir, "manifests"),
+  };
+}
+
+const runGdot = (b: ReturnType<typeof gaBox>, extra: string[] = []) =>
+  run("bake_gdot.py", [
+    "--box",
+    b.box,
+    "--slug",
+    "ga-chastain-frey",
+    "--private-dir",
+    b.priv,
+    "--manifest-dir",
+    b.man,
+    ...extra,
+  ]);
 
 /** Runs recount.py on one slug of a synthetic pull and its baked output. */
 const recountSynth = (pull: { raw: string; out: string }, slug: string) =>
@@ -664,29 +696,9 @@ describe("coordinates: malformed stops the bake, missing is counted (synthetic r
     expect(rc.stderr).toMatch(/cannot recount.*latitude/);
   });
 
-  // Synthetic GDOT box rows at the Chastain x Frey centre, not real crashes.
-  const gaRow = (id: number, x: unknown, y: unknown) =>
-    `{"ACCIDENT_ID":${id},"ACCIDENT_DATE":${Date.parse("2025-03-01T12:00:00Z")},` +
-    `"COLLISION_TYPE":"01-Angle","X":${x},"Y":${y}}`;
   const bakeGa = (rows: string[]) => {
-    const dir = tmp();
-    const box = join(dir, "box.json");
-    writeFileSync(box, `[${rows.join(",")}]`);
-    const priv = join(dir, "private");
-    const man = join(dir, "manifests");
-    const res = run("bake_gdot.py", [
-      "--box",
-      box,
-      "--slug",
-      "ga-chastain-frey",
-      "--private-dir",
-      priv,
-      "--manifest-dir",
-      man,
-      "--retrieved-at",
-      "2026-12-16T00:00:00Z",
-    ]);
-    return { res, priv, man };
+    const b = gaBox(rows);
+    return { ...b, res: runGdot(b, ["--retrieved-at", "2026-12-16T00:00:00Z"]) };
   };
 
   it.each([
@@ -708,5 +720,85 @@ describe("coordinates: malformed stops the bake, missing is counted (synthetic r
     expect(res.status).toBe(0);
     const m = readJson<Manifest>(join(man, "ga-chastain-frey", "manifest.json"));
     expect([m.row_count, m.missing_coords_count]).toEqual([1, 1]);
+  });
+});
+
+describe("Georgia retrieval time is saved with the box, not read from its file clock", () => {
+  // Synthetic box: one crash before the pull (Dec 1) and one after it (Dec 2). The box file's
+  // modified time is then moved to Dec 3, as a copy or a touch would do.
+  const PULLED = "2026-12-01T00:00:00Z";
+  const twoRows = () =>
+    gaBox([
+      gaRow(1, -84.57977, 34.03299, "2025-03-01T12:00:00Z"),
+      gaRow(2, -84.57977, 34.03299, "2026-12-02T12:00:00Z"),
+    ]);
+  const touch = (path: string) => {
+    const later = new Date("2026-12-03T00:00:00Z");
+    utimesSync(path, later, later);
+  };
+
+  it("the first bake saves the retrieval time beside the box", () => {
+    const b = twoRows();
+    const res = runGdot(b, ["--retrieved-at", PULLED]);
+    expect(res.stderr).toBe("");
+    expect(res.status).toBe(0);
+    const capture = readJson<{ retrieved_at: string; box_sha256: string }>(b.capture);
+    expect(capture.retrieved_at).toBe(PULLED);
+    expect(capture.box_sha256).toBe(sha256(b.box));
+  });
+
+  it("a rebake after the file clock moved keeps the original time and count", () => {
+    const b = twoRows();
+    expect(runGdot(b, ["--retrieved-at", PULLED]).status).toBe(0);
+    touch(b.box);
+    const res = runGdot(b);
+    expect(res.stderr).toBe("");
+    expect(res.status).toBe(0);
+    const m = readJson<Manifest>(join(b.man, "ga-chastain-frey", "manifest.json"));
+    expect([m.retrieved_at, m.row_count, m.flagged_count]).toEqual([PULLED, 1, 1]);
+  });
+
+  it("recount uses the saved time, so it still agrees after the file clock moved", () => {
+    const b = twoRows();
+    expect(runGdot(b, ["--retrieved-at", PULLED]).status).toBe(0);
+    touch(b.box);
+    const rc = run("recount.py", [
+      "--slug",
+      "ga-chastain-frey",
+      "--box",
+      b.box,
+      "--private-dir",
+      b.priv,
+      "--snapshots-dir",
+      b.man,
+    ]);
+    expect(rc.stderr).toBe("");
+    expect(rc.status).toBe(0);
+  });
+
+  it("bake_gdot refuses a --retrieved-at that disagrees with the saved time", () => {
+    const b = twoRows();
+    expect(runGdot(b, ["--retrieved-at", PULLED]).status).toBe(0);
+    const res = runGdot(b, ["--retrieved-at", "2026-12-05T00:00:00Z"]);
+    expect(res.status).not.toBe(0);
+    expect(res.stderr).toMatch(/REFUSED.*retriev/);
+  });
+
+  it("bake_gdot refuses a first bake with no --retrieved-at and writes nothing", () => {
+    const b = twoRows();
+    const res = runGdot(b);
+    expect(res.status).not.toBe(0);
+    expect(res.stderr).toMatch(/REFUSED.*--retrieved-at/);
+    expect(existsSync(b.capture)).toBe(false);
+    expect(existsSync(b.priv)).toBe(false);
+  });
+
+  it("bake_gdot refuses a box that changed since its time was saved", () => {
+    const b = twoRows();
+    expect(runGdot(b, ["--retrieved-at", PULLED]).status).toBe(0);
+    writeFileSync(b.box, `[${gaRow(1, -84.57977, 34.03299)}]`);
+    const res = runGdot(b);
+    expect(res.status).not.toBe(0);
+    expect(res.stderr).toMatch(/REFUSED.*changed/);
   });
 });

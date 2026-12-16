@@ -1,6 +1,6 @@
 {
   "slug": "ga-frey-skipspann",
-  "checked_at": "2026-12-16T05:10:04Z",
+  "checked_at": "2026-12-16T05:12:34Z",
   "private_file": "research/data/baked/ga-frey-skipspann/records.json (outside the git repo)",
   "manifest_file_sha256": "06d48ae9e7a3d41c39580a7ce484c707753c81ec8ff20770cdad9f8cf10ab461",
   "sha256": "7ae449b9938401db42b5055483537f8f59a747fb8bd3de154906295f8cabda79",
@@ -10,6 +10,10 @@
   "checks": [
     {
       "name": "manifest has every field",
+      "pass": true
+    },
+    {
+      "name": "retrieval time equals the one saved with the box (not the file clock)",
       "pass": true
     },
     {

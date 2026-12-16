@@ -1,6 +1,6 @@
 {
   "slug": "ga-chastain-frey",
-  "checked_at": "2026-12-16T05:10:04Z",
+  "checked_at": "2026-12-16T05:12:34Z",
   "private_file": "research/data/baked/ga-chastain-frey/records.json (outside the git repo)",
   "manifest_file_sha256": "5608a3e4993eaa5a33d17ec76c8aad3e66234fe256c41525e1fab614ece9667c",
   "sha256": "42badfed6105fdeb3a82710a4acc511762cba54654a4db284ac0abd231217fbd",
@@ -10,6 +10,10 @@
   "checks": [
     {
       "name": "manifest has every field",
+      "pass": true
+    },
+    {
+      "name": "retrieval time equals the one saved with the box (not the file clock)",
       "pass": true
     },
     {

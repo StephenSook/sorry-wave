@@ -54,7 +54,11 @@ KNOWN = {
 
 
 def check_slug(
-    slug: str, box_by_key: dict[str, dict[str, Any]], flags: list[dict[str, Any]], private: Path
+    slug: str,
+    box_by_key: dict[str, dict[str, Any]],
+    flags: list[dict[str, Any]],
+    private: Path,
+    capture: dict[str, Any],
 ) -> tuple[dict[str, Any], list[tuple[str, bool]]]:
     manifest_path = lib.SNAPSHOTS_DIR / slug / "manifest.json"
     manifest_bytes = manifest_path.read_bytes() if manifest_path.is_file() else b""
@@ -77,6 +81,10 @@ def check_slug(
     sha = lib.sha256_bytes(data)
     retrieved = lib.parse_iso_utc(manifest.get("retrieved_at", ""))
     check("manifest has every field", MANIFEST_KEYS <= set(manifest))
+    check(
+        "retrieval time equals the one saved with the box (not the file clock)",
+        manifest.get("retrieved_at") == capture.get("retrieved_at"),
+    )
     check("radius is 40 m", manifest.get("radius_m") == 40)
     check("sha256 of the private file equals the manifest", sha == manifest.get("sha256"))
     check("row count equals the manifest", len(records) == manifest.get("row_count"))
@@ -169,9 +177,16 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--private-dir", type=Path, default=lib.PRIVATE_BAKED_DIR)
     args = ap.parse_args(argv)
 
-    box = lib.read_json_file(args.box, "GDOT box file")
+    if not args.box.is_file():
+        lib.fail(f"box file not found: {args.box}")
+    box_bytes = args.box.read_bytes()
+    box = lib.parse_json_body(box_bytes, "GDOT box file")
     if not isinstance(box, list) or not all(isinstance(r, dict) for r in box):
         lib.fail("box file must be a JSON list of objects")
+    capture_file = args.box.with_name(f"{args.box.stem}.capture.json")
+    capture = lib.read_json_file(capture_file, "GDOT box capture record")
+    if not isinstance(capture, dict) or capture.get("box_sha256") != lib.sha256_bytes(box_bytes):
+        lib.fail(f"the capture record {capture_file} does not match the box file's sha256")
     box_by_key = {str(r.get("ACCIDENT_ID")): r for r in box}
     flags = lib.read_json_file(args.private_dir / "gdot-flags.json", "GDOT flags list")
     if not isinstance(flags, list):
@@ -180,7 +195,7 @@ def main(argv: list[str]) -> int:
     outputs: list[tuple[Path, bytes]] = []
     failed = False
     for slug in GA_SLUGS:
-        verification, checks = check_slug(slug, box_by_key, flags, args.private_dir)
+        verification, checks = check_slug(slug, box_by_key, flags, args.private_dir, capture)
         for name, ok in checks:
             print(f"{slug}: {'PASS' if ok else 'FAIL'} {name}")
         if not verification["all_pass"]:
