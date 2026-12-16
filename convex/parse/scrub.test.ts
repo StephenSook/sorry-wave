@@ -98,6 +98,10 @@ const positiveCases: [RemovedKind, string, string, string][] = [
   ["name", "Maria Lopez Garcia crossed", "[name] crossed", "Maria Lopez Garcia"],
   // An ordinary first word of a sentence is not part of the name after it.
   ["name", "Dude Maria Lopez crossed", "Dude [name] crossed", "Maria Lopez"],
+  // An ordinary noun ("Rain", "Mom") is skipped only as the lone word opening a sentence.
+  ["name", "I saw Rain Lee crossing.", "I saw [name] crossing.", "Rain Lee"],
+  ["name", "Rain Lee crossed the street.", "[name] crossed the street.", "Rain Lee"],
+  ["name", "I yelled at Grandma Rose", "I yelled at [name]", "Grandma Rose"],
   // One word that starts a sentence is a name when a person's verb follows it.
   ["name", "Jordan crossed the street.", "[name] crossed the street.", "Jordan"],
   ["name", "I yelled. Maria was walking", "I yelled. [name] was walking", "Maria"],
@@ -173,6 +177,8 @@ const negativeCases: [RemovedKind, string][] = [
   ["name", "Yeah, I was walking"],
   ["name", "Okay Halsted was packed."],
   ["name", "Traffic was bad. Somebody honked."],
+  ["name", "Rain was coming down. Police said nothing."],
+  ["name", "We crossed. Um Bro Maria waved."],
   ["name", "UIC kids were crossing"],
   ["name", "Walking was scary"],
   ["name", "Camry was speeding"],
@@ -215,6 +221,7 @@ const placeCases: [slug: string, input: string][] = [
   ["ga-chastain-frey", "I waited near Frey KSU was packed"],
   ["ga-chastain-frey", "I waited near Frey Police were there"],
   ["ga-chastain-frey", "I waited near Frey Camry drivers"],
+  ["ga-chastain-frey", "I waited near Frey Construction crews"],
   ["ga-chastain-frey", "I waited near Frey UPS trucks"],
   ["nyc-atlantic-flatbush", "I waited on Atlantic Barclays was packed"],
 ];
@@ -385,6 +392,13 @@ describe("scrub", () => {
     expect(removedText("I waited near Frey Road", { corner })).toEqual({
       kept: "I waited near Frey Road",
       removed: [],
+    });
+  });
+
+  it("removes a name whose first word is also an ordinary word", () => {
+    expect(removedText("I saw Rain Lee crossing.")).toEqual({
+      kept: "I saw [name] crossing.",
+      removed: [["name", "Rain Lee"]],
     });
   });
 

@@ -99,16 +99,25 @@ const placeCues = new Set(
     .split(/\s+/u),
 );
 
-// Words a speaker often puts first in a sentence, where they are capitalized only
-// because they start it. Capitalized or not, they are never part of a name.
-const ordinaryWords = new Set(
-  `um uh uhh umm er hmm bro bruh dude man yeah yep yes no nope okay ok well like oh hey
+// Fillers, hedges, pronouns and contractions a speaker puts anywhere, often first in a
+// sentence. Capitalized or not, they are never part of a name.
+const fillerWords = new Set(
+  `um uh uhh umm er hmm bro bruh dude yeah yep yes no nope okay ok well like oh hey
    hi wow anyway anyways also plus because cause literally honestly basically seriously
    apparently suddenly luckily somehow maybe please thanks sorry look listen wait there
    here what why how who where which whatever everyone everybody someone somebody
-   nobody anyone anybody nothing everything something people police cops cop mom dad
-   grandma grandpa traffic construction rain weather parking school class work downtown
+   nobody anyone anybody nothing everything something
    didn't don't can't couldn't wasn't isn't won't wouldn't`
+    .trim()
+    .split(/\s+/u),
+);
+
+// Ordinary nouns that are capitalized when they open a sentence ("Traffic was bad", "Police
+// said"). Only that lone opening word is skipped: mid-sentence or beside another capitalized
+// word they can be a name ("I saw Rain Lee", "Grandma Rose").
+const openingWords = new Set(
+  `man people police cops cop mom dad grandma grandpa traffic construction rain weather
+   parking school class work downtown`
     .trim()
     .split(/\s+/u),
 );
@@ -468,7 +477,7 @@ export function scrub(
     if (introduced) return true;
 
     return (
-      isCapitalized(word) && (!placeAt[i] || startsNameAfterCue(i)) && !ordinaryWords.has(word.key)
+      isCapitalized(word) && (!placeAt[i] || startsNameAfterCue(i)) && !fillerWords.has(word.key)
     );
   }
 
@@ -494,6 +503,7 @@ export function scrub(
       word !== undefined &&
       word.spaced &&
       !cornerWords.has(word.key) &&
+      !openingWords.has(word.key) &&
       !modelWords.has(word.key) &&
       word.raw !== word.raw.toUpperCase() &&
       nameCandidate(i, false)
@@ -528,7 +538,8 @@ export function scrub(
   }
 
   // One word alone at the start of a sentence: "Jordan crossed the street." The corner's own
-  // street and landmark words are left alone here ("Halsted was packed.").
+  // street and landmark words and ordinary nouns are left alone here ("Halsted was packed.",
+  // "Traffic was bad.").
   function singleStartName(i: number): boolean {
     const word = words[i];
     const next = words[i + 1];
@@ -536,6 +547,7 @@ export function scrub(
     return (
       nameCandidate(i, false) &&
       !cornerWords.has(word.key) &&
+      !openingWords.has(word.key) &&
       word.raw.length > 1 &&
       word.raw !== word.raw.toUpperCase() &&
       !/ing$/iu.test(word.key) &&
