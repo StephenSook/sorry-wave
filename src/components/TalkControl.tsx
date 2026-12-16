@@ -2,6 +2,7 @@ import {
   useEffect,
   useId,
   useImperativeHandle,
+  useLayoutEffect,
   useState,
   useSyncExternalStore,
   type FormEvent,
@@ -113,7 +114,9 @@ export function TalkControl({
     </p>
   );
 
-  useEffect(() => {
+  // In the commit, not after it: a press can land between a commit and its passive effects,
+  // and it must reach this render's handlers (a Big screen that just opened is shared).
+  useLayoutEffect(() => {
     store.setHandlers({ corner, onMovement, onPartial, onStart, onStop });
   }, [store, corner, onMovement, onPartial, onStart, onStop]);
   useEffect(() => () => store.dispose(), [store]);
