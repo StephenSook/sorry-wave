@@ -10,3 +10,7 @@ package-lock.json
 # Written by the Build Break skill in its own format.
 hackathon.md
 kernel/target/
+# Written by scripts/data in a canonical byte form; manifests pin their sha256.
+data/snapshots/
+data/corners/
+data/raw/

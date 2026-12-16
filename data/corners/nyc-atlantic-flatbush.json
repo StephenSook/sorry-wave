@@ -1,0 +1,323 @@
+{
+  "slug": "nyc-atlantic-flatbush",
+  "center_name": "Atlantic Ave x Flatbush Ave, Brooklyn, NY",
+  "city": "Brooklyn, NY",
+  "source": "nyc",
+  "center": {
+    "lat": 40.6840665,
+    "lon": -73.9774813,
+    "how": "OSM: centroid of the 2 node(s) shared by the two streets' road ways"
+  },
+  "radius_m": 40,
+  "leg_radius_m": 45,
+  "legs": [
+    {
+      "legId": "atlantic-se",
+      "name": "Atlantic Avenue",
+      "bearingDeg": 117.0,
+      "carriagewayBearings": [
+        117.0
+      ],
+      "carriagewayAzimuths": [
+        117.0
+      ],
+      "osmWayIds": [
+        420880631
+      ]
+    },
+    {
+      "legId": "flatbush-se",
+      "name": "Flatbush Avenue",
+      "bearingDeg": 151.2,
+      "carriagewayBearings": [
+        139.0,
+        156.2
+      ],
+      "carriagewayAzimuths": [
+        151.1,
+        151.3
+      ],
+      "osmWayIds": [
+        1524432632,
+        1584872411
+      ]
+    },
+    {
+      "legId": "atlantic-nw",
+      "name": "Atlantic Avenue",
+      "bearingDeg": 296.8,
+      "carriagewayBearings": [
+        296.6
+      ],
+      "carriagewayAzimuths": [
+        296.8
+      ],
+      "osmWayIds": [
+        221759331
+      ]
+    },
+    {
+      "legId": "flatbush-nw",
+      "name": "Flatbush Avenue",
+      "bearingDeg": 332.8,
+      "carriagewayBearings": [
+        321.1,
+        340.0
+      ],
+      "carriagewayAzimuths": [
+        332.8,
+        332.9
+      ],
+      "osmWayIds": [
+        1121724623,
+        1547963091
+      ]
+    }
+  ],
+  "spikes": [
+    {
+      "name": "4th Avenue",
+      "short": "4-ave",
+      "osmWayIds": [
+        123001160,
+        221759332,
+        420883000,
+        420883002,
+        420883003,
+        620132897
+      ],
+      "nearestM": 76.2,
+      "entersRadius40": false,
+      "bearingsAt40": [],
+      "bearingsAt45": []
+    }
+  ],
+  "roads": [
+    {
+      "osmWayId": 221759331,
+      "name": "Atlantic Avenue",
+      "highway": "primary",
+      "oneway": "no",
+      "points": [
+        [
+          -76.9,
+          39.7
+        ],
+        [
+          -67.8,
+          34.8
+        ],
+        [
+          -61.9,
+          31.6
+        ],
+        [
+          -48.1,
+          24.1
+        ],
+        [
+          -28.6,
+          14.3
+        ],
+        [
+          -20.3,
+          10.0
+        ],
+        [
+          -9.5,
+          4.7
+        ]
+      ]
+    },
+    {
+      "osmWayId": 420880631,
+      "name": "Atlantic Avenue",
+      "highway": "primary",
+      "oneway": "no",
+      "points": [
+        [
+          69.1,
+          -35.2
+        ],
+        [
+          32.0,
+          -16.3
+        ],
+        [
+          24.0,
+          -12.2
+        ],
+        [
+          9.5,
+          -4.7
+        ]
+      ]
+    },
+    {
+      "osmWayId": 1121724623,
+      "name": "Flatbush Avenue",
+      "highway": "secondary",
+      "oneway": "yes",
+      "points": [
+        [
+          9.5,
+          -4.7
+        ],
+        [
+          -4.5,
+          22.1
+        ],
+        [
+          -10.6,
+          33.0
+        ],
+        [
+          -16.5,
+          44.4
+        ],
+        [
+          -30.7,
+          70.5
+        ],
+        [
+          -35.7,
+          78.7
+        ],
+        [
+          -39.5,
+          82.5
+        ],
+        [
+          -48.9,
+          90.4
+        ]
+      ]
+    },
+    {
+      "osmWayId": 1524432632,
+      "name": "Flatbush Avenue",
+      "highway": "secondary",
+      "oneway": "yes",
+      "points": [
+        [
+          -9.5,
+          4.7
+        ],
+        [
+          5.7,
+          -18.5
+        ],
+        [
+          46.4,
+          -92.8
+        ],
+        [
+          47.7,
+          -95.0
+        ],
+        [
+          50.1,
+          -99.9
+        ],
+        [
+          57.6,
+          -113.2
+        ],
+        [
+          87.7,
+          -166.7
+        ],
+        [
+          91.1,
+          -172.8
+        ],
+        [
+          96.1,
+          -182.4
+        ]
+      ]
+    },
+    {
+      "osmWayId": 1547963091,
+      "name": "Flatbush Avenue",
+      "highway": "secondary",
+      "oneway": "yes",
+      "points": [
+        [
+          -48.9,
+          90.4
+        ],
+        [
+          -47.8,
+          73.0
+        ],
+        [
+          -24.0,
+          26.7
+        ],
+        [
+          -9.5,
+          4.7
+        ]
+      ]
+    },
+    {
+      "osmWayId": 1547963092,
+      "name": "Atlantic Avenue",
+      "highway": "primary",
+      "oneway": "no",
+      "points": [
+        [
+          -9.5,
+          4.7
+        ],
+        [
+          9.5,
+          -4.7
+        ]
+      ]
+    },
+    {
+      "osmWayId": 1584872411,
+      "name": "Flatbush Avenue",
+      "highway": "secondary",
+      "oneway": "yes",
+      "points": [
+        [
+          107.6,
+          -175.7
+        ],
+        [
+          103.3,
+          -167.9
+        ],
+        [
+          69.8,
+          -106.8
+        ],
+        [
+          60.0,
+          -89.2
+        ],
+        [
+          26.3,
+          -28.2
+        ],
+        [
+          9.5,
+          -4.7
+        ]
+      ]
+    }
+  ],
+  "geometry_source": {
+    "kind": "OpenStreetMap via Overpass API",
+    "fetched_from": "overpass-api.de",
+    "fetched_at": "2026-12-16T04:32:48Z",
+    "osm_base": "2026-12-16T04:31:36Z",
+    "query": "[out:json][timeout:90];way(around:150,40.68405,-73.97746)[\"highway\"];out body geom;",
+    "raw_file": "data/raw/osm/nyc-atlantic-flatbush.json",
+    "raw_sha256": "b0d357b3e1d187dda01beeb6fb3f3e8bb2df7f741c535e3288a1e0ef394b2094"
+  },
+  "licence": "Derived from OpenStreetMap data. (c) OpenStreetMap contributors. Available under the Open Database License (ODbL) 1.0: https://www.openstreetmap.org/copyright. This derived file is shared under the same licence."
+}

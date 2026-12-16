@@ -26,6 +26,7 @@
     "playwright.live.config.ts",
     "e2e",
     "e2e-live",
-    "kernel"
+    "kernel",
+    "data"
   ]
 }

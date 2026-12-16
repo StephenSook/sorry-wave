@@ -1,0 +1,16 @@
+{
+  "source": "Georgia Department of Transportation (GDOT), GeoPI crashes layer 3",
+  "dataset_ids": [
+    "GeoPI/GEOPI_APP/MapServer/3"
+  ],
+  "query": "https://enterprisegis.dot.ga.gov/hosting/rest/services/GeoPI/GEOPI_APP/MapServer/3/query with geometry=-84.60,34.02,-84.56,34.05, geometryType=esriGeometryEnvelope, inSR=4326, spatialRel=esriSpatialRelIntersects, where=1=1, outFields=ACCIDENT_ID,ACCIDENT_DATE,PEDESTRIAN,COLLISION_TYPE,LOCATION_OF_IMPACT,INJURIES,FATALITIES,VEHICLES,X,Y, orderByFields=OBJECTID, paged 2000 rows at a time (3419 rows in the saved box file). Then kept locally: WGS84 geodesic distance to the centre at most 40 m, and a crash date no later than the retrieval time. Only ACCIDENT_ID, ACCIDENT_DATE, COLLISION_TYPE, X and Y reach the records.",
+  "center_name": "Frey Rd x Skip Spann Connector, Kennesaw, GA",
+  "radius_m": 40,
+  "window_start": "2024-01-10",
+  "window_end": "2026-11-08",
+  "retrieved_at": "2026-12-16T01:12:30Z",
+  "row_count": 45,
+  "flagged_count": 0,
+  "sha256": "7ae449b9938401db42b5055483537f8f59a747fb8bd3de154906295f8cabda79",
+  "records_in_repo": false
+}

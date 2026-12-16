@@ -1,0 +1,430 @@
+// Checks on the committed crash snapshots and corner files. Georgia crash rows are not in
+// the repo (see data/README.md), so for Georgia these tests read only the committed
+// manifest and verification files. Script refusal tests run the bake scripts on temp files.
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
+const DATA = join(ROOT, "data");
+const PY = process.env.PYTHON ?? "python3";
+
+type Manifest = {
+  source: string;
+  dataset_ids: string[];
+  query: string;
+  center_name: string;
+  radius_m: number;
+  window_start: string;
+  window_end: string;
+  retrieved_at: string;
+  row_count: number;
+  flagged_count: number;
+  sha256: string;
+  records_in_repo: boolean;
+};
+
+type Vehicle = { leg: string | null; maneuver: string; onRed?: boolean };
+type CrashRecord = {
+  sourceKey: string;
+  date: string;
+  x: number;
+  y: number;
+  collisionType: string | null;
+  vehicles: Vehicle[];
+  pedBike: boolean | null;
+};
+
+type Leg = {
+  legId: string;
+  name: string;
+  bearingDeg: number;
+  carriagewayBearings: number[];
+  carriagewayAzimuths: number[];
+  osmWayIds: number[];
+};
+type Corner = {
+  slug: string;
+  center: { lat: number; lon: number };
+  radius_m: number;
+  legs: Leg[];
+  spikes: { name: string; entersRadius40: boolean; nearestM: number | null }[];
+};
+
+const MANIFEST_KEYS = [
+  "center_name",
+  "dataset_ids",
+  "flagged_count",
+  "query",
+  "radius_m",
+  "records_in_repo",
+  "retrieved_at",
+  "row_count",
+  "sha256",
+  "source",
+  "window_end",
+  "window_start",
+];
+const RECORD_KEYS = ["collisionType", "date", "pedBike", "sourceKey", "vehicles", "x", "y"];
+const MANEUVERS = new Set([
+  "STRAIGHT",
+  "LEFT",
+  "RIGHT",
+  "U_TURN",
+  "STOPPED",
+  "LANE_CHANGE",
+  "BACKING",
+  "PARKED",
+  "OTHER",
+]);
+const FORBIDDEN = ["PEDESTRIAN", "FIRST_HARMFUL_EVENT"];
+const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
+
+const GA = ["ga-chastain-frey", "ga-frey-skipspann"] as const;
+const ARROW = ["nyc-atlantic-flatbush", "chi-halsted-roosevelt"] as const;
+
+const readJson = <T>(path: string): T => JSON.parse(readFileSync(path, "utf8")) as T;
+const manifest = (slug: string) =>
+  readJson<Manifest>(join(DATA, "snapshots", slug, "manifest.json"));
+const corner = (slug: string) => readJson<Corner>(join(DATA, "corners", `${slug}.json`));
+const sha256 = (path: string) => createHash("sha256").update(readFileSync(path)).digest("hex");
+const angDiff = (a: number, b: number) => {
+  const d = Math.abs(a - b) % 360;
+  return Math.min(d, 360 - d);
+};
+const legBearing = (c: Corner, legId: string) => {
+  const leg = c.legs.find((l) => l.legId === legId);
+  if (!leg) throw new Error(`${c.slug} has no leg ${legId}`);
+  return leg.bearingDeg;
+};
+const run = (script: string, args: string[]) =>
+  spawnSync(PY, [join(ROOT, "scripts", "data", script), ...args], {
+    cwd: ROOT,
+    encoding: "utf8",
+    env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" },
+  });
+
+function walkJson(dir: string): string[] {
+  const out: string[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...walkJson(path));
+    else if (entry.name.endsWith(".json")) out.push(path);
+  }
+  return out;
+}
+
+describe("Georgia manifests (records stay outside the repo)", () => {
+  it.each(GA)("%s has no records file in the repo", (slug) => {
+    expect(existsSync(join(DATA, "snapshots", slug, "records.json"))).toBe(false);
+    expect(manifest(slug).records_in_repo).toBe(false);
+  });
+
+  it("Chastain x Frey: 113 records, 2023-12-18 to 2026-11-17", () => {
+    const m = manifest("ga-chastain-frey");
+    expect(m.row_count).toBe(113);
+    expect([m.window_start, m.window_end]).toEqual(["2023-12-18", "2026-11-17"]);
+  });
+
+  it("Frey x Skip Spann: 45 records, 2024-01-10 to 2026-11-08", () => {
+    const m = manifest("ga-frey-skipspann");
+    expect(m.row_count).toBe(45);
+    expect([m.window_start, m.window_end]).toEqual(["2024-01-10", "2026-11-08"]);
+  });
+
+  it.each(GA)("%s manifest has every field, radius 40, and no flagged rows", (slug) => {
+    const m = manifest(slug);
+    expect(Object.keys(m).sort()).toEqual(MANIFEST_KEYS);
+    expect(m.radius_m).toBe(40);
+    expect(m.flagged_count).toBe(0);
+    expect(m.window_end <= m.retrieved_at.slice(0, 10)).toBe(true);
+    expect(m.sha256).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it.each(GA)("%s verification.json agrees with the committed manifest", (slug) => {
+    const dir = join(DATA, "snapshots", slug);
+    const v = readJson<{
+      slug: string;
+      sha256: string;
+      row_count: number;
+      window_start: string;
+      window_end: string;
+      manifest_file_sha256: string;
+      checks: { name: string; pass: boolean }[];
+      all_pass: boolean;
+    }>(join(dir, "verification.json"));
+    const m = manifest(slug);
+    expect(v.slug).toBe(slug);
+    expect(v.manifest_file_sha256).toBe(sha256(join(dir, "manifest.json")));
+    expect(v.sha256).toBe(m.sha256);
+    expect(v.row_count).toBe(m.row_count);
+    expect([v.window_start, v.window_end]).toEqual([m.window_start, m.window_end]);
+    expect(v.checks.length).toBeGreaterThanOrEqual(12);
+    expect(v.checks.every((c) => c.pass)).toBe(true);
+    expect(v.all_pass).toBe(true);
+  });
+});
+
+describe.each(ARROW)("%s snapshot", (slug) => {
+  const dir = join(DATA, "snapshots", slug);
+  const records = readJson<CrashRecord[]>(join(dir, "records.json"));
+  const m = manifest(slug);
+  const c = corner(slug);
+  const legIds = new Set(c.legs.map((l) => l.legId));
+
+  it("manifest has every field and matches the records file", () => {
+    expect(Object.keys(m).sort()).toEqual(MANIFEST_KEYS);
+    expect(m.records_in_repo).toBe(true);
+    expect(m.radius_m).toBe(40);
+    expect(records.length).toBe(m.row_count);
+    expect(records.length).toBeGreaterThan(50);
+    expect(sha256(join(dir, "records.json"))).toBe(m.sha256);
+    expect([records[0].date.slice(0, 10), records.at(-1)!.date.slice(0, 10)]).toEqual([
+      m.window_start,
+      m.window_end,
+    ]);
+  });
+
+  it("every record has the record shape, a past date and a point within 40 m", () => {
+    const retrieved = Date.parse(m.retrieved_at);
+    const keys = new Set<string>();
+    for (const r of records) {
+      expect(Object.keys(r).sort()).toEqual(RECORD_KEYS);
+      expect(r.date).toMatch(ISO);
+      expect(Date.parse(r.date)).toBeLessThanOrEqual(retrieved);
+      expect(Math.hypot(r.x, r.y)).toBeLessThanOrEqual(40);
+      expect(keys.has(r.sourceKey)).toBe(false);
+      keys.add(r.sourceKey);
+      expect(typeof r.pedBike).toBe("boolean");
+      for (const v of r.vehicles) {
+        expect(MANEUVERS.has(v.maneuver)).toBe(true);
+        expect(v.leg === null || legIds.has(v.leg)).toBe(true);
+        expect(v.onRed === undefined || v.onRed === true).toBe(true);
+      }
+    }
+  });
+
+  it("records are sorted by date, then key", () => {
+    const sorted = [...records].sort((a, b) =>
+      a.date === b.date ? (a.sourceKey < b.sourceKey ? -1 : 1) : a.date < b.date ? -1 : 1,
+    );
+    expect(records.map((r) => r.sourceKey)).toEqual(sorted.map((r) => r.sourceKey));
+  });
+
+  it("places some vehicles on legs and leaves the rest unplaced", () => {
+    const vehicles = records.flatMap((r) => r.vehicles);
+    const placed = vehicles.filter((v) => v.leg !== null).length;
+    expect(placed).toBeGreaterThan(0);
+    expect(placed).toBeLessThanOrEqual(vehicles.length);
+  });
+});
+
+describe("no forbidden GDOT fields anywhere in committed data", () => {
+  it("no JSON file under data/ has a PEDESTRIAN or FIRST_HARMFUL_EVENT key", () => {
+    const files = walkJson(DATA);
+    expect(files.length).toBeGreaterThanOrEqual(10);
+    const keysOf = (value: unknown, out: Set<string>): Set<string> => {
+      if (Array.isArray(value)) value.forEach((v) => keysOf(v, out));
+      else if (value !== null && typeof value === "object")
+        for (const [k, v] of Object.entries(value)) {
+          out.add(k);
+          keysOf(v, out);
+        }
+      return out;
+    };
+    let seen = 0;
+    for (const file of files) {
+      const keys = keysOf(readJson<unknown>(file), new Set());
+      seen += keys.size;
+      for (const key of FORBIDDEN) expect(keys.has(key), `${file} ${key}`).toBe(false);
+    }
+    expect(seen).toBeGreaterThan(50);
+  });
+});
+
+describe("corner legs match the known OSM bearings", () => {
+  // Leg bearingDeg is the road's own direction where it crosses the 45 m circle.
+  it("Atlantic x Flatbush leg directions are within 3 degrees of 118/295 and 149/334", () => {
+    const c = corner("nyc-atlantic-flatbush");
+    expect(c.legs).toHaveLength(4);
+    expect(angDiff(legBearing(c, "atlantic-se"), 118)).toBeLessThanOrEqual(3);
+    expect(angDiff(legBearing(c, "atlantic-nw"), 295)).toBeLessThanOrEqual(3);
+    expect(angDiff(legBearing(c, "flatbush-se"), 149)).toBeLessThanOrEqual(3);
+    expect(angDiff(legBearing(c, "flatbush-nw"), 334)).toBeLessThanOrEqual(3);
+  });
+
+  it("4th Avenue does not enter the 40 m circle at Atlantic x Flatbush", () => {
+    const spike = corner("nyc-atlantic-flatbush").spikes.find((s) => s.name === "4th Avenue");
+    expect(spike?.entersRadius40).toBe(false);
+    expect(spike?.nearestM).toBeGreaterThan(40);
+  });
+
+  it("Halsted x Roosevelt has four legs on Chicago's north-south, east-west grid", () => {
+    const c = corner("chi-halsted-roosevelt");
+    expect(c.legs).toHaveLength(4);
+    expect(angDiff(legBearing(c, "halsted-n"), 0)).toBeLessThanOrEqual(3);
+    expect(angDiff(legBearing(c, "roosevelt-e"), 90)).toBeLessThanOrEqual(3);
+    expect(angDiff(legBearing(c, "halsted-s"), 180)).toBeLessThanOrEqual(3);
+    expect(angDiff(legBearing(c, "roosevelt-w"), 270)).toBeLessThanOrEqual(3);
+  });
+
+  // The Chastain x Frey known answers are where each carriageway crosses the 45 m circle,
+  // seen from the centre, so they are checked against carriagewayBearings.
+  it("Chastain x Frey carriageways cross the circle at 327, 143, 66 and 90, 212 and 235", () => {
+    const c = corner("ga-chastain-frey");
+    const cuts = (legId: string) => {
+      const leg = c.legs.find((l) => l.legId === legId);
+      if (!leg) throw new Error(`no leg ${legId}`);
+      return leg.carriagewayBearings;
+    };
+    const near = (got: number[], want: number[]) => {
+      expect(got).toHaveLength(want.length);
+      got.forEach((g, i) => expect(angDiff(g, want[i])).toBeLessThanOrEqual(3));
+    };
+    expect(c.legs).toHaveLength(4);
+    near(cuts("frey-nw"), [327]);
+    near(cuts("barrett-lakes-se"), [143]);
+    near(cuts("chastain-e"), [66, 90]);
+    near(cuts("chastain-sw"), [212, 235]);
+  });
+
+  it("Frey x Skip Spann has three legs", () => {
+    const c = corner("ga-frey-skipspann");
+    expect(c.legs.map((l) => l.legId).sort()).toEqual(["frey-n", "frey-sw", "skip-spann-e"]);
+  });
+
+  it("every corner file carries the OSM licence notice and its raw file hash", () => {
+    for (const slug of [...GA, ...ARROW]) {
+      const c = readJson<{
+        licence: string;
+        geometry_source: { raw_file: string; raw_sha256: string };
+      }>(join(DATA, "corners", `${slug}.json`));
+      expect(c.licence).toMatch(/Open Database License/);
+      expect(sha256(join(ROOT, c.geometry_source.raw_file))).toBe(c.geometry_source.raw_sha256);
+    }
+  });
+});
+
+describe("recount from the raw pulls agrees with the snapshots", () => {
+  it("recount.py reproduces the NYC and Chicago counts, windows and hashes", () => {
+    const res = run("recount.py", ["--slug", ARROW[0], "--slug", ARROW[1]]);
+    expect(res.stderr).toBe("");
+    expect(res.status).toBe(0);
+    const lines = res.stdout.trim().split("\n");
+    expect(lines).toHaveLength(2);
+    for (const [i, slug] of ARROW.entries()) {
+      const m = manifest(slug);
+      expect(lines[i]).toBe(
+        `${slug} ${m.row_count} ${m.window_start}..${m.window_end} ${m.sha256}`,
+      );
+    }
+  });
+});
+
+describe("the bake scripts refuse bad input and write nothing", () => {
+  const tmp = () => mkdtempSync(join(tmpdir(), "sorry-wave-data-"));
+
+  it("bake_osm refuses an Overpass body without an elements list", () => {
+    const dir = tmp();
+    const raw = join(dir, "raw.json");
+    const out = join(dir, "corner.json");
+    writeFileSync(raw, JSON.stringify({ version: 0.6, elements: "nope" }));
+    const res = run("bake_osm.py", ["--slug", ARROW[0], "--raw-file", raw, "--out", out]);
+    expect(res.status).not.toBe(0);
+    expect(res.stderr).toMatch(/REFUSED/);
+    expect(existsSync(out)).toBe(false);
+  });
+
+  it("bake_osm refuses an HTML page served in place of JSON", () => {
+    const dir = tmp();
+    const raw = join(dir, "raw.json");
+    const out = join(dir, "corner.json");
+    writeFileSync(raw, "<!DOCTYPE html><html><body>Too many requests</body></html>");
+    const res = run("bake_osm.py", ["--slug", ARROW[0], "--raw-file", raw, "--out", out]);
+    expect(res.status).not.toBe(0);
+    expect(res.stderr).toMatch(/HTML/);
+    expect(existsSync(out)).toBe(false);
+  });
+
+  it("bake_gdot refuses a malformed box file and writes no records or manifest", () => {
+    const dir = tmp();
+    const box = join(dir, "box.json");
+    writeFileSync(box, JSON.stringify([{ ACCIDENT_ID: 1, X: -84.58 }]));
+    const priv = join(dir, "private");
+    const man = join(dir, "manifests");
+    const res = run("bake_gdot.py", [
+      "--box",
+      box,
+      "--private-dir",
+      priv,
+      "--manifest-dir",
+      man,
+      "--retrieved-at",
+      "2026-12-16T00:00:00Z",
+    ]);
+    expect(res.status).not.toBe(0);
+    expect(res.stderr).toMatch(/REFUSED/);
+    expect(existsSync(priv)).toBe(false);
+    expect(existsSync(man)).toBe(false);
+  });
+
+  it("bake_gdot flags a year-3202 row and a future row and keeps them out of records", () => {
+    // Synthetic fixture rows at the Chastain x Frey centre, not real crashes.
+    const dir = tmp();
+    const box = join(dir, "box.json");
+    const at = (iso: string) => Date.parse(iso);
+    const row = (id: number, ms: number) => ({
+      ACCIDENT_ID: id,
+      ACCIDENT_DATE: ms,
+      PEDESTRIAN: "N",
+      COLLISION_TYPE: "01-Angle",
+      LOCATION_OF_IMPACT: null,
+      INJURIES: 0,
+      FATALITIES: 0,
+      VEHICLES: 2,
+      X: -84.57977,
+      Y: 34.03299,
+    });
+    writeFileSync(
+      box,
+      JSON.stringify([
+        row(1, at("2025-03-01T12:00:00Z")),
+        row(2, at("3202-01-05T12:00:00Z")),
+        row(3, at("2027-06-01T12:00:00Z")),
+      ]),
+    );
+    const priv = join(dir, "private");
+    const man = join(dir, "manifests");
+    const res = run("bake_gdot.py", [
+      "--box",
+      box,
+      "--slug",
+      "ga-chastain-frey",
+      "--private-dir",
+      priv,
+      "--manifest-dir",
+      man,
+      "--retrieved-at",
+      "2026-12-16T00:00:00Z",
+    ]);
+    expect(res.stderr).toBe("");
+    expect(res.status).toBe(0);
+    const records = readJson<CrashRecord[]>(join(priv, "ga-chastain-frey", "records.json"));
+    expect(records.map((r) => r.sourceKey)).toEqual(["1"]);
+    expect(records[0].vehicles).toEqual([]);
+    expect(Object.keys(records[0]).sort()).toEqual(RECORD_KEYS);
+    const flags = readJson<{ sourceKey: string; rawDate: string }[]>(join(priv, "gdot-flags.json"));
+    expect(flags.map((f) => f.sourceKey)).toEqual(["2", "3"]);
+    expect(flags[0].rawDate.startsWith("3202-")).toBe(true);
+    const m = readJson<Manifest>(join(man, "ga-chastain-frey", "manifest.json"));
+    expect(m.row_count).toBe(1);
+    expect(m.flagged_count).toBe(2);
+    expect(readFileSync(join(priv, "ga-chastain-frey", "records.json"), "utf8")).not.toMatch(
+      /PEDESTRIAN/,
+    );
+  });
+});

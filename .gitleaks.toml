@@ -1,0 +1,21 @@
+# Gitleaks config: the default rules, plus one narrow exception.
+#
+# Committed crash snapshots carry each crash's own open-data record key in a field named
+# "sourceKey" (32 hex characters for NYC, 128 for Chicago). The generic-api-key rule reads
+# the word "Key" plus a long random-looking value as a secret. These are public record ids.
+# The exception covers only that rule, only that field with a pure-hex value of those two
+# lengths, and only data/snapshots/<slug>/records.json. Every other rule still runs there,
+# and the generic rule still runs on every other field and file.
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
+description = "Public open-data crash record ids in committed snapshot records"
+condition = "AND"
+paths = ['''^data/snapshots/[a-z0-9-]+/records\.json$''']
+regexTarget = "match"
+regexes = ['''^sourceKey":"(?:[0-9a-f]{32}|[0-9a-f]{128})"$''']
