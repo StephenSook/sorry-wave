@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { Group, InstancedMesh, Mesh, OrthographicCamera, Scene, ShaderMaterial } from "three";
 import type { RootState } from "@react-three/fiber";
 import { driver } from "./driver";
+import * as motion from "./motion";
 import { STACK_MERGE_M } from "./scene";
 import { groupSpots } from "../corner/geometry";
 import { setMotion } from "../prefs/motion";
@@ -208,6 +209,56 @@ it("starts the sweep after upload, accepts a key skip and releases its scene", (
     api.dispose();
   }
   expect(scene.children).toHaveLength(0);
+});
+
+it.each([0.5, 1])("keeps the camera fixed after reducing motion at pan progress %s", (progress) => {
+  setMotion("full");
+  const animate = vi.spyOn(motion, "animate");
+  const edge: Glyph = {
+    id: "edge",
+    kind: "dot",
+    x: 12.2,
+    y: -24.99,
+    z: 0,
+    occurredAt: Date.UTC(2020, 0),
+  };
+  const center = {
+    ...edge,
+    id: "center",
+    x: 0,
+    y: 0,
+    z: HEIGHT / 2,
+    occurredAt: Date.UTC(2021, 0),
+  };
+  const { api, camera, controls } = setup([edge, center]);
+  const frame = () => api.frame(500, 624);
+  try {
+    frame();
+    frame();
+    window.dispatchEvent(new KeyboardEvent("keydown"));
+    frame();
+    const initial = camera.matrixWorld.clone();
+    api.focus(edge);
+    const jump = animate.mock.results.at(-1)!;
+    expect(jump.type).toBe("return");
+    jump.value.progress(progress);
+    frame();
+    const panned = camera.matrixWorld.clone();
+    expect(panned.equals(initial)).toBe(false);
+    setMotion("reduce");
+    frame();
+    expect(camera.matrixWorld.equals(panned)).toBe(true);
+    expect(controls.handle).toHaveTextContent("JAN 2020");
+    api.scrub(Date.UTC(2020, 5), true);
+    frame();
+    expect(camera.matrixWorld.equals(panned)).toBe(true);
+    api.focus(center);
+    frame();
+    expect(controls.handle).toHaveTextContent("JAN 2021");
+    expect(camera.matrixWorld.equals(panned)).toBe(true);
+  } finally {
+    api.dispose();
+  }
 });
 
 it("never shows a present-day story at a past date, including under reduced motion", async () => {

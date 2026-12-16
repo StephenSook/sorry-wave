@@ -225,9 +225,12 @@ export function driver(
   function scrub(ms: number, snap: boolean) {
     stopIntro();
     jump?.kill();
+    jump = undefined;
     gsap.killTweensOf(clock);
-    target = undefined;
-    pose.pan = 0;
+    if (!reduced()) {
+      target = undefined;
+      pose.pan = 0;
+    }
     u.uPulse.value = 0;
     handle.dataset.snapped = "false";
     clock.time = Math.max(axis.start, Math.min(axis.end, ms));
@@ -258,8 +261,6 @@ export function driver(
     jump?.kill();
     gsap.killTweensOf([clock, u.uPulse]);
     select(g.key);
-    target = new Vector3(g.x, g.y, g.z);
-    pose.pan = 0;
     u.uFocus.value = rows.indexOf(g);
     u.uPulse.value = 1;
     if (reduced()) {
@@ -267,6 +268,8 @@ export function driver(
       showDate();
       return;
     }
+    target = new Vector3(g.x, g.y, g.z);
+    pose.pan = 0;
     const before = clock.time;
     jump = animate("record.jump", pose, {
       pan: 1,
@@ -287,7 +290,11 @@ export function driver(
   const stop = onMotionChange(() => {
     if (!reduced()) return;
     stopIntro();
+    // Finish the date change without advancing the camera, even halfway through a jump.
+    const pan = pose.pan;
     jump?.progress(1);
+    jump = undefined;
+    pose.pan = pan;
     for (const tween of gsap.getTweensOf([story, clock, u.uBlend, u.uPulse])) tween.progress(1);
     repaint();
   });
