@@ -15,7 +15,7 @@ export default defineConfig({
   },
   projects: [
     // Seeds the corners first (e2e/seed.setup.ts), once per run.
-    { name: "seed", testMatch: /seed\.setup\.ts/ },
+    { name: "seed", testMatch: /seed\.setup\.ts$/ },
     { name: "chromium", use: { ...devices["Desktop Chrome"] }, dependencies: ["seed"] },
   ],
   webServer: [

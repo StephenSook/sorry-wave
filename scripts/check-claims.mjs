@@ -12,8 +12,10 @@
 //    product claim needs an exception naming its file, an exact phrase and a reason.
 //    Without --about-file the run says the About text was not checked.
 // Usage: node scripts/check-claims.mjs [--selftest] [--about-file <path>]
+import { runCheck } from "./check-cli.mjs";
 import { execFileSync } from "node:child_process";
 import { readFileSync, existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 /**
  * Evidence each partner or vendor id needs: an import, a call to the vendor's API
@@ -117,6 +119,12 @@ const TEST_VOICES_PHRASE = "19 stock voices (macOS, ElevenLabs, Cartesia and Dee
  */
 const VENDOR_EXCEPTIONS = [
   {
+    file: "docs/data-flow.md",
+    name: "WorkOS",
+    phrase: "This build does not send identity to WorkOS.",
+    reason: "The data flow explicitly records the absence of this identity integration.",
+  },
+  {
     file: "README.md",
     name: "Entire",
     phrase: "Coding sessions are recorded with Entire (`.entire/settings.json`)",
@@ -179,6 +187,14 @@ const VENDOR_EXCEPTIONS = [
     name: "Hedra",
     phrase: "- Hedra: nothing in the product is generated media.",
     reason: NOT_USED_REASON,
+  },
+  {
+    file: "docs/FACTS.md",
+    name: "WorkOS",
+    phrase: "**WorkOS files**: 0 (MEASURED)",
+    reason:
+      "the generated fact sheet reports a measured count of 0 shipped files that call WorkOS;" +
+      " it says the code does not use it, and the phrase changes when that count does",
   },
   ...["ElevenLabs", "Cartesia", "Deepgram"].map((name) => ({
     file: "hackathon.md",
@@ -350,11 +366,12 @@ export function isShipped(f) {
     !/(^|\/)test\.setup\.ts$/.test(f) &&
     !f.startsWith("src/test/") &&
     !f.startsWith("scripts/check-") &&
+    f !== "scripts/facts.mjs" &&
     !f.startsWith("convex/_generated/")
   );
 }
 
-function trackedFiles() {
+export function trackedFiles() {
   return execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], {
     encoding: "utf8",
   })
@@ -672,4 +689,6 @@ function vendorSelftest() {
   return failed;
 }
 
-process.exit(process.argv.includes("--selftest") ? selftest() : check());
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  runCheck("check-claims", process.argv.includes("--selftest") ? selftest : check);
+}

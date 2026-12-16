@@ -4,7 +4,7 @@
 // anything is sent. Nothing here prints a record's contents.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -49,9 +49,15 @@ export function parseSeedArgs(argv, { withDeployment = false } = {}) {
     else if (withDeployment && arg === "--deployment") opts.deployment = next("deployment name");
     else fail(`unknown argument "${arg}"`);
   }
-  opts.privateDir ??= process.env.SORRY_WAVE_PRIVATE_DIR
-    ? resolve(process.env.SORRY_WAVE_PRIVATE_DIR)
-    : defaultPrivateDir();
+  if (!opts.privateDir && process.env.SORRY_WAVE_PRIVATE_DIR) {
+    opts.privateDir = resolve(process.env.SORRY_WAVE_PRIVATE_DIR);
+  }
+  // A folder that was named but does not exist is a mistake, not "no private rows": without
+  // this, a typo would seed Georgia corners with no records instead of stopping.
+  if (opts.privateDir && !statSync(opts.privateDir, { throwIfNoEntry: false })?.isDirectory()) {
+    fail(`missing private folder: ${opts.privateDir}`);
+  }
+  opts.privateDir ??= defaultPrivateDir();
   const inRepo = relative(ROOT, opts.privateDir);
   if (inRepo === "" || (!inRepo.startsWith("..") && !isAbsolute(inRepo))) {
     fail(`the private folder ${opts.privateDir} is inside the repo; keep Georgia rows outside it`);
@@ -76,6 +82,9 @@ const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
  */
 export function cornerSlugs(dataDir) {
   const folder = join(dataDir, "corners");
+  if (!statSync(folder, { throwIfNoEntry: false })?.isDirectory()) {
+    fail(`missing corner folder: ${folder}`);
+  }
   const slugs = readdirSync(folder)
     .filter((f) => f.endsWith(".json"))
     .map((f) => f.slice(0, -".json".length))

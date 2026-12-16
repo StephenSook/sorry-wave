@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as accounts from "../accounts.js";
 import type * as corners from "../corners.js";
 import type * as crons from "../crons.js";
 import type * as health from "../health.js";
@@ -19,6 +20,8 @@ import type * as parse_grammar from "../parse/grammar.js";
 import type * as parse_keyterms from "../parse/keyterms.js";
 import type * as parse_lexicon from "../parse/lexicon.js";
 import type * as parse_scrub from "../parse/scrub.js";
+import type * as proof from "../proof.js";
+import type * as rooms from "../rooms.js";
 import type * as seed from "../seed.js";
 import type * as speech from "../speech.js";
 
@@ -29,6 +32,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  accounts: typeof accounts;
   corners: typeof corners;
   crons: typeof crons;
   health: typeof health;
@@ -40,6 +44,8 @@ declare const fullApi: ApiFromModules<{
   "parse/keyterms": typeof parse_keyterms;
   "parse/lexicon": typeof parse_lexicon;
   "parse/scrub": typeof parse_scrub;
+  proof: typeof proof;
+  rooms: typeof rooms;
   seed: typeof seed;
   speech: typeof speech;
 }>;

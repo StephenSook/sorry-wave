@@ -13,6 +13,11 @@ export type LoadPath = "streaming" | "arrayBuffer";
 export interface LoadedKernel {
   kernel: SorryKernel;
   sha256: string;
+  /**
+   * The same value as `sha256`, under the name Convex's getKernel() uses, so code comparing
+   * the two runtimes reads one field. Here it is measured from the bytes fetched.
+   */
+  kernelHash: string;
   bytes: number;
   via: LoadPath;
 }
@@ -58,5 +63,11 @@ export async function loadKernel(options: LoadOptions = {}): Promise<LoadedKerne
   if (sha256 !== KERNEL_SHA256) {
     throw new Error(`kernel hash ${sha256} does not match the recorded ${KERNEL_SHA256}`);
   }
-  return { kernel: new SorryKernel(instance), sha256, bytes: bytes.byteLength, via };
+  return {
+    kernel: new SorryKernel(instance),
+    sha256,
+    kernelHash: sha256,
+    bytes: bytes.byteLength,
+    via,
+  };
 }

@@ -23,6 +23,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parse } from "yaml";
+import { runCheck } from "./check-cli.mjs";
 
 const DEPLOY_FILE = "deploy.yml";
 const CI_NAME = "CI";
@@ -522,21 +523,24 @@ function selftest() {
 
 if (process.argv.includes("--selftest")) {
   process.exit(selftest() ? 0 : 1);
-} else {
-  const stats = {};
-  const problems = checkWorkflows(".github/workflows", {
-    playwrightVersion: lockedPlaywrightVersion(),
-    stats,
+} else
+  runCheck("check-workflows", () => {
+    const stats = {};
+    const problems = checkWorkflows(".github/workflows", {
+      playwrightVersion: lockedPlaywrightVersion(),
+      stats,
+    });
+    console.log(
+      `check-workflows: read ${stats.files} workflow files, ${stats.jobs} jobs, ${stats.uses} uses: lines.`,
+    );
+    if (problems.length > 0) {
+      for (const p of problems) console.error(`check-workflows: ${p}`);
+      return 1;
+    }
+    console.log(
+      "check-workflows: deploy secrets reach only the main-branch deploy after green CI.",
+    );
+    console.log("check-workflows: every browser job runs in the locked Playwright image.");
+    console.log("check-workflows: every action and reusable workflow is pinned by commit SHA.");
+    console.log("check-workflows: every job has a timeout-minutes.");
   });
-  console.log(
-    `check-workflows: read ${stats.files} workflow files, ${stats.jobs} jobs, ${stats.uses} uses: lines.`,
-  );
-  if (problems.length > 0) {
-    for (const p of problems) console.error(`check-workflows: ${p}`);
-    process.exit(1);
-  }
-  console.log("check-workflows: deploy secrets reach only the main-branch deploy after green CI.");
-  console.log("check-workflows: every browser job runs in the locked Playwright image.");
-  console.log("check-workflows: every action and reusable workflow is pinned by commit SHA.");
-  console.log("check-workflows: every job has a timeout-minutes.");
-}

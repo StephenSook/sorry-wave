@@ -18,6 +18,15 @@ export async function instantiateKernel(): Promise<SorryKernel> {
 }
 
 /**
+ * A fresh kernel and its `kernelHash`, the same pair the browser's loadKernel returns. Here
+ * the hash is the one kernel/build.sh recorded for the committed file (see selfTest below for
+ * why it is not measured); the browser measures the bytes it fetched.
+ */
+export async function getKernel(): Promise<{ kernel: SorryKernel; kernelHash: string }> {
+  return { kernel: await instantiateKernel(), kernelHash: KERNEL_SHA256 };
+}
+
+/**
  * Proves the kernel runs here: its ABI version, its answers on the synthetic fixture, and
  * `buildSha256`, the SHA-256 that kernel/build.sh RECORDED for the committed .wasm file
  * (src/kernel/artifact.ts). It is not measured from the module this deployment loaded: the

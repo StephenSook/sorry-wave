@@ -13,6 +13,7 @@
 //   - dist/status.json (written by the status-file plugin) holds exactly a sha,
 //     null or a full commit SHA, and an ISO builtAt
 // Usage: node scripts/check-bundle.mjs [--selftest]
+import { runCheck } from "./check-cli.mjs";
 import { createHash } from "node:crypto";
 import { readFileSync, existsSync, readdirSync } from "node:fs";
 import { gzipSync } from "node:zlib";
@@ -338,4 +339,4 @@ function selftest() {
   return ok;
 }
 
-process.exit(process.argv.includes("--selftest") ? selftest() : check());
+runCheck("check-bundle", process.argv.includes("--selftest") ? selftest : check);
