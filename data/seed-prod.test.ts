@@ -346,6 +346,76 @@ describe("scripts/seed-prod.mjs refuses before any call", () => {
     expectNothingSecret(r.out);
   });
 
+  // Corner metadata seed:upsertCorner refuses, planted in a copy of the data folder (SYNTHETIC
+  // values). The dry run once passed every one of these, and a real run then failed at Convex.
+  type Json = Record<string, unknown>;
+  it.each([
+    [
+      "a window that ends before it starts",
+      "nyc-atlantic-flatbush",
+      "manifest",
+      (m: Json) => ({ ...m, window_end: "2012-07-02" }),
+      "windowStart is after windowEnd",
+    ],
+    [
+      "a window day in words",
+      "chi-halsted-roosevelt",
+      "manifest",
+      (m: Json) => ({ ...m, window_start: "29 Aug 2015" }),
+      "windowStart and windowEnd must be YYYY-MM-DD",
+    ],
+    [
+      "a radius of zero",
+      "ga-chastain-frey",
+      "manifest",
+      (m: Json) => ({ ...m, radius_m: 0 }),
+      "radiusM must be a positive number",
+    ],
+    [
+      "a retrieved_at with no time",
+      "ga-frey-skipspann",
+      "manifest",
+      (m: Json) => ({ ...m, retrieved_at: "2026-12-16" }),
+      "retrievedAt must be a UTC time to the second",
+    ],
+    [
+      "an empty city",
+      "nyc-atlantic-flatbush",
+      "corner",
+      (c: Json) => ({ ...c, city: "" }),
+      "city must be non-empty text",
+    ],
+    [
+      "two legs with one legId",
+      "chi-halsted-roosevelt",
+      "corner",
+      (c: Json) => {
+        const legs = c.legs as Json[];
+        return { ...c, legs: [legs[0], { ...legs[1], legId: legs[0].legId }, ...legs.slice(2)] };
+      },
+      "legs must have distinct, non-empty legIds",
+    ],
+  ])("refuses %s, dry run or not", (_, slug, which, change, reason) => {
+    const g = syntheticGeorgia();
+    const file =
+      which === "manifest"
+        ? join(g.data, "snapshots", slug, "manifest.json")
+        : join(g.data, "corners", `${slug}.json`);
+    writeFileSync(file, JSON.stringify(change(JSON.parse(readFileSync(file, "utf8")))));
+    const fake = fakeConvex();
+    for (const extra of [[], ["--dry-run"]]) {
+      const r = runSeedProd(["--deployment", DEPLOYMENT, ...extra, ...g.args], {
+        ...fake.env,
+        CONVEX_DEPLOY_KEY: fakeKey("prod", DEPLOYMENT),
+      });
+      expect(r.status, r.out).toBe(1);
+      expect(r.stderr).toContain(`${slug}: ${reason}`);
+      expect(r.stderr).toContain("refusing to seed");
+      expect(r.stdout).not.toContain("dry run: nothing was sent to Convex");
+    }
+    expect(fake.calls()).toEqual([]);
+  });
+
   it("refuses a Georgia manifest that says its rows are in the repo", () => {
     const g = syntheticGeorgia();
     const file = join(g.data, "snapshots", "ga-chastain-frey", "manifest.json");

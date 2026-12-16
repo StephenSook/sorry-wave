@@ -23,9 +23,14 @@ import {
   gdotCredit,
   NYC_CREDIT,
   OSM_CREDIT,
-  snapshotDay,
 } from "../data/attribution";
-import { occurredAtOf, recordsProblem, SOURCE_KINDS, SOURCES } from "../data/record-checks.mjs";
+import {
+  cornerProblem,
+  occurredAtOf,
+  recordsProblem,
+  SOURCE_KINDS,
+  SOURCES,
+} from "../data/record-checks.mjs";
 import { leg, vehicle } from "./schema";
 
 /** 500 upserts write at most 500 documents, far under Convex's 16,000 writes per mutation. */
@@ -110,18 +115,9 @@ export function movementKeyOf(
 }
 
 const SHA256 = /^[0-9a-f]{64}$/;
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 function requireSha256(label: string, value: string) {
   if (!SHA256.test(value)) throw new ConvexError(`${label} must be 64 lowercase hex characters`);
-}
-
-function requireRetrievedAt(value: string) {
-  try {
-    snapshotDay(value);
-  } catch (err) {
-    throw new ConvexError(err instanceof Error ? err.message : "retrievedAt is not valid");
-  }
 }
 
 /** Deep equality for Convex values, ignoring object key order. */
@@ -244,21 +240,9 @@ export const upsertCorner = internalMutation({
   returns: v.object({ cornerId: v.id("corners"), change }),
   handler: async (ctx, args) => {
     cornerMeta(args.slug); // refuses an unknown slug before anything else
-    requireSha256("snapshotSha256", args.snapshotSha256);
-    requireRetrievedAt(args.retrievedAt);
-    if (!DAY.test(args.windowStart) || !DAY.test(args.windowEnd)) {
-      throw new ConvexError("windowStart and windowEnd must be YYYY-MM-DD");
-    }
-    if (args.windowStart > args.windowEnd) {
-      throw new ConvexError("windowStart is after windowEnd");
-    }
-    if (!(args.radiusM > 0) || args.city.length === 0) {
-      throw new ConvexError("radiusM must be positive and city must not be empty");
-    }
-    const legIds = args.legs.map((l) => l.legId);
-    if (legIds.length === 0 || new Set(legIds).size !== legIds.length || legIds.includes("")) {
-      throw new ConvexError("legs must be a non-empty list of distinct legIds");
-    }
+    // Every metadata check, from the table the seed scripts run before their first call.
+    const problem = cornerProblem(args);
+    if (problem !== undefined) throw new ConvexError(problem);
 
     const snapshot: Snapshot = {
       city: args.city,

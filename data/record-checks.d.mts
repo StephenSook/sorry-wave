@@ -29,6 +29,17 @@ export declare const UTC_SECOND: RegExp;
 
 export declare function occurredAtOf(date: unknown): number;
 
+export declare const LEG_FIELDS: readonly string[];
+
+export declare function retrievedAtProblem(value: unknown): string | undefined;
+
+export declare const CORNER_CHECKS: ReadonlyArray<{
+  name: string;
+  problem: (corner: Record<string, unknown>) => string | undefined;
+}>;
+
+export declare function cornerProblem(corner: object): string | undefined;
+
 export declare function recordsProblem(
   records: readonly unknown[],
   corner: { sourceKind: SourceKind; legIds: ReadonlySet<string> },

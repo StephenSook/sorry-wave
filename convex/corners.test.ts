@@ -10,6 +10,8 @@ import schema from "./schema";
 import { modules } from "./test.setup";
 import { CHICAGO_DISCLAIMER, CHICAGO_CREDIT, NYC_CREDIT, OSM_CREDIT } from "../data/attribution";
 import {
+  CORNER_CHECKS,
+  cornerProblem,
   MANEUVERS,
   RECORD_FIELDS,
   recordsProblem,
@@ -662,6 +664,62 @@ describe("seed: the pre-check refuses every row the mutation refuses", () => {
     const row = { ...CHI_ROWS[1], ...change };
     expect(precheck(row)).toBeDefined();
     await expect(send(row)).rejects.toThrow();
+  });
+});
+
+describe("seed: the corner pre-check refuses every corner the mutation refuses", () => {
+  const good = cornerArgs("ga-chastain-frey");
+  type CornerArgs = typeof good;
+  const [legA, legB] = good.legs;
+  /** The name of the first CORNER_CHECKS entry that refuses `corner`, or undefined. */
+  const failingCheck = (corner: Record<string, unknown>) =>
+    CORNER_CHECKS.find((c) => c.problem(corner) !== undefined)?.name;
+
+  // Each case plants one bad value (SYNTHETIC) and names the check it must trip.
+  const cases: [string, string, Record<string, unknown>][] = [
+    ["slug", "a slug that is not a corner", { slug: "nowhere-at-all" }],
+    ["snapshotSha256", "a snapshotSha256 in upper case", { snapshotSha256: "A".repeat(64) }],
+    ["snapshotSha256", "a snapshotSha256 one character short", { snapshotSha256: "a".repeat(63) }],
+    ["retrievedAt", "a retrievedAt with no time", { retrievedAt: "2026-12-16" }],
+    ["retrievedAt", "a retrievedAt off UTC", { retrievedAt: "2026-12-16T01:12:30+05:00" }],
+    ["retrievedAt", "a retrievedAt on 30 February", { retrievedAt: "2026-02-30T00:00:00Z" }],
+    ["retrievedAt", "a retrievedAt that is a number", { retrievedAt: 1765847550000 }],
+    ["window days", "a windowStart that is a month", { windowStart: "2023-12" }],
+    ["window days", "a windowEnd in words", { windowEnd: "17 Nov 2026" }],
+    ["window order", "a window that ends before it starts", { windowEnd: "2023-12-17" }],
+    ["radiusM", "a radius of zero", { radiusM: 0 }],
+    ["radiusM", "a negative radius", { radiusM: -40 }],
+    ["radiusM", "a radius that is text", { radiusM: "40" }],
+    ["city", "an empty city", { city: "" }],
+    ["city", "a city that is missing", { city: undefined }],
+    ["legs list", "no legs", { legs: [] }],
+    ["legs list", "legs that are not a list", { legs: legA }],
+    ["leg fields", "a leg with no name", { legs: [{ legId: "syn-a", bearingDeg: 1 }] }],
+    ["leg fields", "a leg whose bearing is text", { legs: [{ ...legA, bearingDeg: "68" }] }],
+    ["leg fields", "a leg field the server lacks", { legs: [{ ...legA, lanes: 2 }] }],
+    ["legIds", "two legs with one legId", { legs: [legA, { ...legB, legId: legA.legId }] }],
+    ["legIds", "an empty legId", { legs: [{ ...legA, legId: "" }, legB] }],
+  ];
+
+  it("accepts the unbroken corner in both", async () => {
+    expect(cornerProblem(good)).toBeUndefined();
+    const t = newTest();
+    expect((await t.mutation(internal.seed.upsertCorner, good)).change).toBe("inserted");
+  });
+
+  it("plants a bad value for every check in the shared table", () => {
+    expect(new Set(cases.map(([check]) => check))).toEqual(
+      new Set(CORNER_CHECKS.map((c) => c.name)),
+    );
+  });
+
+  it.each(cases)("%s: refuses %s in the pre-check and in the mutation", async (check, _, bad) => {
+    const corner = { ...good, ...bad };
+    expect(failingCheck(corner)).toBe(check);
+    expect(cornerProblem(corner)).toBeDefined();
+    const t = newTest();
+    await expect(t.mutation(internal.seed.upsertCorner, corner as CornerArgs)).rejects.toThrow();
+    expect(await cornerRow(t, corner.slug as string)).toBeNull();
   });
 });
 

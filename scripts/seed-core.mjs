@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
-import { recordsProblem, SOURCE_KINDS, SOURCES } from "../data/record-checks.mjs";
+import { cornerProblem, recordsProblem, SOURCE_KINDS, SOURCES } from "../data/record-checks.mjs";
 
 export const ROOT = fileURLToPath(new URL("..", import.meta.url));
 /** Matches MAX_RECORDS_PER_CALL in convex/seed.ts. */
@@ -113,6 +113,9 @@ export function loadCorner(slug, opts) {
     // The Georgia credit names the snapshot by this time's UTC day (data/attribution.ts).
     retrievedAt: manifest.retrieved_at,
   };
+  // Every check seed:upsertCorner makes, from the same table (data/record-checks.mjs).
+  const cornerReason = cornerProblem(cornerArgs);
+  if (cornerReason !== undefined) fail(`${slug}: ${cornerReason}; refusing to seed`);
 
   const inRepo = manifest.records_in_repo === true;
   const file = inRepo

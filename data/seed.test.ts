@@ -246,6 +246,20 @@ describe("scripts/seed.mjs", () => {
     expect(fake.calls()).toEqual([]);
   });
 
+  it("refuses corner metadata seed:upsertCorner would refuse, even in a dry run", () => {
+    const data = copyOfData();
+    const file = join(data, "snapshots", "chi-halsted-roosevelt", "manifest.json");
+    const m = JSON.parse(readFileSync(file, "utf8"));
+    // SYNTHETIC: a window that ends the day before it starts.
+    writeFileSync(file, JSON.stringify({ ...m, window_end: "2015-08-28" }));
+    const r = runSeed(["--dry-run", "--data-dir", data, "--private-dir", tmp()]);
+    expect(r.status, r.out).toBe(1);
+    expect(r.out).toContain(
+      "chi-halsted-roosevelt: windowStart is after windowEnd; refusing to seed",
+    );
+    expect(r.out).not.toContain("dry run: nothing was sent to Convex");
+  });
+
   it("refuses to run while CONVEX_DEPLOY_KEY is set", () => {
     const r = runSeed(["--private-dir", tmp()], { CONVEX_DEPLOY_KEY: "prod:not-a-real-key" });
     expect(r.status).toBe(1);

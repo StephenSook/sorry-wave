@@ -71,6 +71,134 @@ function isObject(value) {
 }
 
 /**
+ * Why `value` is not a manifest retrieved_at, or undefined: it must be a UTC time to the second
+ * on a day the calendar has, like "2026-12-16T01:12:30Z". data/attribution.ts dates the
+ * Georgia credit by it.
+ * @param {unknown} value
+ * @returns {string | undefined}
+ */
+export function retrievedAtProblem(value) {
+  const ms = typeof value === "string" && UTC_SECOND.test(value) ? Date.parse(value) : NaN;
+  // The round trip refuses a day the calendar does not have, such as 30 February.
+  if (
+    typeof value !== "string" ||
+    !Number.isFinite(ms) ||
+    new Date(ms).toISOString() !== value.replace("Z", ".000Z")
+  ) {
+    return "retrievedAt must be a UTC time to the second, like 2026-12-16T01:12:30Z";
+  }
+  return undefined;
+}
+
+const SHA256 = /^[0-9a-f]{64}$/;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** The fields of a leg, in the order of `leg` in convex/schema.ts. */
+export const LEG_FIELDS = Object.freeze(["legId", "name", "bearingDeg"]);
+
+/**
+ * Every check seed:upsertCorner makes on a corner's metadata, in one table, in the order the
+ * server runs them. convex/seed.ts (upsertCorner) refuses a corner with these rules, and
+ * scripts/seed-core.mjs runs the same table on every corner before it sends anything, dry run
+ * included, so the two cannot drift. The type checks mirror the mutation's argument validator,
+ * which refuses those values before its handler runs. Each `problem` returns the reason, which
+ * holds no corner values, or undefined.
+ * @type {ReadonlyArray<{ name: string, problem: (corner: Record<string, unknown>) => string | undefined }>}
+ */
+export const CORNER_CHECKS = Object.freeze([
+  {
+    name: "slug",
+    problem: (c) =>
+      typeof c.slug === "string" &&
+      Object.prototype.hasOwnProperty.call(SOURCES, c.slug) &&
+      Object.prototype.hasOwnProperty.call(SOURCE_KINDS, c.slug)
+        ? undefined
+        : "slug is not one of the corners in data/record-checks.mjs",
+  },
+  {
+    name: "snapshotSha256",
+    problem: (c) =>
+      typeof c.snapshotSha256 === "string" && SHA256.test(c.snapshotSha256)
+        ? undefined
+        : "snapshotSha256 must be 64 lowercase hex characters",
+  },
+  { name: "retrievedAt", problem: (c) => retrievedAtProblem(c.retrievedAt) },
+  {
+    name: "window days",
+    problem: (c) =>
+      typeof c.windowStart === "string" &&
+      DAY.test(c.windowStart) &&
+      typeof c.windowEnd === "string" &&
+      DAY.test(c.windowEnd)
+        ? undefined
+        : "windowStart and windowEnd must be YYYY-MM-DD",
+  },
+  {
+    name: "window order",
+    problem: (c) =>
+      /** @type {string} */ (c.windowStart) > /** @type {string} */ (c.windowEnd)
+        ? "windowStart is after windowEnd"
+        : undefined,
+  },
+  {
+    name: "radiusM",
+    problem: (c) =>
+      typeof c.radiusM === "number" && Number.isFinite(c.radiusM) && c.radiusM > 0
+        ? undefined
+        : "radiusM must be a positive number",
+  },
+  {
+    name: "city",
+    problem: (c) =>
+      typeof c.city === "string" && c.city.length > 0 ? undefined : "city must be non-empty text",
+  },
+  {
+    name: "legs list",
+    problem: (c) =>
+      Array.isArray(c.legs) && c.legs.length > 0 ? undefined : "legs must be a non-empty list",
+  },
+  {
+    name: "leg fields",
+    problem: (c) =>
+      /** @type {unknown[]} */ (c.legs).every(
+        (leg) =>
+          isObject(leg) &&
+          unknownField(leg, LEG_FIELDS) === undefined &&
+          typeof leg.legId === "string" &&
+          typeof leg.name === "string" &&
+          typeof leg.bearingDeg === "number" &&
+          Number.isFinite(leg.bearingDeg),
+      )
+        ? undefined
+        : "each leg must have exactly a text legId, a text name and a numeric bearingDeg",
+  },
+  {
+    name: "legIds",
+    problem: (c) => {
+      const ids = /** @type {{ legId: string }[]} */ (c.legs).map((leg) => leg.legId);
+      return ids.includes("") || new Set(ids).size !== ids.length
+        ? "legs must have distinct, non-empty legIds"
+        : undefined;
+    },
+  },
+]);
+
+/**
+ * The first reason seed:upsertCorner would refuse this corner, or undefined. Runs CORNER_CHECKS
+ * in order; each check may assume every check before it passed.
+ * @param {object} corner the upsertCorner arguments
+ * @returns {string | undefined}
+ */
+export function cornerProblem(corner) {
+  const c = /** @type {Record<string, unknown>} */ (corner);
+  for (const check of CORNER_CHECKS) {
+    const reason = check.problem(c);
+    if (reason !== undefined) return reason;
+  }
+  return undefined;
+}
+
+/**
  * A field of `value` that `allowed` does not list, or undefined. Convex refuses an object with
  * a field its validator does not name.
  * @param {Record<string, unknown>} value
