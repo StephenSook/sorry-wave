@@ -360,6 +360,7 @@ describe("scrub", () => {
       { eager: true, import: "default" },
     );
     const offenders: string[] = [];
+    const removals = { corner: [] as string[], keepWords: [] as string[] };
     let sentences = 0;
     let streetWordsSeen = 0;
 
@@ -384,6 +385,7 @@ describe("scrub", () => {
           for (const opts of [{ corner: lexicon }, { corner: lexicon, keepWords: phrases }]) {
             for (const { kind, span } of scrub(sentence, opts).removed) {
               const text = sentence.slice(...span);
+              removals["keepWords" in opts ? "keepWords" : "corner"].push(`${kind} "${text}"`);
               if (patterns.some((p) => p.test(text))) {
                 offenders.push(`${row.corner} ${kind} "${text}" in: ${sentence}`);
               }
@@ -394,6 +396,11 @@ describe("scrub", () => {
     }
 
     expect(offenders).toEqual([]);
+    // Every removal at all, so a new rule that eats any fixture word fails here. These three are
+    // the speech model's spellings of "the light, a Camry", read as a name.
+    const expectedRemovals = ['name "Lyda Camry"', 'name "Leiter Camry"', 'name "Lighter Camry"'];
+    expect(removals.corner).toEqual(expectedRemovals);
+    expect(removals.keepWords).toEqual(expectedRemovals);
     // 228 rows today, said and heard, at three of the four corners. The fourth (Frey and
     // Skip Spann) has no fixture rows yet; its words have their own lookalike cases.
     expect(sentences).toBeGreaterThanOrEqual(456);
