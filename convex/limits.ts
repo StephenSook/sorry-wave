@@ -25,9 +25,12 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
   // runaway loop or casual abuse from one browser, not someone who rotates keys. A page
   // opens one room a visit, so 10 in 10 minutes is room to spare.
   roomOpenPerDevice: { kind: "fixed window", rate: 10, period: 10 * MINUTE },
-  // The backstop against rotated keys: new rooms site-wide, keyed on the room kind, so
-  // public traffic cannot use up the judge door's bucket. Each room is a row and a
-  // scheduled expiry. Convex mutations see no client IP, so there is no IP limit.
+  // The backstop against rotated keys: new rooms site-wide, keyed on the room kind. Each
+  // room is a row and a scheduled expiry. The judge door is a public path with no login, so
+  // anyone can open a judge room: the separate judge bucket keeps public-room traffic from
+  // using it up, but it does not keep out anonymous callers who open judge rooms. A flood
+  // of judge rooms can make the next judge room wait up to a minute (BUSY). Convex
+  // mutations see no client IP, so there is no IP limit.
   roomOpenGlobal: { kind: "fixed window", rate: 60, period: MINUTE },
   // Account adds, checked in this order. A corner's count is self-reported by anonymous
   // visitors and only rate-limited here, not verified: these caps bound how fast one person
