@@ -8,11 +8,13 @@ import { beforeAll, describe, expect, it } from "vitest";
 import {
   EXPORT_NAMES,
   KEY_INVALID,
+  MAX_LEGS,
   SorryKernel,
   TURN,
   TURN_INVALID,
   UNPLACED,
   sha256Hex,
+  type KernelRecord,
 } from "../src/kernel/api";
 import { KERNEL_BYTES, KERNEL_SHA256 } from "../src/kernel/artifact";
 import {
@@ -152,6 +154,44 @@ describe("known answers", () => {
     expect(k.snapMovement(2, TURN.U_TURN)).toBe(2);
   });
 
+  it("refuses records whose fields would wrap, and stores every non-turn as 255", async () => {
+    const k = await freshKernel();
+    const straightFrom2 = k.movementKey(2, TURN.STRAIGHT);
+    const base: KernelRecord = { x: 0, y: 0, fromLeg: 2, turn: TURN.STRAIGHT, flags: 0 };
+    // Turn 256 is not a turn. Written as a byte it wrapped to 0 and counted as STRAIGHT.
+    expect(k.loadRecords([{ ...base, turn: 256 }])).toBe(1);
+    expect(k.countSameMovement(straightFrom2)).toBe(0);
+    expect(k.loadRecords([{ ...base, turn: 7 }])).toBe(1);
+    expect(k.countSameMovement(straightFrom2)).toBe(0);
+    expect(k.loadRecords([base])).toBe(1);
+    expect(k.countSameMovement(straightFrom2)).toBe(1);
+    const bad: Partial<KernelRecord>[] = [
+      { fromLeg: 258 }, // wrapped to 2 in an i8
+      { fromLeg: -2 },
+      { fromLeg: MAX_LEGS },
+      { fromLeg: 1.5 },
+      { fromLeg: Number.NaN },
+      { turn: Number.NaN },
+      { turn: -1 },
+      { turn: 0.5 },
+      { turn: Infinity },
+      { flags: 65_536 },
+      { flags: -1 },
+      { flags: 0.5 },
+    ];
+    for (const fields of bad) {
+      expect(k.loadRecords([base, { ...base, ...fields }]), JSON.stringify(fields)).toBe(-1);
+    }
+    // A refused load keeps the records loaded before it.
+    expect(k.countSameMovement(straightFrom2)).toBe(1);
+    expect(
+      k.loadRecords([
+        { ...base, fromLeg: -1 },
+        { ...base, fromLeg: MAX_LEGS - 1 },
+      ]),
+    ).toBe(2);
+  });
+
   it("packs movement keys as fromLeg << 8 | turn", async () => {
     const k = await freshKernel();
     expect(k.movementKey(3, TURN.RIGHT)).toBe(0x302);
@@ -221,6 +261,7 @@ describe("no export traps", () => {
     const num = () =>
       rand() < 0.3 ? specials[Math.floor(rand() * specials.length)] : (rand() - 0.5) * 2000;
     const int = () => Math.floor((rand() - 0.5) * 2 ** 33);
+    let loadedFits = 0;
     for (let i = 0; i < 5000; i++) {
       k.setOrigin(num(), num());
       k.toLocal(num(), num());
@@ -233,15 +274,18 @@ describe("no export traps", () => {
       k.snapMovement(int() & 7, int() & 3);
       const key = k.movementKey(int() & 7, int() & 3);
       k.arcPath(int() & 7, int() & 7, num(), int() & 0x3fff);
-      k.loadRecords(
-        Array.from({ length: Math.floor(rand() * 20) }, () => ({
-          x: num(),
-          y: num(),
-          fromLeg: int(),
-          turn: int(),
-          flags: int(),
-        })),
-      );
+      // Half the loads are arbitrary (mostly refused), half fit the record layout, so the
+      // kernel's record loader still sees real loads.
+      const fits = rand() < 0.5;
+      const records = Array.from({ length: Math.floor(rand() * 20) }, () => ({
+        x: num(),
+        y: num(),
+        fromLeg: fits ? Math.floor(rand() * (MAX_LEGS + 1)) - 1 : int(),
+        turn: fits ? Math.floor(rand() * 300) : int(),
+        flags: fits ? Math.floor(rand() * 65_536) : int(),
+      }));
+      const loaded = k.loadRecords(records);
+      if (fits) loadedFits += loaded === records.length ? 1 : 0;
       k.withinRadius(num(), num(), num());
       k.countSameMovement(key);
       k.countSameMovement(int());
@@ -250,6 +294,8 @@ describe("no export traps", () => {
       k.pileLayout(int(), num());
     }
     expect(k.abiVersion).toBe(1);
+    // Not vacuous: well over a thousand loads of fitting records reached the kernel.
+    expect(loadedFits).toBeGreaterThan(2000);
   });
 });
 

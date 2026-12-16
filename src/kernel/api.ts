@@ -16,19 +16,43 @@ export const UNPLACED = -1;
 export const TURN_INVALID = 255;
 /** Returned by `movementKey` when the leg and turn cannot form a key. */
 export const KEY_INVALID = 0xffff_ffff;
+/** The one byte `loadRecords` stores for every record that is not one of the four turns. */
+export const NON_TURN = 255;
 /** Size of one record in the kernel's buffer: x f32, y f32, from_leg i8, turn u8, flags u16. */
 export const RECORD_BYTES = 12;
+/** Most legs one corner can load (kernel MAX_LEGS). */
+export const MAX_LEGS = 32;
 
-/** One movement record in local metres around the corner centre. */
+/**
+ * One movement record in local metres around the corner centre. `loadRecords` checks the
+ * integer fields before writing them as bytes, so no value can wrap into another one.
+ */
 export interface KernelRecord {
   x: number;
   y: number;
-  /** Approach leg index, or -1 when the record was not placed on a leg. */
+  /** Approach leg index, an integer in 0 to `MAX_LEGS` - 1, or -1 when not placed on a leg. */
   fromLeg: number;
-  /** A `TURN` value, or any larger value for a record that is not a turn. */
+  /**
+   * A `TURN` value, or any larger non-negative integer for a record that is not a turn
+   * (stopped, backing and so on). Every non-turn value is stored as the one byte `NON_TURN`.
+   */
   turn: number;
-  /** Carried for the caller; the kernel does not read it. */
+  /** An integer in 0 to 65535. Carried for the caller; the kernel does not read it. */
   flags: number;
+}
+
+/** Whether the record's integer fields fit the 12-byte layout without wrapping. */
+function recordFits(r: KernelRecord): boolean {
+  return (
+    Number.isInteger(r.fromLeg) &&
+    r.fromLeg >= -1 &&
+    r.fromLeg < MAX_LEGS &&
+    Number.isInteger(r.turn) &&
+    r.turn >= 0 &&
+    Number.isInteger(r.flags) &&
+    r.flags >= 0 &&
+    r.flags <= 0xffff
+  );
 }
 
 interface KernelExports {
@@ -184,16 +208,21 @@ export class SorryKernel {
     return this.#readF32Pairs(this.#e.sw_arc_path(fromLeg, toLeg, laneOffsetM, nPts) >>> 0);
   }
 
-  /** Loads movement records. Returns the count, or -1 when there are too many. */
+  /**
+   * Loads movement records. Returns the count, or -1 (keeping the records loaded before)
+   * when there are too many or any record has a `fromLeg`, `turn` or `flags` outside the
+   * ranges `KernelRecord` documents. A turn above `TURN.U_TURN` is stored as `NON_TURN`.
+   */
   loadRecords(records: readonly KernelRecord[]): number {
     if (records.length * RECORD_BYTES > this.bufferBytes) return -1;
+    if (!records.every(recordFits)) return -1;
     const view = this.#view();
     records.forEach((r, i) => {
       const o = i * RECORD_BYTES;
       view.setFloat32(o, r.x, true);
       view.setFloat32(o + 4, r.y, true);
       view.setInt8(o + 8, r.fromLeg);
-      view.setUint8(o + 9, r.turn);
+      view.setUint8(o + 9, r.turn <= TURN.U_TURN ? r.turn : NON_TURN);
       view.setUint16(o + 10, r.flags, true);
     });
     return this.#e.sw_records_load(records.length);

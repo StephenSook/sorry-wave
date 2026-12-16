@@ -4,7 +4,9 @@
 //! `x f32 | y f32 | from_leg i8 | turn u8 | flags u16`, with x and y in local metres.
 //! `from_leg` -1 means the record was not placed on a leg. `turn` above 3 means it is not
 //! one of the four turn classes (stopped, backing and so on). Either way it never matches
-//! a movement key. `flags` is carried for the caller and not read by this version.
+//! a movement key. `flags` is carried for the caller and not read by this version. The host
+//! (`loadRecords` in src/kernel/api.ts) refuses a `from_leg` outside -1 to 31 or a value that
+//! would wrap in its byte, and writes every non-turn as the one byte 255.
 
 use core::f64::consts::PI;
 
