@@ -7,6 +7,8 @@ import { expect, test, type CDPSession, type Page } from "@playwright/test";
 //   CLS at most 0.02, canvas work at most 6 ms a frame, under 1 MB moved;
 //   Fast 4G with 4x CPU slowdown: core-ready under 3.5 s.
 // These are lab numbers from one machine and one run, not field data.
+// Both tests carry the @perf tag: scripts/deploy.sh runs them after the functional live checks,
+// so the first cold request to a just-uploaded deployment is not the one timed.
 
 const JUDGE_DOOR = "/c/chi-halsted-roosevelt";
 
@@ -112,7 +114,7 @@ function report(label: string, n: Numbers): void {
   test.info().annotations.push({ type: label, description: line });
 }
 
-test("judge door on a laptop profile", async ({ page }) => {
+test("judge door on a laptop profile", { tag: "@perf" }, async ({ page }) => {
   const cdp = await page.context().newCDPSession(page);
   const n = await openJudgeDoor(page, cdp);
   report("laptop", n);
@@ -125,7 +127,7 @@ test("judge door on a laptop profile", async ({ page }) => {
   expect(n.httpBytes + n.socketBytes).toBeLessThan(1024 * 1024);
 });
 
-test("judge door on Fast 4G with a 4x slower CPU", async ({ page }) => {
+test("judge door on Fast 4G with a 4x slower CPU", { tag: "@perf" }, async ({ page }) => {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Network.enable");
   await cdp.send("Network.emulateNetworkConditions", FAST_4G);
