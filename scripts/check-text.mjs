@@ -1,6 +1,7 @@
 // Fails when user-facing text or docs contain an em dash (U+2014) or en dash (U+2013),
 // written as the character or as an HTML entity that renders as one.
 // Usage: node scripts/check-text.mjs [--selftest]
+import { runCheck } from "./check-cli.mjs";
 import { execFileSync } from "node:child_process";
 import { readFileSync, existsSync } from "node:fs";
 
@@ -77,4 +78,4 @@ function selftest() {
   return ok;
 }
 
-process.exit(process.argv.includes("--selftest") ? selftest() : check());
+runCheck("check-text", process.argv.includes("--selftest") ? selftest : check);

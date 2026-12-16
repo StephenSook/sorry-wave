@@ -12,6 +12,7 @@
 //    product claim needs an exception naming its file, an exact phrase and a reason.
 //    Without --about-file the run says the About text was not checked.
 // Usage: node scripts/check-claims.mjs [--selftest] [--about-file <path>]
+import { runCheck } from "./check-cli.mjs";
 import { execFileSync } from "node:child_process";
 import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -117,6 +118,12 @@ const TEST_VOICES_PHRASE = "19 stock voices (macOS, ElevenLabs, Cartesia and Dee
  * is gone. Runs of spaces in a phrase match any whitespace, so rewrapping is safe.
  */
 const VENDOR_EXCEPTIONS = [
+  {
+    file: "docs/data-flow.md",
+    name: "WorkOS",
+    phrase: "This build does not send identity to WorkOS.",
+    reason: "The data flow explicitly records the absence of this identity integration.",
+  },
   {
     file: "README.md",
     name: "Entire",
@@ -683,5 +690,5 @@ function vendorSelftest() {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  process.exitCode = process.argv.includes("--selftest") ? selftest() : check();
+  runCheck("check-claims", process.argv.includes("--selftest") ? selftest : check);
 }
