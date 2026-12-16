@@ -1,0 +1,38 @@
+// Caps on everything that costs money or could be flooded. One place, so the
+// threat table in SECURITY.md can point at each limit by name.
+import { DAY, MINUTE, RateLimiter } from "@convex-dev/rate-limiter";
+import { components } from "./_generated/api";
+
+// The browser typecheck reaches this file through convex/_generated/api and
+// has no Node types, so the one global used here is declared locally.
+declare const process: { env: Record<string, string | undefined> };
+
+export const rateLimiter = new RateLimiter(components.rateLimiter, {
+  // One device may open up to 3 voice sessions in a burst, then 3 a minute.
+  mintPerDevice: { kind: "token bucket", rate: 3, period: MINUTE, capacity: 3 },
+  // A site-wide brake on new paid sessions. Pay as you go allows far more, but
+  // every session now costs money, so the site stays at 4 a minute.
+  mintGlobal: { kind: "fixed window", rate: 4, period: MINUTE },
+  // A daily ceiling on paid speech, whatever the per-minute limits allow.
+  mintDaily: { kind: "fixed window", rate: 300, period: DAY },
+});
+
+/** The spend window: one day. SW_DAILY_USD_CAP is the most paid speech may cost in it. */
+export const SPEND_PERIOD_MS = DAY;
+
+/**
+ * SW_DAILY_USD_CAP in micro-dollars, or null when it is missing or not a positive,
+ * finite number. A null cap refuses every paid mint: the switch fails closed.
+ */
+export function dailySpendCapMicroUsd(): number | null {
+  const raw = (process.env.SW_DAILY_USD_CAP ?? "").trim();
+  if (raw === "") return null;
+  const dollars = Number(raw);
+  if (!Number.isFinite(dollars) || dollars <= 0) return null;
+  return Math.floor(dollars * 1_000_000);
+}
+
+/** True when the SW_PAUSE switch is set: every paid call is refused. */
+export function paused(): boolean {
+  return process.env.SW_PAUSE === "1";
+}

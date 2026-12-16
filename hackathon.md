@@ -23,6 +23,9 @@
 
 ## Log
 
+### 2026-12-16 - words to arrow (M1)
+The near-miss grammar reads a spoken account into word-level facts: the turn, the streets said and their roles, the seat, the signal (`convex/parse/grammar.ts`, `convex/parse/corners.ts`). It never decides legs: the geometry kernel alone snaps each named approach to its exit and draws the arrow (`src/kernel/place.ts`), so the words and the drawing cannot disagree. 228 generated-speech transcripts from 19 stock voices (macOS, ElevenLabs, Cartesia and Deepgram; half with street noise; transcribed by AssemblyAI streaming; labelled generated speech, not human) all read the right movement and land on hand-checked legs (`fixtures/speech/`, `kernel/place.test.ts`). A scrub removes names, plates, phone numbers, times, blame words and car models before anything is kept (`convex/parse/scrub.ts`). AssemblyAI: a Convex action mints streaming-only tokens behind per-device, site-wide and daily caps with a pause switch (`convex/speech.ts`, `convex/limits.ts`); the browser opens the mic first so a refused mic costs nothing, keeps audio spoken while the socket connects, and always sends Terminate (`src/speech/stream.ts`).
+
 ### 2026-12-16 - browsers from the Playwright image
 The end-to-end, live smoke and deploy jobs now run in the official Playwright image, pinned to the locked Playwright version (1.66.0) and to one image digest, so no apt step runs in CI. A Microsoft apt mirror answering 403 had failed a green tree on main inside `playwright install --with-deps`. `scripts/check-workflows.mjs` now fails when a browser job leaves the image, when the tag drifts from `package-lock.json`, when the digest is missing, malformed or differs between jobs, when the container runs as any user but 1001, or when any step runs `playwright install`, however it is spaced (10 planted violations in the selftest, each caught by its own guard under mutation, and 2 planted in the real files).
 

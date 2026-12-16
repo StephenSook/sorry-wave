@@ -29,7 +29,11 @@ export default defineConfig({
           name: "convex",
           include: ["convex/**/*.test.ts"],
           environment: "edge-runtime",
-          server: { deps: { inline: ["convex-test"] } },
+          server: {
+            deps: {
+              inline: ["convex-test", "@convex-dev/rate-limiter", "@convex-dev/batch-worker"],
+            },
+          },
         },
       },
       {

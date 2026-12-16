@@ -1,0 +1,123 @@
+import { describe, expect, it } from "vitest";
+import {
+  BINS,
+  GEORGIA_BANNER,
+  ILLUSTRATION_LINE,
+  binOf,
+  countLine,
+  monthYear,
+  share,
+} from "./count";
+
+describe("countLine", () => {
+  it("states the crashes, the radius, the window and the neighbours", () => {
+    expect(
+      countLine({
+        recordsTotal: 384,
+        radiusM: 40,
+        windowStart: "2017-09-28",
+        windowEnd: "2026-12-01",
+        neighboursPublic: 7,
+      }),
+    ).toBe(
+      "384 crashes on file within 40 m, Sep 2017 to Dec 2026. 7 neighbours saw what never became a record.",
+    );
+  });
+
+  it("uses the zero state when no neighbour has spoken", () => {
+    const line = countLine({
+      recordsTotal: 113,
+      radiusM: 40,
+      windowStart: "2023-12-18",
+      windowEnd: "2026-11-17",
+      neighboursPublic: 0,
+    });
+    expect(line).toBe("113 crashes on file within 40 m, Dec 2023 to Nov 2026. 0 neighbours yet.");
+    expect(line).toContain("40 m");
+  });
+
+  it("uses the singular for one crash and one neighbour", () => {
+    expect(
+      countLine({
+        recordsTotal: 1,
+        radiusM: 40,
+        windowStart: "2025-01-01",
+        windowEnd: "2025-01-31",
+        neighboursPublic: 1,
+      }),
+    ).toBe(
+      "1 crash on file within 40 m, Jan 2025 to Jan 2025. 1 neighbour saw what never became a record.",
+    );
+  });
+
+  it("refuses a count that is not a whole number of zero or more", () => {
+    const base = {
+      recordsTotal: 3,
+      radiusM: 40,
+      windowStart: "2025-01-01",
+      windowEnd: "2025-02-01",
+      neighboursPublic: 0,
+    };
+    expect(() => countLine({ ...base, recordsTotal: -1 })).toThrow();
+    expect(() => countLine({ ...base, neighboursPublic: Number.NaN })).toThrow();
+    expect(() => countLine({ ...base, radiusM: 0 })).toThrow();
+  });
+});
+
+describe("monthYear", () => {
+  it("reads the date in UTC, so a month never shifts by time zone", () => {
+    expect(monthYear("2026-12-01")).toBe("Dec 2026");
+    expect(monthYear("2014-05-30T21:30:00Z")).toBe("May 2014");
+    expect(monthYear("2026-01-01T00:00:00Z")).toBe("Jan 2026");
+  });
+
+  it("refuses text that is not a date", () => {
+    expect(() => monthYear("not a date")).toThrow();
+  });
+});
+
+describe("share", () => {
+  it("returns a finite whole percentage", () => {
+    expect(share(1, 3)).toBe(33);
+    expect(share(3, 3)).toBe(100);
+  });
+
+  it("returns null instead of dividing by zero or by a bad number", () => {
+    expect(share(0, 0)).toBeNull();
+    expect(share(1, Number.NaN)).toBeNull();
+    expect(share(Number.POSITIVE_INFINITY, 4)).toBeNull();
+    expect(share(5, 4)).toBeNull();
+  });
+});
+
+describe("bins", () => {
+  it("puts every pile size in exactly one legend bin", () => {
+    expect(BINS.map((b) => b.label)).toEqual(["1", "2", "3 to 5", "6 to 9", "10+"]);
+    const cases: [number, string][] = [
+      [1, "1"],
+      [2, "2"],
+      [3, "3 to 5"],
+      [5, "3 to 5"],
+      [6, "6 to 9"],
+      [9, "6 to 9"],
+      [10, "10+"],
+      [674, "10+"],
+    ];
+    for (const [n, label] of cases) expect(binOf(n)?.label).toBe(label);
+  });
+
+  it("has no bin for zero or a bad count", () => {
+    expect(binOf(0)).toBeNull();
+    expect(binOf(2.5)).toBeNull();
+    expect(binOf(-3)).toBeNull();
+  });
+});
+
+describe("fixed lines", () => {
+  it("says Georgia records no turns, and that a drawing is not a police report", () => {
+    expect(GEORGIA_BANNER).toBe("Type only. Georgia records no turns.");
+    expect(ILLUSTRATION_LINE).toBe(
+      "Illustration only. Not a police report. Call 911 in an emergency.",
+    );
+  });
+});
