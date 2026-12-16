@@ -510,6 +510,28 @@ def setup_glow(scene):
 # ---------------------------------------------------------------- main
 
 
+def crash_layout(corner, records, manifest, time_height):
+    """Place marks in local metres for both the still and the table-top model."""
+    zone = zone_of_city(corner["city"])
+    start = day_ms(manifest["window_start"])
+    end = day_ms(manifest["window_end"]) + DAY_MS
+    rows = []
+    for r in records:
+        try:
+            rows.append((float(r["x"]), float(r["y"]), local_day_ms(parse_utc(r["date"]), zone)))
+        except (KeyError, TypeError, ValueError) as e:
+            print(f"record {r.get('sourceKey')} not drawn: {e}")
+    merge = spot_merge_m()
+    groups = spots([(x, y) for x, y, _ in rows], merge)
+    marks, stems = [], []
+    for sx, sy, members in groups:
+        zs = [time_height * min(1.0, max(0.0, (rows[i][2] - start) / (end - start)))
+              for i in members]
+        marks += [(sx, sy, z) for z in zs]
+        stems.append((sx, sy, max(zs)))
+    return marks, stems, groups, merge
+
+
 def main():
     args = parse_args()
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -546,23 +568,7 @@ def main():
     drawn = 0
     marks = np.zeros((0, 3))
     if records:
-        zone = zone_of_city(corner["city"])
-        start = day_ms(manifest["window_start"])
-        end = day_ms(manifest["window_end"]) + DAY_MS
-        rows = []
-        for r in records:
-            try:
-                rows.append((float(r["x"]), float(r["y"]), local_day_ms(parse_utc(r["date"]), zone)))
-            except (KeyError, TypeError, ValueError) as e:
-                print(f"record {r.get('sourceKey')} not drawn: {e}")
-        merge = spot_merge_m()
-        groups = spots([(x, y) for x, y, _ in rows], merge)
-        marks, stems = [], []
-        for sx, sy, members in groups:
-            zs = [args.time_height * min(1.0, max(0.0, (rows[i][2] - start) / (end - start)))
-                  for i in members]
-            marks += [(sx, sy, z) for z in zs]
-            stems.append((sx, sy, max(zs)))
+        marks, stems, groups, merge = crash_layout(corner, records, manifest, args.time_height)
         marks = np.array(marks)
         drawn = len(marks)
         point_cloud("crashes", marks, 0.42,
@@ -613,4 +619,5 @@ def main():
           f"lidar_points={len(pts)} crash_marks={drawn}")
 
 
-main()
+if __name__ == "__main__":
+    main()
