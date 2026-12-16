@@ -18,6 +18,8 @@ export const GATEWAY_URL = "https://llm-gateway.assemblyai.com/v1/chat/completio
  * agreement with the labels is not a model agreeing with itself.
  */
 export const GATEWAY_MODEL = "gemini-2.5-flash-lite";
+/** How long the site waits for the model before keeping the grammar's arrow. */
+export const GATEWAY_TIMEOUT_MS = 2000;
 /** The most characters of a comment sent to the model. */
 export const GATEWAY_MAX_TEXT = 600;
 export const GATEWAY_MAX_OUTPUT_TOKENS = 200;

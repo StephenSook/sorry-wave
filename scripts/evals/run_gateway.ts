@@ -31,10 +31,11 @@ import {
   validateProposal,
   withModelCheck,
   type Check,
+  GATEWAY_TIMEOUT_MS,
 } from "../../convex/parse/gatewayCheck";
 import { parseFinal, type Maneuver } from "../../convex/parse/grammar";
 import type { CornerLexicon } from "../../convex/parse/lexicon";
-import { buildCorner, readItems, score, type Item, type Reader } from "./run_text";
+import { buildCorner, outcome, readItems, score, type Item, type Reader } from "./run_text";
 
 const DIR = "data/evals/gateway/";
 const PACE_MS = 2500; // The Gateway allows 30 requests a minute per model.
@@ -48,6 +49,9 @@ export interface Recorded {
   content: string;
   inputTokens: number;
   outputTokens: number;
+  /** Milliseconds from sending the request to reading the answer, on the last attempt. */
+  latencyMs?: number;
+  attempts?: number;
 }
 
 interface Case {
@@ -138,7 +142,69 @@ function tally(cases: Case[], recorded: Map<string, Recorded>) {
     reasons[key] = (reasons[key] ?? 0) + 1;
   }
   const costMicroUsd = Math.round(callMicroUsd(inputTokens, outputTokens));
-  return { calls: cases.length, failedCalls, reasons, inputTokens, outputTokens, costMicroUsd };
+  return {
+    calls: cases.length,
+    failedCalls,
+    reasons,
+    inputTokens,
+    outputTokens,
+    costMicroUsd,
+    latency: latencyOf(cases.map((c) => recorded.get(c.id)!)),
+  };
+}
+
+/** The nearest-rank percentile of sorted values. */
+function percentile(sorted: number[], p: number): number {
+  return sorted[Math.max(0, Math.ceil((p / 100) * sorted.length) - 1)];
+}
+
+/**
+ * Call times against the site's timeout. Measured from the laptop that recorded the calls,
+ * not from Convex, so they show the model's speed, not the site's network.
+ */
+export function latencyOf(rows: Recorded[]) {
+  const ms = rows
+    .filter((r) => r.status === 200 && r.latencyMs !== undefined)
+    .map((r) => r.latencyMs!)
+    .sort((a, b) => a - b);
+  if (!ms.length) return null;
+  return {
+    measured: ms.length,
+    p50Ms: percentile(ms, 50),
+    p95Ms: percentile(ms, 95),
+    maxMs: ms[ms.length - 1],
+    timeoutMs: GATEWAY_TIMEOUT_MS,
+    overTimeout: ms.filter((m) => m > GATEWAY_TIMEOUT_MS).length,
+  };
+}
+
+/**
+ * Item by item, the grammar alone against the grammar with the model check. Fixed: the
+ * grammar was not right and the check made it right. Broke: the other way. A check can
+ * also add an arrow to a comment labelled with no movement.
+ */
+export function disagreement(items: Item[], withModel: Reader) {
+  const t = {
+    bothRight: 0,
+    fixedFromRefused: 0,
+    fixedFromWrong: 0,
+    broke: 0,
+    neitherRight: 0,
+    falseDrawsAdded: 0,
+  };
+  for (const item of items) {
+    const g = outcome(item);
+    const m = outcome(item, withModel);
+    if (item.gold.kind === "none") {
+      if (g === "clear" && m === "falseDraw") t.falseDrawsAdded++;
+    } else if (g === "right" && m === "right") t.bothRight++;
+    else if (m === "right") {
+      if (g === "refused") t.fixedFromRefused++;
+      else t.fixedFromWrong++;
+    } else if (g === "right") t.broke++;
+    else t.neitherRight++;
+  }
+  return t;
 }
 
 export function setBResult(items: Item[], recorded: Map<string, Recorded>, runs: unknown[]) {
@@ -157,6 +223,7 @@ export function setBResult(items: Item[], recorded: Map<string, Recorded>, runs:
     runs: runs.length,
     grammar: score(items),
     withModel: score(items, withModel),
+    disagreement: disagreement(items, withModel),
     ...tally([...cases.values()], recorded),
   };
 }
@@ -194,6 +261,7 @@ async function callGateway(key: string, c: Case): Promise<Recorded> {
   for (let attempt = 0; attempt < 3; attempt++) {
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), TIMEOUT_MS);
+    const started = performance.now();
     try {
       const response = await fetch(GATEWAY_URL, {
         method: "POST",
@@ -217,6 +285,8 @@ async function callGateway(key: string, c: Case): Promise<Recorded> {
         content: typeof content === "string" ? content : "",
         inputTokens: json.usage?.input_tokens ?? 0,
         outputTokens: json.usage?.output_tokens ?? 0,
+        latencyMs: Math.round(performance.now() - started),
+        attempts: attempt + 1,
       };
     } catch (error) {
       console.error(`${c.id}: ${error instanceof Error ? error.name : "error"}`);

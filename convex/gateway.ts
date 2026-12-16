@@ -8,6 +8,7 @@ import { action, internalMutation } from "./_generated/server";
 import { dailySpendCapMicroUsd, paused, rateLimiter, SPEND_PERIOD_MS } from "./limits";
 import { cornerLexicon } from "./parse/corners";
 import {
+  GATEWAY_TIMEOUT_MS,
   GATEWAY_URL,
   gatewayRequest,
   readProposal,
@@ -20,7 +21,7 @@ import type { Maneuver } from "./parse/grammar";
 // has no Node types, so the one global used here is declared locally.
 declare const process: { env: Record<string, string | undefined> };
 
-export const GATEWAY_TIMEOUT_MS = 2000;
+export { GATEWAY_TIMEOUT_MS };
 const MAX_TEXT = 2000;
 const KEY_HASH = /^[0-9a-f]{32,64}$/;
 

@@ -17,5 +17,6 @@
   },
   "inputTokens": 81424,
   "outputTokens": 11377,
-  "costMicroUsd": 13963
+  "costMicroUsd": 13963,
+  "latency": null
 }

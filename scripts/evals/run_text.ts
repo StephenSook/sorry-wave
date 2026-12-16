@@ -62,6 +62,19 @@ export const grammarReader: Reader = (item, corner) => {
   return { drawn: true, fromStreet: answer.fromStreet, movement: answer.movement };
 };
 
+export type Outcome = "right" | "refused" | "wrong" | "falseDraw" | "clear";
+
+/** One reader's verdict on one comment against its label. */
+export function outcome(item: Item, read: Reader = grammarReader): Outcome {
+  const { id, streets, gold } = item;
+  const answer = read(item, buildCorner(id, streets));
+  if (gold.kind === "none") return answer.drawn ? "falseDraw" : "clear";
+  if (!answer.drawn) return "refused";
+  return answer.fromStreet === streetId(gold.fromLeg) && answer.movement === turns[gold.movement]
+    ? "right"
+    : "wrong";
+}
+
 /**
  * Right, refused and wrong among comments labelled with a movement, and false draws: an
  * arrow drawn on a comment labelled with no movement.
@@ -74,20 +87,15 @@ export function score(items: Item[], read: Reader = grammarReader) {
     noneN = 0,
     falseDraws = 0;
   for (const item of items) {
-    const { id, streets, gold } = item;
-    const answer = read(item, buildCorner(id, streets));
-    if (gold.kind === "none") {
+    const o = outcome(item, read);
+    if (o === "falseDraw" || o === "clear") {
       noneN++;
-      if (answer.drawn) falseDraws++;
+      if (o === "falseDraw") falseDraws++;
       continue;
     }
     n++;
-    if (!answer.drawn) refusals++;
-    else if (
-      answer.fromStreet === streetId(gold.fromLeg) &&
-      answer.movement === turns[gold.movement]
-    )
-      right++;
+    if (o === "refused") refusals++;
+    else if (o === "right") right++;
     else wrong++;
   }
   const [lo, hi] = wilson(right, n);
