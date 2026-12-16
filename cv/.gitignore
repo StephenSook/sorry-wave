@@ -1,0 +1,5 @@
+/data/
+/out/*.mp4
+/.venv/
+/.pytest_cache/
+/.cache/
