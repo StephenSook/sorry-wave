@@ -5,11 +5,10 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { action, internalAction, type ActionCtx } from "./_generated/server";
-import { rateLimiter } from "./limits";
+import { CLERK_RETRY_DELAYS as delays, rateLimiter } from "./limits";
 
 declare const process: { env: Record<string, string | undefined> };
 
-const delays = [5000, 30000, 120000, 600000];
 type Story = {
   metadata: {
     accountId: Id<"accounts">;
@@ -97,7 +96,10 @@ const runClerk = internalAction({
         if (!(await audit(ctx, clerk, actor, story, "story.scrubbed"))) return null;
       }
       const publish = !clerk || key?.permissions.includes("story:publish");
-      await audit(ctx, clerk, actor, story, publish ? "story.published" : "story.publish_refused");
+      const action = publish ? "story.published" : "story.publish_refused";
+      // The owner removed it while WorkOS recorded "published": correct the log.
+      if (!(await audit(ctx, clerk, actor, story, action)) && publish)
+        await audit(ctx, clerk, actor, story, "story.publish_refused");
     } catch {
       // Never log a provider exception: it could contain a credential.
       if (attempt < delays.length) {
@@ -149,7 +151,9 @@ export const route = internalAction({
       const key = bearer ? await validate(clerk, bearer) : null;
       const actor = key?.id ?? "unverified";
       const denied = bearer ? permission(key, operation) : missing;
-      if (denied && operation !== "publish") return denied;
+      // Only a validated key of this organization can write an audit event that
+      // names a story. Anyone else gets the refusal and nothing is recorded.
+      if (denied && (operation !== "publish" || !key)) return denied;
       const target: Story | null = await ctx.runQuery(internal.clerkData.story, { story });
       const conflict = failure(409, "story_not_ready");
       const refuse = async (reply: Reply) => {

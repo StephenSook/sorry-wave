@@ -184,13 +184,46 @@ it("keeps publication pending on audit failure and reuses the reference", async 
   expect(send.mock.calls[2]).toEqual(send.mock.calls[1]);
 });
 it("does not resurrect a story removed while publication is in flight", async () => {
-  const { t, tick, row, accountId } = await save();
+  const { t, tick, row, accountId, events } = await save();
   send.mockResolvedValueOnce(undefined).mockImplementationOnce(async () => {
     await t.mutation(api.accounts.removeMine, { accountId, keyHash });
   });
   await tick();
   expect((await row())?.status).toBe("removed");
   expect((await row())?.wordsKept).toBeUndefined();
+  // WorkOS accepted "published" before the removal landed, so the log gets a correction.
+  expect(send.mock.calls.map((c) => c[1].action)).toEqual([
+    "story.scrubbed",
+    "story.published",
+    "story.publish_refused",
+  ]);
+  expect((await events()).map((e) => [e.action, e.outcome])).toEqual([
+    ["story.scrubbed", "sent"],
+    ["story.published", "superseded"],
+    ["story.publish_refused", "sent"],
+  ]);
+});
+it("sweeps a story that missed every retry, one attempt per sweep", async () => {
+  validate.mockRejectedValue(new Error("test outage"));
+  const { t, tick, row } = await save();
+  await tick();
+  for (const delay of [5000, 30000, 120000, 600000]) await tick(delay);
+  expect(validate).toHaveBeenCalledTimes(5);
+  const sweep = () => t.mutation(internal.clerkData.sweepPending, {});
+  // Its own retries ended a moment ago: not stale yet.
+  expect(await sweep()).toBe(0);
+  await tick(5 * 60_000 + 1);
+  expect(await sweep()).toBe(1);
+  await tick();
+  expect(validate).toHaveBeenCalledTimes(6);
+  // A swept attempt that fails starts no new retry chain.
+  await tick(3600000);
+  expect(validate).toHaveBeenCalledTimes(6);
+  validate.mockResolvedValue(valid());
+  expect(await sweep()).toBe(1);
+  await tick();
+  expect((await row())?.status).toBe("published");
+  expect(await sweep()).toBe(0);
 });
 it("marks both local steps bypass and leaves private stories alone", async () => {
   vi.stubEnv("SW_CLERK_MODE", "bypass");
@@ -222,16 +255,19 @@ it.each(["scrub", "publish", "takedown"])("checks each %s credential before acti
   expect(await post(s, op, "")).toEqual({ status: 401, body: { error: "missing_credential" } });
   expect(validate).not.toHaveBeenCalled();
   validate.mockResolvedValueOnce({ apiKey: null });
-  expect(await post(s, op, "not-a-key", "")).toEqual({
+  expect(await post(s, op, "not-a-key")).toEqual({
     status: 403,
     body: { error: "clerk_key_revoked" },
   });
+  // No credential, or one WorkOS does not accept: nothing reaches the audit log.
+  expect(await s.events()).toEqual([]);
+  expect(send).not.toHaveBeenCalled();
   validate.mockResolvedValueOnce(valid([]));
   expect(await post(s, op)).toEqual({ status: 403, body: { error: "missing story:" + op } });
   expect(await post(s, op, "test-bearer", "unknown-words")).toMatchObject({ status: 404 });
   expect(await s.row()).toEqual(before);
   const events = await s.events();
-  expect(events).toHaveLength(op === "publish" ? 4 : 0);
+  expect(events).toHaveLength(op === "publish" ? 2 : 0);
   expect(send).toHaveBeenCalledTimes(events.length);
   for (const [i, e] of events.entries()) {
     expect(e.action).toBe("story.publish_refused");
@@ -298,6 +334,14 @@ it("preserves the story on a failed HTTP audit", async () => {
   send.mockRejectedValueOnce(new Error("test 503"));
   expect(await post(s, "scrub")).toEqual({ status: 503, body: { error: "clerk_unreachable" } });
   expect(await s.row()).toEqual(before);
+});
+it("refuses an overlong story id before checking the credential", async () => {
+  const s = await save();
+  expect(await post(s, "publish", "test-bearer", "j".repeat(65))).toEqual({
+    status: 400,
+    body: { error: "story_too_long" },
+  });
+  expect(validate).not.toHaveBeenCalled();
 });
 it("limits even missing credentials to 60 a minute across routes", async () => {
   const s = await save();
@@ -368,7 +412,8 @@ it("limits status to the owner and distinguishes private, pending, scrubbed and 
 it("shows pending on a publication outage and projects only the five latest public event fields", async () => {
   const s = await save();
   for (let i = 0; i < 4; i++) {
-    await post(s, "publish", "");
+    validate.mockResolvedValueOnce(valid(["story:scrub"]));
+    expect(await post(s, "publish")).toMatchObject({ status: 403 });
     vi.setSystemTime(Date.now() + 1000);
   }
   send.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("test outage"));
@@ -383,7 +428,7 @@ it("shows pending on a publication outage and projects only the five latest publ
     events: events
       .slice(-5)
       .reverse()
-      .map(({ action, at, outcome }) => ({ action, at, outcome })),
+      .map(({ action, outcome }) => ({ action, outcome })),
   });
   await s.tick(5001);
   expect((await s.t.query(api.clerkData.recent, {})).pending).toBe(false);

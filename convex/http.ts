@@ -74,6 +74,7 @@ for (const operation of ["scrub", "publish", "takedown"] as const) {
         body && typeof body === "object" && "story" in body && typeof body.story === "string"
           ? body.story
           : "";
+      if (story.length > 64) return Response.json({ error: "story_too_long" }, { status: 400 });
       const result = await ctx.runAction(internal.clerk.route, {
         operation,
         bearer: bearer ?? "",

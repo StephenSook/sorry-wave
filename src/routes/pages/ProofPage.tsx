@@ -254,7 +254,8 @@ function CornerClerk() {
       </h2>
       <p>
         <strong className="text-ink">API key, not Agent Auth.</strong> The clerk holds a WorkOS
-        organization API key with four permissions.
+        organization API key and checks <code>story:scrub</code>, <code>story:publish</code> or{" "}
+        <code>story:takedown</code> on every call.
       </p>
       <button
         type="button"
@@ -284,15 +285,12 @@ function CornerClerk() {
       {recent &&
         (recent.events.length ? (
           <ol aria-label="Latest clerk events">
-            {recent.events.map(({ action, at, outcome }, i) => (
+            {recent.events.map(({ action, outcome }, i) => (
               <li
                 key={i}
                 className="flex flex-wrap items-baseline gap-x-3 border-t border-line py-2 text-sm"
               >
                 <code className="text-ink">{action}</code>
-                <time className="text-ink-dim tabular-nums" dateTime={new Date(at).toISOString()}>
-                  {new Date(at).toLocaleString("en-US")}
-                </time>
                 <span>{outcome}</span>
               </li>
             ))}

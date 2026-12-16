@@ -127,7 +127,7 @@ it("shows live clerk events and requests fresh answers on each click", async () 
   // Test data for the proof view only.
   const recent = {
     pending: true,
-    events: [{ at: 1000, action: "story.scrubbed", outcome: "sent" }],
+    events: [{ action: "story.scrubbed", outcome: "sent" }],
   };
   useQuery.mockImplementation((ref) => {
     const name = getFunctionName(ref);
@@ -157,7 +157,8 @@ it("shows live clerk events and requests fresh answers on each click", async () 
   expect(section).toHaveTextContent("Clerk: pending");
   expect(section).toHaveTextContent("story.scrubbed");
   expect(section).toHaveTextContent("sent");
-  expect(section.querySelector("time")).toHaveAttribute("datetime", new Date(1000).toISOString());
+  expect(section.querySelector("time")).toBeNull();
+  expect(section).toHaveTextContent("checks story:scrub, story:publish or story:takedown");
   expect(section).toHaveTextContent(
     'curl -s -X POST http://127.0.0.1:3211/api/clerk/publish -H "Authorization: Bearer not-a-key"',
   );

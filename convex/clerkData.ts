@@ -1,6 +1,8 @@
 import { v } from "convex/values";
+import { internal } from "./_generated/api";
 import { internalMutation, internalQuery, query, type MutationCtx } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
+import { CLERK_RETRY_DELAYS, CLERK_STALE_MS, CLERK_SWEEP_BATCH } from "./limits";
 import { cornerLexicon } from "./parse/corners";
 import { scrub } from "./parse/scrub";
 import { ownedRoom, refuse } from "./rooms";
@@ -114,7 +116,8 @@ export const recent = query({
   args: {},
   returns: v.object({
     pending: v.boolean(),
-    events: v.array(v.object({ action: clerkAction, at: v.number(), outcome: clerkOutcome })),
+    // No time: with the public list of stories, an exact time could identify one.
+    events: v.array(v.object({ action: clerkAction, outcome: clerkOutcome })),
   }),
   handler: async (ctx) => {
     const pending = await ctx.db
@@ -124,7 +127,28 @@ export const recent = query({
     const events = await ctx.db.query("clerkEvents").order("desc").take(5);
     return {
       pending: pending !== null,
-      events: events.map(({ action, at, outcome }) => ({ action, at, outcome })),
+      events: events.map(({ action, outcome }) => ({ action, outcome })),
     };
+  },
+});
+
+// A story whose save and every retry failed stays pending. Try the oldest again,
+// one attempt each (no new retry chain), until they publish or are removed.
+export const sweepPending = internalMutation({
+  args: {},
+  returns: v.number(),
+  handler: async (ctx) => {
+    const stale = await ctx.db
+      .query("accounts")
+      .withIndex("by_status", (q) =>
+        q.eq("status", "pending").lt("_creationTime", Date.now() - CLERK_STALE_MS),
+      )
+      .take(CLERK_SWEEP_BATCH);
+    for (const row of stale)
+      await ctx.scheduler.runAfter(0, internal.clerk.process, {
+        accountId: row._id,
+        attempt: CLERK_RETRY_DELAYS.length,
+      });
+    return stale.length;
   },
 });

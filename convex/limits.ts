@@ -19,6 +19,13 @@ export const ACCOUNT_DAILY_PER_PILE = 200;
  */
 export const ACCOUNT_HELD_DAILY_PER_PILE = 1000;
 
+/** Delays between clerk attempts after a failed one. The save itself is attempt 0. */
+export const CLERK_RETRY_DELAYS = [5000, 30000, 120000, 600000];
+/** A pending story older than this has used every retry; the sweep tries it again. */
+export const CLERK_STALE_MS = CLERK_RETRY_DELAYS.reduce((a, b) => a + b, 0) + 5 * 60_000;
+/** The most stale stories one sweep retries. */
+export const CLERK_SWEEP_BATCH = 20;
+
 export const rateLimiter = new RateLimiter(components.rateLimiter, {
   // Anonymous browser timings, site-wide. Drop excess samples without blocking speech.
   timingGlobal: { kind: "token bucket", rate: 60, period: MINUTE, capacity: 30 },

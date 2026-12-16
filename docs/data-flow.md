@@ -84,14 +84,17 @@ A public save in either pile starts as pending. The server checks the clerk's
 organization API key with WorkOS. The clerk needs `story:scrub` for a second
 rule-based scrub and `story:publish` to publish. Counts and lists use only
 published stories. If WorkOS is unavailable, the story stays pending. The
-clerk retries after 5 seconds, 30 seconds, 2 minutes and 10 minutes.
+clerk retries after 5 seconds, 30 seconds, 2 minutes and 10 minutes. After
+that, a cron tries the oldest stale pending stories again every 10 minutes.
 
 WorkOS receives the key for validation. Audit events contain the action, time,
 clerk and story IDs, location and an event reference. Metadata contains only
 the story ID, corner slug, pile and parser version. WorkOS never receives the
 story words, audio or device hash. Convex stores the reference, action, story
-ID, time and outcome in `clerkEvents`. Local end-to-end tests use bypass mode
-and label their events `bypass`.
+ID, time and outcome in `clerkEvents`. The /proof feed shows the last five
+actions and outcomes, without times. A caller without a key WorkOS accepts for
+this organization writes no event. Local end-to-end tests use bypass mode and
+label their events `bypass`.
 
 ## Limits of this review
 
