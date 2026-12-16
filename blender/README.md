@@ -1,8 +1,45 @@
-# Blender renders
+# Blender renders and table-top models
 
 Rendered with Blender from the same data files the site uses.
 
 These stills show the idea of the site's time machine as hero images. The floor is the corner as USGS lidar saw it. Each crash record on file rises from its spot to the height of its date: old records sit low, new records sit high. Nothing in them is drawn from anywhere but the files in `data/`.
+
+## Table-top models for AR
+
+Each `public/models/<slug>.glb` uses metres at **1:200**. The origin is the corner centre at ground level. +X points east, +Y points up and -Z points north. The 60 m lidar square measures 30 cm on a table. The 82 m time axis measures 41 cm.
+
+The ground is one flat plane with a 512 x 512 PNG baked from street-level lidar intensity. This keeps the paint detail with just two triangles. Nearby returns share pixels and gaps stay dark. Thin grey ribbons follow OpenStreetMap centre lines out to 50 m from the centre. The ribbons show direction only.
+
+Chicago and Brooklyn share the stills' spot and local date rules below. Each crash adds one instance of a small yellow sphere (`#FFD21F`). Older records sit lower. Records at the same spot on the same day overlap. Both Kennesaw models contain only roads and ground because the Georgia crash rows are outside this repo.
+
+| File                        |   Bytes | Markers | Khronos errors |
+| --------------------------- | ------: | ------: | -------------: |
+| `chi-halsted-roosevelt.glb` | 296,028 |     384 |              0 |
+| `ga-chastain-frey.glb`      | 190,220 |       0 |              0 |
+| `ga-frey-skipspann.glb`     | 184,828 |       0 |              0 |
+| `nyc-atlantic-flatbush.glb` | 197,108 |     674 |              0 |
+
+### Export a corner
+
+Run from the repo root with Blender 5.3 and Node.js 22.14 or later. Keep `npx` on the path.
+
+```sh
+B=/Applications/Blender.app/Contents/MacOS/Blender
+"$B" -b --python-exit-code 1 -P blender/export_gltf.py -- --slug chi-halsted-roosevelt
+"$B" -b --python-exit-code 1 -P blender/export_gltf.py -- --slug ga-chastain-frey
+"$B" -b --python-exit-code 1 -P blender/export_gltf.py -- --slug ga-frey-skipspann
+"$B" -b --python-exit-code 1 -P blender/export_gltf.py -- --slug nyc-atlantic-flatbush
+```
+
+The exporter runs `npx -y gltfpack@1.3.0` with meshopt compression, 16-bit position and texture quantization, and GPU instancing. The viewer needs `EXT_meshopt_compression` and `KHR_mesh_quantization`, plus `EXT_mesh_gpu_instancing` for Chicago and Brooklyn. Use `KHR_materials_unlit` to preserve the colours.
+
+The Khronos package has no command-line executable. The exporter runs its `validateBytes` API through `npx` on the packed file. Khronos reports compression and instancing as unsupported, so the checker also decodes the meshopt buffers and checks the instance counts. To check a file separately, pass its expected marker count as the last argument.
+
+```sh
+npx -y --package=gltf-validator@2.0.0-dev.3.10 --package=meshoptimizer@1.3.0 node blender/validate.cjs public/models/chi-halsted-roosevelt.glb 384
+```
+
+A missing corner stops the export before any output. Only a validated file of at most 1,500,000 bytes replaces the model. The exporter never writes stills. Run the file safety tests without Blender with `python3 -B -m unittest discover -s blender`.
 
 ## The images
 
@@ -52,7 +89,7 @@ Before it draws, the script checks `data/lidar/<slug>.bin` against the byte coun
 
 ## Sources and licences
 
-When a render is posted outside this repo, put its credits beside it.
+When sharing a still or model outside this repo, put its credits beside it.
 
 - Lidar: USGS 3D Elevation Program (3DEP), public domain. Resources `USGS_LPC_IL_4County_Cook_2017_LAS_2019` (Chicago), `NY_NewYorkCity` (Brooklyn), `GA_Statewide_B2_2018` (Kennesaw), as named in `data/lidar/<slug>.json`.
 - Road lines: © OpenStreetMap contributors, ODbL. https://www.openstreetmap.org/copyright
