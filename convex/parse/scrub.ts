@@ -453,10 +453,11 @@ export function scrub(
     }
   }
 
-  // Seven-digit local numbers, after plates so "tag 482 9915" stays a plate.
-  // A number glued to a word by "-" or "." ("Lopez404-555 1234") is part of that word.
+  // Seven-digit local numbers, split or run together ("555-0142", "5550142"), after plates so
+  // "tag 482 9915" and "tag 5550142" stay plates. A number glued to a word by "-" or "."
+  // ("Lopez404-555 1234") is part of that word.
   scan(
-    /(?<![\p{L}\p{N}_]|[\p{L}\p{N}][-.'’])\d{3}(?:\s*[-.]\s*|\s+)\d{4}(?![\p{L}\p{N}_]|[-.'’]\p{N})/gu,
+    /(?<![\p{L}\p{N}_]|[\p{L}\p{N}][-.'’])\d{3}(?:\s*[-.]\s*|\s+)?\d{4}(?![\p{L}\p{N}_]|[-.'’]\p{N})/gu,
     "phone",
   );
 

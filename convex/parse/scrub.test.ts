@@ -44,6 +44,10 @@ const positiveCases: [RemovedKind, string, string, string][] = [
   ["phone", "Call 555-0142.", "Call [phone].", "555-0142"],
   ["phone", "call 555 0142", "call [phone]", "555 0142"],
   ["phone", "call 555.0142", "call [phone]", "555.0142"],
+  // Seven digits run together are a phone too, unless a plate cue claims them first.
+  ["phone", "Call 5550142.", "Call [phone].", "5550142"],
+  ["phone", "1234567", "[phone]", "1234567"],
+  ["plate", "my tag is 5550142", "my [plate]", "tag is 5550142"],
 
   ["time", "at 8:42", "at [time]", "8:42"],
   ["time", "at 8:42 pm", "at [time]", "8:42 pm"],
@@ -144,7 +148,8 @@ const negativeCases: [RemovedKind, string][] = [
   ["plate", "AB12"],
   ["plate", "ABC123456"],
   ["plate", "ABCDEF"],
-  ["plate", "1234567"],
+  // Digits alone, with no plate cue, are not a plate (seven of them are a phone, above).
+  ["plate", "123456"],
   ["plate", "a truck on Route 41"],
   ["plate", "the plate was bent"],
   ["plate", "the license plate fell off"],
@@ -155,6 +160,8 @@ const negativeCases: [RemovedKind, string][] = [
   ["phone", "40455501822"],
   ["phone", "1234 5678"],
   ["phone", "555-01423"],
+  ["phone", "55501423"],
+  ["phone", "AB5550142"],
   ["time", "Monday morning"],
   ["time", "Friday night"],
   ["time", "at noon"],
@@ -411,6 +418,17 @@ describe("scrub", () => {
     ).toEqual({
       kept: "my name is [name] Barrett Lakes",
       removed: [["name", "Maria Lopez"]],
+    });
+  });
+
+  it("removes seven digits run together as a phone, or as a plate after a plate cue", () => {
+    expect(removedText("Call 5550142.")).toEqual({
+      kept: "Call [phone].",
+      removed: [["phone", "5550142"]],
+    });
+    expect(removedText("The plate was 5550142.")).toEqual({
+      kept: "The [plate].",
+      removed: [["plate", "plate was 5550142"]],
     });
   });
 
