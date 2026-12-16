@@ -292,11 +292,11 @@ it("leads with the crash records, then kernel parity, then the real-comment scor
 
 it("shows Text it instead counts only while it is on", () => {
   const view = render(
-    <Texting counts={{ on: false, messages: 4, threads: 2, published: 1, cap: 10_000 }} />,
+    <Texting counts={{ on: false, messages: 4, threads: 2, saved: 1, cap: 10_000 }} />,
   );
   expect(view.container).toBeEmptyDOMElement();
   view.rerender(
-    <Texting counts={{ on: true, messages: 4, threads: 2, published: 10_000, cap: 10_000 }} />,
+    <Texting counts={{ on: true, messages: 4, threads: 2, saved: 10_000, cap: 10_000 }} />,
   );
   const list = screen.getByRole("list");
   expect(list).toHaveAttribute("data-live");
@@ -304,5 +304,9 @@ it("shows Text it instead counts only while it is on", () => {
     within(list)
       .getAllByRole("listitem")
       .map((li) => li.textContent),
-  ).toEqual(["4 texts in", "2 threads", "10000+ put on a corner after a YES"]);
+  ).toEqual([
+    "4 texts in",
+    "2 threads",
+    "10000+ saved after a YES, shown once the clerk checks them",
+  ]);
 });

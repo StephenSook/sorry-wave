@@ -169,10 +169,10 @@ What exists today:
 | Sentry     | `Sentry.init({`                                                        | `src/sentry.ts:25`                 | Reports errors from visitors' browsers                                                                            |
 | Sentry     | `npx sentry-cli sourcemaps upload`                                     | `scripts/sentry-sourcemaps.sh:34`  | Maps those errors to source lines                                                                                 |
 | Sentry     | `sendCheckIn(url, checkInId, "in_progress")`                           | `convex/sentryCron.ts:84`          | Flags it in Sentry if the clerk sweep misses a run or fails                                                       |
-| Photon     | `verifyWebhook(body, Object.fromEntries(request.headers), { secret })` | `convex/photonWebhook.ts:39`       | Checks each text really came from Photon before any of it is read                                                 |
-| Photon     | `const seat = await assignments.create({`                              | `convex/photonSeats.ts:105`        | Gives you an iMessage line to text what happened to                                                               |
-| Photon     | `await ctx.runMutation(components.photon.inbound.enqueue, {`           | `convex/photonData.ts:70`          | Queues your texts as one turn, so a burst gets one answer                                                         |
-| Photon     | `const sent = await photon.sendMessage(ctx, {`                         | `convex/photonTurn.ts:75`          | Texts back what it read and, after YES, the corner link                                                           |
+| Photon     | `verifyWebhook(body, Object.fromEntries(request.headers), { secret })` | `convex/photonWebhook.ts:50`       | Checks each text really came from Photon before any of it is read                                                 |
+| Photon     | `const seat = await assignments.create({`                              | `convex/photonSeats.ts:127`        | Gives you an iMessage line to text what happened to                                                               |
+| Photon     | `await ctx.runMutation(components.photon.inbound.enqueue, {`           | `convex/photonData.ts:119`         | Queues your texts as one turn, so a burst gets one answer                                                         |
+| Photon     | `const sent = await photon.sendMessage(ctx, {`                         | `convex/photonTurn.ts:111`         | Texts back what it read and, after YES, the corner link                                                           |
 
 Also used while building: Entire (session checkpoints), sent to a separate private repository.
 

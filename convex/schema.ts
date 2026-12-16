@@ -301,10 +301,12 @@ export default defineSchema({
     assignmentId: v.string(),
     handleKey: v.string(),
     room: roomKind,
+    /** releasing: STOP or expiry asked Photon to release it; the sweep retries until it does. */
     state: v.union(
       v.literal("creating"),
       v.literal("pending"),
       v.literal("active"),
+      v.literal("releasing"),
       v.literal("released"),
     ),
     createdAt: v.number(),
@@ -315,29 +317,36 @@ export default defineSchema({
     .index("by_handleKey", ["handleKey"])
     .index("by_state_createdAt", ["state", "createdAt"])
     .index("by_room_state", ["room", "state"])
-    .index("by_space", ["spaceId"]),
+    .index("by_space", ["spaceId"])
+    .index("by_assignmentId", ["assignmentId"]),
 
   /**
    * One row per received message, kept to dedupe redeliveries and to count. `words` is the
-   * scrubbed text, held until YES, STOP or a day passes, then deleted from the row.
+   * scrubbed text, held only until its turn reads it, STOP, or `wordsExpireAt`.
    */
   photonMessages: defineTable({
     messageId: v.string(),
     spaceId: v.string(),
     kind: v.union(v.literal("text"), v.literal("voice"), v.literal("attachment")),
     words: v.optional(v.string()),
+    /** Set while `words` is held, removed with it: the sweep reads only rows still holding words. */
+    wordsExpireAt: v.optional(v.number()),
     voiceAttachmentId: v.optional(v.string()),
     receivedAt: v.number(),
   })
     .index("by_messageId", ["messageId"])
     .index("by_space_receivedAt", ["spaceId", "receivedAt"])
-    .index("by_receivedAt", ["receivedAt"]),
+    .index("by_wordsExpireAt", ["wordsExpireAt"]),
 
   /** Where each thread stands. `draft.words` is scrubbed and held at most a day. */
   photonThreads: defineTable({
     spaceId: v.string(),
     room: roomKind,
     consentSent: v.boolean(),
+    /** Rises with every message received and every STOP: a turn that read an older value stops. */
+    rev: v.number(),
+    /** Set by STOP: later texts are not read until the person asks for a line again. */
+    stopped: v.optional(v.boolean()),
     draft: v.optional(
       v.object({
         words: v.string(),
@@ -345,11 +354,12 @@ export default defineSchema({
         cornerSlug: v.optional(v.string()),
         fromLeg: v.optional(v.string()),
         legOptions: v.optional(v.array(v.string())),
-        updatedAt: v.number(),
+        heldSince: v.number(),
       }),
     ),
-    published: v.number(),
+    /** Accounts saved after a YES. */
+    saved: v.number(),
   })
     .index("by_space", ["spaceId"])
-    .index("by_draft_updatedAt", ["draft.updatedAt"]),
+    .index("by_draft_heldSince", ["draft.heldSince"]),
 });

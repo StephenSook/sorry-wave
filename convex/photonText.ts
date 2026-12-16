@@ -140,9 +140,19 @@ const ALL_CORNERS: CornerLexicon = {
   landmarks: Object.values(CORNER_LEXICONS).flatMap((c) => c.landmarks),
 };
 
-/** The words with names, plates, phone numbers, times, blame and car models removed. */
+/** An email address, or a web address, anywhere in a text. */
+const CONTACT = /\S+@\S+\.\S+|\bhttps?:\/\/\S+|\bwww\.\S+/gi;
+/** A run of 7 or more digits, with the separators people write numbers with: any phone number. */
+const LONG_NUMBER = /\+?\d[\d\s().-]{5,}\d/g;
+
+/**
+ * The words with names, plates, phone numbers, times, blame and car models removed (the site's
+ * scrub), then any email, web address or long number the scrub's patterns do not catch. Names
+ * are found by pattern, so this removes the ones it can spot, not every one.
+ */
 export function scrubThread(text: string): string {
-  return scrub(text.slice(0, MAX_THREAD_TEXT), { corner: ALL_CORNERS }).kept;
+  const kept = scrub(text.slice(0, MAX_THREAD_TEXT), { corner: ALL_CORNERS }).kept;
+  return kept.replace(CONTACT, " ").replace(LONG_NUMBER, " ").replace(/\s+/g, " ").trim();
 }
 
 /** What a scrubbed text asks for, before it is read as an account. */
@@ -158,7 +168,8 @@ export function intentOf(scrubbed: string): Intent {
     .toLowerCase()
     .replace(/[.!]+$/, "");
   if (/^(stop|stopall|unsubscribe|cancel|end|quit)$/.test(t)) return { kind: "stop" };
-  if (/^(yes|y|yeah|yep)$/.test(t)) return { kind: "yes" };
+  // Only the word the thread asks for. "y" or "yeah" is read as words, not as consent.
+  if (t === "yes") return { kind: "yes" };
   const pick = /^([1-9])\)?$/.exec(t);
   if (pick) return { kind: "pick", index: Number(pick[1]) };
   return { kind: "words", text: scrubbed.trim() };
@@ -206,7 +217,7 @@ export function readAt(text: string, slug: string): ParseResult | null {
 
 /** First line in a new thread. Every clause is checked against the code (photonTurn.ts). */
 export const CONSENT_LINE =
-  "This is Sorry Wave. We hold your words up to a day, with names removed, until you reply YES to put them on the corner. Reply STOP to end.";
+  "This is Sorry Wave. We keep your words up to a day to read them, removing names and numbers we can spot. Reply YES to put what happened on the corner; your words are not shown. Reply STOP to end.";
 
 export const WHICH_CORNER = `Which corner? ${THREAD_CORNERS.map((c, i) => `${i + 1} ${c.label}`).join(", ")}`;
 
@@ -236,7 +247,7 @@ export function heardLine(result: Exclude<ParseResult, { kind: "refusal" }>, slu
 // The thread's replies. Every line is plain text, short, and states facts read from the
 // words, never the words themselves (the component's outbox keeps each reply).
 export const LINES = {
-  stopped: "Stopped. Your held words are deleted and this line is released.",
+  stopped: "Stopped. Your held words are deleted and this line will be released.",
   nothingWaiting: "Nothing is waiting for a YES. Text what happened at the corner.",
   voiceSoon: "Voice notes are coming soon. For now, type what happened.",
   typeIt: "Type what happened at the corner.",
@@ -244,7 +255,16 @@ export const LINES = {
   askStreet: "Which street were they on before they turned?",
   noExit: "That turn has no way out at this corner. Text it again?",
   couldNotSave: "That did not save. Reply YES again in a few minutes.",
+  voiceIgnored: "Voice notes are coming soon, so I read only your typed words.",
 } as const;
+
+/** The reply after a YES saves the account. It shows once the corner clerk checks it. */
+export function savedLine(slug: string, link: string, held: boolean): string {
+  const label = THREAD_CORNERS.find((c) => c.slug === slug)?.label ?? "the corner";
+  return held
+    ? `Saved, but ${label} is busy right now, so it will not show. ${link}`
+    : `Saved for ${label}. It shows there once it is checked: ${link}`;
+}
 
 /** "Reply YES to put it on Chastain and Frey." */
 export function yesPrompt(slug: string): string {
@@ -260,7 +280,8 @@ export interface Draft {
   cornerSlug?: string;
   fromLeg?: string;
   legOptions?: string[];
-  updatedAt: number;
+  /** When the oldest of these words arrived. Clarifying keeps it, so words never outlive a day. */
+  heldSince: number;
 }
 
 export type Placement =
@@ -293,73 +314,88 @@ export async function decide(input: {
   legLabel: (slug: string, legId: string) => string;
 }): Promise<Decision> {
   const { draft, messages, now, place, legLabel } = input;
-  const last = messages.at(-1);
-  if (last === undefined) return { replies: [] };
-  if (last.kind === "voice") return { replies: [LINES.voiceSoon] };
+  if (messages.length === 0) return { replies: [] };
   const texts = messages.filter((m) => m.kind === "text" && m.words.trim() !== "");
-  if (texts.length === 0) return { replies: [LINES.typeIt] };
-
-  const intent = intentOf(texts.at(-1)!.words);
-  if (intent.kind === "stop") return { replies: [LINES.stopped], draft: null, act: "stop" };
-  if (intent.kind === "yes") {
+  const intents = texts.map((m) => intentOf(m.words));
+  // STOP anywhere in the turn wins over everything else in it.
+  if (intents.some((i) => i.kind === "stop")) {
+    return { replies: [LINES.stopped], draft: null, act: "stop" };
+  }
+  if (texts.length === 0) {
+    return { replies: [messages.some((m) => m.kind === "voice") ? LINES.voiceSoon : LINES.typeIt] };
+  }
+  const extra = messages.some((m) => m.kind === "voice") ? [LINES.voiceIgnored] : [];
+  // YES counts only when it is all the turn says: words beside it are a correction, and a
+  // correction is read and confirmed again.
+  if (intents.every((i) => i.kind === "yes")) {
     return draft?.step === "yes"
-      ? { replies: [], act: "publish" }
-      : { replies: [LINES.nothingWaiting] };
+      ? { replies: extra, act: "publish" }
+      : { replies: [...extra, LINES.nothingWaiting] };
   }
-  if (intent.kind === "pick" && draft?.step === "corner" && !draft.cornerSlug) {
-    const corner = THREAD_CORNERS[intent.index - 1];
-    if (corner) return read(draft.words, corner.slug);
+  const only = intents.length === 1 ? intents[0] : undefined;
+  if (only?.kind === "pick" && draft?.step === "corner" && !draft.cornerSlug) {
+    const corner = THREAD_CORNERS[only.index - 1];
+    if (corner) return withExtra(await read(draft.words, corner.slug, draft.heldSince));
   }
-  if (intent.kind === "pick" && draft?.step === "leg" && draft.cornerSlug) {
-    const fromLeg = draft.legOptions?.[intent.index - 1];
+  if (only?.kind === "pick" && draft?.step === "leg" && draft.cornerSlug) {
+    const fromLeg = draft.legOptions?.[only.index - 1];
     if (fromLeg) {
-      return {
+      return withExtra({
         replies: [yesPrompt(draft.cornerSlug)],
-        draft: { ...draft, step: "yes", fromLeg, legOptions: undefined, updatedAt: now },
-      };
+        draft: { ...draft, step: "yes", fromLeg, legOptions: undefined },
+      });
     }
   }
 
-  // New words. While the thread is still asking, they add to what it holds.
+  // New words, with any YES left out. While the thread is still asking, they add to what it
+  // holds and keep its first time; after a reading waits for YES, they replace it.
+  const fresh = texts.filter((_, i) => intents[i]!.kind !== "yes").map((m) => m.words);
   const adding = draft !== null && draft.step !== "yes";
-  const words = [adding ? draft.words : "", ...texts.map((m) => m.words)]
-    .join(" ")
-    .trim()
-    .slice(0, MAX_THREAD_TEXT);
-  return read(words, adding ? draft.cornerSlug : undefined);
+  const words = [adding ? draft.words : "", ...fresh].join(" ").trim().slice(0, MAX_THREAD_TEXT);
+  return withExtra(
+    await read(words, adding ? draft.cornerSlug : undefined, adding ? draft.heldSince : now),
+  );
 
-  async function read(words: string, knownSlug: string | undefined): Promise<Decision> {
+  function withExtra(d: Decision): Decision {
+    return { ...d, replies: [...extra, ...d.replies] };
+  }
+
+  async function read(
+    words: string,
+    knownSlug: string | undefined,
+    heldSince: number,
+  ): Promise<Decision> {
     const choice: CornerChoice = knownSlug
       ? { kind: "one", slug: knownSlug }
       : cornerFromWords(words);
     if (choice.kind === "ask") {
-      return { replies: [WHICH_CORNER], draft: { words, step: "corner", updatedAt: now } };
+      return { replies: [WHICH_CORNER], draft: { words, step: "corner", heldSince } };
     }
     const slug = choice.slug;
     const result = readAt(words, slug);
     if (result === null)
-      return { replies: [WHICH_CORNER], draft: { words, step: "corner", updatedAt: now } };
+      return { replies: [WHICH_CORNER], draft: { words, step: "corner", heldSince } };
     if (result.kind === "refusal") {
       return {
         replies: [result.reason === "NO_MOVEMENT" ? LINES.askTurn : LINES.askStreet],
-        draft: { words, step: "corner", cornerSlug: slug, updatedAt: now },
+        draft: { words, step: "corner", cornerSlug: slug, heldSince },
       };
     }
     const placed = await place(slug, result);
     if (placed.status === "no_exit") return { replies: [LINES.noExit], draft: null };
     if (placed.status === "no_corner")
-      return { replies: [WHICH_CORNER], draft: { words, step: "corner", updatedAt: now } };
+      return { replies: [WHICH_CORNER], draft: { words, step: "corner", heldSince } };
     const heard = heardLine(result, slug);
     if (placed.status === "options") {
       const list = placed.options.map((leg, i) => `${i + 1} ${legLabel(slug, leg)}`).join(", ");
       return {
         replies: [`${heard} Which way were they coming? ${list}`],
-        draft: { words, step: "leg", cornerSlug: slug, legOptions: placed.options, updatedAt: now },
+        draft: { words, step: "leg", cornerSlug: slug, legOptions: placed.options, heldSince },
       };
     }
     return {
       replies: [`${heard} ${yesPrompt(slug)}`],
-      draft: { words, step: "yes", cornerSlug: slug, updatedAt: now },
+      draft: { words, step: "yes", cornerSlug: slug, heldSince },
     };
   }
 }

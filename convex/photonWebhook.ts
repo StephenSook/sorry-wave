@@ -4,12 +4,22 @@
 // is read. Then the message is cleaned in memory: its words are scrubbed, every handle is left
 // out, and its sender becomes an HMAC key. Only the cleaned copy is stored. Nothing here logs
 // the body, the message or an error's text, because Convex keeps function logs.
+//
+// With the switch off, a verified STOP is still honored (held words deleted, seat released),
+// so turning texting off never strands a person who asked to stop. Nothing else is kept.
 
 import { verifyWebhook } from "@photon-ai/api";
 import { internal } from "./_generated/api";
 import { httpAction } from "./_generated/server";
 import { photonOn } from "./photon";
-import { handleKey, normalizeHandle, sanitizeMessage, scrubThread, startsTurn } from "./photonText";
+import {
+  handleKey,
+  intentOf,
+  normalizeHandle,
+  sanitizeMessage,
+  scrubThread,
+  startsTurn,
+} from "./photonText";
 
 type Json = Record<string, unknown>;
 const obj = (x: unknown): Json | undefined =>
@@ -22,11 +32,12 @@ const reply = (status: number, text: string) => new Response(text, { status });
 const API_VERSION = "2026-07-01";
 
 export const webhook = httpAction(async (ctx, request) => {
-  // Off: acknowledge and keep nothing, so Photon does not retry into a switched-off site.
-  if (!photonOn()) return reply(200, "off");
+  const on = photonOn();
   const secret = process.env.PHOTON_WEBHOOK_SECRET;
   const hmacSecret = process.env.SW_PHOTON_HMAC_KEY;
   if (!secret || !hmacSecret) {
+    // Off and unconfigured: acknowledge and keep nothing, so Photon does not retry.
+    if (!on) return reply(200, "off");
     console.error("photon webhook: not configured");
     return reply(500, "not configured");
   }
@@ -58,12 +69,27 @@ export const webhook = httpAction(async (ctx, request) => {
 
   const sentBy = obj(message.sentBy);
   const receivedBy = obj(message.receivedBy);
+  // Replies go out from the line that received the message: without it, none can be sent.
+  const agentSenderId = str(receivedBy?.id);
+  if (!agentSenderId) return reply(200, "unroutable");
   // Never answer our own line.
-  if (str(sentBy?.id) !== undefined && str(sentBy?.id) === str(receivedBy?.id))
-    return reply(200, "own");
+  if (str(sentBy?.id) === agentSenderId) return reply(200, "own");
 
   const clean = sanitizeMessage(message);
   if (!startsTurn(clean.kind)) return reply(200, "signal");
+  if (!on) {
+    if (clean.kind === "text" && intentOf(scrubThread(clean.text)).kind === "stop") {
+      try {
+        const seatId = await ctx.runMutation(internal.photonData.stop, { spaceId });
+        if (seatId !== null)
+          await ctx.scheduler.runAfter(0, internal.photonSeats.release, { seatId, reason: "stop" });
+      } catch {
+        console.error("photon webhook: stop failed");
+        return reply(500, "retry");
+      }
+    }
+    return reply(200, "off");
+  }
   const rawHandle = str(sentBy?.handle) ?? "";
   const senderKey = await handleKey(
     normalizeHandle(rawHandle) ?? rawHandle.trim().toLowerCase(),
@@ -80,7 +106,7 @@ export const webhook = httpAction(async (ctx, request) => {
       ...(words ? { words } : {}),
       ...(clean.voiceAttachmentId ? { voiceAttachmentId: clean.voiceAttachmentId } : {}),
       senderKey,
-      ...(str(receivedBy?.id) ? { agentSenderId: str(receivedBy?.id) } : {}),
+      agentSenderId,
       ...(str(obj(message.space)?.kind) ? { spaceKind: str(obj(message.space)?.kind) } : {}),
       stored: clean.stored,
     });

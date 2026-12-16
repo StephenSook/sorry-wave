@@ -30,14 +30,19 @@ export const CLERK_SWEEP_MINUTES = 10;
 
 /** Text it instead: shared-line seats. The Photon project has 25; 5 stay for the judge room. */
 export const PHOTON_SEATS = { public: 20, judge: 5 } as const;
-/** A seat no one has texted from is released after this long. */
-export const PHOTON_PENDING_MS = 24 * 60 * 60 * 1000;
+/**
+ * A seat no one has texted from is released after this long. Photon sends nothing to a number
+ * until that person texts the line, so a seat taken with someone else's number only holds a
+ * place; keeping this short keeps a flood of such seats from holding the lines for long.
+ */
+export const PHOTON_PENDING_MS = 30 * 60 * 1000;
+/** How often the sweep runs (convex/crons.ts). */
+export const PHOTON_SWEEP_MINUTES = 10;
 /** Every seat is released after this long, texted or not. */
 export const PHOTON_SEAT_MS = 30 * 24 * 60 * 60 * 1000;
 /**
- * Held words (scrubbed) are deleted after this long without a YES. 23 hours, because the
- * sweep runs hourly: the consent line promises "up to a day", and the latest delete lands
- * inside it.
+ * Held words (scrubbed) are deleted after this long without a YES. 23 hours, so the latest
+ * sweep (every PHOTON_SWEEP_MINUTES) lands inside the consent line's "up to a day".
  */
 export const PHOTON_HOLD_MS = 23 * 60 * 60 * 1000;
 /** Most replies one thread gets in an hour: a guard against a loop with another bot. */
@@ -110,7 +115,8 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
   // Text it instead (convex/photonSeats.ts). The key is the device key hash, which the client
   // chooses, so the per-device limit stops runaway loops only; the daily window and the seat
   // cap (PHOTON_SEATS) are the backstop. Convex actions see no client IP, so there is no IP
-  // limit, and a phone number is never a key.
+  // limit, and a phone number is never a key. The daily window is keyed by room, so using up
+  // the public one leaves the judge room's.
   photonOptInPerDevice: { kind: "fixed window", rate: 3, period: 60 * MINUTE },
   photonOptInDaily: { kind: "fixed window", rate: 40, period: DAY },
   // Replies per thread, keyed on the Photon space id (PHOTON_REPLIES_PER_HOUR).

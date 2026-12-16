@@ -38,14 +38,14 @@ export const status = query({
 /** Counted up to this many; /proof shows "or more" past it. */
 const PROOF_COUNT_CAP = 10_000;
 
-/** For /proof: how many texts came in and how many went on a corner. Never what they said. */
+/** For /proof: how many texts came in and how many accounts a YES saved. Never what was said. */
 export const proof = query({
   args: {},
   returns: v.object({
     on: v.boolean(),
     messages: v.number(),
     threads: v.number(),
-    published: v.number(),
+    saved: v.number(),
     cap: v.number(),
   }),
   handler: async (ctx) => {
@@ -55,7 +55,7 @@ export const proof = query({
       on: photonOn(),
       messages,
       threads: threads.length,
-      published: threads.reduce((sum, t) => sum + t.published, 0),
+      saved: threads.reduce((sum, t) => sum + t.saved, 0),
       cap: PROOF_COUNT_CAP,
     };
   },

@@ -96,8 +96,9 @@ function Words({ model, texting = false }: { model: boolean; texting?: boolean }
       {texting && (
         <p>
           If you text it instead, the chat goes through Photon, which keeps its own copy. We keep
-          your words with names, plates and phone numbers removed, up to a day, until you reply YES.
-          For your number we keep only a coded copy. Reply STOP to end and release the line.
+          your words up to a day to read them, removing the names, plates, phone numbers and emails
+          we can spot. A YES saves what happened, never your words. For your number we keep only a
+          coded copy. Reply STOP to end and release the line.
         </p>
       )}
     </>

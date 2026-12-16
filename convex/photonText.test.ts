@@ -4,13 +4,17 @@ import { CORNER_LEXICONS } from "./parse/corners";
 import { parseFinal } from "./parse/grammar";
 import {
   cornerFromWords,
+  decide,
+  type Draft,
   E164_ANYWHERE,
   handleKey,
   intentOf,
+  LINES,
   normalizeHandle,
   sanitizeMessage,
   scrubThread,
   THREAD_CORNERS,
+  type TurnMessage,
 } from "./photonText";
 
 // Every number and address here is TEST DATA (555 numbers, example.com).
@@ -117,10 +121,97 @@ describe("intentOf", () => {
     ["STOP", { kind: "stop" }],
     ["stop.", { kind: "stop" }],
     ["Yes!", { kind: "yes" }],
-    ["y", { kind: "yes" }],
+    ["y", { kind: "words", text: "y" }],
+    ["yeah", { kind: "words", text: "yeah" }],
+    ["yep", { kind: "words", text: "yep" }],
     ["2", { kind: "pick", index: 2 }],
     ["yes a car turned left", { kind: "words", text: "yes a car turned left" }],
   ])("reads %j", (text, want) => expect(intentOf(text)).toEqual(want));
+});
+
+describe("scrubThread", () => {
+  it.each([
+    ["mail someone@example.com", "example.com"],
+    ["call +44 20 7946 0958", "7946"],
+    ["call 0049 30 1234 5678", "1234"],
+    ["text 404.555.0123 later", "555"],
+    ["see https://example.com/x", "example.com"],
+    ["see www.example.com", "example.com"],
+  ])("removes the contact from %j", (text, gone) => {
+    const kept = scrubThread(text);
+    expect(kept).not.toContain(gone);
+    expect(kept).not.toMatch(E164_ANYWHERE);
+  });
+
+  it("keeps street words and short numbers", () => {
+    expect(scrubThread("A car on Frey turned right at 5 pm, lane 2")).toMatch(/Frey turned right/);
+  });
+});
+
+const NOW = 1_800_000_000_000;
+const text = (words: string): TurnMessage => ({ kind: "text", words });
+const waiting: Draft = {
+  words: "a car on Chastain turned right onto Frey",
+  step: "yes",
+  cornerSlug: "ga-chastain-frey",
+  fromLeg: "chastain-e",
+  heldSince: NOW - 60_000,
+};
+const turn = (draft: Draft | null, ...messages: TurnMessage[]) =>
+  decide({
+    draft,
+    messages,
+    now: NOW,
+    place: async () => ({ status: "placed", fromLeg: "chastain-e" }),
+    legLabel: (_slug, leg) => leg,
+  });
+
+describe("decide", () => {
+  it("STOP anywhere in a turn wins, even beside YES", async () => {
+    for (const messages of [
+      [text("yes"), text("stop")],
+      [text("stop"), text("yes")],
+    ]) {
+      expect(await turn(waiting, ...messages)).toEqual({
+        replies: [LINES.stopped],
+        draft: null,
+        act: "stop",
+      });
+    }
+  });
+
+  it("YES alone with a reading waiting saves it", async () => {
+    expect((await turn(waiting, text("YES"))).act).toBe("publish");
+  });
+
+  it("a correction beside YES is read again, not saved", async () => {
+    const d = await turn(waiting, text("no it was a left turn on Chastain at Frey"), text("yes"));
+    expect(d.act).toBeUndefined();
+    expect(d.draft?.words).toMatch(/left turn/);
+    expect(d.draft?.words).not.toMatch(/\byes\b/);
+    expect(d.draft?.heldSince).toBe(NOW);
+  });
+
+  it("YES with nothing waiting saves nothing", async () => {
+    const d = await turn(null, text("yes"));
+    expect(d.act).toBeUndefined();
+    expect(d.replies).toEqual([LINES.nothingWaiting]);
+  });
+
+  it('"yeah" is read as words, never as consent', async () => {
+    expect((await turn(waiting, text("yeah"))).act).toBeUndefined();
+  });
+
+  it("clarifying keeps the first time the words arrived", async () => {
+    const asking: Draft = { words: "a car almost hit me", step: "corner", heldSince: NOW - 5_000 };
+    const d = await turn(asking, text("1"));
+    expect(d.draft?.heldSince).toBe(NOW - 5_000);
+  });
+
+  it("a voice note beside text says only the text was read", async () => {
+    const d = await turn(null, { kind: "voice", words: "" }, text("a car on Frey turned right"));
+    expect(d.replies[0]).toBe(LINES.voiceIgnored);
+  });
 });
 
 type Row = { corner: string; heard: string; expect: string };

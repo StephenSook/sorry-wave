@@ -146,7 +146,7 @@ it("says where texted words go only while texting is on", () => {
   const words = screen.getByRole("region", { name: "Where your words go" });
   expect(words).toHaveTextContent("the chat goes through Photon, which keeps its own copy");
   expect(words).toHaveTextContent(
-    "We keep your words with names, plates and phone numbers removed, up to a day, until you reply YES.",
+    "We keep your words up to a day to read them, removing the names, plates, phone numbers and emails we can spot. A YES saves what happened, never your words.",
   );
   expect(words).toHaveTextContent("For your number we keep only a coded copy.");
   unmount();

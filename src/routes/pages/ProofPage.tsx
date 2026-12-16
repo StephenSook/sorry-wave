@@ -365,7 +365,7 @@ function ConnectedTexting() {
   return <Texting counts={useQuery(api.photon.proof)} />;
 }
 
-/** Text it instead, by the numbers: how many texts came in and how many reached a corner. */
+/** Text it instead, by the numbers: how many texts came in and how many a YES saved. */
 export function Texting({ counts }: { counts: Texted | undefined }) {
   if (!counts?.on) return null;
   const n = (x: number) => (x >= counts.cap ? `${counts.cap}+` : String(x));
@@ -385,8 +385,8 @@ export function Texting({ counts }: { counts: Texted | undefined }) {
           <strong className="font-display text-accent">{n(counts.threads)}</strong> threads
         </li>
         <li className="border-t border-line pt-2">
-          <strong className="font-display text-accent">{n(counts.published)}</strong> put on a
-          corner after a YES
+          <strong className="font-display text-accent">{n(counts.saved)}</strong> saved after a YES,
+          shown once the clerk checks them
         </li>
       </ul>
     </section>
