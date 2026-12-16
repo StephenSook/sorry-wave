@@ -67,8 +67,9 @@ See [AssemblyAI documentation](https://www.assemblyai.com/docs).
    new or an existing seat, so it shows no one whether a number has texted. No ask
    from the site changes an existing seat or its thread; a thread keeps the room of
    its first text. If Photon's answer to the create
-   is lost, the seat stays "creating" and the next ask resends the same idempotency
-   key (`convex/photonSeats.ts`).
+   is lost, the seat stays "creating", and the next ask renews it and resends the same
+   idempotency key. A room's daily limit is spent only when Photon creates a seat
+   (`convex/photonSeats.ts`).
 2. Photon delivers each text to `POST /api/photon/webhook`. The route checks the
    Standard Webhooks signature before it reads any field, skips our own line's
    messages, read receipts, reactions and any message without the receiving line, and
@@ -80,9 +81,10 @@ See [AssemblyAI documentation](https://www.assemblyai.com/docs).
 3. Each turn reads the scrubbed words with the site's grammar, picks the corner from
    the streets heard (or asks), and texts back what it read and "Reply YES". The
    reply states the movement and street, never the person's words. Only YES alone
-   counts; STOP anywhere in the turn wins, and words beside a YES are read again. A
-   turn that a newer message overtook writes nothing (`convex/photonTurn.ts`,
-   `convex/photonData.ts`).
+   counts; STOP anywhere in the turn wins, typed with a voice note too, and words
+   beside a YES are read again. Each message records the revision it raised, and a
+   turn that a newer message overtook writes nothing. A draft's day runs from when its
+   first words arrived (`convex/photonTurn.ts`, `convex/photonData.ts`).
 4. YES opens a room keyed by an HMAC of the space id and saves through `accounts.add`
    with engine `thread` and no words: the account keeps the movement and approach,
    and the held copy is deleted. It shows on the corner once the clerk checks it.

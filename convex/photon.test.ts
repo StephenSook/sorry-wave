@@ -561,6 +561,127 @@ describe("photon thread", () => {
     expect((await threads(t))[0]!.draft).toBeDefined();
   });
 
+  it("a YES turn that a newer message overtook saves nothing", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await deliver(t, delivery(text(SAID)));
+    const receive = (id: string, words: string) =>
+      t.mutation(internal.photonData.receive, {
+        messageId: id,
+        spaceId: SPACE,
+        platform: "imessage",
+        kind: "text",
+        words,
+        senderKey: "c".repeat(64),
+        agentSenderId: AGENT,
+        stored: {},
+      });
+    // YES arrives, then a correction, before the YES turn reads anything.
+    await receive("msg_yes", "YES");
+    await receive("msg_fix", "no, it was a left turn from Chastain onto Frey");
+    const state = await t.query(internal.photonData.turnState, {
+      spaceId: SPACE,
+      messageIds: ["msg_yes"],
+    });
+    expect(
+      await t.mutation(internal.photonData.takeDraft, {
+        spaceId: SPACE,
+        rev: state.rev,
+        messageIds: ["msg_yes"],
+      }),
+    ).toEqual({ status: "superseded" });
+    await settle(t);
+    expect(await accounts(t)).toEqual([]);
+    expect(replies().at(-1)).toMatch(/Reply YES to put it on Chastain and Frey\.$/);
+  });
+
+  it("a failed save puts the draft back only if no message came since", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await deliver(t, delivery(text(SAID)));
+    const thread = (await threads(t))[0]!;
+    const held = thread.draft!;
+    await t.run((ctx) => ctx.db.patch("photonThreads", thread._id, { draft: undefined }));
+    await t.mutation(internal.photonData.restoreDraft, {
+      spaceId: SPACE,
+      rev: thread.rev - 1,
+      draft: held,
+    });
+    expect((await threads(t))[0]!.draft).toBeUndefined();
+    await t.mutation(internal.photonData.restoreDraft, {
+      spaceId: SPACE,
+      rev: thread.rev,
+      draft: held,
+    });
+    expect((await threads(t))[0]!.draft).toEqual(held);
+  });
+
+  it("a draft's day runs from when the words arrived, not from when the turn ran", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await t.fetch("/photon/webhook", delivery(text(SAID)));
+    vi.setSystemTime(Date.now() + 2 * 60 * MINUTE);
+    await settle(t);
+    const arrived = (await rows(t))[0]!.receivedAt;
+    expect(arrived).toBeLessThan(NOW + MINUTE);
+    expect((await threads(t))[0]!.draft!.heldSince).toBe(arrived);
+  });
+
+  it("STOP as the first text while texting is off records a stopped thread", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await optIn(t);
+    vi.stubEnv("SW_PHOTON", "");
+    await deliver(t, delivery(text("STOP")));
+    expect((await threads(t))[0]).toMatchObject({ stopped: true });
+    expect((await seats(t))[0]!.state).toBe("released");
+    vi.stubEnv("SW_PHOTON", "1");
+    await deliver(t, delivery(text(SAID)));
+    expect((await threads(t))[0]).toMatchObject({ stopped: true });
+    expect((await rows(t)).every((r) => r.words === undefined)).toBe(true);
+    expect(replies()).toEqual([]);
+  });
+
+  it("a STOP whose turn runs after texting is switched off still stops", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await optIn(t);
+    await deliver(t, delivery(text(SAID)));
+    const before = replies().length;
+    await t.fetch("/photon/webhook", delivery(text("STOP")));
+    vi.stubEnv("SW_PHOTON", "");
+    await settle(t);
+    expect((await threads(t))[0]).toMatchObject({ stopped: true });
+    expect((await threads(t))[0]!.draft).toBeUndefined();
+    expect((await seats(t))[0]!.state).toBe("released");
+    expect(replies()).toHaveLength(before);
+  });
+
+  it("a voice note sent with typed STOP stops the thread", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await optIn(t);
+    await deliver(t, delivery(text(SAID)));
+    await deliver(
+      t,
+      delivery(
+        message({
+          type: "group",
+          parts: [
+            { type: "text", format: "plain", text: "STOP" },
+            {
+              type: "attachment",
+              attachmentId: "att_9",
+              metadata: { voice: { durationMs: 4000 } },
+            },
+          ],
+        }),
+      ),
+    );
+    expect((await threads(t))[0]).toMatchObject({ stopped: true });
+    expect(replies().at(-1)).toBe(LINES.stopped);
+  });
+
   it("a failed release stays releasing and the sweep retries it", async () => {
     const t = setup();
     await seedGeorgia(t);
@@ -660,6 +781,19 @@ describe("photon seats", () => {
     expect(atPhoton.get("asg_1")!.released).toBe(false);
   });
 
+  it("the sweep adopts a lost assignment even after the person has texted", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    createMode = "lost";
+    await optIn(t);
+    await deliver(t, delivery(text(SAID)));
+    expect((await seats(t))[0]).toMatchObject({ state: "active", assignmentId: "" });
+    vi.setSystemTime(Date.now() + 11 * MINUTE);
+    await t.action(internal.photonSeats.sweep, {});
+    expect((await seats(t))[0]).toMatchObject({ state: "active", assignmentId: "asg_1" });
+    expect(atPhoton.get("asg_1")!.released).toBe(false);
+  });
+
   it("the sweep releases an assignment no seat knows", async () => {
     const t = setup();
     const stray = madeAtPhoton("+14045550177");
@@ -722,10 +856,52 @@ describe("photon seats", () => {
         handleKey: `${i}`.padStart(64, "e"),
         room: "public",
       });
-      if (c.ok) await t.mutation(internal.photonSeats.drop, { seatId: c.seatId });
+      // A create Photon accepted uses up the window; releasing the seat gives back the place.
+      if (c.ok) {
+        await t.mutation(internal.photonSeats.settle, { seatId: c.seatId, assignmentId: `a${i}` });
+        await t.mutation(internal.photonSeats.markReleased, { seatId: c.seatId });
+      }
     }
     expect(await optIn(t)).toEqual({ ok: false, reason: "BUSY" });
     expect(await optIn(t, HANDLE, "judge", "b".repeat(64))).toMatchObject({ ok: true });
+  });
+
+  it("Photon refusals do not use up the daily window", async () => {
+    const t = setup();
+    createMode = "refuse";
+    for (let i = 0; i < 45; i++) {
+      expect(await optIn(t, HANDLE, "public", `${i}`.padStart(64, "d"))).toEqual({
+        ok: false,
+        reason: "UPSTREAM",
+      });
+    }
+    createMode = "ok";
+    expect(await optIn(t)).toMatchObject({ ok: true });
+  });
+
+  it("a retry renews a creating seat, so the sweep keeps it while Photon answers", async () => {
+    const t = setup();
+    createMode = "lost";
+    await optIn(t);
+    vi.setSystemTime(Date.now() + PHOTON_PENDING_MS - MINUTE);
+    await optIn(t);
+    vi.setSystemTime(Date.now() + 2 * MINUTE);
+    await t.mutation(internal.photonSeats.expireHeld, { now: Date.now() });
+    expect((await seats(t))[0]!.state).toBe("creating");
+  });
+
+  it("a seat removed while Photon answers hands out no line", async () => {
+    const t = setup();
+    const c = await t.mutation(internal.photonSeats.claim, {
+      keyHash: KEY,
+      handleKey: "e".repeat(64),
+      room: "public",
+    });
+    if (!c.ok) throw new Error("claim refused");
+    await t.run((ctx) => ctx.db.delete("photonSeats", c.seatId));
+    expect(
+      await t.mutation(internal.photonSeats.settle, { seatId: c.seatId, assignmentId: "a" }),
+    ).toBe(false);
   });
 
   it("refusals for full seats do not use up the daily window", async () => {

@@ -333,6 +333,8 @@ export default defineSchema({
     wordsExpireAt: v.optional(v.number()),
     voiceAttachmentId: v.optional(v.string()),
     receivedAt: v.number(),
+    /** The thread revision this message raised. A turn writes only while it is the newest. */
+    rev: v.optional(v.number()),
   })
     .index("by_messageId", ["messageId"])
     .index("by_space_receivedAt", ["spaceId", "receivedAt"])
@@ -345,7 +347,7 @@ export default defineSchema({
     consentSent: v.boolean(),
     /** Rises with every message received and every STOP: a turn that read an older value stops. */
     rev: v.number(),
-    /** Set by STOP: later texts are not read until the person asks for a line again. */
+    /** Set by STOP: later texts are not read until the person texts START. */
     stopped: v.optional(v.boolean()),
     draft: v.optional(
       v.object({

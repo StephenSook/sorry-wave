@@ -16,6 +16,7 @@ import {
   CONSENT_LINE,
   decide,
   handleKey,
+  intentOf,
   LINES,
   savedLine,
   yesPrompt,
@@ -45,7 +46,6 @@ export const respond = internalAction({
       await photon.completeTurn(ctx, turn);
       return null;
     };
-    if (!photonOn()) return await done();
     const messageIds = [...args.carried, ...args.messages]
       .map(idOf)
       .filter((id): id is string => id !== undefined);
@@ -53,6 +53,12 @@ export const respond = internalAction({
       spaceId: args.spaceId,
       messageIds,
     });
+    if (!photonOn()) {
+      // Switched off after these texts arrived: nothing is read or sent, but a STOP still counts.
+      if (state.messages.some((m) => intentOf(m.words).kind === "stop"))
+        await stopAndRelease(ctx, args.spaceId, 0);
+      return await done();
+    }
     if (state.stopped) {
       // Someone who stopped and holds a seat again: say how to restart, and read nothing.
       if (
@@ -69,7 +75,8 @@ export const respond = internalAction({
     const decision = await decide({
       draft: state.draft,
       messages: state.messages,
-      now: Date.now(),
+      // A draft's day runs from when its first words arrived, not from when the turn ran.
+      now: state.receivedAt,
       place: async (slug, parsed) =>
         await ctx.runQuery(internal.photonData.place, { slug, parsed }),
       legLabel: (slug, legId) => {
@@ -81,15 +88,7 @@ export const respond = internalAction({
     const replies: string[] = state.consentSent ? [] : [CONSENT_LINE];
     if (decision.act === "stop") {
       // Not gated on the revision: STOP always wins.
-      const seatId: Id<"photonSeats"> | null = await ctx.runMutation(internal.photonData.stop, {
-        spaceId: args.spaceId,
-      });
-      if (seatId !== null) {
-        await ctx.scheduler.runAfter(RELEASE_AFTER_STOP_MS, internal.photonSeats.release, {
-          seatId,
-          reason: "stop",
-        });
-      }
+      await stopAndRelease(ctx, args.spaceId, RELEASE_AFTER_STOP_MS);
       replies.push(...decision.replies);
     } else if (decision.act === "publish") {
       const taken = await ctx.runMutation(internal.photonData.takeDraft, {
@@ -104,7 +103,7 @@ export const respond = internalAction({
         // The consent line goes out first (above); then the same reading asks again.
         replies.push(yesPrompt(state.draft.cornerSlug));
       } else if (taken.status === "taken") {
-        replies.push(await save(ctx, args.spaceId, state.room, taken.draft));
+        replies.push(await save(ctx, args.spaceId, state.rev, state.room, taken.draft));
       }
     } else {
       const kept = await ctx.runMutation(internal.photonData.commit, {
@@ -141,6 +140,7 @@ export const respond = internalAction({
 async function save(
   ctx: ActionCtx,
   spaceId: string,
+  rev: number,
   room: "public" | "judge",
   draft: Draft,
 ): Promise<string> {
@@ -148,7 +148,7 @@ async function save(
   const secret = process.env.SW_PHOTON_HMAC_KEY;
   if (!secret || !slug) {
     console.error("photon save: not configured");
-    await ctx.runMutation(internal.photonData.restoreDraft, { spaceId, draft });
+    await ctx.runMutation(internal.photonData.restoreDraft, { spaceId, rev, draft });
     return LINES.couldNotSave;
   }
   // The space stands in for a device key: stable per thread, and not the person's number.
@@ -172,7 +172,7 @@ async function save(
   } catch (error) {
     // A refusal (rate limit, pause) or a failure: nothing was saved, so another YES may try.
     console.error(`photon save: ${error instanceof ConvexError ? "refused" : "failed"}`);
-    await ctx.runMutation(internal.photonData.restoreDraft, { spaceId, draft });
+    await ctx.runMutation(internal.photonData.restoreDraft, { spaceId, rev, draft });
     return LINES.couldNotSave;
   }
   try {
@@ -183,4 +183,17 @@ async function save(
   }
   const site = process.env.CONVEX_SITE_URL ?? "";
   return savedLine(slug, `${site}/c/${slug}${room === "judge" ? "?judge" : ""}`, held);
+}
+
+/** STOP: stops the thread now and releases its seat after `delayMs`. */
+async function stopAndRelease(ctx: ActionCtx, spaceId: string, delayMs: number): Promise<void> {
+  const seatId: Id<"photonSeats"> | null = await ctx.runMutation(internal.photonData.stop, {
+    spaceId,
+  });
+  if (seatId !== null) {
+    await ctx.scheduler.runAfter(delayMs, internal.photonSeats.release, {
+      seatId,
+      reason: "stop",
+    });
+  }
 }

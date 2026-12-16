@@ -326,7 +326,8 @@ export async function decide(input: {
 }): Promise<Decision> {
   const { draft, messages, now, place, legLabel } = input;
   if (messages.length === 0) return { replies: [] };
-  const texts = messages.filter((m) => m.kind === "text" && m.words.trim() !== "");
+  // Typed words count whatever the message kind: a voice note sent with typed STOP is a STOP.
+  const texts = messages.filter((m) => m.words.trim() !== "");
   const intents = texts.map((m) => intentOf(m.words));
   // STOP anywhere in the turn wins over everything else in it.
   if (intents.some((i) => i.kind === "stop")) {

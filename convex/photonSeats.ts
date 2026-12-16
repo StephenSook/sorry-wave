@@ -128,10 +128,13 @@ export const optIn = action({
         // Photon returns the first assignment instead of making a second.
         headers: { idempotencyKey: claim.seatId },
       });
-      await ctx.runMutation(internal.photonSeats.settle, {
+      const kept: boolean = await ctx.runMutation(internal.photonSeats.settle, {
         seatId: claim.seatId,
         assignmentId: seat.id,
       });
+      // The seat was removed while Photon answered: the sweep releases the assignment, so the
+      // line is not handed out.
+      if (!kept) return { ok: false as const, reason: "BUSY" as const };
       return { ok: true as const, line: seat.assignedPhoneNumber };
     } catch (error) {
       // A refusal created nothing, so the place is freed. Any other failure may have created
@@ -164,6 +167,10 @@ async function seatsInUse(ctx: MutationCtx, room: "public" | "judge"): Promise<n
  * one, then the room's seat cap, then the room's daily limit. A new seat starts as "creating".
  * An existing seat is returned as it is, whichever room or device asks: typing someone's
  * number is not proof of being them, so no ask from the site changes a seat or its thread.
+ * The one exception is a "creating" seat whose earlier create got no answer: a retry renews
+ * its 30 minutes, so the sweep cannot remove it while the retry is with Photon. The daily limit
+ * is only checked here and used up when Photon creates the seat (created), so a refusal from
+ * Photon does not spend it.
  */
 export const claim = internalMutation({
   args: { keyHash: v.string(), handleKey: v.string(), room: roomKind },
@@ -183,11 +190,14 @@ export const claim = internalMutation({
       .filter((s) => s.state !== "released")
       .at(-1);
     if (existing?.state === "releasing") return { ok: false as const, reason: "BUSY" as const };
-    if (existing)
+    if (existing) {
+      if (existing.state === "creating")
+        await ctx.db.patch("photonSeats", existing._id, { createdAt: Date.now() });
       return { ok: true as const, seatId: existing._id, assignmentId: existing.assignmentId };
+    }
     if ((await seatsInUse(ctx, room)) >= PHOTON_SEATS[room])
       return { ok: false as const, reason: "FULL" as const };
-    const daily = await rateLimiter.limit(ctx, "photonOptInDaily", { key: room });
+    const daily = await rateLimiter.check(ctx, "photonOptInDaily", { key: room });
     if (!daily.ok) return { ok: false as const, reason: "BUSY" as const };
     const seatId = await ctx.db.insert("photonSeats", {
       assignmentId: "",
@@ -200,18 +210,29 @@ export const claim = internalMutation({
   },
 });
 
-/** Records the assignment. A seat already texted from stays active. */
+/**
+ * Records a created assignment on its seat. A "creating" seat becomes pending and uses up one
+ * of the room's daily creates; a seat already texted from keeps its state.
+ */
+async function created(ctx: MutationCtx, seat: Doc<"photonSeats">, assignmentId: string) {
+  await ctx.db.patch("photonSeats", seat._id, {
+    assignmentId,
+    ...(seat.state === "creating" ? { state: "pending" as const } : {}),
+  });
+  if (seat.state === "creating") {
+    await rateLimiter.limit(ctx, "photonOptInDaily", { key: seat.room });
+  }
+}
+
+/** Records the assignment. False when the seat is gone, so its line is not handed out. */
 export const settle = internalMutation({
   args: { seatId: v.id("photonSeats"), assignmentId: v.string() },
-  returns: v.null(),
+  returns: v.boolean(),
   handler: async (ctx, { seatId, assignmentId }) => {
     const seat = await ctx.db.get("photonSeats", seatId);
-    if (seat === null || seat.state === "released") return null;
-    await ctx.db.patch("photonSeats", seatId, {
-      assignmentId,
-      ...(seat.state === "creating" ? { state: "pending" as const } : {}),
-    });
-    return null;
+    if (seat === null || seat.state === "released") return false;
+    await created(ctx, seat, assignmentId);
+    return true;
   },
 });
 
@@ -362,8 +383,8 @@ export const expireHeld = internalMutation({
 
 /**
  * Matches Photon's open assignments with the seats here. One a seat knows is left alone. One a
- * "creating" seat for the same person was waiting on (its answer was lost) is recorded on that
- * seat. Any other is released. Returns the ones to release.
+ * seat for the same person still lacks (its create's answer was lost, even if the person has
+ * texted since) is recorded on that seat. Any other is released. Returns the ones to release.
  */
 export const adopt = internalMutation({
   args: { found: v.array(v.object({ assignmentId: v.string(), handleKey: v.string() })) },
@@ -381,9 +402,9 @@ export const adopt = internalMutation({
           .query("photonSeats")
           .withIndex("by_handleKey", (q) => q.eq("handleKey", key))
           .collect()
-      ).find((s) => s.state === "creating");
+      ).find((s) => s.assignmentId === "" && s.state !== "released" && s.state !== "releasing");
       if (waiting) {
-        await ctx.db.patch("photonSeats", waiting._id, { assignmentId, state: "pending" });
+        await created(ctx, waiting, assignmentId);
       } else {
         orphans.push(assignmentId);
       }

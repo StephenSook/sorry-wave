@@ -77,10 +77,16 @@ export const webhook = httpAction(async (ctx, request) => {
 
   const clean = sanitizeMessage(message);
   if (!startsTurn(clean.kind)) return reply(200, "signal");
+  const rawHandle = str(sentBy?.handle) ?? "";
+  const senderKey = await handleKey(
+    normalizeHandle(rawHandle) ?? rawHandle.trim().toLowerCase(),
+    hmacSecret,
+  );
   if (!on) {
-    if (clean.kind === "text" && intentOf(scrubThread(clean.text)).kind === "stop") {
+    // Typed words count whatever the message kind, so a voice note sent with STOP stops too.
+    if (clean.text !== "" && intentOf(scrubThread(clean.text)).kind === "stop") {
       try {
-        const seatId = await ctx.runMutation(internal.photonData.stop, { spaceId });
+        const seatId = await ctx.runMutation(internal.photonData.stop, { spaceId, senderKey });
         if (seatId !== null)
           await ctx.scheduler.runAfter(0, internal.photonSeats.release, { seatId, reason: "stop" });
       } catch {
@@ -90,11 +96,6 @@ export const webhook = httpAction(async (ctx, request) => {
     }
     return reply(200, "off");
   }
-  const rawHandle = str(sentBy?.handle) ?? "";
-  const senderKey = await handleKey(
-    normalizeHandle(rawHandle) ?? rawHandle.trim().toLowerCase(),
-    hmacSecret,
-  );
   const words = clean.text === "" ? undefined : scrubThread(clean.text);
 
   try {

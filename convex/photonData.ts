@@ -89,8 +89,12 @@ export const receive = internalMutation({
     const seat = await liveSeatOf(ctx, args.senderKey);
     const thread = await threadOf(ctx, args.spaceId);
     const stopped = thread?.stopped === true;
-    const restart = stopped && seat !== null && args.kind === "text" && isStart(args.words ?? "");
+    // Typed words count whatever the message kind: a voice note sent with typed STOP is a STOP.
+    const restart = stopped && seat !== null && isStart(args.words ?? "");
     const read = !stopped;
+    // Stopped, and no seat: nothing is answered.
+    const answered = !(stopped && seat === null);
+    const rev = (thread?.rev ?? 0) + 1;
     const now = Date.now();
     await ctx.db.insert("photonMessages", {
       messageId: args.messageId,
@@ -99,9 +103,9 @@ export const receive = internalMutation({
       ...(read && args.words ? { words: args.words, wordsExpireAt: now + PHOTON_HOLD_MS } : {}),
       ...(read && args.voiceAttachmentId ? { voiceAttachmentId: args.voiceAttachmentId } : {}),
       receivedAt: now,
+      ...(answered ? { rev } : {}),
     });
-    // Stopped, and no seat: nothing is answered.
-    if (stopped && seat === null) return { fresh: true, read: false };
+    if (!answered) return { fresh: true, read: false };
 
     if (seat && (!stopped || restart) && (seat.state === "pending" || seat.spaceId === undefined)) {
       await ctx.db.patch("photonSeats", seat._id, { state: "active", spaceId: args.spaceId });
@@ -111,12 +115,12 @@ export const receive = internalMutation({
         spaceId: args.spaceId,
         room: seat?.room ?? "public",
         consentSent: false,
-        rev: 1,
+        rev,
         saved: 0,
       });
     } else {
       await ctx.db.patch("photonThreads", thread._id, {
-        rev: thread.rev + 1,
+        rev,
         // The room stays the one set by the first text: a seat asked for after STOP may come
         // from anyone who typed the number.
         ...(restart ? { stopped: undefined, consentSent: false, draft: undefined } : {}),
@@ -153,23 +157,36 @@ function liveDraft(thread: Doc<"photonThreads"> | null, now: number) {
   return held && now - held.heldSince <= PHOTON_HOLD_MS ? held : null;
 }
 
-/** The thread, its revision, and the held words of a turn's messages, oldest first. */
+/**
+ * The thread and the held words of a turn's messages, oldest first. `rev` is the revision the
+ * turn's newest message raised, not the thread's: a message that arrived after the turn began
+ * raises the thread past it, so commit and takeDraft refuse the turn's writes, and the newer
+ * turn decides. `receivedAt` is when the oldest of the messages arrived, so a draft's day runs
+ * from then. Words past their day are not read, even before the sweep deletes them.
+ */
 export const turnState = internalQuery({
   args: { spaceId: v.string(), messageIds: v.array(v.string()) },
   handler: async (ctx, { spaceId, messageIds }) => {
     const thread = await threadOf(ctx, spaceId);
+    const now = Date.now();
     const messages = [];
+    let rev = 0;
+    let receivedAt = now;
     for (const messageId of messageIds) {
       const row = await ctx.db
         .query("photonMessages")
         .withIndex("by_messageId", (q) => q.eq("messageId", messageId))
         .unique();
       if (row !== null && row.spaceId === spaceId) {
-        messages.push({ kind: row.kind, words: row.words ?? "" });
+        const live = row.wordsExpireAt !== undefined && row.wordsExpireAt > now;
+        messages.push({ kind: row.kind, words: live ? (row.words ?? "") : "" });
+        rev = Math.max(rev, row.rev ?? 0);
+        receivedAt = Math.min(receivedAt, row.receivedAt);
       }
     }
     return {
-      rev: thread?.rev ?? 0,
+      rev,
+      receivedAt,
       stopped: thread?.stopped === true,
       room: thread?.room ?? ("public" as const),
       consentSent: thread?.consentSent ?? false,
@@ -239,15 +256,17 @@ export const takeDraft = internalMutation({
 });
 
 /**
- * Puts a taken draft back after its save was refused, so another YES can try. Only while the
- * thread holds no newer draft and was not stopped, and never past the draft's day.
+ * Puts a taken draft back after its save was refused, so another YES can try. Only while no
+ * message arrived since the turn (its revision is unchanged), the thread holds no other draft
+ * and was not stopped, and never past the draft's day.
  */
 export const restoreDraft = internalMutation({
-  args: { spaceId: v.string(), draft },
+  args: { spaceId: v.string(), rev: v.number(), draft },
   returns: v.null(),
-  handler: async (ctx, { spaceId, draft: held }) => {
+  handler: async (ctx, { spaceId, rev, draft: held }) => {
     const thread = await threadOf(ctx, spaceId);
-    if (thread === null || thread.stopped || thread.draft !== undefined) return null;
+    if (thread === null || thread.rev !== rev || thread.stopped || thread.draft !== undefined)
+      return null;
     if (Date.now() - held.heldSince > PHOTON_HOLD_MS) return null;
     await ctx.db.patch("photonThreads", thread._id, { draft: held });
     return null;
@@ -278,13 +297,22 @@ export const markConsent = internalMutation({
 
 /**
  * STOP, from a turn or from the webhook while texting is off: deletes every held word in the
- * thread, stops reading it, raises the revision so a running turn writes nothing, and marks
- * the seat for release. Returns the seat to release (photonSeats.release).
+ * thread, stops reading it (recording a stopped thread if this was the first text), raises the
+ * revision so a running turn writes nothing, and marks the seat for release. The seat is found
+ * by the space, or by the sender when no text tied it to the space yet. Returns the seat to
+ * release (photonSeats.release).
  */
 export const stop = internalMutation({
-  args: { spaceId: v.string() },
+  args: { spaceId: v.string(), senderKey: v.optional(v.string()) },
   returns: v.union(v.id("photonSeats"), v.null()),
-  handler: async (ctx, { spaceId }) => {
+  handler: async (ctx, { spaceId, senderKey }) => {
+    const bySpace = (
+      await ctx.db
+        .query("photonSeats")
+        .withIndex("by_space", (q) => q.eq("spaceId", spaceId))
+        .collect()
+    ).find((s) => s.state !== "released");
+    const seat = bySpace ?? (senderKey ? await liveSeatOf(ctx, senderKey) : null);
     const thread = await threadOf(ctx, spaceId);
     if (thread) {
       await ctx.db.patch("photonThreads", thread._id, {
@@ -292,13 +320,17 @@ export const stop = internalMutation({
         stopped: true,
         rev: thread.rev + 1,
       });
+    } else {
+      await ctx.db.insert("photonThreads", {
+        spaceId,
+        room: seat?.room ?? "public",
+        consentSent: false,
+        rev: 1,
+        saved: 0,
+        stopped: true,
+      });
     }
     await dropWords(ctx, spaceId);
-    const seats = await ctx.db
-      .query("photonSeats")
-      .withIndex("by_space", (q) => q.eq("spaceId", spaceId))
-      .collect();
-    const seat = seats.find((s) => s.state !== "released");
     if (!seat) return null;
     if (seat.state !== "releasing") {
       await ctx.db.patch("photonSeats", seat._id, { state: "releasing" });
