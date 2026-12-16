@@ -52,26 +52,38 @@ fun Tell(repo: ConvexRepository, corner: Corner, kind: String, saved: Saved?, on
         return
     }
 
+    var recording by remember { mutableStateOf(false) }
+    var voiceRoom by remember { mutableStateOf<Room?>(null) }
+    Talk(repo, corner, kind, enabled = draft.isBlank() && !busy, onRecording = {
+        recording = it
+        if (it) notice = null
+    }) { room, words ->
+        voiceRoom = room
+        draft = words
+    }
     OutlinedTextField(value = draft, onValueChange = {
         if (it.length <= 4000) {
+            voiceRoom = null
             draft = it
             notice = null
         }
     }, label = { Text("What happened?") }, modifier = Modifier.fillMaxWidth(),
-        enabled = !busy, minLines = 2, maxLines = 6)
+        enabled = !busy && !recording, minLines = 2, maxLines = 6)
     notice?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-    Button(enabled = draft.isNotBlank() && !busy, onClick = {
+    Button(enabled = draft.isNotBlank() && !busy && !recording, onClick = {
         if (busy) return@Button
         focus.clearFocus()
         busy = true
         notice = null
         val text = draft
+        val source = voiceRoom
+        voiceRoom = null
         scope.launch {
             try {
                 preview = withTimeout(12000) {
-                    val hash = withContext(Dispatchers.IO) { deviceHash(context) }
-                    val room = repo.open(corner.slug, kind, hash)
-                    repo.preview(room, text, "typed")
+                    val room = source ?: repo.open(corner.slug, kind,
+                        withContext(Dispatchers.IO) { deviceHash(context) })
+                    repo.preview(room, text, if (source == null) "typed" else "voice")
                 }
             } catch (e: Exception) {
                 ensureActive()

@@ -46,6 +46,8 @@ class ConvexRepository(private val client: ConvexClient = ConvexClient(BuildConf
         }
     }
 
+    suspend fun mint(room: Room): Mint = client.action<Mint>("speech:mintToken", room.args)
+
     suspend fun add(review: Preview, publish: Boolean, fromLeg: String?): Saved =
         client.mutation<Saved>("accounts:add", review.saveArgs(publish, fromLeg))
 }
