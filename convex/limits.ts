@@ -17,6 +17,8 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
   mintDaily: { kind: "fixed window", rate: 300, period: DAY },
   // A site-wide brake on new rooms. Each room is a row and a scheduled expiry.
   roomOpenGlobal: { kind: "fixed window", rate: 60, period: MINUTE },
+  // One device may save up to 5 accounts in 10 minutes; the 6th is refused.
+  accountAddPerDevice: { kind: "fixed window", rate: 5, period: 10 * MINUTE },
 });
 
 /** The spend window: one day. SW_DAILY_USD_CAP is the most paid speech may cost in it. */

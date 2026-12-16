@@ -1,0 +1,662 @@
+// Tests for accounts (convex/accounts.ts). Every sentence below is TEST DATA written for these
+// tests, not anyone's account; the name "Jordan Avery", the plate and the 555-01xx phone
+// number are invented. Rooms, device keys and the accounts inserted by hand are TEST DATA too.
+// The Chicago crash rows are the committed City of Chicago snapshot
+// (data/snapshots/chi-halsted-roosevelt/records.json); the Georgia corner has no rows here.
+import { readFileSync } from "node:fs";
+import { convexTest } from "convex-test";
+import rateLimiter from "@convex-dev/rate-limiter/test";
+import { ConvexError } from "convex/values";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { api, internal } from "./_generated/api";
+import type { Doc, Id } from "./_generated/dataModel";
+import schema from "./schema";
+import { modules } from "./test.setup";
+import { KERNEL_SHA256 } from "../src/kernel/artifact";
+
+const CHI = "chi-halsted-roosevelt";
+const CHI_SHA = "7748f1ebc4bdbd3782e37495af9053e2724c7b9542ed4e71374f96e2720c7b3b";
+const GA = "ga-chastain-frey";
+const GA_SHA = "42badfed6105fdeb3a82710a4acc511762cba54654a4db284ac0abd231217fbd";
+const KEY = "a".repeat(64);
+const OTHER_KEY = "b".repeat(64);
+const NOW = Date.UTC(2026, 11, 17, 15, 0);
+
+/** TEST DATA. Parses as a car from Roosevelt turning right onto Halsted (either approach). */
+const RIGHT_TEXT =
+  "A car on Roosevelt turning right onto Halsted almost hit me while I was walking.";
+/** TEST DATA. The same, turning left. */
+const LEFT_TEXT = "A car on Roosevelt turning left onto Halsted almost hit me while I was walking.";
+/** TEST DATA. A full name, a plate, a phone number and a time around a left turn. */
+const PII_TEXT =
+  "My name is Jordan Avery, plate ABC1234, call me at 312-555-0147. At 8:42 a car on " +
+  "Roosevelt turning left onto Halsted almost hit me.";
+const PII = ["Jordan", "Avery", "ABC1234", "312-555-0147", "555-0147", "8:42"];
+/** TEST DATA. Places on one approach only: chastain-e, right onto frey-nw. */
+const GA_TEXT =
+  "I was driving on Chastain, turning right onto Frey, and I almost hit someone in the " +
+  "crosswalk because I couldn't see them.";
+
+const PUBLIC = { publicCorner: true, storeWords: false, trainingDisclosed: true };
+const KEEP_WORDS = { publicCorner: true, storeWords: true, trainingDisclosed: true };
+const PRIVATE = { publicCorner: false, storeWords: true, trainingDisclosed: true };
+
+interface SnapshotRow {
+  sourceKey: string;
+  date: string;
+  x: number;
+  y: number;
+  collisionType: string | null;
+  vehicles: { leg: string | null; maneuver: never; onRed?: boolean }[];
+  pedBike: boolean | null;
+}
+
+const CHI_ROWS = JSON.parse(
+  readFileSync(new URL(`../data/snapshots/${CHI}/records.json`, import.meta.url), "utf8"),
+) as SnapshotRow[];
+
+function setup() {
+  const t = convexTest(schema, modules);
+  rateLimiter.register(t);
+  return t;
+}
+type T = ReturnType<typeof setup>;
+
+/** The judge-door corner (data/corners/chi-halsted-roosevelt.json) with the given real rows. */
+async function seedChicago(t: T, rows: SnapshotRow[] = CHI_ROWS) {
+  await t.mutation(internal.seed.upsertCorner, {
+    slug: CHI,
+    city: "Chicago, IL",
+    radiusM: 40,
+    legs: [
+      { legId: "roosevelt-e", name: "West Roosevelt Road", bearingDeg: 89.1 },
+      { legId: "halsted-s", name: "South Halsted Street", bearingDeg: 178.8 },
+      { legId: "roosevelt-w", name: "West Roosevelt Road", bearingDeg: 268.8 },
+      { legId: "halsted-n", name: "South Halsted Street", bearingDeg: 359.1 },
+    ],
+    snapshotSha256: CHI_SHA,
+    windowStart: "2015-08-29",
+    windowEnd: "2026-11-18",
+  });
+  await t.mutation(internal.seed.upsertRecords, {
+    slug: CHI,
+    snapshotSha256: CHI_SHA,
+    fileSha256: CHI_SHA,
+    records: rows,
+  });
+  await t.mutation(internal.seed.finishRecords, {
+    slug: CHI,
+    snapshotSha256: CHI_SHA,
+    sourceKeys: rows.map((r) => r.sourceKey),
+  });
+}
+
+/** Chastain Rd x Frey Rd (data/corners/ga-chastain-frey.json), drawn with dots, no rows. */
+async function seedGeorgia(t: T) {
+  await t.mutation(internal.seed.upsertCorner, {
+    slug: GA,
+    city: "Kennesaw, GA",
+    radiusM: 40,
+    legs: [
+      { legId: "chastain-e", name: "Chastain Road", bearingDeg: 68.2 },
+      { legId: "barrett-lakes-se", name: "Barrett Lakes Boulevard", bearingDeg: 149.3 },
+      { legId: "chastain-sw", name: "Chastain Road", bearingDeg: 234.8 },
+      { legId: "frey-nw", name: "Frey Road", bearingDeg: 319.2 },
+    ],
+    snapshotSha256: GA_SHA,
+    windowStart: "2023-12-18",
+    windowEnd: "2026-11-17",
+  });
+  await t.mutation(internal.seed.finishRecords, {
+    slug: GA,
+    snapshotSha256: GA_SHA,
+    sourceKeys: [],
+  });
+}
+
+async function openRoom(
+  t: T,
+  kind: "public" | "judge" = "public",
+  keyHash: string = KEY,
+  cornerSlug: string = CHI,
+) {
+  return (await t.mutation(api.rooms.open, { cornerSlug, keyHash, kind })).roomId;
+}
+
+/** The client's reading, sent the way the page sends it: a partial on the room. */
+async function claim(
+  t: T,
+  roomId: Id<"rooms">,
+  fromLeg: string,
+  movement: "LEFT" | "RIGHT" | "STRAIGHT",
+  keyHash: string = KEY,
+) {
+  vi.setSystemTime(Date.now() + 1000);
+  await t.mutation(api.rooms.pushPartial, {
+    roomId,
+    keyHash,
+    words: "",
+    fromLeg,
+    movement,
+    progress: 0.9,
+    engine: "typed",
+  });
+}
+
+async function add(
+  t: T,
+  roomId: Id<"rooms">,
+  text: string,
+  consent: typeof PUBLIC = PUBLIC,
+  extra: { words?: string; keyHash?: string } = {},
+) {
+  return await t.mutation(api.accounts.add, {
+    roomId,
+    keyHash: extra.keyHash ?? KEY,
+    text,
+    ...(extra.words === undefined ? {} : { words: extra.words }),
+    engine: "typed",
+    consent,
+  });
+}
+
+async function accountRows(t: T): Promise<Doc<"accounts">[]> {
+  return await t.run(async (ctx) => await ctx.db.query("accounts").collect());
+}
+
+async function everyRow(t: T): Promise<string> {
+  return JSON.stringify(
+    await t.run(async (ctx) => ({
+      accounts: await ctx.db.query("accounts").collect(),
+      consents: await ctx.db.query("consents").collect(),
+      rooms: await ctx.db.query("rooms").collect(),
+    })),
+  );
+}
+
+async function neighboursPublic(t: T, slug: string = CHI): Promise<number> {
+  const live = await t.query(api.corners.live, { slug });
+  if (live === null) throw new Error("test setup: no corner");
+  return live.neighboursPublic;
+}
+
+/** The data of the ConvexError a call rejected with. */
+async function refusalData(call: Promise<unknown>): Promise<Record<string, unknown>> {
+  try {
+    await call;
+  } catch (error) {
+    if (error instanceof ConvexError) return error.data as Record<string, unknown>;
+    throw error;
+  }
+  throw new Error("the call was not refused");
+}
+async function refusal(call: Promise<unknown>): Promise<unknown> {
+  return (await refusalData(call)).code;
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(NOW);
+  // The rate limiter starts each fixed window at a random point in its period when no start
+  // is configured. Pin it to "now" so every window in a test runs its full length.
+  vi.spyOn(Math, "random").mockReturnValue(0);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe("accounts.add: rooms and piles", () => {
+  it("an account added in a judge room adds 0 to neighboursPublic; one in a public room adds 1", async () => {
+    const t = setup();
+    await seedChicago(t);
+    const judgeRoom = await openRoom(t, "judge");
+    await claim(t, judgeRoom, "roosevelt-w", "LEFT");
+    await add(t, judgeRoom, LEFT_TEXT);
+    expect(await neighboursPublic(t)).toBe(0);
+    expect((await accountRows(t))[0].pile).toBe("judge");
+
+    const publicRoom = await openRoom(t, "public", OTHER_KEY);
+    await claim(t, publicRoom, "roosevelt-w", "LEFT", OTHER_KEY);
+    await add(t, publicRoom, LEFT_TEXT, PUBLIC, { keyHash: OTHER_KEY });
+    expect(await neighboursPublic(t)).toBe(1);
+  });
+
+  it("refuses a wrong key hash and stores nothing", async () => {
+    const t = setup();
+    await seedChicago(t);
+    const roomId = await openRoom(t);
+    await claim(t, roomId, "roosevelt-w", "LEFT");
+    const before = await everyRow(t);
+    expect(await refusal(add(t, roomId, LEFT_TEXT, PUBLIC, { keyHash: OTHER_KEY }))).toBe(
+      "WRONG_KEY",
+    );
+    expect(await everyRow(t)).toBe(before);
+    expect(await accountRows(t)).toEqual([]);
+  });
+
+  it("refuses an add to an expired room", async () => {
+    const t = setup();
+    await seedChicago(t);
+    const roomId = await openRoom(t);
+    await claim(t, roomId, "roosevelt-w", "LEFT");
+    const room = await t.run(async (ctx) => await ctx.db.get("rooms", roomId));
+    vi.setSystemTime(room?.expiresAt ?? Number.NaN);
+    expect(await refusal(add(t, roomId, LEFT_TEXT))).toBe("EXPIRED");
+    expect(await accountRows(t)).toEqual([]);
+  });
+
+  it("refuses the 6th add from one device inside 10 minutes, and takes one after", async () => {
+    const t = setup();
+    await seedChicago(t);
+    const roomId = await openRoom(t);
+    for (let i = 0; i < 5; i++) {
+      await claim(t, roomId, "roosevelt-w", "LEFT");
+      await add(t, roomId, LEFT_TEXT);
+    }
+    await claim(t, roomId, "roosevelt-w", "LEFT");
+    const sixth = await refusalData(add(t, roomId, LEFT_TEXT));
+    expect(sixth.code).toBe("SLOW_DOWN");
+    expect(sixth.retryAfterMs).toBeGreaterThan(0);
+    expect(await accountRows(t)).toHaveLength(5);
+
+    vi.setSystemTime(NOW + 10 * 60 * 1000 + 1000);
+    await claim(t, roomId, "roosevelt-w", "LEFT");
+    await add(t, roomId, LEFT_TEXT);
+    expect(await accountRows(t)).toHaveLength(6);
+  });
+
+  it("tells every screen on the room what landed, with the words cleared", async () => {
+    const t = setup();
+    await seedChicago(t);
+    const roomId = await openRoom(t);
+    await t.mutation(api.rooms.pushPartial, {
+      roomId,
+      keyHash: KEY,
+      words: "a car on Roosevelt turning left",
+      fromLeg: "roosevelt-w",
+      movement: "LEFT",
+      progress: 0.8,
+      engine: "voice",
+    });
+    const result = await add(t, roomId, LEFT_TEXT);
+    const live = (await t.query(api.corners.live, { slug: CHI, roomId }))?.room?.live;
+    expect(live).toMatchObject({
+      words: "",
+      fromLeg: "roosevelt-w",
+      movement: "LEFT",
+      progress: 1,
+      engine: "typed",
+      landed: {
+        accountId: result.accountId,
+        matchCount: result.matchCount,
+        stamp: result.stamp,
+        basis: "records",
+      },
+    });
+  });
+});
+
+describe("accounts.add: the server's reading wins", () => {
+  it("a client that sends LEFT for text that parses RIGHT is stored as RIGHT, and the mismatch is recorded", async () => {
+    const t = setup();
+    await seedChicago(t);
+    const roomId = await openRoom(t);
+    await claim(t, roomId, "roosevelt-w", "LEFT");
+    const result = await add(t, roomId, RIGHT_TEXT);
+    expect(result).toMatchObject({ fromLeg: "roosevelt-w", movement: "RIGHT" });
+    const [row] = await accountRows(t);
+    expect(row).toMatchObject({
+      fromLeg: "roosevelt-w",
+      movement: "RIGHT",
+      movementKey: "roosevelt-w:RIGHT",
+      claimMismatch: { movement: "LEFT" },
+    });
+  });
+
+  it("records no mismatch when the client and the server agree", async () => {
+    const t = setup();
+    await seedChicago(t);
+    const roomId = await openRoom(t);
+    await claim(t, roomId, "roosevelt-e", "RIGHT");
+    expect(await add(t, roomId, RIGHT_TEXT)).toMatchObject({
+      fromLeg: "roosevelt-e",
+      movement: "RIGHT",
+    });
+    expect((await accountRows(t))[0].claimMismatch).toBeUndefined();
+  });
+
+  it("keeps the one approach the words allow, and records the client's other leg", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    const roomId = await openRoom(t, "public", KEY, GA);
+    await claim(t, roomId, "chastain-sw", "RIGHT");
+    expect(await add(t, roomId, GA_TEXT)).toMatchObject({
+      fromLeg: "chastain-e",
+      movement: "RIGHT",
+    });
+    expect((await accountRows(t))[0].claimMismatch).toEqual({ fromLeg: "chastain-sw" });
+  });
+
+  it("asks which approach when the words fit two and the client named neither", async () => {
+    const t = setup();
+    await seedChicago(t);
+    const roomId = await openRoom(t);
+    const refused = await refusalData(add(t, roomId, RIGHT_TEXT));
+    expect(refused).toEqual({ code: "PICK_A_LEG", options: ["roosevelt-e", "roosevelt-w"] });
+    await claim(t, roomId, "halsted-n", "RIGHT");
+    expect((await refusalData(add(t, roomId, RIGHT_TEXT))).code).toBe("PICK_A_LEG");
+    expect(await accountRows(t)).toEqual([]);
+  });
+
+  it("passes the parser's refusals through and stores nothing", async () => {
+    const t = setup();
+    await seedChicago(t);
+    const roomId = await openRoom(t);
+    expect(await refusal(add(t, roomId, "I was so scared standing there today."))).toBe(
+      "NO_MOVEMENT",
+    );
+    expect(await accountRows(t)).toEqual([]);
+  });
+});
+
+describe("accounts.add: match counts", () => {
+  it("stamps MATCH with the crash records on file that moved the same way, counted by the kernel", async () => {
+    const t = setup();
+    await seedChicago(t);
+    const live = await t.query(api.corners.live, { slug: CHI });
+    const roomId = await openRoom(t);
+    for (const [text, movement] of [
+      [LEFT_TEXT, "LEFT"],
+      [RIGHT_TEXT, "RIGHT"],
+    ] as const) {
+      for (const leg of ["roosevelt-w", "roosevelt-e"]) {
+        await claim(t, roomId, leg, movement);
+        const onFile = live?.byMovement[`${leg}:${movement}`] ?? 0;
+        expect(await add(t, roomId, text)).toMatchObject({
+          fromLeg: leg,
+          movement,
+          matchCount: onFile,
+          stamp: onFile > 0 ? "MATCH" : "FIRST_HERE",
+          basis: "records",
+        });
+      }
+    }
+    // Not vacuous: the judge door has left turns from Roosevelt West on file.
+    expect(live?.byMovement["roosevelt-w:LEFT"]).toBeGreaterThan(0);
+  });
+
+  it("stamps FIRST_HERE when no record on file moved that way (first three real rows)", async () => {
+    const t = setup();
+    // roosevelt-w:STRAIGHT, halsted-s:STRAIGHT and roosevelt-w:LEFT, one each.
+    await seedChicago(t, CHI_ROWS.slice(0, 3));
+    const roomId = await openRoom(t);
+    await claim(t, roomId, "roosevelt-w", "LEFT");
+    expect(await add(t, roomId, LEFT_TEXT)).toMatchObject({ matchCount: 1, stamp: "MATCH" });
+    await claim(t, roomId, "roosevelt-w", "RIGHT");
+    expect(await add(t, roomId, RIGHT_TEXT)).toMatchObject({
+      matchCount: 0,
+      stamp: "FIRST_HERE",
+    });
+  });
+
+  it("stores the kernel's hash on every account", async () => {
+    const t = setup();
+    await seedChicago(t, CHI_ROWS.slice(0, 3));
+    const roomId = await openRoom(t);
+    await claim(t, roomId, "roosevelt-w", "LEFT");
+    await add(t, roomId, LEFT_TEXT);
+    expect((await accountRows(t))[0].kernelHash).toBe(KERNEL_SHA256);
+  });
+
+  it("at a corner drawn with dots, counts earlier neighbours in the same pile, never records", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    const first = await openRoom(t, "public", KEY, GA);
+    expect(await add(t, first, GA_TEXT)).toMatchObject({
+      matchCount: 0,
+      stamp: "FIRST_HERE",
+      basis: "neighbours",
+    });
+    // A judge-room account at the same corner is in the other pile and does not count.
+    const judge = await openRoom(t, "judge", OTHER_KEY, GA);
+    expect(await add(t, judge, GA_TEXT, PUBLIC, { keyHash: OTHER_KEY })).toMatchObject({
+      matchCount: 0,
+      stamp: "FIRST_HERE",
+    });
+    expect(await add(t, first, GA_TEXT)).toMatchObject({
+      matchCount: 1,
+      stamp: "MATCH",
+      basis: "neighbours",
+    });
+  });
+});
+
+describe("accounts.add: what is stored", () => {
+  it("stores none of a plate, a full name, a phone number or a time, and the scrubbed words only with storeWords", async () => {
+    const t = setup();
+    await seedChicago(t);
+    const roomId = await openRoom(t);
+    await claim(t, roomId, "roosevelt-w", "LEFT");
+    await add(t, roomId, PII_TEXT, KEEP_WORDS);
+    const [row] = await accountRows(t);
+    expect(row.wordsKept).toBe(
+      "My name is [name], [plate], call me at [phone]. At [time] a car on Roosevelt turning " +
+        "left onto Halsted almost hit me.",
+    );
+    const stored = await everyRow(t);
+    for (const secret of PII) expect(stored).not.toContain(secret);
+  });
+
+  it("stores no words at all when the consent says not to", async () => {
+    const t = setup();
+    await seedChicago(t);
+    const roomId = await openRoom(t);
+    await claim(t, roomId, "roosevelt-w", "LEFT");
+    await add(t, roomId, PII_TEXT, PUBLIC, { words: "a car on Roosevelt turning left" });
+    const [row] = await accountRows(t);
+    expect(row.wordsKept).toBeUndefined();
+    const stored = await everyRow(t);
+    for (const secret of [...PII, "Roosevelt turning left onto"]) {
+      expect(stored).not.toContain(secret);
+    }
+  });
+
+  it("stores the person's own edit of the scrubbed words, which may only remove words", async () => {
+    const t = setup();
+    await seedChicago(t);
+    const roomId = await openRoom(t);
+    await claim(t, roomId, "roosevelt-w", "LEFT");
+    const edited = "At [time] a car on Roosevelt turning left onto Halsted almost hit me.";
+    await add(t, roomId, PII_TEXT, KEEP_WORDS, { words: edited });
+    expect((await accountRows(t))[0].wordsKept).toBe(edited);
+
+    await claim(t, roomId, "roosevelt-w", "LEFT");
+    expect(
+      await refusal(
+        add(t, roomId, PII_TEXT, KEEP_WORDS, { words: "a car turning left and Jordan saw it" }),
+      ),
+    ).toBe("EDIT_NOT_A_REMOVAL");
+    expect(await accountRows(t)).toHaveLength(1);
+  });
+
+  it("scrubs the person's edit again, so a word put back is still removed", async () => {
+    const t = setup();
+    await seedChicago(t);
+    const roomId = await openRoom(t);
+    await claim(t, roomId, "roosevelt-w", "LEFT");
+    // "[phone]" is a token of the scrubbed text; a client cannot swap a number back in.
+    expect(
+      await refusal(add(t, roomId, PII_TEXT, KEEP_WORDS, { words: "call me at 312-555-0147" })),
+    ).toBe("EDIT_NOT_A_REMOVAL");
+    expect(await everyRow(t)).not.toContain("555-0147");
+  });
+
+  it("keeps a month bucket only, never a day or minute", async () => {
+    const t = setup();
+    await seedChicago(t);
+    const roomId = await openRoom(t);
+    await claim(t, roomId, "roosevelt-w", "LEFT");
+    await add(t, roomId, LEFT_TEXT, KEEP_WORDS);
+    const [row] = await accountRows(t);
+    expect(row.monthBucket).toBe("2026-12");
+    const matches = await t.query(api.accounts.matches, {
+      cornerSlug: CHI,
+      fromLeg: "roosevelt-w",
+      movement: "LEFT",
+      pile: "public",
+    });
+    expect(matches).toHaveLength(1);
+    expect(Object.keys(matches?.[0] ?? {}).sort()).toEqual(
+      ["accountId", "engine", "monthBucket", "otherParty", "seat", "wordsKept"].sort(),
+    );
+    expect(matches?.[0]).toMatchObject({ monthBucket: "2026-12", seat: "walker" });
+  });
+});
+
+describe("accounts.matches and corners.live: wordsKept", () => {
+  /** TEST DATA accounts written straight to the table, one per consent and status case. */
+  async function plant(t: T) {
+    await t.run(async (ctx) => {
+      const corner = await ctx.db
+        .query("corners")
+        .withIndex("by_slug", (q) => q.eq("slug", CHI))
+        .unique();
+      if (corner === null) throw new Error("test setup: no corner");
+      const roomId = await ctx.db.insert("rooms", {
+        cornerId: corner._id,
+        kind: "public",
+        keyHash: KEY,
+        expiresAt: NOW + 1000,
+      });
+      const cases: [string, "published" | "scrubbed" | "removed", boolean | null][] = [
+        ["planted words A", "published", true],
+        ["planted words B", "published", false],
+        ["planted words C", "scrubbed", true],
+        ["planted words D", "removed", true],
+        ["planted words E", "published", null],
+      ];
+      for (const [wordsKept, status, storeWords] of cases) {
+        const accountId = await ctx.db.insert("accounts", {
+          cornerId: corner._id,
+          roomId,
+          pile: "public",
+          seat: "walker",
+          fromLeg: "roosevelt-w",
+          movement: "LEFT",
+          movementKey: "roosevelt-w:LEFT",
+          monthBucket: "2026-12",
+          engine: "typed",
+          status,
+          wordsKept,
+          parseVersion: 1,
+          kernelHash: KERNEL_SHA256,
+        });
+        if (storeWords !== null) {
+          await ctx.db.insert("consents", {
+            accountId,
+            publicCorner: true,
+            storeWords,
+            trainingDisclosed: true,
+            version: 1,
+          });
+        }
+      }
+    });
+  }
+
+  it("returns wordsKept only for a published account whose consent stores words", async () => {
+    const t = setup();
+    await seedChicago(t, CHI_ROWS.slice(0, 3));
+    await plant(t);
+    const matches = await t.query(api.accounts.matches, {
+      cornerSlug: CHI,
+      fromLeg: "roosevelt-w",
+      movement: "LEFT",
+      pile: "public",
+    });
+    const json = JSON.stringify(matches);
+    expect(json).toContain("planted words A");
+    for (const hidden of ["B", "C", "D", "E"])
+      expect(json).not.toContain(`planted words ${hidden}`);
+    // Published accounts are listed (A, B, E); scrubbed and removed ones are not.
+    expect(matches).toHaveLength(3);
+  });
+
+  it("corners.live returns no account words at all", async () => {
+    const t = setup();
+    await seedChicago(t, CHI_ROWS.slice(0, 3));
+    await plant(t);
+    const roomId = (await accountRows(t))[0].roomId;
+    const json = JSON.stringify(await t.query(api.corners.live, { slug: CHI, roomId }));
+    expect(json).not.toContain("planted words");
+  });
+
+  it("returns null for a corner that does not exist", async () => {
+    const t = setup();
+    expect(
+      await t.query(api.accounts.matches, {
+        cornerSlug: "nowhere",
+        fromLeg: "roosevelt-w",
+        movement: "LEFT",
+        pile: "public",
+      }),
+    ).toBeNull();
+  });
+});
+
+describe("accounts.removeMine", () => {
+  it("lowers the count by 1, deletes the kept words, and refuses another device", async () => {
+    const t = setup();
+    await seedChicago(t);
+    const roomId = await openRoom(t);
+    await claim(t, roomId, "roosevelt-w", "LEFT");
+    const { accountId } = await add(t, roomId, LEFT_TEXT, KEEP_WORDS);
+    expect(await neighboursPublic(t)).toBe(1);
+
+    expect(
+      await refusal(t.mutation(api.accounts.removeMine, { accountId, keyHash: OTHER_KEY })),
+    ).toBe("WRONG_KEY");
+    expect(await neighboursPublic(t)).toBe(1);
+
+    expect(await t.mutation(api.accounts.removeMine, { accountId, keyHash: KEY })).toEqual({
+      removed: true,
+    });
+    expect(await neighboursPublic(t)).toBe(0);
+    const [row] = await accountRows(t);
+    expect(row.status).toBe("removed");
+    expect(row.wordsKept).toBeUndefined();
+    // A second removal changes nothing.
+    expect(await t.mutation(api.accounts.removeMine, { accountId, keyHash: KEY })).toEqual({
+      removed: false,
+    });
+  });
+
+  it("still works after the room has expired", async () => {
+    const t = setup();
+    await seedChicago(t);
+    const roomId = await openRoom(t);
+    await claim(t, roomId, "roosevelt-w", "LEFT");
+    const { accountId } = await add(t, roomId, LEFT_TEXT);
+    await t.mutation(internal.rooms.expire, { roomId });
+    vi.setSystemTime(NOW + 2 * 24 * 60 * 60 * 1000);
+    expect(await t.mutation(api.accounts.removeMine, { accountId, keyHash: KEY })).toEqual({
+      removed: true,
+    });
+    expect(await neighboursPublic(t)).toBe(0);
+  });
+
+  it("a private account is never counted, and removing it is still allowed", async () => {
+    const t = setup();
+    await seedChicago(t);
+    const roomId = await openRoom(t);
+    await claim(t, roomId, "roosevelt-w", "LEFT");
+    const { accountId } = await add(t, roomId, LEFT_TEXT, PRIVATE);
+    expect(await neighboursPublic(t)).toBe(0);
+    expect((await accountRows(t))[0].status).toBe("scrubbed");
+    expect(await t.mutation(api.accounts.removeMine, { accountId, keyHash: KEY })).toEqual({
+      removed: true,
+    });
+  });
+});

@@ -185,6 +185,13 @@ export default defineSchema({
     wordsKept: v.optional(v.string()),
     parseVersion: v.number(),
     kernelHash: v.string(),
+    /**
+     * Set only when the leg or turn the client sent (rooms.pushPartial) differs from the
+     * server's own reading of the text, which is what the account stores. Never returned.
+     */
+    claimMismatch: v.optional(
+      v.object({ fromLeg: v.optional(v.string()), movement: v.optional(turnClass) }),
+    ),
   })
     .index("by_corner_pile_leg_movement", ["cornerId", "pile", "fromLeg", "movement"])
     .index("by_room", ["roomId"])
@@ -196,5 +203,5 @@ export default defineSchema({
     storeWords: v.boolean(),
     trainingDisclosed: v.boolean(),
     version: v.number(),
-  }),
+  }).index("by_account", ["accountId"]),
 });
