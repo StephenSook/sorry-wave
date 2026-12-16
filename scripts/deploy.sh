@@ -35,7 +35,13 @@ npx @convex-dev/static-hosting deploy --skip-build --skip-convex
 # Marks the release as deployed to production, so Sentry ties new issues to it.
 npx sentry release deploy "$SENTRY_ORG/$release" production
 
-# A deploy is done only when the deployed site passes the smoke suite.
-LIVE_URL="${LIVE_URL:-https://moonlit-salmon-276.convex.site}" npm run e2e:live
+# A deploy is done only when the deployed site passes the smoke suite. The functional checks
+# run first, and they make the first requests to the new deployment. The timed checks (@perf)
+# run after them, so a cold first request right after the upload is not the one timed. The
+# daily Live workflow runs everything together and times the site as a visitor finds it.
+# Each run fails on its own if it finds no tests.
+export LIVE_URL="${LIVE_URL:-https://moonlit-salmon-276.convex.site}"
+npm run e2e:live -- --grep-invert @perf
+npm run e2e:live -- --grep @perf
 
 echo "Deployed release $release; live smoke suite passed."
