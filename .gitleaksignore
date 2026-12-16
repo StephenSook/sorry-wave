@@ -3,9 +3,13 @@
 # 8a18f91 convex/speech.test.ts:9 a fake test token string, never a real credential.
 # 9422e9d convex/corners.test.ts:106, 118, 127 public NYC open-data record ids copied from
 # data/snapshots/nyc-atlantic-flatbush/records.json.
+# ecb776a src/routes/pages/ProofPage.tsx:282 and ProofPage.test.tsx:162, the curl-auth-header
+# rule on the printed clerk demo command: its bearer is the literal "not-a-key".
 # Add a line only after reading the flagged line in its commit.
 61984f441b02dc82ce2d1dd06c16eedb041f3c0c:data/seed.test.ts:generic-api-key:84
 8a18f915cf798d156b9f8564ca4f66614d5f0622:convex/speech.test.ts:generic-api-key:9
 9422e9d424285c7b251512376afb0c51f9f37caa:convex/corners.test.ts:generic-api-key:106
 9422e9d424285c7b251512376afb0c51f9f37caa:convex/corners.test.ts:generic-api-key:118
 9422e9d424285c7b251512376afb0c51f9f37caa:convex/corners.test.ts:generic-api-key:127
+ecb776a811c3dd1bb4b9d3bf5e2ccbb09933fc4b:src/routes/pages/ProofPage.test.tsx:curl-auth-header:162
+ecb776a811c3dd1bb4b9d3bf5e2ccbb09933fc4b:src/routes/pages/ProofPage.tsx:curl-auth-header:282

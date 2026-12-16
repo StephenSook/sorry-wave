@@ -12,20 +12,27 @@ set -euo pipefail
 banned_re='createTemporaryToken|/v3/token|format_turns|formatTurns|ultralytics'
 
 scan() {
-  local root="$1" files=() f has_src=0
+  local root="$1" files=() browser=() f
   while IFS= read -r -d '' f; do
     [ -f "$root/$f" ] || continue
     files+=("$root/$f")
-    if [[ "$f" == src/* ]]; then has_src=1; fi
+    if [[ "$f" == src/* ]]; then browser+=("$root/$f"); fi
   done < <(git -C "$root" ls-files -z --cached --others --exclude-standard -- \
     'src' 'convex' 'kernel' 'package.json' ':(exclude)scripts/check-banned.sh')
   if [ "${#files[@]}" -eq 0 ]; then
     echo "FAIL: no files to scan." >&2
     return 1
   fi
-  if [ "$has_src" -eq 0 ]; then
+  if [ "${#browser[@]}" -eq 0 ]; then
     echo "FAIL: no source files under src/." >&2
     return 1
+  fi
+  echo "check-banned: scanning ${#browser[@]} files under src/ for the server WorkOS SDK."
+  if grep -l -I -F -e '@workos-inc/node' -- "${browser[@]}" >&2; then
+    echo "check-banned: WorkOS SDK in browser source." >&2
+    return 1
+  else
+    [ "$?" -eq 1 ] || return 1
   fi
   if grep -n -I -E -e "$banned_re" -- "${files[@]}" >&2; then
     echo "check-banned: banned call path above." >&2
@@ -43,6 +50,9 @@ selftest() {
   mkdir -p "$tmp/src"
   echo 'export const a = 1;' > "$tmp/src/a.ts"
   if scan "$tmp" > /dev/null 2>&1; then echo "selftest ok: clean passes"; else echo "selftest FAILED: clean" >&2; ok=1; fi
+  echo 'import { WorkOS } from "@workos-inc/node";' > "$tmp/src/sdk.ts"
+  if scan "$tmp"; then echo "selftest FAILED: browser WorkOS import passed" >&2; ok=1; else echo "selftest ok: browser WorkOS import fails"; fi
+  rm "$tmp/src/sdk.ts"
   echo 'client.streaming.createTemporaryToken({});' > "$tmp/src/b.ts"
   if scan "$tmp" > /dev/null 2>&1; then echo "selftest FAILED: banned call passed" >&2; ok=1; else echo "selftest ok: banned call fails"; fi
   rm "$tmp/src/b.ts"

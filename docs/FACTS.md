@@ -74,8 +74,10 @@ Partner counts include each shipped file once per partner, including type import
 
 - **Set B sha256**: 5f62dc9a11c20f37b0645cc1e01ecbdcd7fb2f7484c3baaf3578f01c57c2c7ea (SOURCED). `data/evals/setB/result.json sha256`
 
-- **Convex files**: 24 (MEASURED). `npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)`
+- **Convex files**: 27 (MEASURED). `npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)`
   - `convex/accounts.ts`
+  - `convex/clerk.ts`
+  - `convex/clerkData.ts`
   - `convex/convex.config.ts`
   - `convex/corners.ts`
   - `convex/crons.ts`
@@ -94,6 +96,7 @@ Partner counts include each shipped file once per partner, including type import
   - `src/App.tsx`
   - `src/components/CornerLoop.tsx`
   - `src/components/CornerStage.tsx`
+  - `src/components/LoopPanel.tsx`
   - `src/components/RoomScreen.tsx`
   - `src/machine/useHistory.ts`
   - `src/main.tsx`
@@ -116,7 +119,8 @@ Partner counts include each shipped file once per partner, including type import
   - `src/speech/trace.ts`
   - `src/telemetry.ts`
 
-- **WorkOS files**: 0 (MEASURED). `npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)`
+- **WorkOS files**: 1 (MEASURED). `npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)`
+  - `convex/clerk.ts`
 
 - **Documented guards with selftests**: 5 (MEASURED). `README.md check commands matched to package.json scripts and .github/workflows/ci.yml --selftest steps`
 

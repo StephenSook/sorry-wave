@@ -7,6 +7,9 @@ import {
   useRef,
   useState,
 } from "react";
+import { useQuery } from "convex/react";
+import { api } from "../../convex/_generated/api";
+import type { Id } from "../../convex/_generated/dataModel";
 import { createPortal } from "react-dom";
 import { cornerLexicon } from "../../convex/parse/corners";
 import {
@@ -98,7 +101,8 @@ type Step =
       movement: Maneuver;
       stamp?: ServerStamp;
       id: string;
-      accountId?: string;
+      accountId?: Id<"accounts">;
+      showClerk?: boolean;
     };
 
 const TURNS: readonly [Maneuver, string][] = [
@@ -472,6 +476,7 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
             : { kind: "FIRST_HERE" },
         id: result.accountId,
         accountId: result.accountId,
+        showClerk: consent.publicCorner && !result.held,
       };
       // Only the telling that started this request can receive its result.
       setStep((current) => (current === pending ? resultStep : current));
@@ -664,6 +669,9 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
           }
         />
       )}
+      {step.kind === "landed" && step.showClerk && step.accountId && client.room && (
+        <ClerkBadge accountId={step.accountId} keyHash={client.room.keyHash} />
+      )}
     </div>
   );
 
@@ -672,5 +680,18 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
       {host && createPortal(overlay, host)}
       {aside}
     </>
+  );
+}
+
+function ClerkBadge(props: { accountId: Id<"accounts">; keyHash: string }) {
+  const status = useQuery(api.clerkData.status, props);
+  if (status === null) return null;
+  return (
+    <span
+      role="status"
+      className="self-start rounded-full border border-line px-3 py-1 text-sm text-ink-body"
+    >
+      Clerk: {status ?? "pending"}
+    </span>
   );
 }
