@@ -100,8 +100,11 @@ What exists today:
   exact-pinned Fontsource packages: weight axis only, latin subset only.
 - `src/components/`: the header, with a sound switch (off until the reader turns it on) and a
   motion switch (starts from the system's reduced-motion setting). No sound plays yet.
-- `convex/`: schema, one public query, one internal mutation, one internal action, a cron file,
-  and a `GET /health` HTTP action.
+- `convex/`: the schema and the backend functions. `health.ts` holds the `health.status` query,
+  plus an internal mutation and an internal action that record a health check. `kernel.ts`
+  holds the `kernel.selfTest` query. `speech.ts` holds the `speech.mintToken` action and the
+  internal mutation that applies its rate limits. `crons.ts` schedules no job yet. `http.ts`
+  serves `GET /health`.
 - `convex/corners.ts`: public queries `corners.list`, `corners.pile` (a corner and its crash
   records, which change only when the seed runs) and `corners.live` (the counts that move).
   `convex/seed.ts`: the internal mutations `npm run seed` calls.
