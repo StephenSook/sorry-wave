@@ -1,0 +1,142 @@
+{
+  "slug": "ga-chastain-frey",
+  "center": {
+    "lat": 34.03299,
+    "lon": -84.57977
+  },
+  "box_m": 60.0,
+  "projection": "local metres around the centre, x east and y north: x = dLon * cos(lat0) * 111320, y = dLat * 110540 (snapshot_lib.local_xy, as the corner files use)",
+  "resource_candidates": [
+    {
+      "name": "GA_Statewide_B2_2018",
+      "name_years": [2018],
+      "points": 42678530660
+    }
+  ],
+  "resource_rule": "candidates are resources whose footprint in the USGS boundary list contains the centre; the newest is the one whose name carries the latest year",
+  "resources_list_url": "https://raw.githubusercontent.com/hobu/usgs-lidar/master/boundaries/resources.geojson",
+  "resource": "GA_Statewide_B2_2018",
+  "ept_url": "https://s3-us-west-2.amazonaws.com/usgs-lidar-public/GA_Statewide_B2_2018/ept.json",
+  "srs": "EPSG:3857",
+  "ept_span": 128,
+  "box_inside_footprint": true,
+  "search_rect_srs": [-9415415.54, 4033193.75, -9415338.31, 4033271.52],
+  "acquisition": "NOT VERIFIED",
+  "acquisition_evidence": {
+    "ept_json": "ept.json states no acquisition date",
+    "resource_name_years": [2018],
+    "gps_time": {
+      "status": "INFERRED",
+      "first_day_utc": "2019-04-17",
+      "last_day_utc": "2019-04-17",
+      "note": "GpsTime of the points in the box read as adjusted standard GPS time (GPS seconds minus 1e9), to the day; leap seconds ignored. The EPT LAZ headers leave the global-encoding GPS time flag at 0, so the files do not state the time standard. Values above 604800 cannot be GPS week seconds."
+    }
+  },
+  "source_tiles": {
+    "status": "1 of 8127 source files meet the box",
+    "files": ["USGS_LPC_GA_Statewide_2018_B18_DRRA_e1044n1281.laz"]
+  },
+  "coverage": "COVERED",
+  "coverage_cells": "144 of 144 cells of 5 m hold a point",
+  "points_in_box_raw": 8059,
+  "classes_in_box_raw": {
+    "1": 3346,
+    "2": 4452,
+    "3": 127,
+    "4": 102,
+    "5": 32
+  },
+  "noise_dropped": {
+    "classes": [7, 18],
+    "points": 0
+  },
+  "withheld_flag_kept": 0,
+  "points_after_noise": 8059,
+  "points_written": 8059,
+  "decimation": "none (8059 points, limit 120000)",
+  "has_rgb": false,
+  "rgb_note": "the resource schema has no RGB; r, g, b written as 0",
+  "ground_z": 321.04,
+  "ground_points": 4452,
+  "z_note": "z_dm is height above ground_z, the median z of the class 2 points in the box. ground_z is in metres as stored in the EPT; its vertical datum is NOT VERIFIED (ept.json names no vertical system)",
+  "classes": {
+    "1": 3346,
+    "2": 4452,
+    "3": 127,
+    "4": 102,
+    "5": 32
+  },
+  "record_layout": "little-endian, 12 bytes per point: int16 x_dm, int16 y_dm, int16 z_dm, uint8 class, uint8 r, uint8 g, uint8 b, uint16 intensity",
+  "bin_bytes": 96708,
+  "bin_sha256": "ddac02a1c110f4468e734ef710729cf0ebce37c4ec14470532b9419803579fe4",
+  "nodes": [
+    {
+      "key": "0-0-0-0",
+      "points": 5466,
+      "sha256": "6c23a28d1d837404e901ce0dc7c85adc24d8021fdbce493fcccc2cf1bcaf5525"
+    },
+    {
+      "key": "1-1-0-0",
+      "points": 5381,
+      "sha256": "fd62af8227fbafb90320d81d50f2d7925827b1a29caf817bac04bf4c1027d9cb"
+    },
+    {
+      "key": "2-2-1-1",
+      "points": 16581,
+      "sha256": "4e225c8b173ae88f9208933fa002bd551915784bd70c4c2820043f022a5f9eb1"
+    },
+    {
+      "key": "3-4-2-3",
+      "points": 18417,
+      "sha256": "fe092350d8fdadb659207088eb4366485c5e62e415bf5273966be2d386557b94"
+    },
+    {
+      "key": "4-9-5-7",
+      "points": 18038,
+      "sha256": "68f7aa44555e355fff1373b337a46668c38556c3537261f4d90317d9fa0f883e"
+    },
+    {
+      "key": "5-18-11-15",
+      "points": 23151,
+      "sha256": "3184aff779a77c02b1582bc6f0ca482000e257f3a307f911ba9b7b2dede76002"
+    },
+    {
+      "key": "6-36-22-31",
+      "points": 26856,
+      "sha256": "384c1d7b71260825dde76dd1de89322d7b2b1b6aa31453c5bbc58042bcdeaed1"
+    },
+    {
+      "key": "7-72-45-63",
+      "points": 30558,
+      "sha256": "b8de8b867971a7c3234b28d49e6378aec390e2900e2c37f8f309550887a63b43"
+    },
+    {
+      "key": "8-144-91-127",
+      "points": 36673,
+      "sha256": "bbf2e2b73ba8273f0513af3bfb705530a564c45fab1e84dd17e20d8534370b7f"
+    },
+    {
+      "key": "9-289-182-255",
+      "points": 31380,
+      "sha256": "3e6f1a059a96cc801a7e18b1fc59bb51dc0276456f065c02b65b8b2df3e6772b"
+    },
+    {
+      "key": "9-289-183-255",
+      "points": 24381,
+      "sha256": "c4464cd9011f4e9a486e2175c63beff926f5a6d6e1ed36cfb6c48f7465ccf71f"
+    },
+    {
+      "key": "10-579-365-510",
+      "points": 58489,
+      "sha256": "6a4b1ee6f8896a95312be458a29364af84f0f8e54c782625d2557dbe5742a328"
+    },
+    {
+      "key": "10-579-366-510",
+      "points": 55887,
+      "sha256": "2f3c312ee188fb2a26116d552c0167c290b3890e2c5141e369159198c597f085"
+    }
+  ],
+  "read_at": "2026-12-16T11:21:36Z",
+  "licence": "USGS 3DEP, public domain",
+  "command": "python -I scripts/data/bake_lidar.py --all"
+}
