@@ -1,5 +1,6 @@
 // Credit lines and notices for the crash snapshots and corner geometry in data/.
 // Show the matching credit on every corner that uses the data. See data/README.md.
+import { UTC_SECOND } from "./record-checks.mjs";
 
 /** NYC: metadata attribution of h9gi-nx95 and bm4k-52h4 is "Police Department (NYPD)". */
 export const NYC_CREDIT =
@@ -25,16 +26,29 @@ export const CHICAGO_DATASET_NOTE =
 
 /**
  * Georgia: GDOT GeoPI crashes layer 3. Its copyright text names GDOT and states no licence.
- * The Georgia crash rows are not in this repo until GDOT answers about reuse terms.
+ * The rows are never committed. scripts/seed-prod.mjs seeds them into production Convex from
+ * the private copy outside this repo, and convex/corners.ts shows them only while the
+ * SW_GDOT_PUBLIC switch is exactly "1". Every place the dots appear carries this credit. It
+ * names the snapshot by the UTC date of the manifest's retrieved_at, so the date is never
+ * typed by hand.
  */
-export const GDOT_CREDIT = "Source: Georgia Department of Transportation (GDOT).";
+export function gdotCredit(retrievedAt: string): string {
+  return `Source: Georgia DOT GeoPI crash data, snapshot ${snapshotDay(retrievedAt)}`;
+}
+
+/**
+ * The UTC day of a manifest's retrieved_at: "2026-12-16T01:12:30Z" gives "2026-12-16". Throws
+ * unless the value is a UTC time to the second on a day the calendar has.
+ */
+export function snapshotDay(retrievedAt: string): string {
+  const ms = UTC_SECOND.test(retrievedAt) ? Date.parse(retrievedAt) : NaN;
+  // The round trip refuses a day the calendar does not have, such as 30 February.
+  if (!Number.isFinite(ms) || new Date(ms).toISOString() !== retrievedAt.replace("Z", ".000Z")) {
+    throw new Error("retrievedAt must be a UTC time to the second, like 2026-12-16T01:12:30Z");
+  }
+  return retrievedAt.slice(0, 10);
+}
 
 /** Corner legs and road lines in data/corners are derived from OpenStreetMap (ODbL 1.0). */
 export const OSM_CREDIT = "© OpenStreetMap contributors, ODbL";
 export const OSM_COPYRIGHT_URL = "https://www.openstreetmap.org/copyright";
-
-export const CREDITS_BY_SOURCE = {
-  nyc: NYC_CREDIT,
-  chicago: CHICAGO_CREDIT,
-  gdot: GDOT_CREDIT,
-} as const;

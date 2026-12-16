@@ -14,10 +14,13 @@ import { ConvexError, v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import {
+  CHICAGO_CREDIT,
   CHICAGO_DATASET_NOTE,
   CHICAGO_DISCLAIMER,
-  CREDITS_BY_SOURCE,
+  gdotCredit,
+  NYC_CREDIT,
   OSM_CREDIT,
+  snapshotDay,
 } from "../data/attribution";
 import { occurredAtOf, recordsProblem, SOURCE_KINDS } from "../data/record-checks.mjs";
 import { leg, vehicle } from "./schema";
@@ -76,10 +79,17 @@ function cornerMeta(slug: string): CornerMeta {
   return { ...CORNER_CATALOG[slug], sourceKind: SOURCE_KINDS[slug] };
 }
 
-/** Credit lines for a corner: the crash source (plus Chicago's required notice), then OSM. */
-export function attributionFor(source: Source): string[] {
-  const crash: string[] = [CREDITS_BY_SOURCE[source]];
-  if (source === "chicago") crash.push(CHICAGO_DISCLAIMER);
+/**
+ * Credit lines for a corner: the crash source (plus Chicago's required notice), then OSM. The
+ * Georgia credit names its snapshot by the UTC date of the manifest's retrieved_at.
+ */
+export function attributionFor(source: Source, retrievedAt: string): string[] {
+  const crash =
+    source === "gdot"
+      ? [gdotCredit(retrievedAt)]
+      : source === "chicago"
+        ? [CHICAGO_CREDIT, CHICAGO_DISCLAIMER]
+        : [NYC_CREDIT];
   return [...crash, OSM_CREDIT];
 }
 
@@ -105,6 +115,14 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 function requireSha256(label: string, value: string) {
   if (!SHA256.test(value)) throw new ConvexError(`${label} must be 64 lowercase hex characters`);
+}
+
+function requireRetrievedAt(value: string) {
+  try {
+    snapshotDay(value);
+  } catch (err) {
+    throw new ConvexError(err instanceof Error ? err.message : "retrievedAt is not valid");
+  }
 }
 
 /** Deep equality for Convex values, ignoring object key order. */
@@ -173,7 +191,7 @@ function cornerFieldsFor(slug: string, snapshot: Snapshot) {
     snapshotSha256: snapshot.snapshotSha256,
     windowStart: snapshot.windowStart,
     windowEnd: snapshot.windowEnd,
-    attribution: attributionFor(meta.source),
+    attribution: attributionFor(meta.source, snapshot.retrievedAt),
     judgeDoor: meta.judgeDoor,
   };
 }
@@ -202,12 +220,15 @@ export const upsertCorner = internalMutation({
     snapshotSha256: v.string(),
     windowStart: v.string(),
     windowEnd: v.string(),
+    /** The manifest's retrieved_at; the Georgia credit names the snapshot by its UTC day. */
+    retrievedAt: v.string(),
     createOnly: v.optional(v.boolean()),
   },
   returns: v.object({ cornerId: v.id("corners"), change }),
   handler: async (ctx, args) => {
     cornerMeta(args.slug); // refuses an unknown slug before anything else
     requireSha256("snapshotSha256", args.snapshotSha256);
+    requireRetrievedAt(args.retrievedAt);
     if (!DAY.test(args.windowStart) || !DAY.test(args.windowEnd)) {
       throw new ConvexError("windowStart and windowEnd must be YYYY-MM-DD");
     }
@@ -229,6 +250,7 @@ export const upsertCorner = internalMutation({
       snapshotSha256: args.snapshotSha256,
       windowStart: args.windowStart,
       windowEnd: args.windowEnd,
+      retrievedAt: args.retrievedAt,
     };
     const next = cornerFieldsFor(args.slug, snapshot);
     const existing = await cornerBySlug(ctx, args.slug);

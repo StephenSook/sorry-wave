@@ -8,13 +8,7 @@ import { api, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { modules } from "./test.setup";
-import {
-  CHICAGO_DISCLAIMER,
-  CHICAGO_CREDIT,
-  GDOT_CREDIT,
-  NYC_CREDIT,
-  OSM_CREDIT,
-} from "../data/attribution";
+import { CHICAGO_DISCLAIMER, CHICAGO_CREDIT, NYC_CREDIT, OSM_CREDIT } from "../data/attribution";
 import { movementKeyOf } from "./seed";
 
 type Row = {
@@ -49,15 +43,22 @@ const SHA = {
 } as const;
 type Slug = keyof typeof SHA;
 
-// Legs and city from data/corners/<slug>.json; windows from the manifests.
+// Legs and city from data/corners/<slug>.json; windows and retrieval times from the manifests.
 const CORNER_FILES: Record<
   Slug,
-  { city: string; windowStart: string; windowEnd: string; legs: [string, string, number][] }
+  {
+    city: string;
+    windowStart: string;
+    windowEnd: string;
+    retrievedAt: string;
+    legs: [string, string, number][];
+  }
 > = {
   "nyc-atlantic-flatbush": {
     city: "Brooklyn, NY",
     windowStart: "2012-07-03",
     windowEnd: "2026-12-04",
+    retrievedAt: "2026-12-16T04:35:31Z",
     legs: [
       ["atlantic-se", "Atlantic Avenue", 117.0],
       ["flatbush-se", "Flatbush Avenue", 151.2],
@@ -69,6 +70,7 @@ const CORNER_FILES: Record<
     city: "Chicago, IL",
     windowStart: "2015-08-29",
     windowEnd: "2026-11-18",
+    retrievedAt: "2026-12-16T04:39:52Z",
     legs: [
       ["roosevelt-e", "West Roosevelt Road", 89.1],
       ["halsted-s", "South Halsted Street", 178.8],
@@ -80,6 +82,7 @@ const CORNER_FILES: Record<
     city: "Kennesaw, GA",
     windowStart: "2023-12-18",
     windowEnd: "2026-11-17",
+    retrievedAt: "2026-12-16T01:12:30Z",
     legs: [
       ["chastain-e", "Chastain Road", 68.2],
       ["barrett-lakes-se", "Barrett Lakes Boulevard", 149.3],
@@ -91,6 +94,7 @@ const CORNER_FILES: Record<
     city: "Kennesaw, GA",
     windowStart: "2024-01-10",
     windowEnd: "2026-11-08",
+    retrievedAt: "2026-12-16T01:12:30Z",
     legs: [
       ["frey-n", "Frey Road", 1.6],
       ["skip-spann-e", "Skip Spann Connector", 83.1],
@@ -208,8 +212,12 @@ function cornerArgs(slug: Slug, snapshotSha256: string = SHA[slug]) {
     snapshotSha256,
     windowStart: file.windowStart,
     windowEnd: file.windowEnd,
+    retrievedAt: file.retrievedAt,
   };
 }
+
+/** The Georgia credit for the committed snapshots: the UTC date of their retrieved_at. */
+const GA_CREDIT = "Source: Georgia DOT GeoPI crash data, snapshot 2026-12-16";
 
 const newTest = () => convexTest(schema, modules);
 type T = ReturnType<typeof newTest>;
@@ -280,12 +288,13 @@ describe("seed.upsertCorner", () => {
       title: "Chastain Rd x Frey Rd",
       sourceKind: "dots",
       judgeDoor: false,
-      attribution: [GDOT_CREDIT, OSM_CREDIT],
+      attribution: [GA_CREDIT, OSM_CREDIT],
     });
     expect(bySlug["ga-frey-skipspann"]).toMatchObject({
       title: "Frey Rd x Skip Spann Connector",
       sourceKind: "dots",
       judgeDoor: false,
+      attribution: [GA_CREDIT, OSM_CREDIT],
     });
     expect(corners.filter((c) => c.judgeDoor).map((c) => c.slug)).toEqual([
       "chi-halsted-roosevelt",
@@ -295,6 +304,44 @@ describe("seed.upsertCorner", () => {
       "halsted-s",
       "roosevelt-w",
       "halsted-n",
+    ]);
+  });
+
+  it("refuses a retrievedAt that is not a UTC time to the second", async () => {
+    const t = newTest();
+    for (const retrievedAt of ["2026-12-16", "2026-12-16T01:12:30+05:00", "2026-02-30T00:00:00Z"]) {
+      await expect(
+        t.mutation(internal.seed.upsertCorner, { ...cornerArgs("ga-chastain-frey"), retrievedAt }),
+      ).rejects.toThrow("retrievedAt");
+    }
+    expect(await cornerRow(t, "ga-chastain-frey")).toBeNull();
+  });
+
+  it("moves a new Georgia snapshot's credit onto the corner only in finishRecords", async () => {
+    const t = newTest();
+    await seed(t, "ga-chastain-frey");
+    const next = "c".repeat(64);
+    const staged = await t.mutation(internal.seed.upsertCorner, {
+      ...cornerArgs("ga-chastain-frey", next),
+      retrievedAt: "2027-01-05T03:00:00Z",
+    });
+    expect(staged.change).toBe("staged");
+    expect((await cornerRow(t, "ga-chastain-frey"))?.attribution).toEqual([GA_CREDIT, OSM_CREDIT]);
+
+    await t.mutation(internal.seed.upsertRecords, {
+      slug: "ga-chastain-frey",
+      snapshotSha256: next,
+      fileSha256: next,
+      records: GA_SYNTHETIC_ROWS,
+    });
+    await t.mutation(internal.seed.finishRecords, {
+      slug: "ga-chastain-frey",
+      snapshotSha256: next,
+      sourceKeys: GA_SYNTHETIC_ROWS.map((r) => r.sourceKey),
+    });
+    expect((await cornerRow(t, "ga-chastain-frey"))?.attribution).toEqual([
+      "Source: Georgia DOT GeoPI crash data, snapshot 2027-01-05",
+      OSM_CREDIT,
     ]);
   });
 

@@ -91,6 +91,8 @@ function loadCorner(slug, opts) {
     snapshotSha256: manifest.sha256,
     windowStart: manifest.window_start,
     windowEnd: manifest.window_end,
+    // The Georgia credit names the snapshot by this time's UTC day (data/attribution.ts).
+    retrievedAt: manifest.retrieved_at,
   };
 
   const inRepo = manifest.records_in_repo === true;

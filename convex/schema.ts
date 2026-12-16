@@ -88,6 +88,8 @@ export const cornerFields = {
       snapshotSha256: v.string(),
       windowStart: v.string(),
       windowEnd: v.string(),
+      /** The manifest's retrieved_at, which dates the Georgia credit in `attribution`. */
+      retrievedAt: v.string(),
     }),
   ),
 };
