@@ -25,6 +25,12 @@ Edit `ios/project.yml` to change the project. Its `ConvexDeploymentURL` defaults
 
 Voice input sends audio to AssemblyAI using a short-lived token from `speech:mintToken`. Live words appear on the phone. The final transcript uses the same review as typing. Keep the provider key on the server.
 
+## Shortcuts and the Action Button
+
+In Shortcuts, choose **Sorry Wave** > **Tell what happened**. Pick a corner or leave it blank to use the last corner you opened. The first time, it opens Chastain Rd x Frey Rd.
+
+On iPhone 17 Pro, go to **Settings > Action Button > Shortcut**. Tap **Choose a Shortcut** and select **Tell what happened**. Press and hold the Action Button to start typing. The microphone stays off until you tap **Talk** in the app.
+
 ## Tests
 
 Use an installed simulator name in place of `iPhone 18 Pro` if needed. The default scheme runs the unit tests without saving stories.
