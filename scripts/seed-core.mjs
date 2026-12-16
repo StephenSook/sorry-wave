@@ -157,10 +157,16 @@ export function batches(records) {
 
 /**
  * A function that runs one Convex function through `npx convex run` with exactly `env`, and
- * returns its JSON result. `explain(err)` gives the words for a failed call; `redact(text)`
- * cleans every message before it is thrown.
+ * returns its JSON result. `explain(err, fn)` gives the words for a failed call and
+ * `unparsed(stdout, fn)` the words for output that is not JSON; `redact(text)` cleans every
+ * message before it is thrown.
  */
-export function convexRunner({ env, explain, redact = (text) => text }) {
+export function convexRunner({
+  env,
+  explain,
+  unparsed = (stdout) => stdout.trim().slice(0, 200),
+  redact = (text) => text,
+}) {
   return (fn, args) => {
     let stdout;
     try {
@@ -172,12 +178,12 @@ export function convexRunner({ env, explain, redact = (text) => text }) {
         maxBuffer: 16 * 1024 * 1024,
       });
     } catch (err) {
-      fail(redact(`${fn} failed: ${explain(err)}`));
+      fail(redact(`${fn} failed: ${explain(err, fn)}`));
     }
     try {
       return JSON.parse(stdout);
     } catch {
-      fail(redact(`${fn} returned something that is not JSON: ${stdout.trim().slice(0, 200)}`));
+      fail(redact(`${fn} returned something that is not JSON: ${unparsed(stdout, fn)}`));
     }
   };
 }
