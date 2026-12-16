@@ -181,7 +181,7 @@ function History({ pile, live, ...props }: Props & { pile: HistoryPile; live: Li
       </div>
       <div className="lg:flex">
         <div className="relative mx-auto w-full max-w-[46rem] min-w-0 lg:flex-1">
-          <div className="h-[clamp(24rem,78dvh,48rem)] pl-20 sm:pl-24">
+          <div className="h-[clamp(24rem,78dvh,48rem)] pl-24">
             <Canvas
               orthographic
               frameloop="demand"
@@ -202,13 +202,10 @@ function History({ pile, live, ...props }: Props & { pile: HistoryPile; live: Li
             </Canvas>
             <div
               data-stacks=""
-              className="pointer-events-none absolute inset-y-0 right-0 left-20 overflow-hidden sm:left-24"
+              className="pointer-events-none absolute inset-y-0 right-0 left-24 overflow-hidden"
             />
           </div>
-          <div
-            data-rail=""
-            className="absolute top-1/2 left-8 w-px -translate-y-1/2 bg-kerb sm:left-12"
-          >
+          <div data-rail="" className="absolute top-1/2 left-12 w-px -translate-y-1/2 bg-kerb">
             {yearTicks(axis).map(({ year, label }) => (
               <span
                 key={year}
@@ -233,7 +230,7 @@ function History({ pile, live, ...props }: Props & { pile: HistoryPile; live: Li
             <div
               data-testid="date-handle"
               aria-hidden="true"
-              className="absolute -left-6 flex min-h-11 w-20 -translate-y-1/2 cursor-grab touch-none items-center justify-center rounded-2xl border border-accent bg-panel px-1 text-center font-display text-xs text-accent select-none active:cursor-grabbing"
+              className="absolute -left-12 flex min-h-11 w-24 -translate-y-1/2 cursor-grab touch-none items-center justify-center gap-1.5 rounded-2xl border border-accent bg-panel font-display text-sm whitespace-nowrap text-accent uppercase tabular-nums select-none before:h-1.5 before:w-2 before:border-y before:border-current after:pointer-events-none after:absolute after:left-full after:h-px after:w-[var(--leader)] after:bg-accent active:cursor-grabbing"
               onPointerDown={(event) => {
                 const el = event.currentTarget;
                 el.setPointerCapture(event.pointerId);

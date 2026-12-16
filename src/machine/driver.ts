@@ -13,6 +13,11 @@ const dateText = new Intl.DateTimeFormat("en-US", {
   year: "numeric",
   timeZone: "UTC",
 });
+const shortDate = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+});
 export type Controls = {
   handle: HTMLDivElement;
   range: HTMLInputElement;
@@ -183,7 +188,7 @@ export function driver(
     u.uCut.value = z;
     slab.position.z = z;
     const month = dateText.format(clock.time);
-    handle.textContent = month;
+    handle.textContent = shortDate.format(clock.time).toUpperCase();
     handle.dataset.time = String(Math.round(clock.time));
     handle.style.top = 100 - (100 * z) / HEIGHT + "%";
     range.value = String(Math.round(clock.time));
@@ -265,6 +270,9 @@ export function driver(
     const span = fit(camera, width, height, pose.tilt, target, pose.pan);
     u.uZoom.value = camera.zoom;
     u.uPixelRatio.value = gl.getPixelRatio();
+    const center = new Vector3(0, 0, u.uCut.value).project(camera);
+    const gap = ((1 + center.x) * width) / 2 - 40 * camera.zoom;
+    handle.style.setProperty("--leader", Math.max(0, gap) + "px");
     rail.style.height = span + "px";
     rail.style.visibility = span > 1 ? "visible" : "hidden";
     // Project the last visible mark again after a scrub, resize or record jump.

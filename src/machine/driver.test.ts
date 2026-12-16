@@ -55,6 +55,17 @@ function setup(rows: Glyph[] = []) {
   return { api, frame, gl, marks, canvas, scene, camera, controls };
 }
 
+it("keeps the date short on the handle and reads the whole month on the slider", () => {
+  const { api, controls } = setup();
+  try {
+    api.scrub(Date.UTC(2021, 11), false);
+    expect(controls.handle).toHaveTextContent("DEC 2021");
+    expect(controls.range).toHaveAttribute("aria-valuetext", "December 2021");
+  } finally {
+    api.dispose();
+  }
+});
+
 it("sizes marks in CSS pixels on a high density screen and updates on resize", () => {
   const dot: Glyph = { id: "a", kind: "dot", x: 0, y: 0, z: 0, occurredAt: Date.UTC(2020, 0) };
   const { api, frame, scene, camera } = setup([
