@@ -54,6 +54,29 @@ describe("TalkControl: voice", () => {
     await waitFor(() => expect(status).toHaveTextContent(/mic blocked/i));
   });
 
+  it("says where the voice goes before the mic starts, and links to the details", async () => {
+    const voice = fakeVoice();
+    renderTalk(voice);
+    const line = "Your voice goes to AssemblyAI to become words.";
+    expect(screen.getByText(line)).toBeVisible();
+    expect(screen.getByRole("link", { name: "Where it goes" })).toHaveAttribute(
+      "href",
+      "/about#words",
+    );
+    expect(voice.openMic).not.toHaveBeenCalled();
+    await pressTalk();
+    await waitFor(() => expect(screen.queryByText(line)).toBeNull());
+  });
+
+  it("drops the voice line once voice is off", async () => {
+    const voice = fakeVoice();
+    voice.mint.mockResolvedValue({ ok: false, reason: "PAUSED" });
+    renderTalk(voice);
+    await pressTalk();
+    await screen.findByText("Voice is paused. Type what happened below.");
+    expect(screen.queryByText("Your voice goes to AssemblyAI to become words.")).toBeNull();
+  });
+
   it("asks for the microphone only after a press", async () => {
     const voice = fakeVoice();
     renderTalk(voice);

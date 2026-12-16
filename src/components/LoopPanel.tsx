@@ -8,7 +8,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { useQuery } from "convex/react";
+import { useAction, useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { createPortal } from "react-dom";
@@ -35,11 +35,12 @@ import {
   type Segment,
 } from "../corner/arrow";
 import { countSameMovements, type MovementRecord } from "../kernel/movements";
-import type { PlacedMove } from "../kernel/place";
+import type { SorryKernel } from "../kernel/api";
+import type { PlaceLeg, PlacedMove } from "../kernel/place";
 import { useKernelLoader } from "../kernel/useKernel";
 import { useLandSignal } from "../corner/useLandSignal";
 import { cornerPath, parseMovement, replaceMovement } from "../corner/urlState";
-import type { RoomKind } from "../room/device";
+import { deviceKeyHash, type RoomKind } from "../room/device";
 import { refusalCode, useRoomClient, type RoomRef } from "../room/useRoomClient";
 import type { CornerSlug } from "../routes/corners";
 import { href, subscribe } from "../routes/history";
@@ -92,7 +93,13 @@ type Step =
       look: ArrowLook;
       segments: Map<number, Segment>;
     }
-  | { kind: "pick"; told: Told; options: PlacedMove[] }
+  | {
+      kind: "pick";
+      told: Told;
+      options: PlacedMove[];
+      /** The options a model's checked reading of the words keeps, when it rules some out. */
+      suggested?: string[];
+    }
   | { kind: "tap-leg" }
   | { kind: "tap-turn"; fromLeg: string }
   | { kind: "confirm"; told: Told; move: PlacedMove; attempt: number; error?: string }
@@ -127,6 +134,9 @@ const LOOP_LINES = {
   screen: "Spoken and drawn words appear on the big screen.",
   screenFailed: "The big screen did not open.",
 } as const;
+
+/** The pick prompt when a model's reading of the words points at one street. */
+const suggestedLine = (place: string) => `A model suggests ${place}. Tap a street.`;
 
 const REFUSAL_LINES: Readonly<Record<string, string>> = {
   SLOW_DOWN: "Too many in a row. Try again in a few minutes.",
@@ -315,6 +325,44 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
     });
   };
 
+  const checkStreet = useAction(api.gateway.check);
+
+  /**
+   * Asks the server's model street check (off unless SW_GATEWAY=1) which street a voice turn
+   * came along, places the grammar's reading again with that street, and marks the options it
+   * keeps. It never picks for the person and never holds up the pick: a failure, a different
+   * turn, or a street that rules nothing out leaves the options as they were.
+   */
+  const suggest = async (
+    told: Told,
+    options: PlacedMove[],
+    geometry: SorryKernel,
+    cornerLegs: readonly PlaceLeg[],
+  ) => {
+    let result: Awaited<ReturnType<typeof checkStreet>>;
+    try {
+      result = await checkStreet({ keyHash: await deviceKeyHash(), corner, text: told.heard });
+    } catch {
+      return;
+    }
+    if (!result.ok || result.movement !== told.movement.movement) return;
+    const narrowed = placeWords(geometry, cornerLegs, {
+      ...told.movement,
+      fromStreet: result.fromStreet,
+    });
+    const kept =
+      narrowed.status === "placed"
+        ? [narrowed.move]
+        : narrowed.status === "ambiguous"
+          ? narrowed.options
+          : [];
+    const suggested = options
+      .map((o) => o.fromLeg)
+      .filter((leg) => kept.some((k) => k.fromLeg === leg));
+    if (suggested.length === 0 || suggested.length === options.length) return;
+    setStep((now) => (now.kind === "pick" && now.told === told ? { ...now, suggested } : now));
+  };
+
   const toConfirm = (told: Told, move: PlacedMove) => {
     if (told.engine === "replay") {
       landLocal(told, move);
@@ -352,6 +400,8 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
       setLine(LOOP_LINES.noExit);
     } else if (placement.status === "ambiguous") {
       setStep({ kind: "pick", told, options: placement.options });
+      // Spoken words already went to the speech service; typed and tapped tellings never go.
+      if (told.engine === "voice") void suggest(told, placement.options, geometry, legs);
     } else {
       toConfirm(told, placement.move);
     }
@@ -567,7 +617,15 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
     (step.kind === "confirm" ? step.error : undefined) ??
     (ready && line === LOOP_LINES.notReady ? null : line) ??
     (step.kind === "pick"
-      ? LOOP_LINES.pick
+      ? step.suggested
+        ? suggestedLine(
+            step.suggested.length === 1
+              ? legLabel(step.suggested[0]).replace(/^From/, "from")
+              : lexicon
+                ? legStreet(lexicon, step.suggested[0])
+                : step.suggested[0],
+          )
+        : LOOP_LINES.pick
       : step.kind === "tap-leg"
         ? kernel
           ? LOOP_LINES.tapLeg
@@ -590,6 +648,7 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
         <LegPicker
           legs={legs}
           choices={step.options.map((o) => o.fromLeg)}
+          suggested={step.suggested}
           label={legLabel}
           onPick={(legId) => {
             const move = step.options.find((o) => o.fromLeg === legId);

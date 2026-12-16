@@ -67,6 +67,18 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("gateway.status", () => {
+  it.each([
+    ["1", true],
+    ["", false],
+    ["true", false],
+    ["0", false],
+  ])("reports SW_GATEWAY=%j as on: %s", async (value, on) => {
+    vi.stubEnv("SW_GATEWAY", value);
+    expect(await setup().query(api.gateway.status, {})).toEqual({ on });
+  });
+});
+
 describe("gateway.check", () => {
   it("calls no Gateway host when the switch is off", async () => {
     vi.stubEnv("SW_GATEWAY", "");

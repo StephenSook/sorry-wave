@@ -4,7 +4,7 @@
 // checked proposal inside GATEWAY_TIMEOUT_MS leaves the grammar's arrow as it is.
 import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
-import { action, internalMutation } from "./_generated/server";
+import { action, internalMutation, query } from "./_generated/server";
 import { dailySpendCapMicroUsd, paused, rateLimiter, SPEND_PERIOD_MS } from "./limits";
 import { cornerLexicon } from "./parse/corners";
 import {
@@ -79,11 +79,23 @@ export const claimCheck = internalMutation({
   },
 });
 
+/** The switch. Fails closed: only the exact value "1" turns the check on. */
+function gatewayOn(): boolean {
+  return process.env.SW_GATEWAY === "1";
+}
+
+/** Whether this deployment runs the check, so /about mentions the model only while it does. */
+export const status = query({
+  args: {},
+  returns: v.object({ on: v.boolean() }),
+  handler: async () => ({ on: gatewayOn() }),
+});
+
 export const check = action({
   args: { keyHash: v.string(), corner: v.string(), text: v.string() },
   handler: async (ctx, { keyHash, corner, text }): Promise<GatewayResult> => {
     // With the switch off, nothing below runs and no request leaves Convex.
-    if (process.env.SW_GATEWAY !== "1") return { ok: false, reason: "OFF" };
+    if (!gatewayOn()) return { ok: false, reason: "OFF" };
     if (!KEY_HASH.test(keyHash)) {
       throw new ConvexError("keyHash must be 32 to 64 lowercase hex characters");
     }
