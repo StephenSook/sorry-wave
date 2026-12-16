@@ -22,6 +22,8 @@
 	<string>1</string>
 	<key>ConvexDeploymentURL</key>
 	<string>https://moonlit-salmon-276.convex.cloud</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Sorry Wave sends your voice to AssemblyAI to turn your story into words you can review before saving.</string>
 	<key>UIAppFonts</key>
 	<array>
 		<string>Saira-ExtraBold.ttf</string>

@@ -1,3 +1,4 @@
+import AVFAudio
 import SwiftUI
 import Combine
 
@@ -14,6 +15,9 @@ struct TellSheet: View {
     let finish: (SavedStory) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var voice = Voice()
+    @State private var engine = Engine.typed
     @State private var text = ""
     @State private var draft: Draft?
     @State private var publish = false
@@ -54,12 +58,32 @@ struct TellSheet: View {
                         primary("Save story") { save(draft) }
                             .disabled(!consent || (!choices.isEmpty && leg == nil))
                     } else {
-                        TextField("What happened? Include the street and turn.", text: $text, axis: .vertical)
-                            .lineLimit(5...10).focused($editing)
-                            .padding().background(Color.panel, in: RoundedRectangle(cornerRadius: 14))
-                        if text.utf16.count > 4000 { Text("Shorten your story to 4,000 characters.") }
-                        primary("Review words") { review() }
-                            .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || text.utf16.count > 4000)
+                        if voice.phase != .idle {
+                            Text(voice.words.isEmpty ? "Waiting for words..." : voice.words)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            switch voice.phase {
+                            case .connecting: Button("Cancel connection") { voice.cancel() }
+                            case .recording: primary("Stop recording") { voice.stop() }
+                            case .finishing: ProgressView("Finishing...")
+                            case .idle: EmptyView()
+                            }
+                        } else {
+                            if text.isEmpty {
+                                Button {
+                                    editing = false
+                                    message = nil
+                                    voice.start(store: store, corner: corner, kind: kind)
+                                } label: {
+                                    Label("Speak your story", systemImage: "mic.fill")
+                                }.buttonStyle(.bordered)
+                            }
+                            TextField("What happened? Include the street and turn.", text: $text, axis: .vertical)
+                                .lineLimit(5...10).focused($editing)
+                                .padding().background(Color.panel, in: RoundedRectangle(cornerRadius: 14))
+                            if text.utf16.count > 4000 { Text("Shorten your story to 4,000 characters.") }
+                            primary("Review words") { review() }
+                                .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || text.utf16.count > 4000)
+                        }
                     }
                     if busy { ProgressView() }
                     if let message { Text(message).foregroundStyle(Color.wave).accessibilityAddTraits(.isStaticText) }
@@ -86,6 +110,23 @@ struct TellSheet: View {
             }
         }
         .interactiveDismissDisabled(busy)
+        .onDisappear { voice.cancel() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { voice.cancel() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { _ in
+            if voice.phase == .recording { voice.stop() }
+        }
+        .onChange(of: voice.phase) { _, phase in
+            if phase == .idle {
+                text = voice.words
+                engine = text.isEmpty ? .typed : .voice
+                message = voice.issue
+            }
+        }
+        .onChange(of: text) { _, value in
+            if value.isEmpty { engine = .typed }
+        }
     }
 
     private func primary(_ title: String, action: @escaping () -> Void) -> some View {
@@ -102,8 +143,13 @@ struct TellSheet: View {
         Task {
             defer { busy = false }
             do {
-                let room = try await store.open(slug: corner.slug, kind: kind)
-                draft = try await store.review(text, in: room, engine: .typed)
+                let room: Room
+                if engine == .voice, let opened = voice.takeRoom() {
+                    room = opened
+                } else {
+                    room = try await store.open(slug: corner.slug, kind: kind)
+                }
+                draft = try await store.review(text, in: room, engine: engine)
             } catch {
                 message = Refusal.read(error)?.message ?? "Could not load a preview. Try again."
             }

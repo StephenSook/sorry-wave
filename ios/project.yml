@@ -30,6 +30,7 @@ targets:
       path: SorryWave/Info.plist
       properties:
         CFBundleDisplayName: Sorry Wave
+        NSMicrophoneUsageDescription: Sorry Wave sends your voice to AssemblyAI to turn your story into words you can review before saving.
         UIAppFonts: [Saira-ExtraBold.ttf, NunitoSans-Regular.ttf]
         ConvexDeploymentURL: https://moonlit-salmon-276.convex.cloud
         UILaunchScreen: {}
