@@ -1,0 +1,38 @@
+{
+  "slug": "chi-halsted-roosevelt",
+  "retrieved_at": "2026-12-16T04:39:52Z",
+  "center": {
+    "lat": 41.8671665,
+    "lon": -87.6469157
+  },
+  "crash_query": {
+    "url": "https://data.cityofchicago.org/resource/85ca-t3if.json",
+    "params": {
+      "$select": "crash_record_id,crash_date,latitude,longitude,first_crash_type",
+      "$where": "within_circle(location, 41.8671665, -87.6469157, 60)",
+      "$order": "crash_record_id"
+    }
+  },
+  "vehicle_query": {
+    "url": "https://data.cityofchicago.org/resource/68nd-jvt3.json",
+    "select": "crash_unit_id,crash_record_id,unit_no,unit_type,travel_direction,maneuver",
+    "where": "crash_record_id in (<keys of crashes within 40 m>), 40 keys a request",
+    "order": "crash_record_id,unit_no"
+  },
+  "rows_updated_at": {
+    "85ca-t3if": 1797356189,
+    "68nd-jvt3": 1797354551
+  },
+  "attribution": {
+    "85ca-t3if": "City of Chicago",
+    "68nd-jvt3": "City of Chicago"
+  },
+  "licence": {
+    "85ca-t3if": {
+      "name": "See Terms of Use"
+    },
+    "68nd-jvt3": {
+      "name": "See Terms of Use"
+    }
+  }
+}
