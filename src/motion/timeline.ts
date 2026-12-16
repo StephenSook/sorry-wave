@@ -107,7 +107,7 @@ function forget(entry: MotionEntry | null): void {
 export function playCornerDraw(
   stage: Element,
   mode: "full" | "reduce",
-): Running & { dropFrom: number } {
+): Running & { dropDelayMs(): number } {
   const roads = [...stage.querySelectorAll<SVGPathElement>("[data-road]")];
   const kerbs = roads.map((road) =>
     stage.querySelector<SVGPathElement>(`[data-kerb="${road.dataset.road}"]`),
@@ -156,7 +156,11 @@ export function playCornerDraw(
   });
   const drawMs = mode === "reduce" ? 0 : cornerDrawMs(roads.length);
   return {
-    dropFrom: performance.now() + RECORDS_DROP.startAtFraction * drawMs,
+    // Read off the draw's own clock, so a stalled frame delays the drop as much as the draw.
+    dropDelayMs: () => {
+      const at = RECORDS_DROP.startAtFraction * drawMs;
+      return Math.max(0, at - (tl === null ? at : tl.time() * 1000));
+    },
     kill: () => {
       forget(entry);
       ctx.revert();

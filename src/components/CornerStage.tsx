@@ -76,8 +76,8 @@ export function CornerStage({
   const intro = useRef<Intro>(startIntro);
   const stageRef = useRef<HTMLDivElement>(null);
   const painter = useRef<RecordLayerHandle>(null);
-  /** When records.drop may start (performance.now() ms); null until corner.draw has begun. */
-  const dropFrom = useRef<number | null>(null);
+  /** How long until records.drop may start, by corner.draw's own clock; null until it begins. */
+  const dropDelay = useRef<(() => number) | null>(null);
   const dropped = useRef(false);
   const dropping = useRef<Running | null>(null);
   const drawing = useRef<Running | null>(null);
@@ -93,7 +93,6 @@ export function CornerStage({
       onMotionChange(() => {
         if (motionMode() !== "reduce" || intro.current !== "full") return;
         intro.current = "reduce";
-        if (dropFrom.current !== null) dropFrom.current = performance.now();
         drawing.current?.finish();
         dropping.current?.finish();
       }),
@@ -106,14 +105,14 @@ export function CornerStage({
     const mode = intro.current;
     if (!stage || roads.length === 0) return;
     if (mode === "none") {
-      dropFrom.current = 0;
+      dropDelay.current = () => 0;
       return;
     }
     const draw = playCornerDraw(stage, mode);
     drawing.current = draw;
-    dropFrom.current = draw.dropFrom;
+    dropDelay.current = draw.dropDelayMs;
     return () => {
-      dropFrom.current = null;
+      dropDelay.current = null;
       drawing.current = null;
       draw.kill();
     };
@@ -133,16 +132,16 @@ export function CornerStage({
   // restart it: the painter draws whatever records it holds at each frame. Records that change
   // after the drop has run are drawn at once, with no new motion.
   useLayoutEffect(() => {
-    const from = dropFrom.current;
+    const delay = dropDelay.current;
     const mode = intro.current;
-    if (from === null || painter.current === null || points.length === 0) return;
+    if (delay === null || painter.current === null || points.length === 0) return;
     if (dropping.current !== null) return;
     if (mode === "none" || dropped.current) {
       painter.current.settle();
       return;
     }
     const marks = painter.current.marks();
-    dropping.current = playRecordsDrop(marks, mode, from - performance.now(), {
+    dropping.current = playRecordsDrop(marks, mode, delay(), {
       drop: (t) => painter.current?.drop(t),
       fade: (a) => painter.current?.fade(a),
       settle: () => {
