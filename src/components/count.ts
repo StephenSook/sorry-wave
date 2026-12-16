@@ -2,7 +2,15 @@
 // of records, and percentages that can never show NaN or divide by zero. Pure functions;
 // the components only lay them out.
 
-export const GEORGIA_BANNER = "Type only. Georgia records no turns.";
+/** The legend under the drawing, the same on every corner. */
+export const MARK_LEGEND = "Each mark is a spot. The number is crashes on file there.";
+/** In the legend's place when a corner's rows are counted but hidden from the map. */
+export const HIDDEN_ROWS_LINE = "Counted, not drawn on this map.";
+/**
+ * For a corner whose file has no turn data, once other corners show movement. It speaks of the
+ * file only, never of what a source records in general.
+ */
+export const NO_TURNS_NOTE = "This file has no turn data.";
 export const ILLUSTRATION_LINE =
   "Illustration only. Not a police report. Call 911 in an emergency.";
 
@@ -78,4 +86,32 @@ export const BINS: readonly Bin[] = [
 export function binOf(n: number): Bin | null {
   if (!Number.isInteger(n) || n < 1) return null;
   return BINS.find((b) => n >= b.min && n <= b.max) ?? null;
+}
+
+/**
+ * The record drawing's text alternative: the total, the spots and the largest spot, each from
+ * the data. `spotCounts` holds one count per spot.
+ */
+export function spotsLabel(total: number, spotCounts: readonly number[]): string {
+  const crashes = `${total} ${total === 1 ? "crash" : "crashes"} on file`;
+  const where = total === 1 ? "where the record places it" : "where each record places it";
+  if (spotCounts.length === 1) return `${crashes} at one spot, ${where}.`;
+  const largest = Math.max(...spotCounts);
+  return `${crashes} at ${spotCounts.length} spots, ${where}. The largest holds ${largest}.`;
+}
+
+/**
+ * The drawing's text alternative for a screen reader, which cannot see the streets: the two
+ * streets and, once the count is known, how many crashes are on file within the circle. Every
+ * number comes from the data. It names no direction, so it holds for Georgia's dots too.
+ */
+export function stageLabel(
+  streets: readonly [string, string],
+  recordsTotal: number | null,
+  radiusM: number,
+): string {
+  const place = `${streets[0]} and ${streets[1]}.`;
+  if (recordsTotal === null) return place;
+  const crashes = `${recordsTotal} ${recordsTotal === 1 ? "crash" : "crashes"} on file`;
+  return `${place} ${crashes} within ${radiusM} m.`;
 }

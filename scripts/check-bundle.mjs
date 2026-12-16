@@ -4,6 +4,7 @@
 //   - core JS (the entry chunk plus everything it imports statically) is at
 //     most 185 KB gzip
 //   - three and @react-three are absent from the core
+//   - no file in dist contains a server key name or the CI speech key marker
 //   - a chunk named "deferred" is at most 60 KB gzip, a chunk named "machine"
 //     at most 280 KB gzip (when they exist)
 //   - the font files in dist are woff2 only (by name and by signature), each
@@ -162,6 +163,12 @@ function gz(file) {
   return gzipSync(readFileSync(`dist/${file}`)).length;
 }
 
+function hasServerKey(text) {
+  return /ASSEMBLYAI_API_KEY|SENTRY_AUTH_TOKEN|CONVEX_DEPLOY_KEY|test-only-speech-key-marker/.test(
+    text,
+  );
+}
+
 function check() {
   const statsPath = ".bundle-stats/chunks.json";
   if (!existsSync(statsPath)) {
@@ -176,6 +183,18 @@ function check() {
   let bad = 0;
   const core = coreChunks(chunks);
   const coreBytes = core.reduce((sum, f) => sum + gz(f), 0);
+  const files = readdirSync("dist", { recursive: true, withFileTypes: true }).filter((f) =>
+    f.isFile(),
+  );
+  console.log(`server key scan: ${files.length} files in dist`);
+  if (!files.length) throw new Error("no files in dist");
+  for (const file of files) {
+    const path = `${file.parentPath}/${file.name}`;
+    if (hasServerKey(readFileSync(path, "utf8"))) {
+      console.error(`FAIL: server key name or test marker in ${path}`);
+      bad++;
+    }
+  }
   console.log(
     `core JS: ${(coreBytes / KB).toFixed(1)} KB gzip in ${core.length} chunk(s), budget 185 KB`,
   );
@@ -240,6 +259,14 @@ function selftest() {
   expect("core follows static imports only", coreChunks(chunks).sort(), ["a.js", "b.js"]);
   expect("three outside core is allowed", forbiddenModules(chunks, ["a.js", "b.js"]), []);
   expect("three inside core fails", forbiddenModules(chunks, ["a.js", "m.js"]).length, 1);
+  // TEST DATA only. CI builds with this marker in place of the server key.
+  expect(
+    "a speech key marker in the browser bundle fails",
+    hasServerKey('const k="test-only-speech-key-marker"'),
+    true,
+  );
+  expect("a server key reference fails", hasServerKey("process.env.ASSEMBLYAI_API_KEY"), true);
+  expect("a public DSN is allowed", hasServerKey("import.meta.env.VITE_SENTRY_DSN"), false);
   // A sound font record: the header length agrees with the size, and the
   // content is its own (the hash here stands in for a real sha256).
   const font = (file, bytes) => ({

@@ -50,7 +50,7 @@ Partner counts include each shipped file once per partner, including type import
 
 - **Generated speech, not human recordings: noisy takes**: 114 (MEASURED). `fixtures/speech/*.json rows where noise is true`
 
-- **Convex files**: 18 (MEASURED). `npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)`
+- **Convex files**: 20 (MEASURED). `npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)`
   - `convex/accounts.ts`
   - `convex/convex.config.ts`
   - `convex/corners.ts`
@@ -67,7 +67,9 @@ Partner counts include each shipped file once per partner, including type import
   - `scripts/deploy.sh`
   - `scripts/seed-core.mjs`
   - `src/App.tsx`
+  - `src/components/CornerStage.tsx`
   - `src/main.tsx`
+  - `src/routes/pages/CornerPage.tsx`
   - `src/routes/pages/ProofPage.tsx`
 
 - **AssemblyAI files**: 3 (MEASURED). `npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)`
@@ -107,10 +109,6 @@ Partner counts include each shipped file once per partner, including type import
 - **Live smoke width (px), case 1**: 390 (SOURCED). `e2e-live/smoke.spec.ts width loop`
 
 - **Live smoke width (px), case 2**: 1360 (SOURCED). `e2e-live/smoke.spec.ts width loop`
-
-- **The backend now exports additional queries**: one public query (NOT VERIFIED). `README.md`
-
-- **The backend now exports additional mutations**: one internal mutation (NOT VERIFIED). `README.md`
 
 - **No saved mutation run**: 2 planted in the real files (NOT VERIFIED). `hackathon.md`
 
