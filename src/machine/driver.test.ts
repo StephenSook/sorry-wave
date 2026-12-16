@@ -191,7 +191,7 @@ it.each(["attached", "pending", "removed"])("releases the %s volume exactly once
   expect(material).toHaveBeenCalledOnce();
 });
 
-function idleScan() {
+function idleScan(rows: Glyph[] = []) {
   const callbacks = new Map<number, () => void>();
   let id = 0;
   const request = vi.fn((callback: () => void) => {
@@ -205,7 +205,7 @@ function idleScan() {
     callbacks.clear();
     for (const callback of ready) callback();
   };
-  const view = setup();
+  const view = setup(rows);
   const group = view.scene.children[0];
   const points = () => group.getObjectByProperty("isPoints", true);
   view.fetchScan.mockResolvedValue(new Response(new ArrayBuffer(12)));
@@ -250,8 +250,8 @@ it.each(["compile", "attach"])("reports a failed scan when %s fails", async (ste
   }
 });
 
-async function timedScan() {
-  const view = idleScan();
+async function timedScan(rows: Glyph[] = []) {
+  const view = idleScan(rows);
   window.dispatchEvent(new KeyboardEvent("keydown"));
   await view.prepared;
   view.runIdle();
@@ -271,6 +271,119 @@ async function timedScan() {
   view.invalidate.mockClear();
   return { ...view, draw, timer, geometryDisposed, materialDisposed };
 }
+
+it("skips the volume on software WebGL", () => {
+  const { api, gl, canvas, frame } = setup(volumeRows);
+  gl.getContext().getParameter.mockReturnValue("llvmpipe");
+  try {
+    expect.soft(canvas.dataset.volume).toBe("off");
+    frame();
+    frame();
+    expect(canvas.dataset.volume).toBe("skipped");
+    expect(gl.compile).toHaveBeenCalledOnce();
+  } finally {
+    api.dispose();
+  }
+});
+
+it("skips sparse volumes without scheduling an extra draw", async () => {
+  const { api, canvas, request, prepared } = idleScan(volumeRows.slice(0, 2));
+  try {
+    await prepared;
+    expect(canvas.dataset.volume).toBe("skipped");
+    expect(request).not.toHaveBeenCalled();
+  } finally {
+    api.dispose();
+  }
+});
+
+it("waits for idle after the intro, drag and snap even while the scan is pending", () => {
+  const animate = vi.spyOn(motion, "animate");
+  const { api, canvas, request, runIdle, gl, scene } = idleScan(volumeRows);
+  try {
+    expect(canvas.dataset.volume).toBe("loading");
+    expect(request).not.toHaveBeenCalled();
+    window.dispatchEvent(new KeyboardEvent("keydown"));
+    expect(request).toHaveBeenCalledWith(expect.any(Function), { timeout: 2000 });
+    window.dispatchEvent(new PointerEvent("pointerdown"));
+    runIdle();
+    expect(gl.compile).toHaveBeenCalledOnce();
+    window.dispatchEvent(new PointerEvent("pointerup"));
+    api.scrub(Date.UTC(2021, 0, 10), true);
+    const snap = animate.mock.results.at(-1)!.value;
+    snap.progress(0.5);
+    runIdle();
+    expect(gl.compile).toHaveBeenCalledOnce();
+    snap.progress(1);
+    runIdle();
+    expect(canvas.dataset.volume).toBe("drawn");
+    expect(canvas.dataset.lidar).toBe("loading");
+    const mesh = scene.getObjectByProperty("renderOrder", -2) as Mesh;
+    expect(mesh).toBeInstanceOf(Mesh);
+    expect(gl.compile).toHaveBeenLastCalledWith(mesh, expect.any(OrthographicCamera), scene);
+    const cut = (mesh.material as ShaderMaterial).uniforms.uCut;
+    const before = cut.value;
+    api.scrub(Date.UTC(2020, 2), false);
+    expect(cut.value).toBeLessThan(before);
+  } finally {
+    api.dispose();
+  }
+  expect(canvas.dataset.volume).toBe("off");
+});
+
+it("ignores a late volume idle callback after disposal", () => {
+  const { api, request, canvas, gl } = idleScan(volumeRows);
+  window.dispatchEvent(new KeyboardEvent("keydown"));
+  api.dispose();
+  expect(canvas.dataset.volume).toBe("off");
+  request.mock.calls[0][0]();
+  expect(gl.compile).toHaveBeenCalledOnce();
+});
+
+it.each(["compile", "attach"])("keeps the scan when volume %s fails", async (step) => {
+  const { api, canvas, gl, scene, draw, points, runIdle } = await timedScan(volumeRows);
+  try {
+    for (let i = 0; i < 4; i++) draw(1);
+    const fail = (): never => {
+      throw Error(step);
+    };
+    if (step === "compile") gl.compile.mockImplementationOnce(fail);
+    else vi.spyOn(scene.children[0], "add").mockImplementationOnce(fail);
+    runIdle();
+    expect(canvas.dataset.volume).toBe("failed");
+    expect(scene.getObjectByProperty("renderOrder", -2)).toBeUndefined();
+    expect(points()).toBeInstanceOf(Points);
+    expect(canvas.dataset.lidar).toBe("drawn");
+  } finally {
+    api.dispose();
+  }
+});
+
+it.each(["lidar", "volume"])("drops only the slow %s after its own four draws", async (slow) => {
+  const { api, canvas, controls, draw, runIdle, scene, timer } = await timedScan(volumeRows);
+  const costs = (name: string) => [600, 18, name === slow ? 31 : 30, 4];
+  try {
+    expect(canvas.dataset.volume).toBe("loading");
+    for (const ms of costs("lidar")) draw(ms);
+    runIdle();
+    const mesh = scene.getObjectByProperty("renderOrder", -2) as Mesh;
+    const texture = vi.spyOn((mesh.material as ShaderMaterial).uniforms.uDensity.value, "dispose");
+    const times = costs("volume");
+    for (const ms of times.slice(0, 3)) draw(ms);
+    expect(canvas.dataset.volume).toBe("drawn");
+    expect(texture).not.toHaveBeenCalled();
+    draw(times[3]);
+    draw(90);
+    expect(timer).toHaveBeenCalledTimes(16);
+    expect(canvas.dataset[slow]).toBe("dropped");
+    expect(canvas.dataset[slow === "volume" ? "lidar" : "volume"]).toBe("drawn");
+    expect(texture).toHaveBeenCalledTimes(Number(slow === "volume"));
+    expect(mesh.parent === null).toBe(slow === "volume");
+    expect(controls.onLidarRemoved).toHaveBeenCalledTimes(Number(slow === "lidar"));
+  } finally {
+    api.dispose();
+  }
+});
 
 it("drops a slow scan and hides its credit once after the fourth draw", async () => {
   const scan = await timedScan();
