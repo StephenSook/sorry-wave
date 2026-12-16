@@ -12,6 +12,7 @@ import type {
   TurnEvent,
 } from "assemblyai/streaming";
 import type { MintResult } from "../../convex/speech";
+import { startVoiceTrace } from "./trace";
 import { isModelMismatch, type BeginMessage, type SpeechEvent } from "./turns";
 
 /** AssemblyAI streaming takes 16 kHz mono PCM. */
@@ -129,6 +130,8 @@ export interface StartSpeech {
    * `cancelled` and resolves null. Once the session is live, an abort acts like stop().
    */
   signal?: AbortSignal;
+  /** A caller measuring later parse or save steps owns finish(). */
+  trace?: ReturnType<typeof startVoiceTrace>;
   openMic?: OpenMic;
   loadSdk?: () => Promise<SpeechSdk>;
 }
@@ -306,6 +309,7 @@ function isMicRefusal(error: unknown): boolean {
  */
 export async function startSpeech(options: StartSpeech): Promise<SpeechSession | null> {
   const { dispatch, mint, keyterms, signal } = options;
+  const trace = options.trace ?? startVoiceTrace();
   const openMic = options.openMic ?? openBrowserMic;
   const loadSdk = options.loadSdk ?? loadAssemblyAi;
   dispatch({ type: "connecting" });
@@ -431,6 +435,7 @@ export async function startSpeech(options: StartSpeech): Promise<SpeechSession |
     try {
       await Promise.all([micClosed, releaseSocket()]);
     } finally {
+      if (!options.trace) trace.finish();
       // stop() let the final turn and Termination through while it waited. Once that bounded
       // wait is over, nothing more from this socket may reach the reducer, which may already
       // belong to the next session. If the server never confirmed the end, say so here, or
@@ -537,7 +542,9 @@ export async function startSpeech(options: StartSpeech): Promise<SpeechSession |
   // stop() has finished waiting, reports nothing more, so it cannot overwrite the next
   // session's state.
   session.on("turn", (turn) => {
-    if (!silenced) dispatch({ type: "turn", turn });
+    if (silenced) return;
+    if (turn.transcript?.trim()) trace.turn(turn.end_of_turn);
+    dispatch({ type: "turn", turn });
   });
   session.on("termination", (termination) => {
     if (silenced) return;
@@ -581,6 +588,7 @@ export async function startSpeech(options: StartSpeech): Promise<SpeechSession |
     // The socket went away between Begin and the first send.
     return fail({ type: "error", message: "Voice could not connect." });
   }
+  trace.live(minted.model);
   live = true;
 
   // The server ends the session at the minted cap; stopping first sends a clean Terminate.

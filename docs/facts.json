@@ -165,10 +165,16 @@
   },
   {
     "name": "Sentry files",
-    "value": 3,
+    "value": 5,
     "tag": "MEASURED",
     "source": "npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)",
-    "files": ["scripts/sentry-sourcemaps.sh", "src/main.tsx", "src/sentry.ts"]
+    "files": [
+      "scripts/sentry-sourcemaps.sh",
+      "src/main.tsx",
+      "src/sentry.ts",
+      "src/speech/trace.ts",
+      "src/telemetry.ts"
+    ]
   },
   {
     "name": "WorkOS files",
