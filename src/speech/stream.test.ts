@@ -928,13 +928,13 @@ describe("openBrowserMic", () => {
   it("stops the tracks at once when aborted while the worklet is still loading", async () => {
     const audio = browserAudio({ addModule: () => new Promise(() => {}) });
     const controller = new AbortController();
-    void openBrowserMic(() => {}, controller.signal);
+    const opening = openBrowserMic(() => {}, controller.signal);
     await settleAll();
     expect(audio.contexts[0]?.audioWorklet.addModule).toHaveBeenCalledTimes(1);
     expect(audio.track.stop).not.toHaveBeenCalled();
     controller.abort();
     expect(audio.track.stop).toHaveBeenCalledTimes(1);
-    await settleAll();
+    await expect(opening).rejects.toMatchObject({ name: "AbortError" });
     expect(audio.contexts[0]?.close).toHaveBeenCalledTimes(1);
   });
 
@@ -948,6 +948,39 @@ describe("openBrowserMic", () => {
     await expect(opening).rejects.toMatchObject({ name: "AbortError" });
     expect(audio.track.stop).toHaveBeenCalledTimes(1);
     expect(audio.contexts).toHaveLength(0);
+  });
+
+  it("rejects at once when aborted while permission never answers, and stops tracks granted later", async () => {
+    const permission = deferred<void>();
+    const audio = browserAudio({ permission: () => permission.promise });
+    const controller = new AbortController();
+    let result = "pending";
+    void openBrowserMic(() => {}, controller.signal).then(
+      () => (result = "opened"),
+      (error: Error) => (result = error.name),
+    );
+    controller.abort();
+    await settleAll();
+    expect(result).toBe("AbortError");
+    permission.resolve();
+    await settleAll();
+    expect(audio.track.stop).toHaveBeenCalledTimes(1);
+    expect(audio.contexts).toHaveLength(0);
+  });
+
+  it("rejects at once when aborted while the worklet never loads", async () => {
+    const audio = browserAudio({ addModule: () => new Promise(() => {}) });
+    const controller = new AbortController();
+    let result = "pending";
+    void openBrowserMic(() => {}, controller.signal).then(
+      () => (result = "opened"),
+      (error: Error) => (result = error.name),
+    );
+    await settleAll();
+    controller.abort();
+    await settleAll();
+    expect(result).toBe("AbortError");
+    expect(audio.track.stop).toHaveBeenCalledTimes(1);
   });
 
   it("builds no worklet node when aborted while the worklet loads and it then loads", async () => {

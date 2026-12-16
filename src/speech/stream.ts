@@ -153,9 +153,24 @@ export async function loadAssemblyAi(): Promise<SpeechSdk> {
 
 /** The browser microphone through an AudioWorklet. Rejects when the microphone is refused. */
 export const openBrowserMic: OpenMic = async (onBlock, signal) => {
-  const stream = await navigator.mediaDevices.getUserMedia({
+  const asked = navigator.mediaDevices.getUserMedia({
     audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
   });
+  let stream: MediaStream;
+  try {
+    stream = await untilAborted(asked, signal);
+  } catch (error) {
+    // Given up while the browser was still asking: a stream granted later is stopped at once.
+    if (signal?.aborted) {
+      void asked.then(
+        (late) => {
+          for (const track of late.getTracks()) settleNow(() => track.stop());
+        },
+        () => {},
+      );
+    }
+    throw error;
+  }
   // What has been made so far. close() reads these before setup assigns them.
   const held: { context?: AudioContext; source?: AudioNode; node?: AudioWorkletNode } = {};
   let closing: Promise<void> | undefined;
@@ -184,7 +199,10 @@ export const openBrowserMic: OpenMic = async (onBlock, signal) => {
     // Checked after every wait: the caller may have given up while it ran.
     signal?.throwIfAborted();
     const context = (held.context = new AudioContext());
-    await context.audioWorklet.addModule(new URL("./capture.worklet.js", import.meta.url));
+    await untilAborted(
+      context.audioWorklet.addModule(new URL("./capture.worklet.js", import.meta.url)),
+      signal,
+    );
     signal?.throwIfAborted();
     const source = (held.source = context.createMediaStreamSource(stream));
     const node = (held.node = new AudioWorkletNode(context, "sorry-wave-capture", {
@@ -200,6 +218,29 @@ export const openBrowserMic: OpenMic = async (onBlock, signal) => {
     throw error;
   }
 };
+
+/**
+ * Resolves with the step's value, or rejects with the signal's reason as soon as it aborts,
+ * so a setup wait that never settles cannot keep the caller waiting after it gave up.
+ */
+function untilAborted<T>(step: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return step;
+  if (signal.aborted) return Promise.reject(signal.reason);
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(signal.reason);
+    signal.addEventListener("abort", onAbort, { once: true });
+    step.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (error: unknown) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error);
+      },
+    );
+  });
+}
 
 /** Runs one teardown step and swallows its failure, so the steps after it still run. */
 async function settle(step: () => unknown): Promise<void> {
