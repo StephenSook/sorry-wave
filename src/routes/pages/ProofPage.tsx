@@ -4,12 +4,51 @@ import { api } from "../../../convex/_generated/api";
 import { OSM_CREDIT, OSM_COPYRIGHT_URL } from "../../../data/attribution";
 import { Page } from "../../components/Page";
 import { PageHeading } from "../../components/PageHeading";
+import type { TimingName } from "../../telemetry";
 
 type Summary = FunctionReturnType<typeof api.proof.summary>;
+type Timings = FunctionReturnType<typeof api.timings.p50>;
 
 export function ConnectedProofPage() {
   const summary = useQuery(api.proof.summary);
-  return <ProofPage summary={summary} />;
+  const timings = useQuery(api.timings.p50);
+  return <ProofPage summary={summary} timings={timings} />;
+}
+
+/** Each measured step, in the order a telling goes through them. */
+const STEP_LABELS: Record<TimingName, string> = {
+  "stt.first_partial": "First words on screen",
+  "stt.end_of_turn": "Sentence finished",
+  "parse.movement": "Movement read",
+  "convex.save_account": "Story saved",
+  "corner.voice": "Whole telling",
+};
+
+function Speed({ timings }: { timings: Timings }) {
+  const order = Object.keys(STEP_LABELS) as TimingName[];
+  const rows = [...timings].sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name));
+  return (
+    <ul aria-labelledby="proof-speed" className="space-y-2">
+      {rows.map((row) => (
+        <li
+          key={row.name}
+          className="flex flex-wrap items-baseline gap-x-3 border-t border-line pt-2"
+        >
+          <span className="text-ink">{STEP_LABELS[row.name]}</span>
+          {row.p50 === null ? (
+            <span className="text-ink-dim">No samples yet</span>
+          ) : (
+            <>
+              <strong className="font-display text-accent tabular-nums">
+                {Math.round(row.p50)} ms
+              </strong>
+              <span className="text-ink-dim tabular-nums">median of {row.n}</span>
+            </>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 function Digest({ hash }: { hash: string }) {
@@ -35,7 +74,13 @@ function apiOrigin() {
 
 const heading = "mb-4 font-display text-lg tracking-[0.15em] text-ink uppercase";
 
-export function ProofPage({ summary }: { summary: Summary | null | undefined }) {
+export function ProofPage({
+  summary,
+  timings,
+}: {
+  summary: Summary | null | undefined;
+  timings?: Timings | null;
+}) {
   if (!summary)
     return (
       <Page>
@@ -142,6 +187,16 @@ export function ProofPage({ summary }: { summary: Summary | null | undefined }) 
             ))}
           </tbody>
         </table>
+      </section>
+      <section className="max-w-3xl">
+        <h2 id="proof-speed" className={heading}>
+          Speed
+        </h2>
+        <p className="mb-4 text-ink-dim">
+          Measured in visitors' own browsers, the most recent tries per step. The same timings go to
+          Sentry.
+        </p>
+        {timings ? <Speed timings={timings} /> : <p role="status">Loading...</p>}
       </section>
       <section>
         <h2 className={heading}>Read-only API</h2>

@@ -5,6 +5,7 @@ import { api } from "../../../convex/_generated/api";
 import { getFunctionName, type FunctionReturnType } from "convex/server";
 import manifest from "../../../data/snapshots/chi-halsted-roosevelt/manifest.json";
 import { KERNEL_SHA256 } from "../../kernel/artifact";
+import { ALLOWED } from "../../telemetry";
 import { ProofPage } from "./ProofPage";
 
 const { useQuery } = vi.hoisted(() => ({ useQuery: vi.fn() }));
@@ -34,12 +35,22 @@ const summary: FunctionReturnType<typeof api.proof.summary> = {
   whatIsReal: [{ status: "real", items: ["Test capability"] }],
 };
 
+// Test data: one step has samples, the rest have none yet.
+const timings: FunctionReturnType<typeof api.timings.p50> = ALLOWED.timings.map((name) =>
+  name === "stt.first_partial" ? { name, n: 37, p50: 411.6 } : { name, n: 0, p50: null },
+);
+
 it("renders the live proof query and copyable API commands at /proof", () => {
   vi.stubEnv("VITE_CONVEX_URL", "http://127.0.0.1:3210");
   window.history.replaceState(null, "", "/proof");
-  useQuery.mockReturnValueOnce({ ok: true }).mockReturnValue(summary);
+  useQuery.mockImplementation((ref) => {
+    const name = getFunctionName(ref);
+    return name === "proof:summary" ? summary : name === "timings:p50" ? timings : { ok: true };
+  });
   render(<ConnectedApp />);
-  expect(useQuery.mock.calls.map(([ref]) => getFunctionName(ref))).toContain("proof:summary");
+  const queried = useQuery.mock.calls.map(([ref]) => getFunctionName(ref));
+  expect(queried).toContain("proof:summary");
+  expect(queried).toContain("timings:p50");
   const main = screen.getByRole("main");
   for (const value of [
     manifest.row_count,
@@ -52,6 +63,9 @@ it("renders the live proof query and copyable API commands at /proof", () => {
     KERNEL_SHA256,
     "Kernel parity",
     "Counts match",
+    "First words on screen",
+    "412 ms",
+    "median of 37",
   ]) {
     expect(main).toHaveTextContent(String(value));
   }
@@ -71,4 +85,18 @@ it("distinguishes a failed parity check from no check and no snapshots", () => {
   view.rerender(<ProofPage summary={{ ...summary, corners: [], kernelParity: null }} />);
   expect(screen.getByText("No snapshots yet.")).toBeVisible();
   expect(screen.getByText("Not checked")).toBeVisible();
+});
+
+it("shows each step's median from visitors' browsers, and says when a step has no samples", () => {
+  const view = render(<ProofPage summary={summary} timings={timings} />);
+  const speed = screen.getByRole("list", { name: "Speed" });
+  expect(within(speed).getAllByRole("listitem")).toHaveLength(ALLOWED.timings.length);
+  expect(within(speed).getByText("First words on screen").closest("li")).toHaveTextContent(
+    "First words on screen412 msmedian of 37",
+  );
+  expect(within(speed).getAllByText("No samples yet")).toHaveLength(ALLOWED.timings.length - 1);
+  expect(screen.getByText(/measured in visitors' own browsers/i)).toHaveTextContent(/Sentry/);
+  // While the query loads, no step claims to have no samples.
+  view.rerender(<ProofPage summary={summary} timings={undefined} />);
+  expect(screen.queryByText("No samples yet")).toBeNull();
 });
