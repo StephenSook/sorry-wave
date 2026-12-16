@@ -94,6 +94,16 @@ const dotsRecordView = v.object({
 
 const recordView = v.union(arrowsRecordView, dotsRecordView);
 
+const DAY_MS = 86_400_000;
+
+/**
+ * A Georgia row's date without its time: noon UTC of the stored day. The minute stays on the
+ * server; noon reads as the same calendar date in every time zone from UTC-11 to UTC+11.
+ */
+function dateOnly(occurredAt: number): number {
+  return Math.floor(occurredAt / DAY_MS) * DAY_MS + DAY_MS / 2;
+}
+
 /**
  * A room as anyone holding its id sees it. The key hash never leaves the server, and neither
  * does an exact time: no expiresAt (it gives the minute the room opened) and no live
@@ -183,7 +193,7 @@ export const pile = query({
           r.source === "gdot"
             ? {
                 _id: r._id,
-                occurredAt: r.occurredAt,
+                occurredAt: dateOnly(r.occurredAt),
                 x: r.x,
                 y: r.y,
                 collisionType: r.collisionType,

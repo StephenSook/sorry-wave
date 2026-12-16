@@ -200,7 +200,8 @@ const CHI_ROWS: Row[] = [
 /** SYNTHETIC Georgia rows: invented for this test, not GDOT data. Dots only, no vehicles. */
 const GA_SYNTHETIC_ROWS: Row[] = [1, 2].map((n) => ({
   collisionType: "SYNTHETIC",
-  date: `2025-0${n}-15T12:00:00Z`,
+  // A minute of day, so a test can see whether the time leaves the server.
+  date: `2025-0${n}-15T21:03:00Z`,
   pedBike: null,
   sourceKey: `synthetic-ga-${n}`,
   vehicles: [],
@@ -1614,13 +1615,16 @@ describe("corners.pile with the SW_GDOT_PUBLIC switch", () => {
     const pile = await t.query(api.corners.pile, { slug: GA });
     expect(pile?.rowsHidden).toBe(false);
     expect(pile?.records).toHaveLength(GA_SYNTHETIC_ROWS.length);
+    const DAY_MS = 86_400_000;
     for (const record of pile?.records ?? []) {
       expect(Object.keys(record).sort()).toEqual(["_id", "collisionType", "occurredAt", "x", "y"]);
+      // The date only: every Georgia row reads as noon UTC of its day, never its minute.
+      expect(record.occurredAt % DAY_MS).toBe(DAY_MS / 2);
     }
     // GDOT's own collision-type value, unaltered.
     expect(pile?.records[0]).toEqual({
       _id: expect.any(String),
-      occurredAt: Date.parse(GA_SYNTHETIC_ROWS[0].date),
+      occurredAt: Date.UTC(2025, 0, 15, 12, 0, 0),
       x: GA_SYNTHETIC_ROWS[0].x,
       y: GA_SYNTHETIC_ROWS[0].y,
       collisionType: "SYNTHETIC",
