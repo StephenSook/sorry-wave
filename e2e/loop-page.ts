@@ -1,0 +1,63 @@
+import { createHash } from "node:crypto";
+import { ConvexHttpClient } from "convex/browser";
+import { anyApi } from "convex/server";
+import { expect, type Page } from "@playwright/test";
+import { CONVEX_URL } from "./urls";
+
+// Drives the loop on a corner page the way a person does, and cleans up after it.
+// Every sentence passed in is TEST DATA written for these tests.
+
+export const CHI = "chi-halsted-roosevelt";
+/** TEST DATA. Parses as a car from Roosevelt turning left onto Halsted (either approach). */
+export const TEXT =
+  "A car on Roosevelt turning left onto Halsted almost hit me while I was walking.";
+export const WEST_ON_ROOSEVELT = "From the west on Roosevelt Rd";
+
+/** The neighbor count in the count line ("7 neighbours saw ..." or "0 neighbours yet."). */
+export async function neighbors(page: Page): Promise<number> {
+  const text = (await page.getByTestId("count-line").textContent()) ?? "";
+  const match = /(\d+) neighbou?rs?\b/.exec(text);
+  if (match === null) throw new Error(`no neighbor count in "${text}"`);
+  return Number(match[1]);
+}
+
+/** Waits until the count line shows a neighbor count, and returns it. */
+export async function settledNeighbors(page: Page): Promise<number> {
+  await expect
+    .poll(() => neighbors(page).catch(() => -1), { timeout: 15_000 })
+    .toBeGreaterThanOrEqual(0);
+  return neighbors(page);
+}
+
+export async function openCorner(page: Page, query = ""): Promise<void> {
+  await page.goto(`/c/${CHI}?nointro${query}`);
+  await expect(page.getByTestId("loop")).toHaveAttribute("data-ready", "true", { timeout: 15_000 });
+}
+
+/** Types a sentence and asks for its arrow; the typed box may already be open. */
+export async function typeAndDraw(page: Page, text: string): Promise<void> {
+  const box = page.getByRole("textbox", { name: "Type what happened" });
+  if (!(await box.isVisible())) await page.getByRole("button", { name: "Type it" }).click();
+  await box.fill(text);
+  await page.getByRole("button", { name: "Draw it" }).click();
+}
+
+/** Saves from the consent step, on the public corner or not. */
+export async function save(page: Page, publicCorner: boolean): Promise<void> {
+  const sheet = page.getByRole("region", { name: "Check your words" });
+  await expect(sheet).toBeVisible();
+  const box = sheet.getByRole("checkbox", { name: "Show it on the public corner" });
+  if (publicCorner) await box.check();
+  else await box.uncheck();
+  await sheet.getByRole("button", { name: "Save", exact: true }).click();
+}
+
+/** Removes the account this page saved, through accounts.removeMine with the page's own key. */
+export async function removeSaved(page: Page): Promise<void> {
+  const accountId = await page.getByTestId("loop").getAttribute("data-account");
+  const key = await page.evaluate(() => window.localStorage.getItem("sw:device"));
+  if (accountId === null || key === null) throw new Error("nothing saved on this page");
+  const keyHash = createHash("sha256").update(key).digest("hex");
+  const client = new ConvexHttpClient(process.env.E2E_CONVEX_URL ?? CONVEX_URL);
+  await client.mutation(anyApi.accounts!.removeMine!, { accountId, keyHash });
+}

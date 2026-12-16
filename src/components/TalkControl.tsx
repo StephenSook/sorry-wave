@@ -1,0 +1,198 @@
+import {
+  useEffect,
+  useId,
+  useImperativeHandle,
+  useState,
+  useSyncExternalStore,
+  type FormEvent,
+  type ReactNode,
+  type Ref,
+} from "react";
+import type { CornerLexicon } from "../../convex/parse/lexicon";
+import type { MintResult } from "../../convex/speech";
+import type { Segment } from "../corner/arrow";
+import { startSpeech } from "../speech/stream";
+import { LiveWords } from "./LiveWords";
+import { matchLine } from "./matchLine";
+import { Stamp } from "./Stamp";
+import {
+  createTalkStore,
+  heardWords,
+  noticeOf,
+  type Notice,
+  type TalkHandlers,
+  type VoiceStart,
+} from "./talk";
+
+/**
+ * The match result for the last account, from the server (accounts.add). `basis` says what
+ * the count counts: crash records on file, or neighbors where the records carry no movement.
+ */
+export type ServerStamp =
+  { kind: "MATCH"; count: number; basis?: "records" | "neighbours" } | { kind: "FIRST_HERE" };
+
+export interface TalkControlProps {
+  corner: CornerLexicon;
+  /** Words to prime the speech model with at this corner (speech.keyterms). */
+  keyterms: string[];
+  /** Mints a streaming token (speech.mintToken with this device's key hash). */
+  mint: () => Promise<MintResult>;
+  onMovement: TalkHandlers["onMovement"];
+  onPartial?: TalkHandlers["onPartial"];
+  onStart?: TalkHandlers["onStart"];
+  onStop?: TalkHandlers["onStop"];
+  /** MATCH or FIRST HERE for the last account, once the server has answered. */
+  stamp?: ServerStamp;
+  /** Starts a voice session. Tests pass a fake; the app uses startSpeech. */
+  start?: VoiceStart["start"];
+  /** Which part of the arrow each lit word moved, by word index. */
+  segments?: ReadonlyMap<number, Segment>;
+  /** Other ways in (tap, a recorded example), shown beside the talk and type buttons. */
+  actions?: ReactNode;
+  /** Lets the caller end voice when the person picks one of those other ways in. */
+  ref?: Ref<TalkHandle>;
+}
+
+export interface TalkHandle {
+  /** Ends a voice session that is starting or live. Anything it still sends is ignored. */
+  stopVoice(): void;
+}
+
+function serverNotice(stamp: ServerStamp): Notice {
+  if (stamp.kind === "FIRST_HERE") return { stamp: "FIRST_HERE", line: "", openTyped: false };
+  return { stamp: "MATCH", line: matchLine(stamp.count, stamp.basis), openTyped: false };
+}
+
+const STATE_WORD: Partial<Record<string, string>> = {
+  connecting: "Starting",
+  live: "Listening",
+};
+
+/**
+ * Tap to talk: one press asks for the microphone and listens, and the session stops by
+ * itself at the end of a turn that says what happened. A typed box is always one press
+ * away and opens by itself when voice cannot be used. The control reports each Movement
+ * through onMovement and writes nothing to the server.
+ */
+export function TalkControl({
+  corner,
+  keyterms,
+  mint,
+  onMovement,
+  onPartial,
+  onStart,
+  onStop,
+  stamp,
+  start = startSpeech,
+  segments,
+  actions,
+  ref,
+}: TalkControlProps) {
+  const [store] = useState(() =>
+    createTalkStore({ corner, onMovement, onPartial, onStart, onStop }),
+  );
+  const state = useSyncExternalStore(store.subscribe, store.getState);
+  const [text, setText] = useState("");
+  const inputId = useId();
+
+  useEffect(() => {
+    store.setHandlers({ corner, onMovement, onPartial, onStart, onStop });
+  }, [store, corner, onMovement, onPartial, onStart, onStop]);
+  useEffect(() => () => store.dispose(), [store]);
+  useImperativeHandle(ref, () => ({ stopVoice: () => store.stop() }), [store]);
+
+  const status = state.speech.status;
+  const listening = status === "connecting" || status === "live";
+  const notice = noticeOf(state, corner) ?? (stamp ? serverNotice(stamp) : null);
+  const words = state.landed === "typed" ? [] : heardWords(state.speech);
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    store.submitTyped(text);
+  };
+
+  return (
+    <div className="flex flex-col gap-4">
+      <LiveWords words={words} segments={segments} />
+
+      <div role="status" className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1">
+        {notice?.stamp && <Stamp kind={notice.stamp} />}
+        {notice?.line && <span className="text-body text-ink-body">{notice.line}</span>}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        {!state.voiceOff && (
+          <button
+            type="button"
+            onClick={() => store.press({ start, mint, keyterms })}
+            className={`inline-flex min-h-12 cursor-pointer items-center gap-3 rounded-full border-2 border-accent px-5 font-display text-button uppercase transition-colors duration-150 ease-house ${
+              listening ? "text-accent hover:bg-accent/10" : "bg-accent text-on-accent"
+            }`}
+          >
+            <MicGlyph listening={listening} />
+            {listening ? "Stop" : "Tell what happened"}
+          </button>
+        )}
+        {STATE_WORD[status] && (
+          <span className="font-display text-label text-ink-dim uppercase">
+            {STATE_WORD[status]}
+          </span>
+        )}
+        {state.typed === "closed" && (
+          <button
+            type="button"
+            onClick={() => store.openTyped()}
+            className="inline-flex min-h-11 cursor-pointer items-center px-2 font-display text-button text-ink-body uppercase underline-offset-4 hover:text-ink hover:underline"
+          >
+            Type it
+          </button>
+        )}
+        {actions}
+      </div>
+
+      {state.typed !== "closed" && (
+        <form onSubmit={submit} className="flex flex-col gap-2">
+          <label htmlFor={inputId} className="font-display text-label text-ink-dim uppercase">
+            Type what happened
+          </label>
+          <textarea
+            id={inputId}
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            // Focus moves here only when the person asked for the box, never on a fallback.
+            autoFocus={state.typed === "asked"}
+            rows={3}
+            className="w-full resize-y border border-line bg-panel px-3 py-2 text-base text-ink"
+          />
+          <button
+            type="submit"
+            disabled={text.trim() === ""}
+            className="inline-flex min-h-11 cursor-pointer items-center self-start border border-accent px-4 font-display text-button text-accent uppercase disabled:cursor-not-allowed disabled:border-line disabled:text-ink-dim"
+          >
+            Draw it
+          </button>
+        </form>
+      )}
+    </div>
+  );
+}
+
+/** A microphone, or a stop square while listening. */
+function MicGlyph({ listening }: { listening: boolean }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 20 20"
+      className="size-5 shrink-0"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+    >
+      {listening ? (
+        <rect x="5.5" y="5.5" width="9" height="9" />
+      ) : (
+        <path d="M10 2.75a2.5 2.5 0 0 1 2.5 2.5v4.5a2.5 2.5 0 0 1-5 0v-4.5A2.5 2.5 0 0 1 10 2.75ZM5 9.5a5 5 0 0 0 10 0M10 14.5v3" />
+      )}
+    </svg>
+  );
+}

@@ -16,7 +16,13 @@ export function RouteView({ route, health }: { route: Route; health: Health }) {
     case "corner":
       return <CornerPage corner={route.corner} connected={health.kind !== "not-configured"} />;
     case "room":
-      return <RoomPage corner={route.corner} room={route.room} />;
+      return (
+        <RoomPage
+          corner={route.corner}
+          room={route.room}
+          connected={health.kind !== "not-configured"}
+        />
+      );
     case "stories":
       return <StoriesPage corner={route.corner} />;
     case "proof":

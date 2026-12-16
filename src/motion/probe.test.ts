@@ -1,11 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  ARROW_LAND_MARK,
   canvasFrame,
   CORE_READY,
   cornerProbe,
   markCoreReady,
+  markLand,
+  markLit,
   motionEnd,
   motionStart,
+  PILE_LIT_MARK,
   resetProbe,
 } from "./probe";
 
@@ -70,5 +74,28 @@ describe("the window.__corner probe", () => {
     expect(markCoreReady()).toBe(true);
     expect(markCoreReady()).toBe(false);
     expect(performance.getEntriesByName(CORE_READY, "mark")).toHaveLength(1);
+  });
+});
+
+describe("the land and lit marks", () => {
+  afterEach(() => {
+    performance.clearMarks(ARROW_LAND_MARK);
+    performance.clearMarks(PILE_LIT_MARK);
+  });
+
+  it("marks each land once and the first lit pile frame after it once", () => {
+    markLand();
+    expect(markLit()).toBe(true);
+    expect(markLit()).toBe(false);
+    expect(performance.getEntriesByName(ARROW_LAND_MARK, "mark")).toHaveLength(1);
+    expect(performance.getEntriesByName(PILE_LIT_MARK, "mark")).toHaveLength(1);
+    // A new land starts over: one land mark, and no lit mark until its pile lights.
+    markLand();
+    expect(performance.getEntriesByName(ARROW_LAND_MARK, "mark")).toHaveLength(1);
+    expect(performance.getEntriesByName(PILE_LIT_MARK, "mark")).toHaveLength(0);
+  });
+
+  it("marks no lit frame without a land", () => {
+    expect(markLit()).toBe(false);
   });
 });

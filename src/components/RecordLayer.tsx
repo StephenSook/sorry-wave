@@ -18,28 +18,70 @@ import {
   type LegLabel,
   type Pt,
   type Spot,
+  type SpotCountLabel,
 } from "../corner/geometry";
-import { canvasFrame } from "../motion/probe";
-import { dropAt, type RecordPainter } from "../motion/timeline";
+import { canvasFrame, markLit } from "../motion/probe";
+import { dropAt, RING_ALPHA, type LightFrame, type RecordPainter } from "../motion/timeline";
 import { spotsLabel } from "./count";
 
-const RING_ALPHA = 0.8;
 const MAX_DPR = 2;
+/** The glow over a lit mark is this many times as wide as its ring. */
+const GLOW_WIDTH = 3;
 const NO_STREETS: readonly LegLabel[] = [];
 
 /** The record layer's handle: the painter, plus how many marks the drop animates. */
 export interface RecordLayerHandle extends RecordPainter {
   marks(): number;
+  /** One frame of pile.light: records that moved the same way lit, the rest dimmed. */
+  light(frame: LightFrame): void;
 }
 
 type Frame =
   | { kind: "blank" }
   | { kind: "drop"; elapsedMs: number }
   | { kind: "fade"; alpha: number }
-  | { kind: "settled" };
+  | { kind: "settled" }
+  | { kind: "lit"; frame: LightFrame };
+
+/** The spots of the records that moved the same way, and of the rest. */
+interface LitSpots {
+  match: Spot[];
+  rest: Spot[];
+}
+
+function ring(g: CanvasRenderingContext2D, spot: Spot, scale: number, radius: number): void {
+  g.beginPath();
+  g.arc((spot.x + VIEW_HALF_M) * scale, (VIEW_HALF_M - spot.y) * scale, radius, 0, 2 * Math.PI);
+  g.stroke();
+}
+
+/** Draws a pile.light frame: dimmed rest, lit matches, then the glow added over the matches. */
+function renderLit(
+  g: CanvasRenderingContext2D,
+  frame: LightFrame,
+  lit: LitSpots,
+  scale: number,
+  dpr: number,
+): void {
+  const radius = MARK_RADIUS_PX * dpr;
+  g.globalAlpha = frame.rest;
+  for (const spot of lit.rest) ring(g, spot, scale, radius);
+  g.globalAlpha = frame.match;
+  for (const spot of lit.match) ring(g, spot, scale, radius);
+  if (frame.glow <= 0) return;
+  g.globalCompositeOperation = "lighter";
+  g.globalAlpha = frame.glow;
+  g.lineWidth = MARK_LINE_PX * dpr * GLOW_WIDTH;
+  for (const spot of lit.match) ring(g, spot, scale, radius);
+}
 
 /** Draws one frame of the record layer: one ring per spot. */
-function render(canvas: HTMLCanvasElement | null, next: Frame, list: Spot[]): void {
+function render(
+  canvas: HTMLCanvasElement | null,
+  next: Frame,
+  list: Spot[],
+  lit: LitSpots | null = null,
+): void {
   const g = canvas?.getContext("2d");
   if (!canvas || !g) return;
   const started = performance.now();
@@ -52,28 +94,25 @@ function render(canvas: HTMLCanvasElement | null, next: Frame, list: Spot[]): vo
   const dpr = canvas.width / Math.max(1, canvas.clientWidth);
   g.strokeStyle = "#ffffff";
   g.lineWidth = MARK_LINE_PX * dpr;
+  if (next.kind === "lit" && lit !== null) {
+    renderLit(g, next.frame, lit, scale, dpr);
+    canvasFrame(performance.now() - started);
+    if (next.frame.rest < RING_ALPHA - 0.01) markLit();
+    return;
+  }
   for (let i = 0; i < list.length; i++) {
-    let ring = 1;
+    let size = 1;
     let alpha = 1;
     if (next.kind === "drop") {
       const at = dropAt(next.elapsedMs, i, list.length);
-      ring = at.scale;
+      size = at.scale;
       alpha = at.alpha;
     } else if (next.kind === "fade") {
       alpha = next.alpha;
     }
     if (alpha <= 0) continue;
-    const { x, y } = list[i];
     g.globalAlpha = alpha * RING_ALPHA;
-    g.beginPath();
-    g.arc(
-      (x + VIEW_HALF_M) * scale,
-      (VIEW_HALF_M - y) * scale,
-      MARK_RADIUS_PX * dpr * ring,
-      0,
-      2 * Math.PI,
-    );
-    g.stroke();
+    ring(g, list[i], scale, MARK_RADIUS_PX * dpr * size);
   }
   canvasFrame(performance.now() - started);
 }
@@ -87,13 +126,18 @@ function render(canvas: HTMLCanvasElement | null, next: Frame, list: Spot[]): vo
  * stays in the page, hidden, and still counts in the drawing's text alternative. Marks sit on
  * positions the records give and are never spread out. Georgia records are the same marks: dots
  * only, never a direction.
+ *
+ * `matching` says, record by record, which moved the same way as a person's landed arrow:
+ * light() then draws those lit and the rest dimmed (pile.light), each set in its own spots.
  */
 export function RecordLayer({
   points,
+  matching,
   streets = NO_STREETS,
   ref,
 }: {
   points: Pt[];
+  matching?: readonly boolean[] | null;
   streets?: readonly LegLabel[];
   ref?: Ref<RecordLayerHandle>;
 }) {
@@ -102,19 +146,51 @@ export function RecordLayer({
   /** The drawing's CSS width, for how close marks may sit before they share a spot. */
   const [widthPx, setWidthPx] = useState(0);
   const spots = useMemo(() => groupSpots(points, spotMergeM(widthPx)), [points, widthPx]);
-  const labels = useMemo(() => spotCountLabels(spots, widthPx, streets), [spots, widthPx, streets]);
   const spotsRef = useRef(spots);
-  /** Counts show once the marks have settled, not while they drop. */
-  const [counted, setCounted] = useState(false);
-  const countedRef = useRef(false);
+  const lit = useMemo<LitSpots | null>(() => {
+    if (!matching || matching.length !== points.length) return null;
+    const mergeM = spotMergeM(widthPx);
+    return {
+      match: groupSpots(
+        points.filter((_, i) => matching[i]),
+        mergeM,
+      ),
+      rest: groupSpots(
+        points.filter((_, i) => !matching[i]),
+        mergeM,
+      ),
+    };
+  }, [points, matching, widthPx]);
+  const litRef = useRef(lit);
+  const allLabels = useMemo(
+    () => spotCountLabels(spots, widthPx, streets),
+    [spots, widthPx, streets],
+  );
+  // Lit, only the lit spots carry counts. The dimmed marks are still marks a count keeps
+  // clear of, so they go in with a count of 1, which gives them no label of their own.
+  const litLabels = useMemo(
+    () =>
+      lit
+        ? spotCountLabels(
+            [...lit.match, ...lit.rest.map((s) => ({ ...s, count: 1 }))],
+            widthPx,
+            streets,
+          ).slice(0, lit.match.length)
+        : [],
+    [lit, widthPx, streets],
+  );
+  const litCount = matching?.filter(Boolean).length ?? 0;
+  /** Counts show once the marks have settled, not while they drop; lit, only the lit ones. */
+  const [counted, setCounted] = useState<"none" | "all" | "lit">("none");
+  const countedRef = useRef<"none" | "all" | "lit">("none");
 
   const paint = (next: Frame) => {
     frame.current = next;
-    render(canvasRef.current, next, spotsRef.current);
-    const settled = next.kind === "settled";
-    if (settled !== countedRef.current) {
-      countedRef.current = settled;
-      setCounted(settled);
+    render(canvasRef.current, next, spotsRef.current, litRef.current);
+    const shown = next.kind === "settled" ? "all" : next.kind === "lit" ? "lit" : "none";
+    if (shown !== countedRef.current) {
+      countedRef.current = shown;
+      setCounted(shown);
     }
   };
 
@@ -122,6 +198,7 @@ export function RecordLayer({
     drop: (elapsedMs) => paint({ kind: "drop", elapsedMs }),
     fade: (alpha) => paint({ kind: "fade", alpha }),
     settle: () => paint({ kind: "settled" }),
+    light: (frame) => paint({ kind: "lit", frame }),
     marks: () => spotsRef.current.length,
   }));
 
@@ -129,10 +206,12 @@ export function RecordLayer({
   // once, whatever the moment: a motion that stops part way must not leave its marks behind.
   useLayoutEffect(() => {
     spotsRef.current = spots;
-    if (spots.length === 0 || frame.current.kind === "settled") {
-      render(canvasRef.current, frame.current, spots);
+    litRef.current = lit;
+    const kind = frame.current.kind;
+    if (spots.length === 0 || kind === "settled" || kind === "lit") {
+      render(canvasRef.current, frame.current, spots, lit);
     }
-  }, [spots]);
+  }, [spots, lit]);
 
   // The canvas matches its box in device pixels (at most 2x), and redraws when the box changes
   // or the screen density does (a window moved to another display keeps its CSS size).
@@ -146,7 +225,7 @@ export function RecordLayer({
       if (canvas.width !== width || canvas.height !== height) {
         canvas.width = width;
         canvas.height = height;
-        render(canvas, frame.current, spotsRef.current);
+        render(canvas, frame.current, spotsRef.current, litRef.current);
       }
     };
     let density: MediaQueryList | null = null;
@@ -182,6 +261,12 @@ export function RecordLayer({
   }, []);
 
   const n = points.length;
+  const labelled: [Spot, SpotCountLabel | null][] =
+    counted === "lit" && lit
+      ? lit.match.map((s, i) => [s, litLabels[i] ?? null])
+      : counted === "all"
+        ? spots.map((s, i) => [s, allLabels[i] ?? null])
+        : [];
   return (
     <>
       <canvas
@@ -190,6 +275,7 @@ export function RecordLayer({
         data-records={n}
         data-spots={spots.length}
         data-marks="dots"
+        {...(counted === "lit" ? { "data-lit": litCount } : {})}
         className="pointer-events-none absolute inset-0 size-full"
         {...(n > 0
           ? {
@@ -201,10 +287,9 @@ export function RecordLayer({
             }
           : { "aria-hidden": true })}
       />
-      {counted && (
+      {labelled.length > 0 && (
         <div className="pointer-events-none absolute inset-0" aria-hidden="true">
-          {spots.map((s, i) => {
-            const label = labels[i];
+          {labelled.map(([s, label]) => {
             if (label === null) return null;
             const at = viewPercent(s.x, s.y);
             const place = label.place === "hidden" ? null : label.place;

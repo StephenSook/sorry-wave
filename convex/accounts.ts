@@ -3,9 +3,12 @@
 // accounts.add is the confirm. Nothing about an account is written before it runs, and when
 // it runs the server does its own work on the text and trusts none of the client's:
 // 1. It re-parses the text (convex/parse/grammar.ts) and places the movement with the
-//    geometry kernel. The leg and turn the client sent (rooms.pushPartial) only choose between
-//    approaches the words allow; when they differ from the server's reading, the server's
-//    reading is stored and the difference is recorded in `claimMismatch`.
+//    geometry kernel. The leg the person confirmed, sent with the save, only chooses between
+//    approaches the words allow: a leg they do not allow is refused. A client that sends no
+//    leg falls back to the room's live claim (rooms.pushPartial), which another tab on the
+//    same room can change, so the sent leg always wins. When the claim's leg or turn differs
+//    from the server's reading, the server's reading is stored and the difference is
+//    recorded in `claimMismatch`.
 // 2. It scrubs the text (convex/parse/scrub.ts) and keeps the scrubbed words only when the
 //    consent says to store words. `words`, when sent, is the person's own edit of the scrubbed
 //    text: it may only remove words, and it is scrubbed again before it is kept.
@@ -64,18 +67,22 @@ function monthBucket(ms: number): string {
   return new Date(ms).toISOString().slice(0, 7);
 }
 
-/** The approach the words allow, chosen by the client's leg when the words allow more than one. */
+/**
+ * The approach the words allow, chosen by the client's leg when the words allow more than one.
+ * A leg the person confirmed (`strict`) must be one the words allow; a leg read from the room
+ * only breaks a tie.
+ */
 function chooseMove(
   placement: ReturnType<typeof placeMovement>,
   claimedLeg: string | undefined,
+  strict: boolean,
 ): PlacedMove {
   if (placement.status === "no_exit") refuse("NO_EXIT");
-  if (placement.status === "placed") return placement.move;
-  const picked = placement.options.find((o) => o.fromLeg === claimedLeg);
-  if (picked === undefined) {
-    refuse("PICK_A_LEG", { options: placement.options.map((o) => o.fromLeg).sort() });
-  }
-  return picked;
+  const options = placement.status === "placed" ? [placement.move] : placement.options;
+  const picked = options.find((o) => o.fromLeg === claimedLeg);
+  if (picked !== undefined) return picked;
+  if (placement.status === "placed" && !strict) return placement.move;
+  refuse("PICK_A_LEG", { options: options.map((o) => o.fromLeg).sort() });
 }
 
 async function matchesOnFile(
@@ -117,6 +124,10 @@ export const add = mutation({
     text: v.string(),
     /** The person's edit of the scrubbed text, kept in its place when it only removes words. */
     words: v.optional(v.string()),
+    /** The approach of the arrow the person confirmed. It must be one the words allow. */
+    fromLeg: v.optional(v.string()),
+    /** The turn the client read from the same words, kept only to record a mismatch. */
+    movement: v.optional(turnClass),
     engine,
     consent,
   },
@@ -153,18 +164,23 @@ export const add = mutation({
     // 1. The server's own reading.
     const parsed = parseFinal(args.text, lexicon);
     if (parsed.kind === "refusal") refuse(parsed.reason);
+    const sent = args.fromLeg !== undefined;
+    if (sent && !corner.legs.some((l) => l.legId === args.fromLeg)) refuse("BAD_LEG");
     const live = room.live;
-    // The client's reading of this session: while it talks, or after the person stopped it
-    // to save. Not after a landed account, a cancel, or a session that closed on its own.
+    // Without a sent leg, the client's reading of this session on the room: while it talks, or
+    // after the person stopped it to save. Not after a landed account, a cancel, or a session
+    // that closed on its own.
     const current =
       live !== undefined &&
       live.landed === undefined &&
       (live.ended === undefined || live.ended === "STOPPED");
-    const claimed: { fromLeg?: string; movement?: Doc<"accounts">["movement"] } = current
-      ? { fromLeg: live.fromLeg, movement: live.movement }
-      : {};
+    const claimed: { fromLeg?: string; movement?: Doc<"accounts">["movement"] } = sent
+      ? { fromLeg: args.fromLeg, movement: args.movement }
+      : current
+        ? { fromLeg: live.fromLeg, movement: live.movement }
+        : {};
     const { kernel, kernelHash } = await getKernel();
-    const move = chooseMove(placeMovement(kernel, corner.legs, parsed), claimed.fromLeg);
+    const move = chooseMove(placeMovement(kernel, corner.legs, parsed), claimed.fromLeg, sent);
     const movement = parsed.movement;
     const mismatch = {
       ...(claimed.fromLeg !== undefined && claimed.fromLeg !== move.fromLeg

@@ -239,8 +239,9 @@ export default defineSchema({
     parseVersion: v.number(),
     kernelHash: v.string(),
     /**
-     * Set only when the leg or turn the client sent (rooms.pushPartial) differs from the
-     * server's own reading of the text, which is what the account stores. Never returned.
+     * Set only when the leg or turn the client claimed (sent with accounts.add, or else on
+     * the room by rooms.pushPartial) differs from the server's own reading of the text,
+     * which is what the account stores. Never returned.
      */
     claimMismatch: v.optional(
       v.object({ fromLeg: v.optional(v.string()), movement: v.optional(turnClass) }),

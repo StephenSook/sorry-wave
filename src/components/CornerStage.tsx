@@ -1,11 +1,11 @@
 import type { FunctionReturnType } from "convex/server";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { api } from "../../convex/_generated/api";
 import { OSM_CREDIT } from "../../data/attribution";
 import { loadCornerGeometry } from "../corner/cornerFiles";
 import { legLabels, roadPaths, type CornerGeometry, type Pt } from "../corner/geometry";
 import { markCoreReady, resetProbe } from "../motion/probe";
-import { playCornerDraw, playRecordsDrop, type Running } from "../motion/timeline";
+import { playCornerDraw, playPileLight, playRecordsDrop, type Running } from "../motion/timeline";
 import { motionMode, onMotionChange } from "../prefs/motion";
 import { cornerStreets, type CornerSlug } from "../routes/corners";
 import { countLine, HIDDEN_ROWS_LINE, MARK_LEGEND, stageLabel } from "./count";
@@ -15,6 +15,12 @@ import { RoadLabels, RoadLayer } from "./RoadLayer";
 
 export type CornerPile = FunctionReturnType<typeof api.corners.pile>;
 export type CornerLive = FunctionReturnType<typeof api.corners.live>;
+
+/** A landed arrow, for the pile to light: a new `id` lights again. */
+export interface StageLight {
+  id: string;
+  movementKey: string;
+}
 
 type Intro = "none" | "reduce" | "full";
 
@@ -55,12 +61,25 @@ export function CornerStage({
   pile,
   live,
   recordsFailed = false,
+  overlay,
+  aside,
+  light,
 }: {
   corner: CornerSlug;
   pile: CornerPile | undefined;
   live: CornerLive | undefined;
   /** The records query threw: say so instead of waiting. */
   recordsFailed?: boolean;
+  /** Drawn over the records: a person's arrow and the legs to tap. */
+  overlay?: ReactNode;
+  /** The talk panel: under the legend on a wide screen, under the count line on a phone. */
+  aside?: ReactNode;
+  /**
+   * A landed arrow's movement key: records that moved the same way light (pile.light), the
+   * rest dim. A new `id` lights again. Only records with a movement can match, so a corner
+   * drawn with dots never lights by movement.
+   */
+  light?: StageLight | null;
 }) {
   const geometry = useGeometry(corner);
   const ready = geometry !== undefined && geometry !== "failed" ? geometry : null;
@@ -71,6 +90,11 @@ export function CornerStage({
   // Rows hidden means nothing is drawn, whatever the pile holds.
   const records = pile?.rowsHidden === true ? undefined : pile?.records;
   const points = useMemo<Pt[]>(() => (records ?? []).map((r) => [r.x, r.y] as const), [records]);
+  const lightKey = light?.movementKey ?? null;
+  const matching = useMemo(() => {
+    if (lightKey === null || pile?.corner.sourceKind !== "arrows" || !records) return null;
+    return records.map((r) => "movementKey" in r && r.movementKey === lightKey);
+  }, [lightKey, pile, records]);
 
   // Read once; a later switch to reduced motion only ever finishes motions, never restarts them.
   const [startIntro] = useState(introMode);
@@ -153,6 +177,24 @@ export function CornerStage({
     });
   }, [roads, points]);
 
+  // M5 pile.light, in the same commit as the land, so its first frame follows within a tick.
+  const lightId = light?.id ?? null;
+  useLayoutEffect(() => {
+    if (lightId === null || matching === null || painter.current === null) return;
+    if (dropping.current !== null) dropping.current.finish();
+    const run = playPileLight(motionMode(), (frame) => painter.current?.light(frame));
+    return () => run.kill();
+  }, [lightId, matching]);
+  // Lit, then no longer: the marks go back to how they settled.
+  const wasLit = useRef(false);
+  useLayoutEffect(() => {
+    if (lightId !== null) wasLit.current = true;
+    else if (wasLit.current) {
+      wasLit.current = false;
+      painter.current?.settle();
+    }
+  }, [lightId]);
+
   // bb:core-ready: the first frame that shows the roads, once the records query has answered.
   const answered = pile !== undefined;
   useEffect(() => {
@@ -222,7 +264,8 @@ export function CornerStage({
             </div>
           </>
         )}
-        <RecordLayer ref={painter} points={points} streets={labels} />
+        <RecordLayer ref={painter} points={points} matching={matching} streets={labels} />
+        {overlay}
         {geometry === "failed" && (
           <p className="absolute inset-0 grid place-items-center p-6 text-center text-body text-ink-dim">
             The street drawing did not load. Reload the page to try again.
@@ -233,18 +276,23 @@ export function CornerStage({
       {/* Below lg this column dissolves into the section, so its first credit line can sit
           above the drawing: on the first screen on a phone, upright or on its side. */}
       <div className="contents lg:flex lg:min-w-0 lg:max-w-sm lg:flex-col lg:gap-4 lg:pt-1">
-        <p data-testid="count-line" className="min-h-[2lh] text-body text-ink text-pretty">
+        <p
+          data-testid="count-line"
+          className="min-h-[2lh] text-body text-ink text-pretty lg:-order-2"
+        >
           {count ?? (recordsLost ? RECORDS_FAILED_LINE : null)}
         </p>
+        {/* The talk panel: under the count line on a phone, under the legend on a wide screen. */}
+        {aside && <div className="flex flex-col gap-4 lg:pt-2">{aside}</div>}
         {!hidden && points.length > 0 && geometry !== "failed" && (
-          <p className="flex items-center gap-2.5 text-micro text-ink-body">
+          <p className="flex items-center gap-2.5 text-micro text-ink-body lg:-order-1">
             <svg aria-hidden="true" viewBox="0 0 12 12" className="size-3 shrink-0" fill="none">
               <circle cx="6" cy="6" r="4" stroke="#fff" strokeOpacity="0.8" strokeWidth="1.25" />
             </svg>
             {MARK_LEGEND}
           </p>
         )}
-        {hidden && <p className="text-micro text-ink-body">{HIDDEN_ROWS_LINE}</p>}
+        {hidden && <p className="text-micro text-ink-body lg:-order-1">{HIDDEN_ROWS_LINE}</p>}
         {/* The list lays out as its lines. Below lg the first line, the crash data's own
             credit, sits above the drawing, so it shows on the first screen with the dots; any
             longer notice follows the count. */}

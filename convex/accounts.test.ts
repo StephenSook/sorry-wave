@@ -165,13 +165,20 @@ async function add(
   roomId: Id<"rooms">,
   text: string,
   consent: typeof PUBLIC = PUBLIC,
-  extra: { words?: string; keyHash?: string } = {},
+  extra: {
+    words?: string;
+    keyHash?: string;
+    fromLeg?: string;
+    movement?: "LEFT" | "RIGHT" | "STRAIGHT";
+  } = {},
 ) {
   return await t.mutation(api.accounts.add, {
     roomId,
     keyHash: extra.keyHash ?? KEY,
     text,
     ...(extra.words === undefined ? {} : { words: extra.words }),
+    ...(extra.fromLeg === undefined ? {} : { fromLeg: extra.fromLeg }),
+    ...(extra.movement === undefined ? {} : { movement: extra.movement }),
     engine: "typed",
     consent,
   });
@@ -636,6 +643,59 @@ describe("accounts.add: the server's reading wins", () => {
     await claim(t, roomId, "halsted-n", "RIGHT");
     expect((await refusalData(add(t, roomId, RIGHT_TEXT))).code).toBe("PICK_A_LEG");
     expect(await accountRows(t)).toEqual([]);
+  });
+
+  it("the leg sent with the save wins over the room's live claim, which another tab can change", async () => {
+    const t = setup();
+    await seedChicago(t);
+    const roomId = await openRoom(t);
+    // Another tab in this browser, on the same room, claims east just before the save.
+    await claim(t, roomId, "roosevelt-e", "LEFT");
+    const result = await add(t, roomId, LEFT_TEXT, PUBLIC, {
+      fromLeg: "roosevelt-w",
+      movement: "LEFT",
+    });
+    expect(result).toMatchObject({ fromLeg: "roosevelt-w", movement: "LEFT" });
+    const [row] = await accountRows(t);
+    expect(row).toMatchObject({ fromLeg: "roosevelt-w", movementKey: "roosevelt-w:LEFT" });
+    // The room's claim was not this save's, so it is not a mismatch.
+    expect(row.claimMismatch).toBeUndefined();
+  });
+
+  it("refuses a sent leg the words do not allow, or that is not on the corner, and stores nothing", async () => {
+    const t = setup();
+    await seedChicago(t);
+    const roomId = await openRoom(t);
+    await claim(t, roomId, "roosevelt-w", "LEFT");
+    expect(await refusalData(add(t, roomId, LEFT_TEXT, PUBLIC, { fromLeg: "halsted-n" }))).toEqual({
+      code: "PICK_A_LEG",
+      options: ["roosevelt-e", "roosevelt-w"],
+    });
+    expect(await refusal(add(t, roomId, LEFT_TEXT, PUBLIC, { fromLeg: "nowhere" }))).toBe(
+      "BAD_LEG",
+    );
+    expect(await accountRows(t)).toEqual([]);
+
+    // Where the words allow one approach, any other sent leg is refused too.
+    await seedGeorgia(t);
+    const gaRoom = await openRoom(t, "public", OTHER_KEY, GA);
+    expect(
+      await refusalData(
+        add(t, gaRoom, GA_TEXT, PUBLIC, { fromLeg: "chastain-sw", keyHash: OTHER_KEY }),
+      ),
+    ).toEqual({ code: "PICK_A_LEG", options: ["chastain-e"] });
+    expect(await accountRows(t)).toEqual([]);
+  });
+
+  it("records the turn sent with the save when the server reads the words apart", async () => {
+    const t = setup();
+    await seedChicago(t);
+    const roomId = await openRoom(t);
+    await claim(t, roomId, "roosevelt-e", "STRAIGHT");
+    expect(
+      await add(t, roomId, RIGHT_TEXT, PUBLIC, { fromLeg: "roosevelt-w", movement: "LEFT" }),
+    ).toMatchObject({ fromLeg: "roosevelt-w", movement: "RIGHT" });
+    expect((await accountRows(t))[0].claimMismatch).toEqual({ movement: "LEFT" });
   });
 
   it("passes the parser's refusals through and stores nothing", async () => {

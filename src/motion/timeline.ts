@@ -32,6 +32,89 @@ export const RECORDS_DROP = {
 
 export const REDUCED_FADE_MS = 150;
 
+// The loop's three motions, when a person's account moves and lands on the corner.
+//
+// M3 arrow.follow   the arrow moves to where each new reading of the words puts it, 180 ms,
+//                   power2.out; a newer reading takes over a running one (overwrite "auto").
+// M4 arrow.land     the arrow settles, 280 ms, expo.out, with a ring at its tip that grows
+//                   from 1 to 2 times its size and fades from 0.8 to 0 over 600 ms.
+// M5 pile.light     opacity only: records that moved the same way go to 1.0 with a 0.18 glow,
+//                   the rest to 0.08, each approaching its end as 1 - e^(-t / 70 ms). The first
+//                   changed frame comes at most 100 ms after the land.
+// Reduced motion: the arrow jumps instead of following, lands with a 150 ms fade and no ring,
+// and the pile lights with a 150 ms linear fade.
+
+export const ARROW_FOLLOW = {
+  name: "arrow.follow",
+  durationMs: 180,
+  ease: "power2.out",
+  overwrite: "auto",
+} as const;
+
+export const ARROW_LAND = {
+  name: "arrow.land",
+  durationMs: 280,
+  ease: "expo.out",
+  ring: { fromScale: 1, toScale: 2, fromAlpha: 0.8, toAlpha: 0, durationMs: 600 },
+} as const;
+
+export const PILE_LIGHT = {
+  name: "pile.light",
+  matchAlpha: 1,
+  glowAlpha: 0.18,
+  restAlpha: 0.08,
+  tauMs: 70,
+  firstFrameMaxMs: 100,
+} as const;
+
+/** The opacity of a settled record mark. pile.light starts from it. */
+export const RING_ALPHA = 0.8;
+
+/** How long pile.light runs: five time constants (99.3% of the way), or the reduced fade. */
+export function pileLightMs(mode: "full" | "reduce"): number {
+  return mode === "reduce" ? REDUCED_FADE_MS : 5 * PILE_LIGHT.tauMs;
+}
+
+export interface LightFrame {
+  /** Opacity of a mark that moved the same way. */
+  match: number;
+  /** Opacity of every other mark. */
+  rest: number;
+  /** Opacity of the glow drawn over a matching mark. */
+  glow: number;
+}
+
+/** How the pile looks `elapsedMs` after pile.light started. */
+export function lightAt(elapsedMs: number, mode: "full" | "reduce"): LightFrame {
+  const end = {
+    match: PILE_LIGHT.matchAlpha,
+    rest: PILE_LIGHT.restAlpha,
+    glow: PILE_LIGHT.glowAlpha,
+  };
+  if (elapsedMs <= 0) return { match: RING_ALPHA, rest: RING_ALPHA, glow: 0 };
+  if (elapsedMs >= pileLightMs(mode)) return end;
+  const k =
+    mode === "reduce" ? elapsedMs / REDUCED_FADE_MS : 1 - Math.exp(-elapsedMs / PILE_LIGHT.tauMs);
+  return {
+    match: RING_ALPHA + (end.match - RING_ALPHA) * k,
+    rest: RING_ALPHA + (end.rest - RING_ALPHA) * k,
+    glow: end.glow * k,
+  };
+}
+
+/**
+ * The arrow part way from one path to another, as x, y pairs. With no path before it, the
+ * arrow grows out of its own first point.
+ */
+export function lerpArc(
+  from: readonly number[] | null,
+  to: readonly number[],
+  t: number,
+): number[] {
+  const start = from !== null && from.length === to.length ? from : to.map((_, i) => to[i % 2]);
+  return to.map((end, i) => start[i] + (end - start[i]) * t);
+}
+
 /** Length of corner.draw for this many roads, first road's start to last road's end. */
 export function cornerDrawMs(roads: number): number {
   if (roads <= 0) return 0;
@@ -198,6 +281,139 @@ export function playRecordsDrop(
     },
     onComplete: () => {
       paint.settle();
+      if (entry !== null) motionEnd(entry);
+    },
+  });
+  return {
+    kill: () => {
+      tween.kill();
+      forget(entry);
+    },
+    finish: () => {
+      tween.progress(1);
+    },
+  };
+}
+
+/**
+ * M3 arrow.follow: moves `proxy.t` from 0 to 1 and calls `update` each frame. A newer call on
+ * the same proxy takes over a running one. In reduced motion it jumps to the end at once.
+ */
+export function playArrowFollow(
+  proxy: { t: number },
+  mode: "full" | "reduce",
+  update: (t: number) => void,
+): Running {
+  if (mode === "reduce") {
+    gsap.killTweensOf(proxy);
+    proxy.t = 1;
+    update(1);
+    return { kill: () => {}, finish: () => {} };
+  }
+  let entry: MotionEntry | null = null;
+  const tween = gsap.fromTo(
+    proxy,
+    { t: 0 },
+    {
+      t: 1,
+      duration: ARROW_FOLLOW.durationMs / 1000,
+      ease: ARROW_FOLLOW.ease,
+      overwrite: ARROW_FOLLOW.overwrite,
+      onStart: () => {
+        entry = motionStart(ARROW_FOLLOW.name, tween.time() * 1000);
+      },
+      onUpdate: () => update(proxy.t),
+      onInterrupt: () => forget(entry),
+      onComplete: () => {
+        if (entry !== null) motionEnd(entry);
+      },
+    },
+  );
+  return {
+    kill: () => {
+      tween.kill();
+      forget(entry);
+    },
+    finish: () => {
+      tween.progress(1);
+    },
+  };
+}
+
+/**
+ * M4 arrow.land on the arrow, with the ring pulse at its tip. In reduced motion the arrow
+ * fades in over 150 ms and the ring stays hidden.
+ */
+export function playArrowLand(
+  arrow: Element,
+  ring: Element | null,
+  mode: "full" | "reduce",
+): Running {
+  let tl: gsap.core.Timeline | null = null;
+  const landMs = mode === "reduce" ? REDUCED_FADE_MS : ARROW_LAND.durationMs;
+  // The land's first state renders at once (fromTo), so it starts now, not on the next tick.
+  const entry: MotionEntry = motionStart(ARROW_LAND.name);
+  const ctx = gsap.context(() => {
+    const timeline = gsap.timeline();
+    tl = timeline;
+    if (mode === "reduce") {
+      timeline.fromTo(arrow, { opacity: 0 }, { opacity: 1, duration: landMs / 1000, ease: "none" });
+      if (ring) timeline.set(ring, { opacity: 0 }, 0);
+    } else {
+      timeline.fromTo(
+        arrow,
+        { opacity: 0.55 },
+        { opacity: 1, duration: landMs / 1000, ease: ARROW_LAND.ease },
+      );
+      if (ring) {
+        const r = ARROW_LAND.ring;
+        timeline.fromTo(
+          ring,
+          { scale: r.fromScale, opacity: r.fromAlpha, transformOrigin: "50% 50%" },
+          {
+            scale: r.toScale,
+            opacity: r.toAlpha,
+            duration: r.durationMs / 1000,
+            ease: "power1.out",
+          },
+          0,
+        );
+      }
+    }
+    timeline.call(() => motionEnd(entry), [], landMs / 1000);
+  });
+  return {
+    kill: () => {
+      forget(entry);
+      ctx.revert();
+    },
+    finish: () => {
+      tl?.progress(1);
+    },
+  };
+}
+
+/**
+ * M5 pile.light: calls `paint` each frame with how the pile looks, ending on its end state.
+ * In reduced motion the same change runs as a 150 ms linear fade.
+ */
+export function playPileLight(
+  mode: "full" | "reduce",
+  paint: (frame: LightFrame) => void,
+): Running {
+  const clock = { t: 0 };
+  const total = pileLightMs(mode);
+  let entry: MotionEntry | null = null;
+  const tween = gsap.to(clock, {
+    t: total,
+    duration: total / 1000,
+    ease: "none",
+    onStart: () => {
+      entry = motionStart(PILE_LIGHT.name, tween.time() * 1000);
+    },
+    onUpdate: () => paint(lightAt(clock.t, mode)),
+    onComplete: () => {
+      paint(lightAt(total, mode));
       if (entry !== null) motionEnd(entry);
     },
   });
