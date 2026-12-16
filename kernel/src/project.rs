@@ -1,6 +1,7 @@
 //! Local-metre projection around a corner origin.
 //!
-//! `x = dLon * cos(lat0) * 111320` and `y = dLat * 110540`, in metres, x east and y north.
+//! `x = dLon * cos(lat0) * 111320` and `y = dLat * 110540`, in metres, x east and y north,
+//! with `dLon` wrapped into [-180, 180).
 //! An equirectangular approximation: good to well under a metre inside a 40 m corner.
 
 use core::f64::consts::PI;
@@ -42,13 +43,14 @@ impl Origin {
         if self.set { self.cos_lat0 } else { 1.0 }
     }
 
-    /// Longitude to local x in metres (east positive). NaN when the origin or `lon` is not
-    /// finite.
+    /// Longitude to local x in metres (east positive). The longitude difference is wrapped
+    /// into [-180, 180) first, so points across the date line stay close. NaN when the origin
+    /// or `lon` is not finite.
     pub fn to_local_x(&self, lon: f64) -> f64 {
         if self.bad || !lon.is_finite() {
             return f64::NAN;
         }
-        (lon - self.lon0) * self.cos_lat0() * M_PER_DEG_LON_EQUATOR
+        wrap_lon_diff(lon - self.lon0) * self.cos_lat0() * M_PER_DEG_LON_EQUATOR
     }
 
     /// Latitude to local y in metres (north positive). NaN when the origin or `lat` is not
@@ -58,6 +60,22 @@ impl Origin {
             return f64::NAN;
         }
         (lat - self.lat0) * M_PER_DEG_LAT
+    }
+}
+
+/// Wraps a finite longitude difference in degrees into [-180, 180).
+///
+/// `fmod` is exact and keeps the sign, so `r` is in (-360, 360). The one correction step is
+/// also exact (Sterbenz: `r` and 360 are within a factor of two), so no rounding can push the
+/// result onto 180.
+pub fn wrap_lon_diff(d: f64) -> f64 {
+    let r = libm::fmod(d, 360.0);
+    if r >= 180.0 {
+        r - 360.0
+    } else if r < -180.0 {
+        r + 360.0
+    } else {
+        r
     }
 }
 

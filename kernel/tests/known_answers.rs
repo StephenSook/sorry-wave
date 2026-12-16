@@ -92,6 +92,25 @@ fn non_finite_origin_or_destination_projects_to_nan() {
     assert!(origin.to_local_x(-84.4).is_finite() && origin.to_local_y(34.0).is_finite());
 }
 
+/// The longitude difference is wrapped into [-180, 180) before it becomes metres, so a
+/// corner on the date line keeps its neighbours a few metres away, not 40,000 km.
+#[test]
+fn projection_wraps_the_longitude_difference_across_the_date_line() {
+    let east = project::Origin::new(0.0, 179.9999);
+    let x = east.to_local_x(-179.9999);
+    assert!((x - 22.264).abs() < 1e-3, "x {x}");
+    let west = project::Origin::new(0.0, -179.9999);
+    let x = west.to_local_x(179.9999);
+    assert!((x + 22.264).abs() < 1e-3, "x {x}");
+    // Exactly half way round is -180, the closed end of [-180, 180).
+    let zero = project::Origin::new(0.0, 0.0);
+    assert_eq!(zero.to_local_x(180.0), -180.0 * 111_320.0);
+    assert_eq!(zero.to_local_x(-180.0), -180.0 * 111_320.0);
+    assert_eq!(zero.to_local_x(540.0), -180.0 * 111_320.0);
+    assert_eq!(zero.to_local_x(361.0), 111_320.0);
+    assert_eq!(zero.to_local_x(-1.0), -111_320.0);
+}
+
 /// Equal points return exactly 0, including when a coordinate differs only in the sign of
 /// zero: atan2(+0, -0) is pi, which would read as due south.
 #[test]

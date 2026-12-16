@@ -48,6 +48,12 @@ proptest! {
     }
 
     #[test]
+    fn wrapped_longitude_difference_is_in_range(d in -1.0e6f64..1.0e6) {
+        let w = project::wrap_lon_diff(d);
+        prop_assert!((-180.0..180.0).contains(&w), "wrap_lon_diff({}) = {}", d, w);
+    }
+
+    #[test]
     fn norm360_is_in_range_for_finite_angles(x in any::<f32>()) {
         let n = legs::norm360(x);
         if x.is_finite() {
