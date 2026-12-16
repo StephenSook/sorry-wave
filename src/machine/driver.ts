@@ -5,6 +5,7 @@ import { loadKernel } from "../kernel/load";
 import { motionMode, onMotionChange } from "../prefs/motion";
 import { fit } from "./camera";
 import { dateZ, HEIGHT, monthSnap, type Glyph, type Axis } from "./glyphs";
+import { isSoftwareRenderer } from "./lidar";
 import { animate, mark, motion } from "./motion";
 import { buildScene, STACK_LIMIT } from "./scene";
 /** Half the date handle's height plus a small gap, in CSS pixels. */
@@ -438,6 +439,10 @@ export function driver(
     if (frames === 1) {
       mark("machine.warm");
       repaint();
+      const context = gl.getContext();
+      const debug = context.getExtension("WEBGL_debug_renderer_info");
+      const renderer = context.getParameter(debug?.UNMASKED_RENDERER_WEBGL ?? context.RENDERER);
+      if (isSoftwareRenderer(renderer)) return stopTracking();
       void view.prepareLidar().then((points) => {
         if (disposed) return;
         if (!points) return stopTracking();

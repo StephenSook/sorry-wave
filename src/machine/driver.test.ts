@@ -54,8 +54,14 @@ function setup(rows: Glyph[] = [], slug = "chi-halsted-roosevelt") {
   const canvas = document.createElement("canvas");
   const scene = new Scene();
   const camera = new OrthographicCamera();
+  const context = {
+    RENDERER: 0x1f01,
+    getExtension: vi.fn<() => { UNMASKED_RENDERER_WEBGL: number } | null>(() => null),
+    getParameter: vi.fn(() => "Apple M5 Pro"),
+  };
   const gl = {
     domElement: canvas,
+    getContext: () => context,
     getPixelRatio: () => 2,
     compile: vi.fn(),
     render: vi.fn(),
@@ -92,6 +98,26 @@ function setup(rows: Glyph[] = [], slug = "chi-halsted-roosevelt") {
     invalidate,
   };
 }
+
+it.each([true, false])("avoids fetching on software WebGL (debug info: %s)", (debug) => {
+  const { api, gl, fetchScan, frame } = setup();
+  const context = gl.getContext();
+  const unmasked = 0x9246;
+  if (debug) context.getExtension.mockReturnValue({ UNMASKED_RENDERER_WEBGL: unmasked });
+  context.getParameter.mockReturnValue("SwiftShader");
+  try {
+    frame();
+    frame();
+    expect(fetchScan).not.toHaveBeenCalled();
+    expect(context.getExtension).toHaveBeenCalledWith("WEBGL_debug_renderer_info");
+    expect(context.getParameter).toHaveBeenCalledExactlyOnceWith(
+      debug ? unmasked : context.RENDERER,
+    );
+    expect(gl.render).toHaveBeenCalledTimes(2);
+  } finally {
+    api.dispose();
+  }
+});
 
 it.each(["attached", "pending"])("disposes the %s scan exactly once", async (state) => {
   stubCanvas();

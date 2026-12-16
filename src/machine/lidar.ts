@@ -1,5 +1,9 @@
 const STRIDE = 12;
 
+export function isSoftwareRenderer(name: string) {
+  return /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name);
+}
+
 /** Local meters, east, north and height above median ground. Keep z intact until drawing. */
 export function parseLidar(buf: ArrayBuffer) {
   if (buf.byteLength % STRIDE) throw new RangeError("Incomplete lidar record");

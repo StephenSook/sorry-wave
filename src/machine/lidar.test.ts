@@ -1,5 +1,21 @@
 import { expect, it } from "vitest";
-import { parseLidar } from "./lidar";
+import { isSoftwareRenderer, parseLidar } from "./lidar";
+
+it.each([
+  [
+    "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    true,
+  ],
+  ["llvmpipe (LLVM 15.0.7, 256 bits)", true],
+  ["softpipe", true],
+  ["Software Rasterizer", true],
+  ["Microsoft Basic Render Driver", true],
+  ["Apple M5 Pro", false],
+  ["ANGLE (ARM, Mali-G715, OpenGL ES 3.2)", false],
+  ["Adreno (TM) 750", false],
+])("classifies the renderer %s", (name, software) => {
+  expect(isSoftwareRenderer(name)).toBe(software);
+});
 
 it("reads signed decimeters, class and unsigned intensity across record boundaries", () => {
   const buf = new ArrayBuffer(24);
