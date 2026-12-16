@@ -4,6 +4,8 @@
 //                            (performance.now() milliseconds). endedAt stays null until it ends.
 //   window.__corner.canvas   how many canvas frames the record layer drew, and the slowest one.
 //   performance mark "bb:core-ready"   the first frame that shows the corner's roads.
+//   performance marks "bb:arrow-land" and "bb:pile-lit"   a person's arrow landing, and the
+//                            first frame after it in which the pile looks different.
 //
 // It holds timings only, never a record or anything a person said.
 
@@ -82,5 +84,25 @@ export function canvasFrame(ms: number): void {
 export function markCoreReady(): boolean {
   if (performance.getEntriesByName(CORE_READY, "mark").length > 0) return false;
   performance.mark(CORE_READY);
+  return true;
+}
+
+/** Set when a person's arrow lands. */
+export const ARROW_LAND_MARK = "bb:arrow-land";
+/** Set on the first frame after a land in which the pile looks different. */
+export const PILE_LIT_MARK = "bb:pile-lit";
+
+/** Marks a land, clearing the marks of any earlier one. */
+export function markLand(): void {
+  performance.clearMarks(ARROW_LAND_MARK);
+  performance.clearMarks(PILE_LIT_MARK);
+  performance.mark(ARROW_LAND_MARK);
+}
+
+/** Marks the first lit pile frame after the newest land. True when it set the mark. */
+export function markLit(): boolean {
+  if (performance.getEntriesByName(ARROW_LAND_MARK, "mark").length === 0) return false;
+  if (performance.getEntriesByName(PILE_LIT_MARK, "mark").length > 0) return false;
+  performance.mark(PILE_LIT_MARK);
   return true;
 }

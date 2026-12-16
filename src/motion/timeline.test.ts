@@ -1,13 +1,20 @@
 import { describe, expect, it } from "vitest";
 import {
+  ARROW_FOLLOW,
+  ARROW_LAND,
   CORNER_DRAW,
   cornerDrawMs,
   dropAt,
   dropStaggerMs,
   fadeAt,
+  lerpArc,
+  lightAt,
+  PILE_LIGHT,
+  pileLightMs,
   RECORDS_DROP,
   recordsDropMs,
   REDUCED_FADE_MS,
+  RING_ALPHA,
 } from "./timeline";
 
 describe("the named intro motions", () => {
@@ -87,5 +94,59 @@ describe("the reduced-motion fade", () => {
     expect(fadeAt(75)).toBeCloseTo(0.5, 10);
     expect(fadeAt(150)).toBe(1);
     expect(fadeAt(400)).toBe(1);
+  });
+});
+
+describe("the loop motions", () => {
+  it("match the plan: M3 arrow.follow, M4 arrow.land, M5 pile.light", () => {
+    expect(ARROW_FOLLOW).toMatchObject({
+      name: "arrow.follow",
+      durationMs: 180,
+      ease: "power2.out",
+      overwrite: "auto",
+    });
+    expect(ARROW_LAND).toMatchObject({
+      name: "arrow.land",
+      durationMs: 280,
+      ease: "expo.out",
+      ring: { fromScale: 1, toScale: 2, fromAlpha: 0.8, toAlpha: 0, durationMs: 600 },
+    });
+    expect(PILE_LIGHT).toMatchObject({
+      name: "pile.light",
+      matchAlpha: 1,
+      glowAlpha: 0.18,
+      restAlpha: 0.08,
+      tauMs: 70,
+      firstFrameMaxMs: 100,
+    });
+  });
+
+  it("pile.light starts from the settled marks and approaches its ends with tau 70 ms", () => {
+    expect(lightAt(0, "full")).toEqual({ match: RING_ALPHA, rest: RING_ALPHA, glow: 0 });
+    const tau = lightAt(PILE_LIGHT.tauMs, "full");
+    const k = 1 - Math.exp(-1);
+    expect(tau.match).toBeCloseTo(RING_ALPHA + (1 - RING_ALPHA) * k, 6);
+    expect(tau.rest).toBeCloseTo(RING_ALPHA + (0.08 - RING_ALPHA) * k, 6);
+    expect(tau.glow).toBeCloseTo(0.18 * k, 6);
+    expect(lightAt(pileLightMs("full"), "full")).toEqual({ match: 1, rest: 0.08, glow: 0.18 });
+  });
+
+  it("pile.light already looks different one frame in, in full and in reduced motion", () => {
+    for (const mode of ["full", "reduce"] as const) {
+      const frame = lightAt(16, mode);
+      expect(RING_ALPHA - frame.rest).toBeGreaterThan(0.05);
+      expect(pileLightMs(mode)).toBeGreaterThan(0);
+    }
+    expect(lightAt(REDUCED_FADE_MS, "reduce")).toEqual({ match: 1, rest: 0.08, glow: 0.18 });
+  });
+
+  it("arrow.follow moves every point from where it was to where the words put it", () => {
+    const from = [0, 0, 10, 10];
+    const to = [10, 0, 20, 30];
+    expect(lerpArc(from, to, 0)).toEqual(from);
+    expect(lerpArc(from, to, 1)).toEqual(to);
+    expect(lerpArc(from, to, 0.5)).toEqual([5, 0, 15, 20]);
+    // An arrow with nothing before it grows out of its own first point.
+    expect(lerpArc(null, to, 0)).toEqual([10, 0, 10, 0]);
   });
 });
