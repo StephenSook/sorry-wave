@@ -27,7 +27,8 @@
     "check:text": "node scripts/check-text.mjs",
     "check:claims": "node scripts/check-claims.mjs",
     "check:bundle": "node scripts/check-bundle.mjs",
-    "check:banned": "bash scripts/check-banned.sh"
+    "check:banned": "bash scripts/check-banned.sh",
+    "check:workflows": "node scripts/check-workflows.mjs"
   },
   "dependencies": {
     "@convex-dev/static-hosting": "0.2.2",
@@ -62,6 +63,7 @@
     "typescript": "6.0.3",
     "typescript-eslint": "8.76.0",
     "vite": "8.4.4",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "yaml": "2.9.1"
   }
 }

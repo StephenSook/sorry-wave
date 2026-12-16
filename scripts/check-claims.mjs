@@ -36,6 +36,18 @@ const STANDARD = new Set([
 const SHIPPED =
   /^(src|convex|scripts|kernel\/src)\/.*\.(ts|tsx|mjs|js|sh|rs)$|^[a-z.]+\.config\.ts$/;
 
+/** Shipped source: the app, backend and scripts, never tests or the guards themselves. */
+export function isShipped(f) {
+  return (
+    SHIPPED.test(f) &&
+    !/\.test\.(ts|tsx|mjs|js)$/.test(f) &&
+    !/(^|\/)test\.setup\.ts$/.test(f) &&
+    !f.startsWith("src/test/") &&
+    !f.startsWith("scripts/check-") &&
+    !f.startsWith("convex/_generated/")
+  );
+}
+
 function trackedFiles() {
   return execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], {
     encoding: "utf8",
@@ -47,11 +59,13 @@ function trackedFiles() {
 export function partnerIds(hackathonMd) {
   const line = hackathonMd.split("\n").find((l) => l.includes("**Partner stack:**"));
   if (!line) throw new Error("hackathon.md has no Partner stack line");
-  return line
+  const ids = line
     .split("**Partner stack:**")[1]
     .split(",")
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean);
+  if (ids.length === 0) throw new Error("hackathon.md Partner stack line names no partner");
+  return ids;
 }
 
 export function envNamesInExample(text) {
@@ -62,11 +76,18 @@ export function envNamesInExample(text) {
     .map((m) => m[1]);
 }
 
+/** Env names a JS or TS source reads, by dot or by quoted bracket. */
+export function jsEnvReads(source) {
+  const names = [];
+  const re =
+    /(?:process\.env|import\.meta\.env)(?:\.([A-Z][A-Z0-9_]*)|\[\s*["'`]([A-Z][A-Z0-9_]*)["'`]\s*\])/g;
+  for (const m of source.matchAll(re)) names.push(m[1] ?? m[2]);
+  return names;
+}
+
+/** Env names a source reads: JS reads plus shell expansions (scripts set the latter). */
 export function envNamesReadIn(source) {
-  const names = new Set();
-  for (const m of source.matchAll(/(?:process\.env|import\.meta\.env)\.([A-Z][A-Z0-9_]*)/g)) {
-    names.add(m[1]);
-  }
+  const names = new Set(jsEnvReads(source));
   for (const m of source.matchAll(/\$\{?([A-Z][A-Z0-9_]*)(?::[?-][^}]*)?\}?/g)) {
     names.add(m[1]);
   }
@@ -81,10 +102,7 @@ function entireEvidence() {
 
 function check() {
   const files = trackedFiles();
-  const shipped = files.filter(
-    (f) =>
-      SHIPPED.test(f) && !f.startsWith("scripts/check-") && !f.startsWith("convex/_generated/"),
-  );
+  const shipped = files.filter(isShipped);
   if (shipped.length < 5) {
     console.error(`FAIL: only ${shipped.length} shipped files found.`);
     return 1;
@@ -122,9 +140,9 @@ function check() {
   }
   for (const [f, src] of sources) {
     if (!/\.(ts|tsx|mjs|js)$/.test(f)) continue;
-    for (const m of src.matchAll(/(?:process\.env|import\.meta\.env)\.([A-Z][A-Z0-9_]*)/g)) {
-      if (!listed.includes(m[1]) && !STANDARD.has(m[1])) {
-        console.error(`FAIL: ${f} reads ${m[1]}, which .env.example does not list`);
+    for (const name of jsEnvReads(src)) {
+      if (!listed.includes(name) && !STANDARD.has(name)) {
+        console.error(`FAIL: ${f} reads ${name}, which .env.example does not list`);
         bad++;
       }
     }
@@ -156,6 +174,21 @@ function selftest() {
     [...envNamesReadIn('process.env.FOO; import.meta.env.VITE_X; echo "${BAR:?x}" $BAZ')].sort(),
     ["BAR", "BAZ", "FOO", "VITE_X"],
   );
+  expect(
+    "bracket env reads found",
+    jsEnvReads(`process.env["APP_REGION"]; import.meta.env['VITE_Y']; process.env.Z`),
+    ["APP_REGION", "VITE_Y", "Z"],
+  );
+  expect("a test file is not shipped", isShipped("src/example.test.ts"), false);
+  expect("test setup is not shipped", isShipped("convex/test.setup.ts"), false);
+  expect("app source is shipped", isShipped("convex/speech.ts"), true);
+  let emptyThrows = false;
+  try {
+    partnerIds("- **Partner stack:**\n");
+  } catch {
+    emptyThrows = true;
+  }
+  expect("an empty partner list fails", emptyThrows, true);
   expect("workos import counts", PARTNER_EVIDENCE.workos[0].test('from "@workos-inc/node"'), true);
   expect(
     "unrelated import does not count",

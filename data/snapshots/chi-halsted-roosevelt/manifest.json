@@ -1,0 +1,18 @@
+{
+  "source": "City of Chicago Data Portal: Traffic Crashes, Crashes and Vehicles",
+  "dataset_ids": [
+    "85ca-t3if",
+    "68nd-jvt3"
+  ],
+  "query": "crashes: https://data.cityofchicago.org/resource/85ca-t3if.json?$select=crash_record_id,crash_date,latitude,longitude,first_crash_type&$where=within_circle(location, 41.8671665, -87.6469157, 60)&$order=crash_record_id (paged 5000; full history); vehicles: https://data.cityofchicago.org/resource/68nd-jvt3.json?$select=crash_unit_id,crash_record_id,unit_no,unit_type,travel_direction,maneuver&$where=crash_record_id in (<keys of crashes within 40 m>), 40 keys a request&$order=crash_record_id,unit_no. Then kept locally: WGS84 geodesic distance to the centre at most 40 m, and a crash time no later than the retrieval time.",
+  "center_name": "Halsted St x Roosevelt Rd, Chicago, IL",
+  "radius_m": 40,
+  "window_start": "2015-08-29",
+  "window_end": "2026-11-18",
+  "retrieved_at": "2026-12-16T04:39:52Z",
+  "row_count": 384,
+  "flagged_count": 0,
+  "missing_coords_count": 0,
+  "sha256": "7748f1ebc4bdbd3782e37495af9053e2724c7b9542ed4e71374f96e2720c7b3b",
+  "records_in_repo": true
+}

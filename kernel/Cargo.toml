@@ -1,0 +1,31 @@
+[package]
+name = "sorry_kernel"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "MIT"
+publish = false
+description = "no_std geometry kernel for Sorry Wave, compiled to one wasm file for the browser and Convex."
+
+[lib]
+path = "src/lib.rs"
+# cdylib is the wasm artifact. rlib lets the host tests in tests/ call the same functions.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# Pure-Rust math (sin, cos, atan2, fmodf): the same code on the host tests and in wasm,
+# and no wasm imports.
+libm = "=0.2.16"
+
+[dev-dependencies]
+proptest = { version = "1", default-features = false, features = ["std"] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+debug = false
+incremental = false
+# Drops the name section and debug info, so the bytes carry no symbol hashes or paths.
+strip = true

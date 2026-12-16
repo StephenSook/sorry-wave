@@ -164,13 +164,15 @@ function check() {
     ["deferred", BUDGET.deferred],
     ["machine", BUDGET.machine],
   ]) {
-    const chunk = chunks.find((c) => c.name === name);
-    if (!chunk) continue;
-    const bytes = gz(chunk.fileName);
-    console.log(`${name} chunk: ${(bytes / KB).toFixed(1)} KB gzip, budget ${budget / KB} KB`);
-    if (bytes > budget) {
-      console.error(`FAIL: ${name} chunk is over budget.`);
-      bad++;
+    for (const chunk of chunks.filter((c) => c.name === name)) {
+      const bytes = gz(chunk.fileName);
+      console.log(
+        `${name} chunk ${chunk.fileName}: ${(bytes / KB).toFixed(1)} KB gzip, budget ${budget / KB} KB`,
+      );
+      if (bytes > budget) {
+        console.error(`FAIL: ${name} chunk ${chunk.fileName} is over budget.`);
+        bad++;
+      }
     }
   }
   const fonts = fontFiles();

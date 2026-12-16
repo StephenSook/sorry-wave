@@ -1,0 +1,7 @@
+{
+  "kind": "OpenStreetMap via Overpass API",
+  "fetched_from": "overpass-api.de",
+  "fetched_at": "2026-12-16T04:32:48Z",
+  "query": "[out:json][timeout:90];way(around:150,40.68405,-73.97746)[\"highway\"];out body geom;",
+  "note": "written after the pull from the bake log (mirror) and the raw file's modified time"
+}

@@ -1,0 +1,18 @@
+{
+  "source": "NYC Open Data: Motor Vehicle Collisions, Crashes and Vehicles (NYPD)",
+  "dataset_ids": [
+    "h9gi-nx95",
+    "bm4k-52h4"
+  ],
+  "query": "crashes: https://data.cityofnewyork.us/resource/h9gi-nx95.json?$select=collision_id,crash_date,crash_time,latitude,longitude,number_of_pedestrians_injured,number_of_pedestrians_killed,number_of_cyclist_injured,number_of_cyclist_killed&$where=within_circle(location, 40.6840665, -73.9774813, 60)&$order=collision_id (paged 5000; full history); vehicles: https://data.cityofnewyork.us/resource/bm4k-52h4.json?$select=collision_id,unique_id,vehicle_type,travel_direction,pre_crash&$where=collision_id in (<keys of crashes within 40 m>), 100 keys a request&$order=collision_id,unique_id. Then kept locally: WGS84 geodesic distance to the centre at most 40 m, and a crash time no later than the retrieval time.",
+  "center_name": "Atlantic Ave x Flatbush Ave, Brooklyn, NY",
+  "radius_m": 40,
+  "window_start": "2012-07-03",
+  "window_end": "2026-12-04",
+  "retrieved_at": "2026-12-16T04:35:31Z",
+  "row_count": 674,
+  "flagged_count": 0,
+  "missing_coords_count": 0,
+  "sha256": "676727cbfda266c462d3990a98181d8f4b2d5d60da7c89120157d0d6ee29d26d",
+  "records_in_repo": true
+}

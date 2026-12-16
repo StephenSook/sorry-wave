@@ -15,6 +15,7 @@ export default defineConfig([
     ".convex",
     ".local-logs",
     "convex/_generated",
+    "kernel/target",
   ]),
   {
     files: ["**/*.{ts,tsx}"],
@@ -29,7 +30,7 @@ export default defineConfig([
     extends: [reactHooks.configs.flat.recommended, reactRefresh.configs.vite()],
   },
   {
-    files: ["*.config.{js,ts}", "e2e/**/*.ts"],
+    files: ["*.config.{js,ts}", "e2e/**/*.ts", "kernel/**/*.ts", "data/**/*.ts"],
     languageOptions: {
       globals: globals.node,
     },

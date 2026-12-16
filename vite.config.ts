@@ -35,7 +35,7 @@ export default defineConfig({
     sourcemap: "hidden",
     rollupOptions: {
       output: {
-        // @convex-dev/static-hosting marks a file immutable only when its hash holds a digit,
+        // @convex-dev/static-hosting caches a file for a year only when its hash holds a digit,
         // "_" or "-". A fixed "-0" suffix makes every hashed file match.
         entryFileNames: "assets/[name]-[hash]-0.js",
         chunkFileNames: "assets/[name]-[hash]-0.js",
