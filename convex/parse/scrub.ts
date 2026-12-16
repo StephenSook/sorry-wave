@@ -91,10 +91,8 @@ const contextWords = new Set(
 
 // A turn or through phrase from the grammar's maneuver patterns (grammar.ts): a verb, then
 // the direction it went ("making a left", "hung a right", "heading straight", "blew the
-// red"). After an introduction ("I'm", "my friend", "the driver,") a word that starts one is
-// how they moved, not a name. The verbs are not context words: on their own, capitalized,
-// "Cruise" or "Head" can still be a name. The direction must end as a whole word and the
-// words after the verb must be lowercase, so "Ran Lightfoot" and "Rolls Right" stay names.
+// red"). After an introduction, keep the phrase only if every word is lowercase and the
+// direction ends on a word boundary. "Hung a right" can start with a person's name.
 const MANEUVER_START = new RegExp(
   "^(?:turn(?:s|ing|ed)?|mak(?:e|es|ing)|made|hang(?:s|ing)?|hung|tak(?:e|es|ing)|took|" +
     "swing(?:s|ing)?|swung|hook(?:s|ed|ing)?|whip(?:s|ped|ping)?|pull(?:s|ed|ing)?|" +
@@ -104,22 +102,46 @@ const MANEUVER_START = new RegExp(
     "blast(?:s|ed|ing)?|blew|blow(?:s|ing)?)\\s+(?:right\\s+)?(?:(?:a|an|the)\\s+)?" +
     "(?:(?:hard|quick|sharp|fast|wide|sudden)\\s+)?" +
     "(?:left|right|straight|through|thru|past|u-?turn|u|red|light|stop)(?![\\p{L}\\p{N}'’-])",
+  "u",
+);
+// The same turn in any case, for a telling in capitals ("MAKING A LEFT"), and with the
+// compound directions a telling uses ("TOOK A LEFT-HAND TURN", "MAKING A U TURN").
+const MANEUVER_DIRECTIONS = "(?:left|right|straight|through|thru|past|u-?turn|u|red|light|stop)";
+if (!MANEUVER_START.source.includes(MANEUVER_DIRECTIONS)) throw new Error("maneuver pattern");
+const MANEUVER_START_ANY_CASE = new RegExp(
+  MANEUVER_START.source.replace(
+    MANEUVER_DIRECTIONS,
+    "(?:(?:left|right)(?:-?hand|-turn)?|straight|through|thru|past|u[- ]?turn|u-?ey|u|red|light|stop)",
+  ),
   "iu",
 );
-
-function startsManeuver(rest: string): boolean {
-  const phrase = MANEUVER_START.exec(rest)?.[0];
-  if (phrase === undefined) return false;
-  const afterVerb = phrase.slice(phrase.search(/\s/u));
-  return afterVerb === afterVerb.toLowerCase();
-}
+// Directions the grammar reads with no verb before them ("LEFT-HAND TURN", "UTURN").
+const turnWords = new Set(
+  `left right straight left-hand lefthand left-turn right-hand righthand right-turn
+   u-turn uturn u-ey uey`
+    .trim()
+    .split(/\s+/u),
+);
 
 const introductions = ["my name is", "my friend", "i'm", "i am"] as const;
+const relations = new Set([
+  "roommate",
+  "mom",
+  "dad",
+  "brother",
+  "sister",
+  "kid",
+  "son",
+  "daughter",
+  "wife",
+  "husband",
+  "partner",
+]);
 
 // Words before a street that mark it as a place: "on Frey", "at Halsted", "and Flatbush".
 const placeCues = new Set(
   `on onto at down up along crossing crossed cross from by near toward towards and past off
-   into between via`
+   into between via with`
     .trim()
     .split(/\s+/u),
 );
@@ -164,6 +186,12 @@ const personFollowers = new Set(
 
 // After "and", these mark the words before it as a subject: "Maria and I waved".
 const subjectPronouns = new Set(["i", "we", "he", "she", "they", "you"]);
+
+// Verbs a person takes and a car, a sign or a plate does not, for a companion after "with".
+// "crossed" is not one: a car crosses too.
+const companionVerbs = new Set(
+  `walked walks said says told yelled screamed waved stepped`.trim().split(/\s+/u),
+);
 
 // A single word that is a vehicle model ("Camry was speeding") is not a name either.
 const modelWords = new Set(
@@ -559,12 +587,13 @@ export function scrub(
     tryPlate(i, true);
   }
 
-  function nameCandidate(i: number, introduced: boolean): boolean {
+  function nameCandidate(i: number, position: "first" | "later" | "plain" = "plain"): boolean {
     const word = words[i];
-    if (!word || isContextWord(word)) return false;
-    if (!available(word.start, word.end)) return false;
+    if (!word || !available(word.start, word.end)) return false;
     if (!/^\p{L}[\p{L}\p{M}'’-]*$/u.test(word.raw)) return false;
-    if (introduced) return !startsManeuver(text.slice(word.start));
+    // Only the word right after a person cue can override the context list.
+    if (isContextWord(word) && !(position === "first" && isCapitalized(word))) return false;
+    if (position !== "plain") return !MANEUVER_START.test(text.slice(word.start));
 
     return (
       isCapitalized(word) && (!placeAt[i] || startsNameAfterCue(i)) && !fillerWords.has(word.key)
@@ -610,17 +639,17 @@ export function scrub(
       !openingWords.has(word.key) &&
       !modelWords.has(word.key) &&
       word.raw !== word.raw.toUpperCase() &&
-      nameCandidate(i, false)
+      nameCandidate(i)
     );
   }
 
-  function removeName(i: number, introduced: boolean): void {
-    if (!nameCandidate(i, introduced)) return;
+  function removeName(i: number, cue: "explicit" | "capitalized" | "none" = "none"): void {
+    if (!nameCandidate(i, cue === "none" ? "plain" : "first")) return;
 
     const next = words[i + 1];
-    const hasSecond = next?.spaced && nameCandidate(i + 1, introduced);
+    const hasSecond = next?.spaced && nameCandidate(i + 1, cue === "explicit" ? "later" : "plain");
 
-    if (!introduced && !hasSecond) return;
+    if (cue === "none" && !hasSecond) return;
 
     let last = hasSecond ? i + 1 : i;
 
@@ -633,7 +662,7 @@ export function scrub(
       last - i < 3 &&
       words[last + 1]?.spaced &&
       !cornerWords.has(words[last + 1].key) &&
-      (nameCandidate(last + 1, false) || (introduced && introducedNamePart(last + 1)))
+      (nameCandidate(last + 1) || (cue === "explicit" && introducedNamePart(last + 1)))
     ) {
       last++;
     }
@@ -648,7 +677,7 @@ export function scrub(
     const word = words[j];
 
     return (
-      nameCandidate(j, true) &&
+      nameCandidate(j, "later") &&
       !personFollowers.has(word.key) &&
       !fillerWords.has(word.key) &&
       !openingWords.has(word.key) &&
@@ -668,7 +697,7 @@ export function scrub(
     const next = words[i + 1];
 
     return (
-      nameCandidate(i, false) &&
+      nameCandidate(i) &&
       !cornerWords.has(word.key) &&
       !openingWords.has(word.key) &&
       word.raw.length > 1 &&
@@ -685,26 +714,119 @@ export function scrub(
     const last = phraseEnd(words, i, introductions);
 
     if (last !== -1 && words[last + 1]?.spaced) {
-      removeName(last + 1, true);
+      removeName(last + 1, "explicit");
     }
 
     const next = words[i + 1];
-    if (words[i].key === "driver" && next) {
-      const gap = text.slice(words[i].end, next.start);
+    const word = words[i];
+    if (word.key === "driver" && next) {
+      const gap = text.slice(word.end, next.start);
       if (/^\s*,\s*$/u.test(gap)) {
-        removeName(i + 1, true);
+        removeName(i + 1, "explicit");
       }
     }
+
+    // These cues need a capital. "with" can also introduce the corner's own places.
+    if (!next?.spaced || !isCapitalized(next)) continue;
+    if (
+      (word.spaced && words[i - 1].key === "my" && relations.has(word.key)) ||
+      word.key === "named" ||
+      word.key === "called" ||
+      (word.key === "with" && !placeAt[i + 1])
+    ) {
+      removeName(i + 1, "capitalized");
+    }
+
+    // "with" names a companion, so a corner word after it that starts a name is a person:
+    // "with Frey Smith and we crossed". The person's verb after the name that ends a place
+    // after "near" or "by" does not apply here.
+    if (word.key === "with" && cueOnly[i + 1] && companionAfterWith(i + 1)) {
+      // The name keeps its capitalized words after the second, up to four words, by the same
+      // rule as removeName ("with Frey Lee SMITH", across a line break too). It stops at a
+      // person's verb, a pronoun ("WITH FREY SMITH AND WE CROSSED") or a turn in any case
+      // ("with Roosevelt Smith MAKING a left").
+      let last = i + 2;
+      while (
+        last - (i + 1) < 3 &&
+        words[last + 1]?.spaced &&
+        !cornerWords.has(words[last + 1].key) &&
+        !personFollowers.has(words[last + 1].key) &&
+        !subjectPronouns.has(words[last + 1].key) &&
+        !turnAt(last + 1) &&
+        nameCandidate(last + 1)
+      ) {
+        last++;
+      }
+      remove("name", words[i + 1].start, words[last].end);
+    }
+  }
+
+  function sameLine(a: number, b: number): boolean {
+    return !/[\n\r]/u.test(text.slice(words[a].end, words[b].start));
+  }
+
+  function maneuverAt(j: number): boolean {
+    return MANEUVER_START_ANY_CASE.test(text.slice(words[j].start));
+  }
+
+  // A turn with or without a verb: "LEFT-HAND TURN", "U TURN", "MAKING A LEFT-HAND TURN".
+  function turnAt(j: number): boolean {
+    const word = words[j];
+    if (turnWords.has(word.key)) return true;
+    if (word.key === "u" && words[j + 1]?.key.startsWith("turn")) return true;
+    return maneuverAt(j);
+  }
+
+  // A person's verb that a car or a thing does not take, or "and" with a pronoun after it:
+  // "with Frey SMITH and we crossed", "with Barrett Horn walked". "turned", "crossed" or "was"
+  // is not enough here ("A CAR WITH HALSTED PLATES CROSSED IN FRONT OF ME").
+  function personOnlyNext(j: number): boolean {
+    const word = words[j];
+    if (!word?.spaced) return false;
+    if (word.key === "and") {
+      const after = words[j + 1];
+      return after !== undefined && after.spaced && subjectPronouns.has(after.key);
+    }
+    return companionVerbs.has(word.key);
+  }
+
+  // The corner word at j, after "with", starts a companion's name when a name-like word follows
+  // it on the same line ("with Frey Smith", "with Halsted Grace crossed"). Any other capitalized
+  // word, in capitals, an opening word, a model or a context word ("with Frey SMITH", "with
+  // Barrett Horn", "with Roosevelt Sierra", "with Roosevelt Green"), counts only before a verb
+  // only a person takes. A pronoun, a contraction like "I've", a street suffix, a plate cue, a
+  // turn, or a word with no such verb after it ("with UIC Police decals", "WITH HALSTED PLATES
+  // CROSSED") keeps the place.
+  function companionAfterWith(j: number): boolean {
+    const second = words[j + 1];
+    if (second === undefined || !second.spaced || !sameLine(j, j + 1)) return false;
+    if (nameFollower(j + 1)) return true;
+
+    return (
+      available(second.start, second.end) &&
+      /^\p{L}[\p{L}\p{M}'’-]*$/u.test(second.raw) &&
+      isCapitalized(second) &&
+      !cornerWords.has(second.key) &&
+      !streetSuffixes.has(second.key) &&
+      !fillerWords.has(second.key) &&
+      !plateCues.has(second.key) &&
+      !subjectPronouns.has(second.key) &&
+      second.key !== "it" &&
+      !/^i'/u.test(second.key) &&
+      !personFollowers.has(second.key) &&
+      !maneuverAt(j + 1) &&
+      personOnlyNext(j + 2)
+    );
   }
 
   // An unintroduced name needs two capitalized words, or one at the start of a sentence
   // with a person's verb after it. The corner's places and ordinary words never count.
   for (let i = 0; i < words.length; i++) {
     if (!sentenceStart(i)) {
-      removeName(i, false);
-    } else if (nameCandidate(i, false)) {
-      if (words[i + 1]?.spaced && nameCandidate(i + 1, false)) {
-        removeName(i, false);
+      removeName(i);
+    } else if (nameCandidate(i)) {
+      if (words[i + 1]?.spaced && nameCandidate(i + 1)) {
+        removeName(i);
       } else if (singleStartName(i)) {
         remove("name", words[i].start, words[i].end);
       }

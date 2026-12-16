@@ -260,6 +260,39 @@ things:
 A Chicago pedestrian unit is not a vehicle, so it is left out of `vehicles`; bicycles stay
 in, as they do in NYC's vehicle table.
 
+## Lidar
+
+`lidar/<slug>.bin` holds real USGS 3DEP lidar points in a 60 m square around each corner
+centre. `lidar/<slug>.json` is its manifest: the resource, the `ept.json` url, counts, the
+class histogram, the ground height, the `.bin` sha256, every octree node read (with its
+sha256), when they were read, and the command. `scripts/data/bake_lidar.py` writes both.
+
+- Source: the public USGS Entwine Point Tiles on AWS, bucket `usgs-lidar-public`. The bake
+  uses the newest resource whose footprint in the USGS boundary list contains the centre.
+- `x` and `y` use the corner files' local metres (the formula under Distance). `z` is metres
+  above the median height of the box's ground (class 2) points.
+- Noise (classes 7 and 18) is dropped. Other class codes stay as the source stores them.
+- Each point is 12 bytes, little-endian: int16 `x_dm`, `y_dm`, `z_dm` (decimetres), uint8
+  class, r, g, b, then uint16 intensity. No corner has colour in its points (the NYC schema
+  has RGB fields, all 0), so r, g, b are 0.
+- Over 120,000 points, the bake keeps one point per 0.25 m voxel, then an even stride. The
+  manifest's `decimation` says whether that happened.
+
+Not verified: the acquisition dates (`ept.json` states none; the manifest gives what the
+points' GPS times suggest), the vertical datum of `ground_z`, and what class 17 means in the
+NYC data (there it covers ground and roofs alike).
+
+Licence: USGS 3DEP data is public domain.
+
+Rebuild. It needs the network and saves nothing it fetches:
+
+```sh
+python3.13 -m venv ../lidar-venv   # any folder outside the repo
+../lidar-venv/bin/python -m pip install -r scripts/data/requirements-lidar.txt
+../lidar-venv/bin/python -I scripts/data/bake_lidar.py --all
+../lidar-venv/bin/python -I scripts/data/test_bake_lidar.py
+```
+
 ## Credits and licences
 
 - NYC: NYC Open Data, NYPD. The datasets state no licence; nyc.gov terms of use apply.

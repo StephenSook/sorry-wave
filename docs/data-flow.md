@@ -31,6 +31,7 @@ See [AssemblyAI documentation](https://www.assemblyai.com/docs).
 - Seed operations write street corners and crash records
   (`convex/seed.ts:254,364,440-457`, `convex/schema.ts:63-124`).
   These are separate from a visitor's report.
+- The scrub removes names as best it can. The person always sees the exact text and can remove any word before saving.
 - A room holds a device key hash and short-lived scrubbed words. On confirmation,
   `accounts.add` clears the live words and saves the movement, month and consent.
   It keeps scrubbed words only with permission. Private and held stories stay out
