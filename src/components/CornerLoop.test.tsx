@@ -148,12 +148,8 @@ describe("CornerLoop: typed", () => {
     });
     expect(args.consent).not.toHaveProperty("version");
     expect(args.keyHash).toMatch(/^[0-9a-f]{64}$/);
-    // The room knew the chosen approach before the save.
-    const claims = handlers["rooms:pushPartial"].mock.calls.map((c) => c[0]);
-    expect(claims.at(-1)).toMatchObject({ fromLeg: "roosevelt-w", movement: "LEFT", words: "" });
-    expect(handlers["rooms:pushPartial"].mock.invocationCallOrder.at(-1)).toBeLessThan(
-      handlers["accounts:add"].mock.invocationCallOrder[0],
-    );
+    // The save carries the approach the person picked, not whatever the room holds.
+    expect(args).toMatchObject({ fromLeg: "roosevelt-w", movement: "LEFT" });
 
     await waitFor(() =>
       expect(screen.getByTestId("voice-arrow")).toHaveAttribute("data-look", "landed"),
@@ -188,7 +184,7 @@ describe("CornerLoop: tap", () => {
 
     await waitFor(() => expect(handlers["accounts:add"]).toHaveBeenCalledTimes(1));
     const [args] = handlers["accounts:add"].mock.calls[0];
-    expect(args.engine).toBe("tap");
+    expect(args).toMatchObject({ engine: "tap", fromLeg: "roosevelt-w", movement: "LEFT" });
     const lexicon = CORNER_LEXICONS["chi-halsted-roosevelt"];
     const tapped = parseFinal(args.text, lexicon);
     const typed = parseFinal("Turning left from Roosevelt Rd onto Halsted St.", lexicon);

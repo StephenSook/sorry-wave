@@ -3,6 +3,7 @@ import { getFunctionName } from "convex/server";
 import { ConvexError } from "convex/values";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { savedRoom } from "./device";
+import { PUSH_EVERY_MS } from "./pusher";
 import { useRoomClient } from "./useRoomClient";
 
 // TEST DATA: room ids and words below are made up for this test. No backend is called.
@@ -25,6 +26,8 @@ const CLAIM = {
 const ARGS = {
   text: "A car turning left.",
   engine: "typed" as const,
+  fromLeg: "roosevelt-w",
+  movement: "LEFT" as const,
   consent: { publicCorner: false, storeWords: true, trainingDisclosed: false },
 };
 const ADDED = {
@@ -78,18 +81,25 @@ describe("useRoomClient", () => {
     expect(again.result.current.room?.roomId).toBe("room1");
   });
 
-  it("sends the claim before the account", async () => {
+  it("binds the save to the confirmed leg, writes nothing else to the room, and drops a waiting push", async () => {
     const { result } = renderHook(() => useRoomClient(SLUG, "public"));
-    const added = await act(() => result.current.save(ARGS, CLAIM));
+    await act(() => result.current.ensure());
+    // One push goes out now; the next waits for the end of the second.
+    act(() => result.current.pusher.push({ ...CLAIM, words: "a car", progress: 0.4 }));
+    act(() => result.current.pusher.push({ ...CLAIM, words: "a car turning", progress: 0.4 }));
+    expect(handlers["rooms:pushPartial"]).toHaveBeenCalledTimes(1);
+
+    const added = await act(() => result.current.save(ARGS));
     expect(added).toEqual(ADDED);
-    expect(handlers["rooms:pushPartial"].mock.calls[0][0]).toMatchObject({
+    expect(handlers["accounts:add"].mock.calls[0][0]).toMatchObject({
       roomId: "room1",
-      ...CLAIM,
+      ...ARGS,
+      fromLeg: "roosevelt-w",
+      movement: "LEFT",
     });
-    expect(handlers["accounts:add"].mock.calls[0][0]).toMatchObject({ roomId: "room1", ...ARGS });
-    expect(handlers["rooms:pushPartial"].mock.invocationCallOrder[0]).toBeLessThan(
-      handlers["accounts:add"].mock.invocationCallOrder[0],
-    );
+    // The save itself writes nothing to the room, and the waiting push never lands after it.
+    await act(() => new Promise((resolve) => setTimeout(resolve, PUSH_EVERY_MS + 100)));
+    expect(handlers["rooms:pushPartial"]).toHaveBeenCalledTimes(1);
   });
 
   it("replaces a room the server no longer takes, once, then saves in the new one", async () => {
@@ -98,7 +108,7 @@ describe("useRoomClient", () => {
       .mockRejectedValueOnce(new ConvexError({ code: "EXPIRED" }))
       .mockResolvedValueOnce(ADDED);
     const { result } = renderHook(() => useRoomClient(SLUG, "public"));
-    await act(() => result.current.save(ARGS, CLAIM));
+    await act(() => result.current.save(ARGS));
     expect(handlers["rooms:open"]).toHaveBeenCalledTimes(2);
     expect(handlers["accounts:add"].mock.calls.map((c) => c[0].roomId)).toEqual(["room1", "room2"]);
     expect(savedRoom(SLUG, "public")?.roomId).toBe("room2");
@@ -109,14 +119,14 @@ describe("useRoomClient", () => {
       throw new ConvexError({ code: "SLOW_DOWN" });
     });
     const { result } = renderHook(() => useRoomClient(SLUG, "public"));
-    await expect(act(() => result.current.save(ARGS, CLAIM))).rejects.toThrow();
+    await expect(act(() => result.current.save(ARGS))).rejects.toThrow();
     expect(handlers["accounts:add"]).toHaveBeenCalledTimes(1);
 
     // The hook holds the mutation it was given, as the Convex hook's stable function is.
     handlers["accounts:add"].mockReset().mockImplementation(async () => {
       throw new ConvexError({ code: "WRONG_KEY" });
     });
-    await expect(act(() => result.current.save(ARGS, CLAIM))).rejects.toThrow();
+    await expect(act(() => result.current.save(ARGS))).rejects.toThrow();
     expect(handlers["accounts:add"]).toHaveBeenCalledTimes(2);
     expect(handlers["rooms:open"]).toHaveBeenCalledTimes(2);
   });

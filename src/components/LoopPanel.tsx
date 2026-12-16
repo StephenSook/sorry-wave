@@ -300,19 +300,19 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
     setStep({ kind: "saving", told, move, attempt });
     setLine(null);
     try {
-      const result = await client.save(
-        {
-          text: told.heard,
-          words: kept,
-          engine: told.engine,
-          consent: {
-            publicCorner: consent.publicCorner,
-            storeWords: consent.storeWords,
-            trainingDisclosed: consent.trainingDisclosed,
-          },
+      // The save carries the arrow the person confirmed: its leg, and the turn read here.
+      const result = await client.save({
+        text: told.heard,
+        words: kept,
+        fromLeg: move.fromLeg,
+        movement: told.movement.movement,
+        engine: told.engine,
+        consent: {
+          publicCorner: consent.publicCorner,
+          storeWords: consent.storeWords,
+          trainingDisclosed: consent.trainingDisclosed,
         },
-        claim(told.engine, told.movement.movement, move.fromLeg),
-      );
+      });
       // The server's reading wins; it differs from ours only if the words were read apart.
       const landed =
         result.fromLeg === move.fromLeg && result.movement === told.movement.movement

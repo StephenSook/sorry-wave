@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
+import type { Maneuver } from "../../convex/parse/grammar";
 import type { MintResult } from "../../convex/speech";
 import { deviceKeyHash, forgetRoom, rememberRoom, savedRoom, type RoomKind } from "./device";
 import { createPusher, type PartialPush, type Pusher } from "./pusher";
@@ -16,6 +17,10 @@ export interface RoomRef {
 export interface AddArgs {
   text: string;
   words?: string;
+  /** The approach of the arrow the person confirmed: the server saves this leg. */
+  fromLeg: string;
+  /** The turn this page read from the same words. */
+  movement: Maneuver;
   engine: "voice" | "typed" | "tap";
   consent: { publicCorner: boolean; storeWords: boolean; trainingDisclosed: boolean };
 }
@@ -86,12 +91,17 @@ function createRoomClient(
     return calls.push({ ...held, ...partial });
   });
 
-  /** Saves an account. A saved room that is gone or expired is replaced once, then retried. */
-  const save = async (args: AddArgs, claim: PartialPush): Promise<AddResult> => {
+  /**
+   * Saves an account. The leg rides with the save, so nothing on the room (which another tab
+   * can write) decides it. A waiting push is dropped first, so it cannot land after the
+   * account and replace it on a second screen. A saved room that is gone or expired is
+   * replaced once, then retried.
+   */
+  const save = async (args: AddArgs): Promise<AddResult> => {
     for (let attempt = 0; ; attempt++) {
       const ref = await ensure();
       try {
-        await pusher.flush(claim);
+        pusher.cancel();
         return await calls.add({ ...ref, ...args });
       } catch (error) {
         const code = refusalCode(error);
