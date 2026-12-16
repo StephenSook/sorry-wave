@@ -93,6 +93,41 @@ test.describe("on a short screen", () => {
     expect(landedAt).not.toBe(leftHomeAt);
     expect(loads).toBe(0);
   });
+
+  test("Back and Forward restore the scroll position and the focused control", async ({ page }) => {
+    await page.goto("/");
+    const link = page.getByRole("link", { name: "For judges" });
+    await link.scrollIntoViewIfNeeded();
+    const homeY = await scrollY(page);
+    expect(homeY).toBeGreaterThan(0);
+    await link.click();
+    await expect(page.locator("#judges")).toBeFocused();
+    const aboutY = await scrollY(page);
+    expect(aboutY).toBeGreaterThan(0);
+    expect(aboutY).not.toBe(homeY);
+
+    // Back: the home page is where the reader left it, with focus on the link
+    // they used. That link is on screen, and the heading above it is not.
+    await page.goBack();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(link).toBeFocused();
+    await expect.poll(() => scrollY(page)).toBe(homeY);
+    await expect(link).toBeInViewport();
+    await expect(page.getByRole("heading", { level: 1, name: "Sorry Wave" })).not.toBeInViewport();
+
+    // Forward: the about page is where the reader left it, with focus on the
+    // section they were reading.
+    await page.goForward();
+    await expect(page).toHaveURL(/\/about#judges$/);
+    await expect(page.locator("#judges")).toBeFocused();
+    await expect.poll(() => scrollY(page)).toBe(aboutY);
+
+    // A header link is never drawn again, and Back returns to it as well.
+    await page.getByRole("link", { name: "Proof" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Proof" })).toBeFocused();
+    await page.goBack();
+    await expect(page.getByRole("link", { name: "Proof" })).toBeFocused();
+  });
 });
 
 test("sound is off at first, and the choice survives a reload", async ({ page }) => {
