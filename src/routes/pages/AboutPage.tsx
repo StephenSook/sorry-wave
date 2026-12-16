@@ -1,4 +1,6 @@
 import { useState, type ReactNode } from "react";
+import { useQuery } from "convex/react";
+import { api } from "../../../convex/_generated/api";
 import { Page } from "../../components/Page";
 import { PageHeading } from "../../components/PageHeading";
 import { Link } from "../Link";
@@ -68,6 +70,35 @@ function Section({ id, title, children }: { id: string; title: string; children:
   );
 }
 
+/**
+ * Where spoken and typed words go. The model sentences appear only while this deployment
+ * runs the model street check (SW_GATEWAY=1), so the page never describes a step that is off.
+ */
+function Words({ model }: { model: boolean }) {
+  return (
+    <>
+      <p>Your voice goes to AssemblyAI to become words. We don&apos;t store your audio.</p>
+      {model && (
+        <p>
+          When the words leave more than one street, a model reached through AssemblyAI may suggest
+          one. It sees only that turn&apos;s words. You still tap the street.
+        </p>
+      )}
+      <p>
+        {model
+          ? "Typed words are not sent to AssemblyAI or the model."
+          : "Typed words are not sent to AssemblyAI."}
+      </p>
+    </>
+  );
+}
+
+/** Reads the switch from this deployment. While it loads, nothing about the model shows. */
+function WordsWithSwitch() {
+  const status = useQuery(api.gateway.status);
+  return <Words model={status?.on === true} />;
+}
+
 /** `connected` is false when the build has no Convex backend; then no API commands are shown. */
 export function AboutPage({ connected }: { connected: boolean }) {
   const corner = paths.corner("chi-halsted-roosevelt");
@@ -84,13 +115,8 @@ export function AboutPage({ connected }: { connected: boolean }) {
           See the evidence on Proof
         </Link>
       </Section>
-      <Section id="your-words" title="Where your words go">
-        <p>Spoken words go to AssemblyAI to become text. We don't store your audio.</p>
-        <p>
-          When the words leave more than one street, a model reached through AssemblyAI may suggest
-          one. It sees only that turn&apos;s words. You still tap the street.
-        </p>
-        <p>Typed words are not sent to AssemblyAI or the model.</p>
+      <Section id="words" title="Where your words go">
+        {connected ? <WordsWithSwitch /> : <Words model={false} />}
       </Section>
       <Section id="judges" title="For judges">
         <ol className="max-w-2xl list-decimal space-y-5 pl-6 text-ink marker:font-display marker:text-accent *:border-t *:border-line *:pt-3 *:pl-2 [&>li>p]:text-ink-body">
