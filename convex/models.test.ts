@@ -3,7 +3,7 @@ import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import schema from "./schema";
 import { modules } from "./test.setup";
-import { MODEL_MAX_BYTES, MODEL_SLUGS, modelContentType } from "./models";
+import { MODEL_FETCH_TIMEOUT_MS, MODEL_MAX_BYTES, MODEL_SLUGS, modelContentType } from "./models";
 import { CORNER_SLUGS } from "../src/routes/corners";
 
 const SITE = "https://site.example";
@@ -165,4 +165,24 @@ it("limits model downloads in their own bucket of 60 a minute", async () => {
   expect((await t.fetch("/models/ga-chastain-frey.usdz", { method: "GET" })).status).toBe(429);
   vi.stubGlobal("fetch", vi.fn());
   expect((await t.fetch("/stats", { method: "GET" })).status).not.toBe(429);
+});
+
+it("gives up with 504 when the static site does not answer in time", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        (_input: RequestInfo | URL, init?: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+          }),
+      ),
+    );
+    const pending = setup().fetch("/models/ga-chastain-frey.usdz", { method: "GET" });
+    await vi.advanceTimersByTimeAsync(MODEL_FETCH_TIMEOUT_MS);
+    expect((await pending).status).toBe(504);
+  } finally {
+    vi.useRealTimers();
+  }
 });
