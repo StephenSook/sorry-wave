@@ -25,16 +25,20 @@ show_table <- function(data) {
 show_movements <- function(x) {
   d <- x$movements
   d <- d[order(d$key == "unassigned", -d$count, d$key), ]
-  show_table(data.frame(
+  table <- data.frame(
     "From / move" = vapply(d$key, movement_label, ""),
     "R count" = d$count,
     "Share" = percent(d$share),
     "Wilson 95%" = paste(percent(d$lower), "to", percent(d$upper)),
     "Flagged" = ifelse(d$count > 0, paste(d$pedBike, "of", d$count), "too few records"),
-    "Facts" = ifelse(is.na(d$published), "n/a", d$published),
-    "Match" = match_text(d$match),
     check.names = FALSE
-  ))
+  )
+  # Compare with the fact sheet only when it publishes movement counts.
+  if (any(!is.na(d$published))) {
+    table[["Facts"]] <- ifelse(is.na(d$published), "n/a", d$published)
+    table[["Match"]] <- match_text(d$match)
+  }
+  show_table(table)
 }
 
 show_test <- function(x) {
