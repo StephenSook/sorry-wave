@@ -46,10 +46,9 @@ MANIFEST_KEYS = {
 # with the GDOT server's own distance query; the bake uses WGS84 geodesic distance.
 KNOWN = {
     "ga-chastain-frey": {"row_count": 113, "first": "2023-12-18", "last": "2026-11-17"},
-    "ga-frey-skipspann": {
-        "row_count": 45,
-        "row": {"date": "2025-01-16T21:30:00Z", "type": "01-Angle", "vehicles": 2, "injuries": 1},
-    },
+    # The known row's own values (time, collision type, vehicle and injury counts) are a
+    # Georgia record's details, so they live beside the private records, never in the repo.
+    "ga-frey-skipspann": {"row_count": 45, "row_file": "known-row.json"},
 }
 
 
@@ -127,8 +126,11 @@ def check_slug(
             f"known answer: dates {known['first']} to {known['last']}",
             bool(dates) and dates[0][:10] == known["first"] and dates[-1][:10] == known["last"],
         )
-    if "row" in known:
-        want = known["row"]
+    if "row_file" in known:
+        row_path = private / slug / known["row_file"]
+        if not row_path.is_file():
+            lib.fail(f"{slug}: private known-answer row missing: {row_path}")
+        want = lib.read_json_file(row_path, f"{slug} known-answer row")
         hits = [
             r
             for r in records
@@ -137,11 +139,8 @@ def check_slug(
             and box_by_key.get(r["sourceKey"], {}).get("VEHICLES") == want["vehicles"]
             and box_by_key.get(r["sourceKey"], {}).get("INJURIES") == want["injuries"]
         ]
-        check(
-            f"known answer: {want['date']} {want['type']}, {want['vehicles']} vehicles, "
-            f"{want['injuries']} injury",
-            len(hits) == 1,
-        )
+        # The check name stays generic: the public verification file must not repeat the row.
+        check("known answer: the private known row appears exactly once", len(hits) == 1)
 
     verification = {
         "slug": slug,
