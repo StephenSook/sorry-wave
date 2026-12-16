@@ -1,9 +1,13 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ConnectedApp, UnconfiguredApp } from "./App";
 
 const { useQuery } = vi.hoisted(() => ({ useQuery: vi.fn() }));
 vi.mock("convex/react", () => ({ useQuery }));
+
+function at(path: string) {
+  window.history.replaceState(null, "", path);
+}
 
 describe("home page", () => {
   beforeEach(() => {
@@ -35,5 +39,153 @@ describe("home page", () => {
   it("says the backend is not configured when there is no Convex URL", () => {
     render(<UnconfiguredApp />);
     expect(screen.getByTestId("backend-status")).toHaveAttribute("data-state", "not-configured");
+  });
+
+  it("links to each of the three corners", () => {
+    render(<UnconfiguredApp />);
+    const corners = screen.getByRole("navigation", { name: "Corners" });
+    const links = within(corners).getAllByRole("link");
+    expect(links.map((a) => a.getAttribute("href"))).toEqual([
+      "/c/ga-chastain-frey",
+      "/c/nyc-atlantic-flatbush",
+      "/c/chi-halsted-roosevelt",
+    ]);
+    expect(links.map((a) => a.textContent)).toEqual([
+      "GAChastain Rd x Frey Rd",
+      "NYCAtlantic Ave x Flatbush Ave",
+      "CHIHalsted St x Roosevelt Rd",
+    ]);
+  });
+});
+
+describe("routes", () => {
+  it.each([
+    ["/", "Sorry Wave"],
+    ["/c/ga-chastain-frey", "Chastain Rd x Frey Rd"],
+    ["/c/nyc-atlantic-flatbush", "Atlantic Ave x Flatbush Ave"],
+    ["/c/chi-halsted-roosevelt", "Halsted St x Roosevelt Rd"],
+    ["/c/nyc-atlantic-flatbush/r/room-1", "Room"],
+    ["/c/chi-halsted-roosevelt/stories", "Stories"],
+    ["/proof", "Proof"],
+    ["/about", "About"],
+    ["/nope", "Page not found"],
+    ["/c/not-a-corner", "Page not found"],
+    ["/c/not-a-corner/stories", "Page not found"],
+  ])("renders exactly one h1 at %s", (path, name) => {
+    at(path);
+    render(<UnconfiguredApp />);
+    const headings = screen.getAllByRole("heading", { level: 1 });
+    expect(headings).toHaveLength(1);
+    expect(headings[0].textContent).toBe(name);
+  });
+
+  it("has a banner, a main region and a skip link on every page", () => {
+    for (const path of ["/", "/c/ga-chastain-frey", "/proof", "/about", "/nope"]) {
+      at(path);
+      const view = render(<UnconfiguredApp />);
+      expect(screen.getByRole("banner")).toBeInTheDocument();
+      expect(screen.getByRole("main")).toHaveAttribute("id", "main");
+      expect(screen.getByRole("link", { name: "Skip to content" })).toHaveAttribute(
+        "href",
+        "#main",
+      );
+      view.unmount();
+    }
+  });
+
+  it("names the corner in the header on corner pages only", () => {
+    at("/c/ga-chastain-frey/stories");
+    const corner = render(<UnconfiguredApp />);
+    expect(screen.getByTestId("corner-label").textContent).toBe(
+      "That corner: Chastain Rd x Frey Rd",
+    );
+    corner.unmount();
+
+    for (const path of ["/", "/proof", "/c/not-a-corner"]) {
+      at(path);
+      const view = render(<UnconfiguredApp />);
+      expect(screen.queryByTestId("corner-label")).toBeNull();
+      view.unmount();
+    }
+  });
+
+  it("shows the room code from the address", () => {
+    at("/c/ga-chastain-frey/r/Ab3_x-9");
+    render(<UnconfiguredApp />);
+    expect(screen.getByTestId("room-code")).toHaveTextContent("Ab3_x-9");
+  });
+
+  it("keeps the backend status on the home page only", () => {
+    at("/proof");
+    render(<UnconfiguredApp />);
+    expect(screen.queryByTestId("backend-status")).toBeNull();
+  });
+
+  it("gives the about page a judges section", () => {
+    at("/about");
+    render(<UnconfiguredApp />);
+    const judges = document.getElementById("judges");
+    expect(judges).not.toBeNull();
+    expect(within(judges!).getByRole("heading", { level: 2, name: "For judges" })).toBeVisible();
+  });
+
+  it("offers a way back from the 404", () => {
+    at("/nope");
+    render(<UnconfiguredApp />);
+    expect(screen.getByRole("link", { name: "Back to start" })).toHaveAttribute("href", "/");
+  });
+
+  it("shows no digits on a placeholder page", () => {
+    // A placeholder never shows a count. The room page is left out: it shows
+    // the room code from the address, which may hold digits.
+    for (const path of [
+      "/",
+      "/c/ga-chastain-frey",
+      "/c/ga-chastain-frey/stories",
+      "/proof",
+      "/about",
+    ]) {
+      at(path);
+      const view = render(<UnconfiguredApp />);
+      expect(screen.getByRole("main").textContent, path).not.toMatch(/\d/);
+      view.unmount();
+    }
+  });
+});
+
+describe("moving between pages", () => {
+  it("follows an in-app link without a page load", () => {
+    render(<UnconfiguredApp />);
+    fireEvent.click(screen.getByRole("link", { name: "Proof" }));
+    expect(window.location.pathname).toBe("/proof");
+    const heading = screen.getByRole("heading", { level: 1, name: "Proof" });
+    expect(heading).toHaveFocus();
+    expect(window.scrollTo).toHaveBeenLastCalledWith(0, 0);
+  });
+
+  it("goes back with the browser's back button", async () => {
+    render(<UnconfiguredApp />);
+    fireEvent.click(screen.getByRole("link", { name: "About" }));
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("About");
+    window.history.back();
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Sorry Wave"),
+    );
+    expect(window.location.pathname).toBe("/");
+  });
+
+  it("opens a corner from the home page", () => {
+    render(<UnconfiguredApp />);
+    fireEvent.click(screen.getByRole("link", { name: /Halsted St x Roosevelt Rd/ }));
+    expect(window.location.pathname).toBe("/c/chi-halsted-roosevelt");
+    expect(screen.getByTestId("corner-label").textContent).toBe(
+      "That corner: Halsted St x Roosevelt Rd",
+    );
+  });
+
+  it("moves focus to the main region from the skip link", () => {
+    render(<UnconfiguredApp />);
+    fireEvent.click(screen.getByRole("link", { name: "Skip to content" }));
+    expect(screen.getByRole("main")).toHaveFocus();
   });
 });
