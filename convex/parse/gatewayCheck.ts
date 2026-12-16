@@ -28,6 +28,17 @@ export function callMicroUsd(inputTokens: number, outputTokens: number): number 
   return inputTokens * input + outputTokens * output;
 }
 
+/**
+ * The most one request can bill, in micro-dollars, counting one input token per UTF-8 byte
+ * of the serialized request (a byte-fallback tokenizer makes no more) and the output cap.
+ * Measured on the request itself, so emoji or escaped control characters in a turn are paid
+ * for at their real size, not at their length in characters.
+ */
+export function requestWorstCaseMicroUsd(body: unknown): number {
+  const bytes = new TextEncoder().encode(JSON.stringify(body)).length;
+  return Math.ceil(callMicroUsd(bytes, GATEWAY_MAX_OUTPUT_TOKENS));
+}
+
 const MOVEMENTS = ["STRAIGHT", "LEFT", "RIGHT", "U_TURN"] as const satisfies readonly Maneuver[];
 
 export interface Proposal {

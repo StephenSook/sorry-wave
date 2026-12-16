@@ -8,11 +8,10 @@ import { action, internalMutation } from "./_generated/server";
 import { dailySpendCapMicroUsd, paused, rateLimiter, SPEND_PERIOD_MS } from "./limits";
 import { cornerLexicon } from "./parse/corners";
 import {
-  callMicroUsd,
-  GATEWAY_MAX_OUTPUT_TOKENS,
   GATEWAY_URL,
   gatewayRequest,
   readProposal,
+  requestWorstCaseMicroUsd,
   validateProposal,
 } from "./parse/gatewayCheck";
 import type { Maneuver } from "./parse/grammar";
@@ -24,15 +23,6 @@ declare const process: { env: Record<string, string | undefined> };
 export const GATEWAY_TIMEOUT_MS = 2000;
 const MAX_TEXT = 2000;
 const KEY_HASH = /^[0-9a-f]{32,64}$/;
-
-/**
- * The most one check can bill, in micro-dollars: 1500 input tokens (the fixed prompt, the
- * corner's streets and at most 600 characters of the turn, with room to spare) and the
- * output cap, at the list prices in gatewayCheck.ts.
- */
-export const GATEWAY_WORST_CASE_MICRO_USD = Math.ceil(
-  callMicroUsd(1500, GATEWAY_MAX_OUTPUT_TOKENS),
-);
 
 export type GatewayResult =
   | { ok: true; fromStreet: string; movement: Maneuver }
@@ -59,12 +49,18 @@ type Claim =
       retryAfterMs: number;
     };
 
-/** Takes one check from every limit, or none: all are checked before any is spent. */
+/**
+ * Takes one check from every limit, or none: all are checked before any is spent. The
+ * spend bucket is charged the worst case of this request (requestWorstCaseMicroUsd).
+ */
 export const claimCheck = internalMutation({
-  args: { keyHash: v.string(), capMicroUsd: v.number() },
-  handler: async (ctx, { keyHash, capMicroUsd }): Promise<Claim> => {
+  args: { keyHash: v.string(), capMicroUsd: v.number(), microUsd: v.number() },
+  handler: async (ctx, { keyHash, capMicroUsd, microUsd }): Promise<Claim> => {
+    if (!Number.isInteger(microUsd) || microUsd < 1 || microUsd > capMicroUsd) {
+      throw new ConvexError("microUsd must be a whole number from 1 to the cap");
+    }
     const spend = {
-      count: GATEWAY_WORST_CASE_MICRO_USD,
+      count: microUsd,
       config: { kind: "fixed window", rate: capMicroUsd, period: SPEND_PERIOD_MS },
     } as const;
     const checks = [
@@ -97,9 +93,11 @@ export const check = action({
       throw new ConvexError(`text must be 1 to ${MAX_TEXT} characters`);
     }
     if (paused()) return { ok: false, reason: "PAUSED" };
+    const request = gatewayRequest(said, lexicon);
+    const microUsd = requestWorstCaseMicroUsd(request);
     const capMicroUsd = dailySpendCapMicroUsd();
     // The limiter throws, rather than refuses, on a charge larger than the whole cap.
-    if (capMicroUsd === null || capMicroUsd < GATEWAY_WORST_CASE_MICRO_USD) {
+    if (capMicroUsd === null || capMicroUsd < microUsd) {
       return { ok: false, reason: "SPEND_LIMIT" };
     }
     const apiKey = process.env.ASSEMBLYAI_API_KEY;
@@ -107,7 +105,11 @@ export const check = action({
       console.error("gateway.check: ASSEMBLYAI_API_KEY is not set");
       return { ok: false, reason: "UPSTREAM" };
     }
-    const claim = await ctx.runMutation(internal.gateway.claimCheck, { keyHash, capMicroUsd });
+    const claim = await ctx.runMutation(internal.gateway.claimCheck, {
+      keyHash,
+      capMicroUsd,
+      microUsd,
+    });
     if (!claim.ok) return claim;
 
     const abort = new AbortController();
@@ -116,7 +118,7 @@ export const check = action({
       const response = await fetch(GATEWAY_URL, {
         method: "POST",
         headers: { authorization: apiKey, "content-type": "application/json" },
-        body: JSON.stringify(gatewayRequest(said, lexicon)),
+        body: JSON.stringify(request),
         signal: abort.signal,
       });
       if (!response.ok) {

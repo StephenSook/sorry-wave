@@ -2,8 +2,14 @@ import { convexTest } from "convex-test";
 import rateLimiter from "@convex-dev/rate-limiter/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "./_generated/api";
-import { GATEWAY_TIMEOUT_MS, GATEWAY_WORST_CASE_MICRO_USD } from "./gateway";
-import { GATEWAY_MODEL, GATEWAY_URL } from "./parse/gatewayCheck";
+import { GATEWAY_TIMEOUT_MS } from "./gateway";
+import { cornerLexicon } from "./parse/corners";
+import {
+  GATEWAY_MODEL,
+  GATEWAY_URL,
+  gatewayRequest,
+  requestWorstCaseMicroUsd,
+} from "./parse/gatewayCheck";
 import schema from "./schema";
 import { modules } from "./test.setup";
 
@@ -11,6 +17,7 @@ const KEY = "aai-test-key-not-real";
 const DEVICE = "b".repeat(64);
 const SAID = "A car coming down on Frey was turning right and almost hit me.";
 const ARGS = { keyHash: DEVICE, corner: "ga-chastain-frey", text: SAID };
+const COST = requestWorstCaseMicroUsd(gatewayRequest(SAID, cornerLexicon(ARGS.corner)!));
 
 function setup() {
   const t = convexTest(schema, modules);
@@ -123,13 +130,36 @@ describe("gateway.check", () => {
   });
 
   it("refuses before any call when the day's spend cap cannot cover a check", async () => {
-    vi.stubEnv("SW_DAILY_USD_CAP", String((GATEWAY_WORST_CASE_MICRO_USD - 1) / 1_000_000));
+    vi.stubEnv("SW_DAILY_USD_CAP", String((COST - 1) / 1_000_000));
     const calls = stubGateway(answer(FREY_RIGHT));
     expect(await setup().action(api.gateway.check, ARGS)).toMatchObject({
       ok: false,
       reason: "SPEND_LIMIT",
     });
     expect(calls).toHaveLength(0);
+  });
+
+  it("charges each check the worst case of its own request against the cap", async () => {
+    const t = setup();
+    const calls = stubGateway(answer(FREY_RIGHT));
+    vi.stubEnv("SW_DAILY_USD_CAP", String((2 * COST) / 1_000_000));
+    expect(await t.action(api.gateway.check, ARGS)).toMatchObject({ ok: true });
+    expect(await t.action(api.gateway.check, ARGS)).toMatchObject({ ok: true });
+    expect(await t.action(api.gateway.check, ARGS)).toMatchObject({
+      ok: false,
+      reason: "SPEND_LIMIT",
+    });
+    expect(calls).toHaveLength(2);
+  });
+
+  it("prices a turn by its bytes, so emoji and control characters cost their real size", () => {
+    const lexicon = cornerLexicon(ARGS.corner)!;
+    const plain = requestWorstCaseMicroUsd(gatewayRequest("a".repeat(600), lexicon));
+    const emoji = requestWorstCaseMicroUsd(gatewayRequest("\u{1F697}".repeat(300), lexicon));
+    const control = requestWorstCaseMicroUsd(gatewayRequest("\u0001".repeat(600), lexicon));
+    // 300 emoji are 600 code units but 1200 bytes; each control character serializes to 6.
+    expect(emoji).toBeGreaterThan(plain);
+    expect(control).toBeGreaterThan(emoji);
   });
 
   it("refuses while paused, and when no cap is set, without a call", async () => {

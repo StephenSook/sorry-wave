@@ -48,7 +48,7 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
   // The model street check (convex/gateway.ts), off unless SW_GATEWAY=1. One check per
   // spoken turn: a device may ask 6 in a burst, then 6 a minute. Site-wide it stays under
   // the Gateway's 30 requests a minute per model, and under 1000 a day. Each check is also
-  // charged at its worst case against spendDaily.
+  // charged the worst case of its own request against spendDaily (requestWorstCaseMicroUsd).
   gatewayPerDevice: { kind: "token bucket", rate: 6, period: MINUTE, capacity: 6 },
   gatewayGlobal: { kind: "fixed window", rate: 25, period: MINUTE },
   gatewayDaily: { kind: "fixed window", rate: 1000, period: DAY },
