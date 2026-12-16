@@ -161,6 +161,25 @@ async function save(publicCorner: boolean) {
 }
 
 describe("CornerLoop: typed", () => {
+  it.each([
+    ["A car turning left almost hit me, sorry, my right", "right"],
+    ["A car turning left from Roosevelt from Halsted", "Roosevelt"],
+  ])("rejects a changed turn or approach after removing a word from %s", async (text, word) => {
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    await typeIt(text);
+    fireEvent.click(screen.getByRole("button", { name: "From the west on Roosevelt Rd" }));
+    const button = screen.getByRole("button", { name: "Save" });
+    expect(button).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Remove " + word }));
+    expect(button).toBeDisabled();
+    expect(screen.getByText("These words no longer match the arrow.")).toBeVisible();
+    fireEvent.click(button);
+    expect(handlers["accounts:add"]).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /Undo/ }));
+    expect(button).toBeEnabled();
+  });
+
   it("keeps removed words and public consent across a refused save", async () => {
     handlers["accounts:add"].mockRejectedValueOnce(new ConvexError({ code: "SLOW_DOWN" }));
     render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);

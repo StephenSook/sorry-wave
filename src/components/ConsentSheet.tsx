@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { parseFinal } from "../../convex/parse/grammar";
+import { parseFinal, type Movement } from "../../convex/parse/grammar";
 import type { CornerLexicon } from "../../convex/parse/lexicon";
 import { scrub } from "../../convex/parse/scrub";
 import { CONSENT_VERSION, type Consent } from "./consent";
@@ -10,6 +10,7 @@ export interface ConsentSheetProps {
   /** The exact text the account was parsed from. */
   heard: string;
   corner: CornerLexicon;
+  matchesArrow: (reading: Movement) => boolean;
   /** Advances only when the server refuses a save of this draft. */
   attempt?: number;
   /**
@@ -42,6 +43,7 @@ function fresh(heard: string, attempt: number): Draft {
 export function ConsentSheet({
   heard,
   corner,
+  matchesArrow,
   attempt = 0,
   onConfirm,
   onCancel,
@@ -64,10 +66,8 @@ export function ConsentSheet({
     .filter(({ index }) => !draft.gone.includes(index));
   const text = shown.map(({ word }) => word).join(" ");
 
-  // The arrow is drawn from the words that say how they moved, so the person cannot
-  // remove those and still save. Words that never said a movement are not held back.
-  const moved = (words: string) => parseFinal(words, corner).kind === "movement";
-  const keepsMovement = !moved(scrubbed) || moved(text);
+  const reading = parseFinal(text, corner);
+  const keepsMovement = reading.kind === "movement" && matchesArrow(reading);
   const canSave = !draft.saved && shown.length > 0 && keepsMovement;
   const lastGone = draft.gone.length > 0 ? tokens[draft.gone[draft.gone.length - 1]] : undefined;
 
@@ -143,7 +143,7 @@ export function ConsentSheet({
         )}
         {!keepsMovement && (
           <p role="status" className="text-body text-ink-body">
-            Keep the words that say how they moved.
+            These words no longer match the arrow.
           </p>
         )}
       </div>

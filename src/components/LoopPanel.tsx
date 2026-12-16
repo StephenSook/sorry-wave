@@ -478,6 +478,16 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
           attempt={step.attempt}
           heard={step.told.heard}
           corner={lexicon}
+          matchesArrow={(reading) => {
+            if (!kernel || !legs || reading.movement !== step.told.movement.movement) return false;
+            // Where both directions fit, keep the person's explicit approach choice.
+            const placed = placeWords(kernel, legs, reading, step.move.fromLeg);
+            return (
+              placed.status === "placed" &&
+              placed.move.fromLeg === step.move.fromLeg &&
+              placed.move.toLeg === step.move.toLeg
+            );
+          }}
           onConfirm={(kept, consent) => void onConfirm(kept, consent)}
           onCancel={() => {
             client.stop("CANCELLED");

@@ -14,6 +14,7 @@ function renderSheet(props: Partial<ConsentSheetProps> = {}) {
   render(
     <ConsentSheet
       heard={HEARD}
+      matchesArrow={(reading) => reading.movement === "RIGHT"}
       corner={ATLANTIC_FLATBUSH}
       onConfirm={onConfirm}
       onCancel={onCancel}
@@ -106,7 +107,7 @@ describe("ConsentSheet", () => {
   it("will not save words that no longer say how they moved", () => {
     const { onConfirm } = renderSheet();
     fireEvent.click(within(keptRegion()).getByRole("button", { name: "Remove turning" }));
-    expect(screen.getByText("Keep the words that say how they moved.")).toBeVisible();
+    expect(screen.getByText("These words no longer match the arrow.")).toBeVisible();
     const save = screen.getByRole("button", { name: "Save" });
     expect(save).toBeDisabled();
     fireEvent.click(save);
@@ -116,11 +117,23 @@ describe("ConsentSheet", () => {
   it("starts over when the heard text changes", () => {
     const onConfirm = vi.fn<ConsentSheetProps["onConfirm"]>();
     const { rerender } = render(
-      <ConsentSheet heard={HEARD} corner={ATLANTIC_FLATBUSH} onConfirm={onConfirm} />,
+      <ConsentSheet
+        heard={HEARD}
+        matchesArrow={(reading) => reading.movement === "RIGHT"}
+        corner={ATLANTIC_FLATBUSH}
+        onConfirm={onConfirm}
+      />,
     );
     fireEvent.click(within(keptRegion()).getByRole("button", { name: "Remove crosswalk" }));
     const next = "a bus turning left almost hit me on Flatbush";
-    rerender(<ConsentSheet heard={next} corner={ATLANTIC_FLATBUSH} onConfirm={onConfirm} />);
+    rerender(
+      <ConsentSheet
+        heard={next}
+        matchesArrow={(reading) => reading.movement === "LEFT"}
+        corner={ATLANTIC_FLATBUSH}
+        onConfirm={onConfirm}
+      />,
+    );
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(onConfirm.mock.calls[0][0]).toBe(scrub(next, { corner: ATLANTIC_FLATBUSH }).kept);
   });

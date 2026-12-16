@@ -17,6 +17,19 @@ interface Frame {
 
 const LOOP_MOTIONS = ["arrow.follow", "arrow.land", "pile.light"];
 
+test("removing a correction blocks Save until Undo", async ({ page }) => {
+  await openCorner(page, "&judge");
+  await typeAndDraw(page, "A car turning left almost hit me, sorry, my right");
+  await page.getByRole("button", { name: WEST_ON_ROOSEVELT }).click();
+  const button = page.getByRole("button", { name: "Save", exact: true });
+  await expect(button).toBeEnabled();
+  await page.getByRole("button", { name: "Remove right" }).click();
+  await expect(button).toBeDisabled();
+  await expect(page.getByText("These words no longer match the arrow.")).toBeVisible();
+  await page.getByRole("button", { name: /Undo/ }).click();
+  await expect(button).toBeEnabled();
+});
+
 async function motions(page: Page): Promise<Motion[]> {
   return page.evaluate(() => {
     const probe = (window as unknown as { __corner?: { motion: Motion[] } }).__corner;
