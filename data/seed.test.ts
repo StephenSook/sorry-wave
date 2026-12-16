@@ -1,0 +1,133 @@
+// Tests for scripts/seed.mjs. None of these reach a Convex deployment: the dry run stops after
+// checking the files, and the other runs are refused before the first `npx convex run`.
+// The only Georgia records file here is SYNTHETIC; real Georgia rows never enter the repo.
+import { spawnSync } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
+const SEED = join(ROOT, "scripts", "seed.mjs");
+const tmp = () => mkdtempSync(join(tmpdir(), "sorry-wave-seed-"));
+
+type Manifest = { row_count: number; sha256: string; records_in_repo: boolean };
+const manifest = (slug: string): Manifest =>
+  JSON.parse(readFileSync(join(ROOT, "data", "snapshots", slug, "manifest.json"), "utf8"));
+
+/** Runs the seed with a clean environment: no deploy key and no deployment unless given. */
+function runSeed(args: string[], env: Record<string, string> = {}) {
+  const base = { ...process.env };
+  delete base.CONVEX_DEPLOY_KEY;
+  delete base.CONVEX_DEPLOYMENT;
+  delete base.SORRY_WAVE_PRIVATE_DIR;
+  const r = spawnSync(process.execPath, [SEED, ...args], {
+    cwd: ROOT,
+    encoding: "utf8",
+    env: { ...base, ...env },
+  });
+  return { status: r.status, out: `${r.stdout}${r.stderr}` };
+}
+
+/** A copy of data/corners and data/snapshots that a test may change. */
+function copyOfData() {
+  const dir = tmp();
+  cpSync(join(ROOT, "data", "corners"), join(dir, "corners"), { recursive: true });
+  cpSync(join(ROOT, "data", "snapshots"), join(dir, "snapshots"), { recursive: true });
+  return dir;
+}
+
+describe("scripts/seed.mjs", () => {
+  it("checks every committed snapshot against its manifest and counts its rows", () => {
+    const r = runSeed(["--dry-run", "--private-dir", tmp()]);
+    expect(r.status, r.out).toBe(0);
+    for (const slug of ["nyc-atlantic-flatbush", "chi-halsted-roosevelt"]) {
+      const m = manifest(slug);
+      expect(m.records_in_repo).toBe(true);
+      expect(r.out).toContain(`${slug}: ${m.row_count} records, sha256 matches the manifest`);
+    }
+    // The committed counts, as data/README.md states them.
+    expect(manifest("nyc-atlantic-flatbush").row_count).toBe(674);
+    expect(manifest("chi-halsted-roosevelt").row_count).toBe(384);
+    expect(r.out).toContain("dry run: nothing was sent to Convex");
+  });
+
+  it("seeds the Georgia corner rows without records when the private files are missing", () => {
+    const r = runSeed(["--dry-run", "--private-dir", tmp()]);
+    expect(r.status, r.out).toBe(0);
+    for (const slug of ["ga-chastain-frey", "ga-frey-skipspann"]) {
+      expect(manifest(slug).records_in_repo).toBe(false);
+      expect(r.out).toMatch(
+        new RegExp(`${slug}: private records file not found at .+; seeding the corner row only`),
+      );
+    }
+  });
+
+  it("refuses a committed snapshot whose sha256 differs from its manifest", () => {
+    const data = copyOfData();
+    const file = join(data, "snapshots", "chi-halsted-roosevelt", "records.json");
+    writeFileSync(file, readFileSync(file, "utf8").replace('"REAR END"', '"REAR-END"'));
+    const r = runSeed(["--dry-run", "--data-dir", data, "--private-dir", tmp()]);
+    expect(r.status).toBe(1);
+    expect(r.out).toContain("chi-halsted-roosevelt: records.json has sha256");
+    expect(r.out).toContain("refusing to seed");
+    expect(r.out).not.toContain("dry run: nothing was sent to Convex");
+  });
+
+  it("refuses a private Georgia file whose sha256 differs from its manifest", () => {
+    const priv = tmp();
+    mkdirSync(join(priv, "baked", "ga-chastain-frey"), { recursive: true });
+    // SYNTHETIC row, not GDOT data.
+    const synthetic = [
+      {
+        sourceKey: "synthetic-ga-1",
+        date: "2025-01-15T12:00:00Z",
+        x: 1,
+        y: -1,
+        collisionType: "SYNTHETIC",
+        vehicles: [],
+        pedBike: null,
+      },
+    ];
+    writeFileSync(
+      join(priv, "baked", "ga-chastain-frey", "records.json"),
+      JSON.stringify(synthetic),
+    );
+    const r = runSeed(["--dry-run", "--private-dir", priv]);
+    expect(r.status).toBe(1);
+    expect(r.out).toContain("ga-chastain-frey: records.json has sha256");
+    expect(r.out).toContain("refusing to seed");
+  });
+
+  it("refuses a manifest whose row count differs from the file", () => {
+    const data = copyOfData();
+    const file = join(data, "snapshots", "nyc-atlantic-flatbush", "manifest.json");
+    const m = JSON.parse(readFileSync(file, "utf8"));
+    writeFileSync(file, JSON.stringify({ ...m, row_count: m.row_count + 1 }));
+    const r = runSeed(["--dry-run", "--data-dir", data, "--private-dir", tmp()]);
+    expect(r.status).toBe(1);
+    expect(r.out).toContain(
+      "nyc-atlantic-flatbush: records.json holds 674 rows, manifest says 675",
+    );
+  });
+
+  it("refuses to run while CONVEX_DEPLOY_KEY is set", () => {
+    const r = runSeed(["--private-dir", tmp()], { CONVEX_DEPLOY_KEY: "prod:not-a-real-key" });
+    expect(r.status).toBe(1);
+    expect(r.out).toContain("CONVEX_DEPLOY_KEY is set");
+    expect(r.out).not.toContain("not-a-real-key");
+  });
+
+  it("refuses a deployment that is not a local one", () => {
+    const r = runSeed(["--private-dir", tmp()], { CONVEX_DEPLOYMENT: "prod:happy-otter-123" });
+    expect(r.status).toBe(1);
+    expect(r.out).toContain('"prod:happy-otter-123" is not a local deployment');
+  });
+
+  it("refuses an unknown flag", () => {
+    const r = runSeed(["--dry-run", "--prod"]);
+    expect(r.status).toBe(1);
+    expect(r.out).toContain('unknown argument "--prod"');
+  });
+});
