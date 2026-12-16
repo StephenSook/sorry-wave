@@ -14,6 +14,7 @@ import { CORNER_LEXICONS } from "../../convex/parse/corners";
 import { parseFinal } from "../../convex/parse/grammar";
 import { SorryKernel } from "../kernel/api";
 import { PUSH_EVERY_MS } from "../room/pusher";
+import * as replay from "../speech/replay";
 import type { StartSpeech } from "../speech/stream";
 import { fakeVoice, OK_MINT, turnOf, type FakeVoice } from "../test/speechFakes";
 import { ConnectedApp } from "../App";
@@ -138,11 +139,17 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const SCREEN_LINE = "Your words show on the big screen as you talk.";
+const SCREEN_LINE = "Spoken and drawn words appear on the big screen.";
 
 /** A stand-in for the tab window.open gives the page. */
 function stubTab() {
-  const tab = { opener: {} as unknown, location: { href: "" }, close: vi.fn() };
+  const tab = {
+    closed: false,
+    opener: {} as unknown,
+    location: { href: "" },
+    focus: vi.fn(),
+    close: vi.fn(),
+  };
   const open = vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
   return { tab, open };
 }
@@ -225,10 +232,12 @@ describe("CornerLoop: typed", () => {
     fireEvent.click(screen.getByRole("button", { name: "From the west on Roosevelt Rd" }));
     await save(false);
     await waitFor(() => expect(handlers["accounts:add"]).toHaveBeenCalledTimes(1));
-    for (const name of ["Tap it", "Draw it", "Tell what happened", "Save"]) {
+    for (const name of ["Tap it", "Tell what happened", "Save"]) {
       expect(screen.getByRole("button", { name })).toBeDisabled();
     }
-    const box = screen.getByRole("textbox");
+    const box = screen.getByLabelText("Type what happened");
+    expect(box).not.toBeVisible();
+    expect(screen.queryByRole("button", { name: "Draw it" })).toBeNull();
     expect(box).toBeDisabled();
     fireEvent.submit(box.closest("form")!);
     expect(screen.getByRole("region", { name: "Check your words" })).toBeVisible();
@@ -282,25 +291,62 @@ describe("CornerLoop: typed", () => {
     ]);
   });
 
+  it("clears a shared typed arrow while the replacement needs an approach", async () => {
+    const db = await roomDatabase();
+    const slug = "chi-halsted-roosevelt";
+    stubTab();
+    render(<CornerLoop corner={slug} kind="public" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    fireEvent.click(screen.getByRole("button", { name: "Big screen" }));
+    await screen.findByText(SCREEN_LINE);
+    const roomId = await db.run(async (ctx) => (await ctx.db.query("rooms").unique())!._id);
+    const live = async () => (await db.query(api.corners.live, { slug, roomId }))?.room?.live;
+    await typeIt(SENTENCE);
+    const box = screen.getByRole("textbox");
+    const form = box.closest("form")!;
+    fireEvent.click(screen.getByRole("button", { name: "From the west on Roosevelt Rd" }));
+    await waitFor(async () =>
+      expect(await live()).toMatchObject({ movement: "LEFT", words: SENTENCE }),
+    );
+
+    fireEvent.change(box, { target: { value: "A car turning right from Roosevelt" } });
+    fireEvent.submit(form);
+    await screen.findByText("Which way were they coming? Tap a street.");
+    await waitFor(async () =>
+      expect(await live()).toMatchObject({ ended: "CANCELLED", words: "" }),
+    );
+    expect(await live()).not.toHaveProperty("fromLeg");
+  });
+
   it("clears the shared typed arrow and any waiting change on Don't save", async () => {
     const db = await roomDatabase();
     const slug = "chi-halsted-roosevelt";
     stubTab();
     render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
     await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
-    fireEvent.click(screen.getByRole("button", { name: "Open a second screen" }));
-    await screen.findByRole("link", { name: "Open a second screen" });
+    fireEvent.click(screen.getByRole("button", { name: "Big screen" }));
+    await screen.findByText(SCREEN_LINE);
     const roomId = await db.run(async (ctx) => (await ctx.db.query("rooms").unique())!._id);
     const live = async () => (await db.query(api.corners.live, { slug, roomId }))?.room?.live;
     await typeIt(SENTENCE);
+    const box = screen.getByRole("textbox");
+    expect(box.previousElementSibling).toHaveTextContent(SCREEN_LINE);
     fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
     await waitFor(async () =>
       expect(await live()).toMatchObject({
         fromLeg: "roosevelt-w",
         movement: "LEFT",
-        words: "",
+        words: SENTENCE,
       }),
     );
+    expect(box).not.toBeVisible();
+    expect(screen.queryByRole("button", { name: "Draw it" })).toBeNull();
+    const decline = screen.getByRole("button", { name: "Don't save" });
+    decline.focus();
+    fireEvent.click(decline);
+    expect(screen.getByRole("textbox")).toBe(box);
+    expect(box).toHaveValue(SENTENCE);
+    expect(box).not.toHaveFocus();
     // The second approach is still waiting for the pusher's next slot.
     fireEvent.click(screen.getByRole("button", { name: "Draw it" }));
     await act(async () => {
@@ -464,6 +510,209 @@ describe("CornerLoop: switching input", () => {
 });
 
 describe("CornerLoop: the second screen", () => {
+  it.each(["opening", "ready"])(
+    "focuses the %s tab on a second Big screen click",
+    async (phase) => {
+      const { tab, open } = stubTab();
+      render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+      const button = await screen.findByRole("button", { name: "Big screen" });
+      fireEvent.click(button);
+      if (phase === "ready") await screen.findByText(SCREEN_LINE);
+      fireEvent.click(button);
+      await screen.findByText(SCREEN_LINE);
+      expect(open).toHaveBeenCalledOnce();
+      expect(tab.focus).toHaveBeenCalledOnce();
+      tab.closed = true;
+      const next = stubTab();
+      fireEvent.click(button);
+      await waitFor(() => expect(next.tab.location.href).toContain("/r/room1"));
+      expect(open).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it.each(["Proof", "another room", "unreadable location"])(
+    "stops sharing when the screen leaves for %s",
+    async (destination) => {
+      const { tab } = stubTab();
+      const voice = fakeVoice();
+      fakeSpeech.voice = voice;
+      handlers["speech:mintToken"].mockResolvedValue(OK_MINT);
+      render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+      await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+      fireEvent.click(screen.getByRole("button", { name: "Big screen" }));
+      await screen.findByText(SCREEN_LINE);
+      await pressTalk();
+      if (destination === "unreadable location") {
+        Object.defineProperty(tab, "location", {
+          get() {
+            throw new DOMException("Blocked", "SecurityError");
+          },
+        });
+      } else {
+        tab.location.href = destination === "Proof" ? "/proof" : "/c/chi-halsted-roosevelt/r/room2";
+      }
+      act(() => voice.turn(turnOf(0, "A car on Roosevelt", false)));
+      expect(handlers["rooms:pushPartial"]).not.toHaveBeenCalled();
+      fireEvent(window, new Event("focus"));
+      expect(screen.queryByText(SCREEN_LINE)).toBeNull();
+    },
+  );
+
+  it("drops queued words if the screen closes before the next tab check", async () => {
+    const { tab } = stubTab();
+    const voice = fakeVoice();
+    fakeSpeech.voice = voice;
+    handlers["speech:mintToken"].mockResolvedValue(OK_MINT);
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    fireEvent.click(screen.getByRole("button", { name: "Big screen" }));
+    await screen.findByText(SCREEN_LINE);
+    await pressTalk();
+    // Advance only the pusher timer. The tab check still uses the real interval.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      act(() => voice.turn(turnOf(0, "A car", false)));
+      act(() => voice.turn(turnOf(0, "A car on Roosevelt", false)));
+      expect(handlers["rooms:pushPartial"]).toHaveBeenCalledTimes(1);
+      tab.closed = true;
+      act(() => {
+        vi.advanceTimersByTime(PUSH_EVERY_MS);
+      });
+      expect(handlers["rooms:pushPartial"]).toHaveBeenCalledTimes(1);
+      expect(screen.queryByText(SCREEN_LINE)).toBeNull();
+      expect(handlers["rooms:stop"]).toHaveBeenCalledWith(
+        expect.objectContaining({ reason: "CANCELLED" }),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("describes the mic and typed box with one sharing notice while connected", async () => {
+    const { tab } = stubTab();
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+    const mic = await screen.findByRole("button", { name: "Tell what happened" });
+    expect(mic).not.toHaveAttribute("aria-describedby");
+    fireEvent.click(screen.getByRole("button", { name: "Big screen" }));
+    const notice = await screen.findByText(/big screen/i, { selector: "p" });
+    expect.soft(notice).toHaveTextContent(SCREEN_LINE);
+    expect.soft(mic).toHaveAccessibleDescription(SCREEN_LINE);
+    fireEvent.click(screen.getByRole("button", { name: "Type it" }));
+    const box = screen.getByRole("textbox");
+    expect.soft(box).toHaveAccessibleDescription(SCREEN_LINE);
+    expect.soft(mic).toHaveAccessibleDescription(SCREEN_LINE);
+    expect(screen.getAllByText(/big screen/i, { selector: "p" })).toHaveLength(1);
+    tab.closed = true;
+    fireEvent(window, new Event("focus"));
+    expect(box).not.toHaveAttribute("aria-describedby");
+    expect(mic).not.toHaveAttribute("aria-describedby");
+  });
+
+  it("retires the old screen when a save retry replaces the room", async () => {
+    stubTab();
+    handlers["rooms:open"].mockResolvedValueOnce({
+      roomId: "expired",
+      expiresAt: Date.now() + 864e5,
+    });
+    handlers["accounts:add"].mockRejectedValueOnce(new ConvexError({ code: "EXPIRED" }));
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    fireEvent.click(screen.getByRole("button", { name: "Big screen" }));
+    await screen.findByText(SCREEN_LINE);
+    await typeIt(SENTENCE);
+    fireEvent.click(screen.getByRole("button", { name: "From the west on Roosevelt Rd" }));
+    await save(false);
+    await screen.findByText("Same way as 2 on file");
+    expect(handlers["accounts:add"].mock.calls.map(([args]) => args.roomId)).toEqual([
+      "expired",
+      "room1",
+    ]);
+    expect(screen.queryByText(SCREEN_LINE)).toBeNull();
+    expect(handlers["rooms:stop"]).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ roomId: "expired", reason: "CANCELLED" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Draw it" }));
+    fireEvent.click(screen.getByRole("button", { name: "From the east on Roosevelt Rd" }));
+    expect(handlers["rooms:pushPartial"]).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["judge", "public"] as const)(
+    "puts Big screen beside Tell in a %s room",
+    async (kind) => {
+      const { tab } = stubTab();
+      render(<CornerLoop corner="chi-halsted-roosevelt" kind={kind} />);
+      const tell = await screen.findByRole("button", { name: "Tell what happened" });
+      const button = screen.getByRole("button", { name: "Big screen" });
+      expect(button).toBeVisible();
+      expect(button.querySelector("svg")).toBeInTheDocument();
+      expect(tell.nextElementSibling).toBe(button);
+      expect(screen.queryByText(SCREEN_LINE)).toBeNull();
+      fireEvent.click(button);
+      expect(await screen.findByText(SCREEN_LINE)).toBe(tell.parentElement?.previousElementSibling);
+      fireEvent.click(screen.getByRole("button", { name: "Tap it" }));
+      expect(screen.getByText(SCREEN_LINE)).toBeVisible();
+      tab.closed = true;
+      fireEvent(window, new Event("focus"));
+      expect(screen.queryByText(SCREEN_LINE)).toBeNull();
+    },
+  );
+
+  it("does not share or open a room when the popup is blocked", async () => {
+    vi.spyOn(window, "open").mockReturnValue(null);
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    fireEvent.click(screen.getByRole("button", { name: "Big screen" }));
+    expect(screen.getByText("The big screen did not open.")).toBeVisible();
+    expect(screen.queryByText(SCREEN_LINE)).toBeNull();
+    await typeIt(SENTENCE);
+    fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
+    await screen.findByRole("button", { name: "Don't save" });
+    expect(handlers["rooms:open"]).not.toHaveBeenCalled();
+    expect(handlers["rooms:pushPartial"]).not.toHaveBeenCalled();
+  });
+
+  it("drops a declined arrow while the room is still opening", async () => {
+    const { tab } = stubTab();
+    let finish!: () => void;
+    const opening = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    handlers["rooms:open"].mockImplementationOnce(async () => {
+      await opening;
+      return { roomId: "room1", expiresAt: Date.now() + 864e5 };
+    });
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    fireEvent.click(screen.getByRole("button", { name: "Big screen" }));
+    await waitFor(() => expect(handlers["rooms:open"]).toHaveBeenCalledOnce());
+    expect(screen.queryByText(SCREEN_LINE)).toBeNull();
+    await typeIt(SENTENCE);
+    fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Don't save" }));
+    await act(async () => finish());
+    await waitFor(() => expect(tab.location.href).toContain("/r/room1"));
+    expect(handlers["rooms:pushPartial"]).not.toHaveBeenCalled();
+  });
+
+  it.each(["Tap it", "Play a real account"])(
+    "clears the shared draft when %s replaces it",
+    async (name) => {
+      stubTab();
+      vi.spyOn(replay, "hasReplay").mockReturnValue(true);
+      render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+      await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+      fireEvent.click(screen.getByRole("button", { name: "Big screen" }));
+      await screen.findByText(SCREEN_LINE);
+      await typeIt(SENTENCE);
+      fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
+      await waitFor(() => expect(handlers["rooms:pushPartial"]).toHaveBeenCalledOnce());
+      await act(async () => fireEvent.click(screen.getByRole("button", { name })));
+      expect(handlers["rooms:stop"]).toHaveBeenCalledWith(
+        expect.objectContaining({ reason: "CANCELLED", roomId: "room1" }),
+      );
+    },
+  );
+
   it("opens a room and mints once but sends no voice words if sharing starts mid session", async () => {
     const voice = fakeVoice();
     fakeSpeech.voice = voice;
@@ -481,8 +730,9 @@ describe("CornerLoop: the second screen", () => {
     expect(handlers["rooms:pushPartial"]).not.toHaveBeenCalled();
 
     // This session started before the notice. Only the next session may share words.
-    fireEvent.click(screen.getByRole("link", { name: "Open a second screen" }));
-    expect(screen.getByText(SCREEN_LINE)).toBeVisible();
+    stubTab();
+    fireEvent.click(screen.getByRole("button", { name: "Big screen" }));
+    expect(await screen.findByText(SCREEN_LINE)).toBeVisible();
     act(() => voice.turn(turnOf(0, SENTENCE, false)));
     expect(screen.getByTestId("voice-arrow")).toHaveAttribute("data-engine", "voice");
     expect(handlers["rooms:pushPartial"]).not.toHaveBeenCalled();
@@ -524,9 +774,9 @@ describe("CornerLoop: the second screen", () => {
     render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
     await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
 
-    fireEvent.click(screen.getByRole("button", { name: "Open a second screen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Big screen" }));
     expect(open).toHaveBeenCalledTimes(1);
-    expect(screen.getByText(SCREEN_LINE)).toBeVisible();
+    expect(await screen.findByText(SCREEN_LINE)).toBeVisible();
     await waitFor(() => expect(tab.location.href).toBe("/c/chi-halsted-roosevelt/r/room1"));
     expect(tab.opener).toBeNull();
     expect(voice.openMic).not.toHaveBeenCalled();
@@ -592,7 +842,7 @@ describe("CornerPage: the room kind", () => {
       expect(window.location.search).toBe("?judge");
       expect(await screen.findByText(/^Judge room\./)).toBeVisible();
       stubTab();
-      fireEvent.click(screen.getByRole("button", { name: "Open a second screen" }));
+      fireEvent.click(screen.getByRole("button", { name: "Big screen" }));
       await waitFor(() =>
         expect(handlers["rooms:open"]).toHaveBeenCalledWith(
           expect.objectContaining({ kind: "judge" }),
@@ -643,14 +893,10 @@ describe("CornerPage: the room kind", () => {
     fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
     const sheet = await screen.findByRole("region", { name: "Check your words" });
     fireEvent.click(within(sheet).getByRole("checkbox"));
-    stubTab();
-    fireEvent.click(screen.getByRole("button", { name: "Open a second screen" }));
-    await screen.findByRole("link", { name: "Open a second screen" });
-    expect(screen.getByText(SCREEN_LINE)).toBeVisible();
-    expect(screen.getByRole("link", { name: "Open a second screen" })).toHaveAttribute(
-      "href",
-      path + "/r/room1?judge",
-    );
+    const { tab } = stubTab();
+    fireEvent.click(screen.getByRole("button", { name: "Big screen" }));
+    expect(await screen.findByText(SCREEN_LINE)).toBeVisible();
+    expect(tab.location.href).toBe(path + "/r/room1?judge");
 
     fireEvent.click(screen.getByRole("button", { name: "Leave judge room" }));
     const params = new URLSearchParams(window.location.search);
@@ -659,12 +905,11 @@ describe("CornerPage: the room kind", () => {
 
     expect(screen.queryByRole("region", { name: "Check your words" })).toBeNull();
     expect(screen.queryByText(/^Judge room\./)).toBeNull();
-    expect(screen.queryByRole("link", { name: "Open a second screen" })).toBeNull();
     expect(screen.queryByText(SCREEN_LINE)).toBeNull();
     await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
     expect(screen.queryByRole("region", { name: "Check your words" })).toBeNull();
     expect(handlers["accounts:add"]).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Open a second screen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Big screen" }));
     await waitFor(() =>
       expect(handlers["rooms:open"]).toHaveBeenLastCalledWith(
         expect.objectContaining({ kind: "public" }),

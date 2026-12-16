@@ -52,8 +52,8 @@ function useGeometry(corner: CornerSlug): CornerGeometry | "failed" | undefined 
 
 /**
  * The corner drawing: the real streets of the corner (from its static road file) with every
- * crash on file drawn where the record places it (from corners.pile), and beside it the count and the
- * credit for the data. `pile` and `live` are undefined while their queries load; a null pile
+ * crash on file drawn where the record places it (from corners.pile), with its credit and
+ * count. `pile` and `live` are undefined while their queries load; a null pile
  * means the backend has no records for this corner.
  */
 export function CornerStage({
@@ -241,6 +241,9 @@ export function CornerStage({
         })
       : null;
 
+  // The seed puts the source first. Keep longer notices, like Chicago's disclaimer,
+  // outside the frame so they never cover the drawing or push the controls down.
+  const caption = credits.filter((line, i) => secondScreen || i === 0 || line === OSM_CREDIT);
   const creditList = (
     <ul
       data-testid="credits"
@@ -248,18 +251,11 @@ export function CornerStage({
       className={
         secondScreen
           ? "border-t border-line pt-2 text-micro text-ink-dim lg:col-span-2"
-          : "contents"
+          : "border-t border-line px-2 py-1 text-micro leading-tight text-ink-body empty:hidden"
       }
     >
-      {credits.map((line, i) => (
-        <li
-          key={line}
-          className={
-            secondScreen
-              ? "mr-2 inline"
-              : `text-micro text-ink-dim ${i === 0 ? "max-lg:-order-1" : "lg:-mt-2.5"}`
-          }
-        >
+      {caption.map((line) => (
+        <li key={line} className={secondScreen ? "mr-2 inline" : undefined}>
           <CreditLine text={line} />
         </li>
       ))}
@@ -272,7 +268,7 @@ export function CornerStage({
       className={
         secondScreen
           ? "grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,4fr)_minmax(0,5fr)] lg:items-start lg:gap-x-10"
-          : "flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-10"
+          : "flex flex-col gap-3 lg:flex-row lg:items-start lg:gap-10 short-wide:contents"
       }
     >
       <div
@@ -284,34 +280,41 @@ export function CornerStage({
           pile && live ? live.recordsTotal : null,
           radiusM,
         )}
-        className="@container reticle relative aspect-square shrink-0 overflow-hidden border border-line bg-bg w-[min(100%,max(24rem,calc(100svh-19rem)))]"
+        className={`reticle shrink-0 overflow-hidden border border-line bg-bg ${
+          secondScreen
+            ? "w-[min(100%,max(24rem,calc(100svh-19rem)))]"
+            : "w-[min(100%,max(16rem,calc(100svh-25rem)))] self-center lg:w-[min(100%,max(24rem,calc(100svh-22.5rem)))] lg:max-w-[54%] lg:self-start short-wide:col-start-1 short-wide:row-span-3 short-wide:row-start-1 short-wide:w-full short-wide:max-w-none short-wide:self-start"
+        }`}
       >
-        {ready && (
-          <>
-            <div data-fade="" className="absolute inset-0">
-              <RoadLayer roads={roads} radiusM={radiusM} />
-            </div>
-            <div data-fade="" className="absolute inset-0">
-              <RoadLabels labels={labels} radiusM={radiusM} />
-            </div>
-          </>
-        )}
-        <RecordLayer ref={painter} points={points} matching={matching} streets={labels} />
-        {overlay}
-        {geometry === "failed" && (
-          <p className="absolute inset-0 grid place-items-center p-6 text-center text-body text-ink-dim">
-            The street drawing did not load. Reload the page to try again.
-          </p>
-        )}
+        <div
+          className={`@container relative mx-auto aspect-square w-full ${secondScreen ? "" : "short-wide:max-w-[max(10rem,calc(100svh-13rem))]"}`}
+        >
+          {ready && (
+            <>
+              <div data-fade="" className="absolute inset-0">
+                <RoadLayer roads={roads} radiusM={radiusM} />
+              </div>
+              <div data-fade="" className="absolute inset-0">
+                <RoadLabels labels={labels} radiusM={radiusM} />
+              </div>
+            </>
+          )}
+          <RecordLayer ref={painter} points={points} matching={matching} streets={labels} />
+          {overlay}
+          {geometry === "failed" && (
+            <p className="absolute inset-0 grid place-items-center p-6 text-center text-body text-ink-dim">
+              The street drawing did not load. Reload the page to try again.
+            </p>
+          )}
+        </div>
+        {!secondScreen && creditList}
       </div>
 
-      {/* Below lg this column dissolves into the section, so its first credit line can sit
-          above the drawing: on the first screen on a phone, upright or on its side. */}
       <div
         className={
           secondScreen
             ? "flex min-w-0 flex-col gap-4 lg:self-center"
-            : "contents lg:flex lg:min-w-0 lg:max-w-sm lg:flex-col lg:gap-4 lg:pt-1"
+            : "flex min-w-0 flex-col gap-3 lg:max-w-sm lg:gap-4 lg:pt-1"
         }
       >
         <p
@@ -333,10 +336,14 @@ export function CornerStage({
           </p>
         )}
         {hidden && <p className="text-micro text-ink-body lg:-order-1">{HIDDEN_ROWS_LINE}</p>}
-        {/* The list lays out as its lines. Below lg the first line, the crash data's own
-            credit, sits above the drawing, so it shows on the first screen with the dots; any
-            longer notice follows the count. */}
-        {!secondScreen && creditList}
+        {!secondScreen &&
+          credits
+            .filter((line) => !caption.includes(line))
+            .map((line) => (
+              <p key={line} className="text-micro text-ink-dim">
+                <CreditLine text={line} />
+              </p>
+            ))}
       </div>
       {secondScreen && creditList}
     </section>

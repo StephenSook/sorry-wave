@@ -2,7 +2,7 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import chicagoFile from "../../data/corners/chi-halsted-roosevelt.json";
 import chastainFile from "../../data/corners/ga-chastain-frey.json";
-import { gdotCredit, OSM_CREDIT } from "../../data/attribution";
+import { CHICAGO_DISCLAIMER, gdotCredit, OSM_CREDIT } from "../../data/attribution";
 import { CornerStage, RECORDS_TIMEOUT_MS, type CornerLive, type CornerPile } from "./CornerStage";
 import { HIDDEN_ROWS_LINE, MARK_LEGEND } from "./count";
 
@@ -30,7 +30,7 @@ function pile(slug: string, records: { x: number; y: number }[], rowsHidden = fa
       windowEnd: "2026-11-30",
       attribution: georgia
         ? [gdotCredit("2026-12-16T01:12:30Z"), OSM_CREDIT]
-        : ["Crash data: test credit.", OSM_CREDIT],
+        : ["Crash data: test credit.", CHICAGO_DISCLAIMER, OSM_CREDIT],
       judgeDoor: false,
     },
     rowsHidden,
@@ -80,6 +80,13 @@ afterEach(() => {
 });
 
 describe("CornerStage", () => {
+  it("gives the desktop drawing more height than the phone layout", () => {
+    render(<CornerStage corner="chi-halsted-roosevelt" pile={undefined} live={undefined} />);
+    const stage = screen.getByTestId("stage");
+    expect(stage).toHaveClass("w-[min(100%,max(16rem,calc(100svh-25rem)))]");
+    expect(stage).toHaveClass("lg:w-[min(100%,max(24rem,calc(100svh-22.5rem)))]");
+  });
+
   it("draws the corner's streets from its road file, with their names", async () => {
     render(<CornerStage corner="chi-halsted-roosevelt" pile={undefined} live={undefined} />);
     await waitFor(() => expect(document.querySelectorAll("[data-road]").length).toBeGreaterThan(1));
@@ -122,6 +129,9 @@ describe("CornerStage", () => {
       "1 crash on file within 40 m, Jan 2024 to Nov 2026. 0 neighbors yet.",
     );
     const credits = screen.getByTestId("credits");
+    expect(screen.getByTestId("stage")).toContainElement(credits);
+    expect(credits).not.toHaveTextContent(CHICAGO_DISCLAIMER);
+    expect(screen.getByText(CHICAGO_DISCLAIMER)).toBeVisible();
     expect(credits).toHaveTextContent("Crash data: test credit.");
     expect(credits).toHaveTextContent(OSM_CREDIT);
   });
@@ -155,6 +165,7 @@ describe("CornerStage", () => {
     expect(screen.getByTestId("record-layer")).toHaveAttribute("data-marks", "dots");
     expect(screen.getByText(MARK_LEGEND)).toBeInTheDocument();
     expect(screen.queryByText(/Georgia records/)).toBeNull();
+    expect(screen.getByTestId("stage")).toContainElement(screen.getByTestId("credits"));
     expect(screen.getByTestId("credits")).toHaveTextContent(
       "Source: Georgia DOT GeoPI crash data, snapshot 2026-12-16",
     );
