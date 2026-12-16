@@ -2,6 +2,7 @@ import type { CornerSlug } from "../routes/corners";
 import { cornerGeometryProblem, type CornerGeometry } from "./geometry";
 import chicago from "../../data/corners/chi-halsted-roosevelt.json?url";
 import chastain from "../../data/corners/ga-chastain-frey.json?url";
+import skipSpann from "../../data/corners/ga-frey-skipspann.json?url";
 import nyc from "../../data/corners/nyc-atlantic-flatbush.json?url";
 
 // Each corner's road file ships as its own hashed static file (data/corners/<slug>.json), so it
@@ -9,6 +10,7 @@ import nyc from "../../data/corners/nyc-atlantic-flatbush.json?url";
 
 const FILES: Readonly<Record<CornerSlug, string>> = {
   "ga-chastain-frey": chastain,
+  "ga-frey-skipspann": skipSpann,
   "nyc-atlantic-flatbush": nyc,
   "chi-halsted-roosevelt": chicago,
 };

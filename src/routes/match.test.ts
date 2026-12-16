@@ -3,16 +3,18 @@ import { CORNER_SLUGS, cornerName, isCornerSlug } from "./corners";
 import { matchRoute, paths } from "./match";
 
 describe("corner names", () => {
-  it("knows exactly the three corners", () => {
+  it("knows exactly the four corners", () => {
     expect([...CORNER_SLUGS].sort()).toEqual([
       "chi-halsted-roosevelt",
       "ga-chastain-frey",
+      "ga-frey-skipspann",
       "nyc-atlantic-flatbush",
     ]);
   });
 
   it("names each corner by its two streets", () => {
     expect(cornerName("ga-chastain-frey")).toBe("Chastain Rd x Frey Rd");
+    expect(cornerName("ga-frey-skipspann")).toBe("Frey Rd x Skip Spann Connector");
     expect(cornerName("nyc-atlantic-flatbush")).toBe("Atlantic Ave x Flatbush Ave");
     expect(cornerName("chi-halsted-roosevelt")).toBe("Halsted St x Roosevelt Rd");
   });
