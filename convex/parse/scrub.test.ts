@@ -33,6 +33,17 @@ const positiveCases: [RemovedKind, string, string, string][] = [
   ["plate", "my license plate is 1234567", "my [plate]", "license plate is 1234567"],
   ["plate", "the tag was 482 9915", "the [plate]", "tag was 482 9915"],
   ["plate", "Tag: 48291", "[plate]", "Tag: 48291"],
+  // After a cue, the longest run of groups that fits a plate (8 letters and digits at most).
+  ["plate", "The plate was 12345 67.", "The [plate].", "plate was 12345 67"],
+  ["plate", "plate ABC 12 34", "[plate]", "plate ABC 12 34"],
+  ["plate", "plate abc 1234", "[plate]", "plate abc 1234"],
+  ["plate", "my plate is 1 2 3 4 5 6 7", "my [plate]", "plate is 1 2 3 4 5 6 7"],
+  ["plate", "the tag was KJH-48 21 and", "the [plate] and", "tag was KJH-48 21"],
+  ["plate", "plate 1234 5678 9", "[plate] 9", "plate 1234 5678"],
+  // Words after the digits are not groups: lowercase, context words and fillers.
+  ["plate", "plate 48291 big dent", "[plate] big dent", "plate 48291"],
+  ["plate", "the plate was 48291 I think", "the [plate] I think", "plate was 48291"],
+  ["plate", "plate ABC12 OK", "[plate] OK", "plate ABC12"],
 
   ["phone", "call 404-555-0182", "call [phone]", "404-555-0182"],
   ["phone", "call (404) 555 0182", "call [phone]", "(404) 555 0182"],
@@ -429,6 +440,21 @@ describe("scrub", () => {
     expect(removedText("The plate was 5550142.")).toEqual({
       kept: "The [plate].",
       removed: [["plate", "plate was 5550142"]],
+    });
+  });
+
+  it("removes every group of a plate read in parts after a plate cue", () => {
+    expect(removedText("The plate was 12345 67.")).toEqual({
+      kept: "The [plate].",
+      removed: [["plate", "plate was 12345 67"]],
+    });
+    // A time after the plate is not one of its groups.
+    expect(removedText("plate 48291 7:15 pm")).toEqual({
+      kept: "[plate] [time]",
+      removed: [
+        ["plate", "plate 48291"],
+        ["time", "7:15 pm"],
+      ],
     });
   });
 

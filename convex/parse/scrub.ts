@@ -222,16 +222,15 @@ function isContextWord(word: Word): boolean {
   return contextWords.has(word.key) || streetSuffixes.has(word.key) || makes.has(word.key);
 }
 
+// A plate with no cue: 5 to 8 letters and digits in one or two groups, with at least one
+// of each ("ABC1234", "KJH-4821", "ABC 1234").
 function isPlate(value: string): boolean {
-  return isCuedPlate(value) && /[a-z]/iu.test(value);
-}
-
-// After a plate cue, digits alone are enough.
-function isCuedPlate(value: string): boolean {
   if (!/^[a-z0-9]+(?:[ -][a-z0-9]+)?$/iu.test(value)) return false;
 
   const compact = value.replace(/[ -]/u, "");
-  return compact.length >= 5 && compact.length <= 8 && /\d/u.test(compact);
+  return (
+    compact.length >= 5 && compact.length <= 8 && /\d/u.test(compact) && /[a-z]/iu.test(compact)
+  );
 }
 
 /**
@@ -419,23 +418,52 @@ export function scrub(
     }
   }
 
-  function tryPlate(i: number, split: boolean, cue?: number): boolean {
+  // A plate with no cue: one mixed token ("ABC1234") or two ("ABC 1234").
+  function tryPlate(i: number, split: boolean): boolean {
     const first = words[i];
     const last = words[split ? i + 1 : i];
 
     if (!first || !last) return false;
-
-    if (split) {
-      if (!last.spaced) return false;
-      if (cue === undefined && (isContextWord(first) || isContextWord(last))) return false;
-      if (cue !== undefined && plateFillers.has(first.key)) return false;
-    }
+    if (split && (!last.spaced || isContextWord(first) || isContextWord(last))) return false;
 
     const value = split ? `${first.raw} ${last.raw}` : first.raw;
-    if (!(cue === undefined ? isPlate(value) : isCuedPlate(value))) return false;
+    if (!isPlate(value)) return false;
 
-    const start = cue === undefined ? first.start : words[cue].start;
-    return remove("plate", start, last.end);
+    return remove("plate", first.start, last.end);
+  }
+
+  // One group of a plate read after its cue: digits, or letters and digits ("482", "KJH-48"),
+  // or letters said as capitals ("ABC"). A short lowercase run ("abc") counts only first.
+  function plateGroup(j: number, first: boolean): boolean {
+    const word = words[j];
+
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/iu.test(word.raw)) return false;
+    if (!available(word.start, word.end)) return false;
+    if (/\d/u.test(word.raw)) return true;
+    if (plateFillers.has(word.key) || fillerWords.has(word.key) || isContextWord(word)) {
+      return false;
+    }
+
+    return word.raw === word.raw.toUpperCase() || (first && word.raw.length <= 3);
+  }
+
+  // After a plate cue, the plate is the longest run of groups that fits one: 5 to 8 letters
+  // and digits with a digit among them, spaces and hyphens aside ("12345 67", "ABC 12 34").
+  function tryCuedPlate(i: number, cue: number): boolean {
+    let compact = "";
+    let last = -1;
+
+    for (
+      let j = i;
+      j < words.length && (j === i || words[j].spaced) && plateGroup(j, j === i);
+      j++
+    ) {
+      compact += words[j].raw.replace(/-/gu, "");
+      if (compact.length > 8) break;
+      if (compact.length >= 5 && /\d/u.test(compact)) last = j;
+    }
+
+    return last !== -1 && remove("plate", words[cue].start, words[last].end);
   }
 
   function plateGap(i: number): boolean {
@@ -448,7 +476,7 @@ export function scrub(
     if (!plateCues.has(words[cue].key)) continue;
 
     for (let i = cue + 1; i <= cue + 4 && i < words.length && plateGap(i); i++) {
-      if (tryPlate(i, false, cue) || tryPlate(i, true, cue)) break;
+      if (tryCuedPlate(i, cue)) break;
       if (!plateFillers.has(words[i].key)) break;
     }
   }
