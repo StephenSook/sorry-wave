@@ -11,6 +11,10 @@ export const ALLOWED = {
     "convex.save_account",
   ],
   fallback: "other",
+  elements:
+    "html head body main header footer nav section div span p a button input textarea form label ul li h1 h2".split(
+      " ",
+    ),
   log: {
     message: "mint_refused",
     codes: ["PAUSED", "DEVICE_LIMIT", "BUSY", "DAILY_LIMIT", "SPEND_LIMIT", "UPSTREAM"],
