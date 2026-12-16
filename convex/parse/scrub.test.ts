@@ -458,8 +458,17 @@ describe("scrub", () => {
       "My friend [name] made a left onto Halsted",
     );
     expect(scrub("I'm Cruise and a car ran the red").kept).toBe("I'm [name] and a car ran the red");
+    // Lowercase speech: only the introduction marks these as names.
+    expect(scrub("my friend head leftwich made a left onto halsted").kept).toBe(
+      "my friend [name] made a left onto halsted",
+    );
+    expect(scrub("i'm cruise lightman and a car ran the red").kept).toBe(
+      "i'm [name] and a car ran the red",
+    );
     expect(scrub("Tom Cruise ran the red on Halsted").kept).toBe("[name] ran the red on Halsted");
     expect(scrub("A car hit Sam Head on Halsted").kept).toBe("A car hit [name] on Halsted");
+    // A capitalized direction is part of a name, not how they moved.
+    expect(scrub("My friend Rolls Right made a left onto Halsted").kept).not.toMatch(/Rolls/);
   });
 
   // The three examples from the second-model review, word for word.

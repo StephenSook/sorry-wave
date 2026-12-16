@@ -93,7 +93,8 @@ const contextWords = new Set(
 // the direction it went ("making a left", "hung a right", "heading straight", "blew the
 // red"). After an introduction ("I'm", "my friend", "the driver,") a word that starts one is
 // how they moved, not a name. The verbs are not context words: on their own, capitalized,
-// "Cruise" or "Head" can still be a name.
+// "Cruise" or "Head" can still be a name. The direction must end as a whole word and the
+// words after the verb must be lowercase, so "Ran Lightfoot" and "Rolls Right" stay names.
 const MANEUVER_START = new RegExp(
   "^(?:turn(?:s|ing|ed)?|mak(?:e|es|ing)|made|hang(?:s|ing)?|hung|tak(?:e|es|ing)|took|" +
     "swing(?:s|ing)?|swung|hook(?:s|ed|ing)?|whip(?:s|ped|ping)?|pull(?:s|ed|ing)?|" +
@@ -102,9 +103,16 @@ const MANEUVER_START = new RegExp(
     "rac(?:e|ed|es|ing)|cruis(?:e|ed|es|ing)|ran|run(?:s|ning)?|shot|roll(?:s|ed|ing)?|" +
     "blast(?:s|ed|ing)?|blew|blow(?:s|ing)?)\\s+(?:right\\s+)?(?:(?:a|an|the)\\s+)?" +
     "(?:(?:hard|quick|sharp|fast|wide|sudden)\\s+)?" +
-    "(?:left|right|straight|through|thru|past|u-?turn|u\\b|red|light|stop)",
+    "(?:left|right|straight|through|thru|past|u-?turn|u|red|light|stop)(?![\\p{L}\\p{N}'’-])",
   "iu",
 );
+
+function startsManeuver(rest: string): boolean {
+  const phrase = MANEUVER_START.exec(rest)?.[0];
+  if (phrase === undefined) return false;
+  const afterVerb = phrase.slice(phrase.search(/\s/u));
+  return afterVerb === afterVerb.toLowerCase();
+}
 
 const introductions = ["my name is", "my friend", "i'm", "i am"] as const;
 
@@ -556,7 +564,7 @@ export function scrub(
     if (!word || isContextWord(word)) return false;
     if (!available(word.start, word.end)) return false;
     if (!/^\p{L}[\p{L}\p{M}'’-]*$/u.test(word.raw)) return false;
-    if (introduced) return !MANEUVER_START.test(text.slice(word.start));
+    if (introduced) return !startsManeuver(text.slice(word.start));
 
     return (
       isCapitalized(word) && (!placeAt[i] || startsNameAfterCue(i)) && !fillerWords.has(word.key)
