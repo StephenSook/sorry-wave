@@ -5,13 +5,27 @@
 type ScrollIntent =
   { kind: "top" } | { kind: "restore"; y: number } | { kind: "anchor"; id: string };
 
+/**
+ * The control that had focus when the reader left a history entry: the element
+ * itself, and enough to find it again if the page is drawn again. The element
+ * is held weakly, so a page that is gone can be freed.
+ */
+interface FocusMark {
+  element: WeakRef<HTMLElement>;
+  id: string;
+  href: string | null;
+  nth: number;
+}
+
 const BASE = import.meta.env.BASE_URL.replace(/\/+$/, "");
 const SCROLL_PREFIX = "sw:scroll:";
 
 const listeners = new Set<() => void>();
 const positions = new Map<string, number>();
+const focusMarks = new Map<string, FocusMark>();
 let intent: ScrollIntent | null = null;
 let moveFocus = false;
+let returnTo: FocusMark | null = null;
 let entryKey = "";
 let entryCount = 0;
 
@@ -73,6 +87,41 @@ function savedPosition(key: string): number | null {
   }
 }
 
+/** Every link in the page that carries exactly this href, in document order. */
+function linksTo(target: string): HTMLAnchorElement[] {
+  return [...document.querySelectorAll<HTMLAnchorElement>("a[href]")].filter(
+    (a) => a.getAttribute("href") === target,
+  );
+}
+
+/** Remembers which control the reader was on, for the entry they are leaving. */
+function saveFocus(from: Element | null) {
+  if (!entryKey) return;
+  if (!(from instanceof HTMLElement) || from === document.body || !from.isConnected) {
+    focusMarks.delete(entryKey);
+    return;
+  }
+  let target: string | null = null;
+  let nth = 0;
+  if (from instanceof HTMLAnchorElement) {
+    target = from.getAttribute("href");
+    if (target !== null) nth = linksTo(target).indexOf(from);
+  }
+  focusMarks.set(entryKey, { element: new WeakRef(from), id: from.id, href: target, nth });
+}
+
+/** The control a mark points at, if it is still in the page. */
+function markedControl(mark: FocusMark): HTMLElement | null {
+  const element = mark.element.deref();
+  if (element?.isConnected) return element;
+  if (mark.id) {
+    const sameId = document.getElementById(mark.id);
+    if (sameId) return sameId;
+  }
+  if (mark.href !== null) return linksTo(mark.href)[mark.nth] ?? null;
+  return null;
+}
+
 function anchorIntent(hash: string): ScrollIntent {
   let id = hash.slice(1);
   try {
@@ -83,12 +132,17 @@ function anchorIntent(hash: string): ScrollIntent {
   return { kind: "anchor", id };
 }
 
-/** Goes to an in-app path. Call settle() after the new page has rendered. */
-export function navigate(to: string, options: { replace?: boolean } = {}) {
+/**
+ * Goes to an in-app path. Call settle() after the new page has rendered.
+ * `from` is the control that started the move. Without it, the control that
+ * has focus is used. Back returns focus there.
+ */
+export function navigate(to: string, options: { replace?: boolean; from?: Element | null } = {}) {
   const hashAt = to.indexOf("#");
   const hash = hashAt === -1 ? "" : to.slice(hashAt);
   intent = hash.length > 1 ? anchorIntent(hash) : { kind: "top" };
   moveFocus = true;
+  returnTo = null;
 
   if (to === getLocation()) {
     // Already here: no new history entry, but still go to the top or the anchor.
@@ -99,27 +153,38 @@ export function navigate(to: string, options: { replace?: boolean } = {}) {
     window.history.replaceState({ key: entryKey }, "", href(to));
   } else {
     savePosition();
+    saveFocus(options.from ?? document.activeElement);
     entryKey = newKey();
     window.history.pushState({ key: entryKey }, "", href(to));
   }
   emit();
 }
 
-function focusWithoutScroll(target: Element | null) {
-  if (!(target instanceof HTMLElement)) return;
-  if (!target.hasAttribute("tabindex")) target.tabIndex = -1;
+/** Focuses an element without scrolling to it. Says whether the focus landed. */
+function focusWithoutScroll(target: Element | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  // A heading or a section needs a tabindex to take focus. A link or a button
+  // does not, and must keep its place in the Tab order.
+  if (target.tabIndex < 0 && !target.hasAttribute("tabindex")) target.tabIndex = -1;
   target.focus({ preventScroll: true });
+  return document.activeElement === target;
 }
 
 /**
  * Applies the scroll and focus the last move asked for. Does nothing when there
  * was no move, so it is safe to call after every render.
+ *
+ * A new move puts focus on the page heading. Back and Forward put it on the
+ * control the reader left from, which sits at the scroll position they return
+ * to. If that control is gone, the heading takes focus.
  */
 export function settle() {
   const pending = intent;
   const focus = moveFocus;
+  const mark = returnTo;
   intent = null;
   moveFocus = false;
+  returnTo = null;
   if (!pending) return;
 
   if (pending.kind === "anchor") {
@@ -131,11 +196,14 @@ export function settle() {
     }
   }
   window.scrollTo(0, pending.kind === "restore" ? pending.y : 0);
-  if (focus) focusWithoutScroll(document.querySelector("[data-page-title]"));
+  if (!focus) return;
+  if (mark && focusWithoutScroll(markedControl(mark))) return;
+  focusWithoutScroll(document.querySelector("[data-page-title]"));
 }
 
 function onPopState(event: PopStateEvent) {
   savePosition();
+  saveFocus(document.activeElement);
   const state = event.state as { key?: unknown } | null;
   entryKey = typeof state?.key === "string" ? state.key : "";
   const saved = entryKey ? savedPosition(entryKey) : null;
@@ -143,6 +211,7 @@ function onPopState(event: PopStateEvent) {
   intent =
     saved === null && hash.length > 1 ? anchorIntent(hash) : { kind: "restore", y: saved ?? 0 };
   moveFocus = true;
+  returnTo = focusMarks.get(entryKey) ?? null;
   emit();
 }
 
@@ -164,7 +233,7 @@ function onClick(event: MouseEvent) {
   if (path.slice(path.lastIndexOf("/") + 1).includes(".")) return;
 
   event.preventDefault();
-  navigate(path + url.search + url.hash);
+  navigate(path + url.search + url.hash, { from: anchor });
 }
 
 /** Starts listening. Returns a function that stops. */
@@ -186,6 +255,7 @@ export function startRouter(): () => void {
   else if (hash.length > 1) intent = anchorIntent(hash);
   else intent = null;
   moveFocus = false;
+  returnTo = null;
 
   document.addEventListener("click", onClick);
   window.addEventListener("popstate", onPopState);

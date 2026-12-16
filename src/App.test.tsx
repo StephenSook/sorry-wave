@@ -203,6 +203,29 @@ describe("moving between pages", () => {
     expect(window.location.pathname).toBe("/");
   });
 
+  it("returns focus to a page link on the way back", async () => {
+    render(<UnconfiguredApp />);
+    fireEvent.click(screen.getByRole("link", { name: /Halsted St x Roosevelt Rd/ }));
+    expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
+    window.history.back();
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Sorry Wave"),
+    );
+    // The home page was drawn again, so this is a new element for the same link.
+    expect(screen.getByRole("link", { name: /Halsted St x Roosevelt Rd/ })).toHaveFocus();
+  });
+
+  it("returns focus to a header link on the way back", async () => {
+    render(<UnconfiguredApp />);
+    fireEvent.click(screen.getByRole("link", { name: "About" }));
+    expect(screen.getByRole("heading", { level: 1, name: "About" })).toHaveFocus();
+    window.history.back();
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Sorry Wave"),
+    );
+    expect(screen.getByRole("link", { name: "About" })).toHaveFocus();
+  });
+
   it("opens a corner from the home page", () => {
     render(<UnconfiguredApp />);
     fireEvent.click(screen.getByRole("link", { name: /Halsted St x Roosevelt Rd/ }));

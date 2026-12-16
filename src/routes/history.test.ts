@@ -25,6 +25,31 @@ function click(a: HTMLAnchorElement, init: MouseEventInit = {}) {
   );
 }
 
+/** Resolves the next time the router reports a move, for Back and Forward. */
+function nextMove(): Promise<void> {
+  return new Promise<void>((resolve) => {
+    const off = subscribe(() => {
+      off();
+      resolve();
+    });
+  });
+}
+
+async function go(move: "back" | "forward") {
+  const moved = nextMove();
+  window.history[move]();
+  await moved;
+  settle();
+}
+
+function heading(): HTMLHeadingElement {
+  const h1 = document.createElement("h1");
+  h1.setAttribute("data-page-title", "");
+  h1.tabIndex = -1;
+  document.body.append(h1);
+  return h1;
+}
+
 beforeEach(() => {
   prevented = null;
   stop = startRouter();
@@ -125,15 +150,7 @@ describe("scroll", () => {
     settle();
     scrolledTo(0);
 
-    const moved = new Promise<void>((resolve) => {
-      const off = subscribe(() => {
-        off();
-        resolve();
-      });
-    });
-    window.history.back();
-    await moved;
-    settle();
+    await go("back");
     expect(getLocation()).toBe("/");
     expect(window.scrollTo).toHaveBeenLastCalledWith(0, 240);
   });
@@ -151,5 +168,93 @@ describe("scroll", () => {
     navigate("/about", { replace: true });
     expect(window.history.length).toBe(before);
     expect(getLocation()).toBe("/about");
+  });
+});
+
+describe("focus", () => {
+  it("goes to the page heading after a new move", () => {
+    const h1 = heading();
+    click(link("/proof"));
+    settle();
+    expect(h1).toHaveFocus();
+  });
+
+  it("returns to the link that started the move on the way back", async () => {
+    heading();
+    const a = link("/proof");
+    click(a);
+    settle();
+    await go("back");
+    expect(a).toHaveFocus();
+    // A link is focusable as it is. It must stay in the Tab order.
+    expect(a.hasAttribute("tabindex")).toBe(false);
+  });
+
+  it("finds the same link again when the page was drawn again", async () => {
+    heading();
+    link("/proof");
+    const second = link("/proof");
+    click(second);
+    settle();
+    for (const a of document.querySelectorAll("a")) a.remove();
+    link("/about");
+    link("/proof");
+    const redrawn = link("/proof");
+    await go("back");
+    expect(redrawn).toHaveFocus();
+  });
+
+  it("falls back to the page heading when the link is gone", async () => {
+    const h1 = heading();
+    const a = link("/proof");
+    click(a);
+    settle();
+    a.remove();
+    await go("back");
+    expect(h1).toHaveFocus();
+  });
+
+  it("returns to the control that had focus when a move was not a link click", async () => {
+    heading();
+    const button = document.createElement("button");
+    document.body.append(button);
+    button.focus();
+    navigate("/proof");
+    settle();
+    await go("back");
+    expect(button).toHaveFocus();
+  });
+
+  it("returns to where the reader was on the way forward", async () => {
+    const h1 = heading();
+    click(link("/proof"));
+    settle();
+    const more = document.createElement("button");
+    more.id = "more";
+    document.body.append(more);
+    more.focus();
+    await go("back");
+    expect(more).not.toHaveFocus();
+    await go("forward");
+    expect(getLocation()).toBe("/proof");
+    expect(more).toHaveFocus();
+    expect(h1).not.toHaveFocus();
+  });
+
+  it("finds a control again by its id when the page was drawn again", async () => {
+    heading();
+    click(link("/proof"));
+    settle();
+    const more = document.createElement("button");
+    more.id = "more";
+    document.body.append(more);
+    more.focus();
+    await go("back");
+    more.remove();
+    const redrawn = document.createElement("button");
+    redrawn.id = "more";
+    document.body.append(redrawn);
+    await go("forward");
+    expect(redrawn).toHaveFocus();
   });
 });
