@@ -1,5 +1,15 @@
 import { expect, it } from "vitest";
-import { glyphs, timeAxis, monthSnap, dateZ, dayStart, HEIGHT } from "./glyphs";
+import { glyphs, timeAxis, monthSnap, dateZ, dayStart, HEIGHT, yearTicks } from "./glyphs";
+
+it.each([
+  [2025, [2020, 2021, 2022, 2023, 2024, 2025]],
+  [2027, [2020, 2022, 2024, 2026, 2027]],
+  [2030, [2020, 2022, 2024, 2026, 2028, 2030]],
+  [2031, [2020, 2023, 2026, 2029, 2031]],
+] as const)("labels the ends and spaces the years through %i", (last, years) => {
+  const ticks = yearTicks({ start: Date.UTC(2020, 0), end: Date.UTC(last, 0) });
+  expect(ticks.filter((tick) => tick.label).map((tick) => tick.year)).toEqual(years);
+});
 
 // Synthetic test data in local metres.
 const corner = {

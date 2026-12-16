@@ -2,7 +2,16 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject }
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Eras, Neighbours, Records } from "./a11y";
 import { type Driver, driver } from "./driver";
-import { dateZ, glyphs, HEIGHT, monthSnap, timeAxis, type Glyph, type Axis } from "./glyphs";
+import {
+  dateZ,
+  glyphs,
+  HEIGHT,
+  monthSnap,
+  timeAxis,
+  yearTicks,
+  type Glyph,
+  type Axis,
+} from "./glyphs";
 import { useHistory, type HistoryPile } from "./useHistory";
 import { useMotion } from "../prefs/motion";
 import { monthYear } from "../components/count";
@@ -170,7 +179,7 @@ function History({ pile, live, ...props }: Props & { pile: HistoryPile; live: Li
         </button>
       </div>
       <div className="lg:flex">
-        <div className="relative min-w-0 flex-1">
+        <div className="relative mx-auto w-full max-w-[46rem] min-w-0 lg:flex-1">
           <div className="h-[clamp(24rem,78dvh,48rem)] pl-20 sm:pl-24">
             <Canvas
               orthographic
@@ -195,20 +204,14 @@ function History({ pile, live, ...props }: Props & { pile: HistoryPile; live: Li
             data-rail=""
             className="absolute top-1/2 left-8 w-px -translate-y-1/2 bg-kerb sm:left-12"
           >
-            {Array.from(
-              {
-                length:
-                  new Date(axis.end).getUTCFullYear() - new Date(axis.start).getUTCFullYear() + 1,
-              },
-              (_, i) => new Date(axis.start).getUTCFullYear() + i,
-            ).map((year) => (
+            {yearTicks(axis).map(({ year, label }) => (
               <span
                 key={year}
                 style={{ bottom: (100 * dateZ(axis, Date.UTC(year, 0))) / HEIGHT + "%" }}
                 className="absolute -left-1 h-px w-2 bg-kerb"
               >
-                {year % 3 === 0 && (
-                  <span className="absolute left-3 -translate-y-1/2 font-display text-xs text-ink-dim">
+                {label && (
+                  <span className="absolute left-3 -translate-y-1/2 font-display text-sm text-ink-body tabular-nums">
                     {year}
                   </span>
                 )}

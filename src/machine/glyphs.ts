@@ -10,6 +10,16 @@ export function timeAxis(dates: WindowDates, now: number): Axis {
   };
 }
 
+export function yearTicks(axis: Axis) {
+  const first = new Date(axis.start).getUTCFullYear();
+  const span = new Date(axis.end).getUTCFullYear() - first;
+  const step = span <= 5 ? 1 : span <= 10 ? 2 : 3;
+  return Array.from({ length: span + 1 }, (_, i) => ({
+    year: first + i,
+    label: i % step === 0 || i === span,
+  }));
+}
+
 export function dateZ(axis: Axis, ms: number) {
   return HEIGHT * Math.min(1, Math.max(0, (ms - axis.start) / (axis.end - axis.start)));
 }
