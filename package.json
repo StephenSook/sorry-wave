@@ -30,6 +30,7 @@
     "check:public": "bash scripts/check-public.sh",
     "check:text": "node scripts/check-text.mjs",
     "check:claims": "node scripts/check-claims.mjs",
+    "check:threats": "node scripts/check-threats.mjs",
     "check:bundle": "node scripts/check-bundle.mjs",
     "check:banned": "bash scripts/check-banned.sh",
     "check:workflows": "node scripts/check-workflows.mjs"

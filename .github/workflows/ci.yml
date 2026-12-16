@@ -194,6 +194,10 @@ jobs:
         run: gh repo view "$GITHUB_REPOSITORY" --json description --jq .description > "$RUNNER_TEMP/about.txt"
       - run: node scripts/check-claims.mjs --about-file "$RUNNER_TEMP/about.txt"
       - run: npm ci
+      - name: Check threat table proofs
+        run: |
+          node scripts/check-threats.mjs --selftest
+          npm run check:threats
       - run: npm run facts -- --check
       - run: npm run check:facts
 
