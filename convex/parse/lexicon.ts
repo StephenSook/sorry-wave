@@ -1,0 +1,130 @@
+// Corner vocabulary shared by the browser and Convex. Pure, no network.
+
+/** One word from a streaming transcript turn. Times are in milliseconds. */
+export interface Word {
+  text: string;
+  start: number;
+  end: number;
+  confidence: number;
+  word_is_final: boolean;
+}
+
+export interface CornerStreet {
+  /** Stable id used by legs, e.g. "frey". */
+  id: string;
+  /** Display name, e.g. "Frey Rd". */
+  name: string;
+  /** Lowercase spellings to accept, the canonical one first, e.g. ["frey", "frye"]. */
+  variants: string[];
+}
+
+export interface CornerLeg {
+  legId: string;
+  streetId: string;
+  /** Outward bearing of the leg from the centre, degrees from north, clockwise. */
+  bearingDeg: number;
+}
+
+export interface CornerLexicon {
+  slug: string;
+  streets: CornerStreet[];
+  legs: CornerLeg[];
+}
+
+/** A corner street heard in the text, with the exact characters heard. */
+export interface StreetHit {
+  streetId: string;
+  name: string;
+  heard: string;
+  start: number;
+  end: number;
+  /** True when the heard spelling is not the canonical one (for example "Frye" for Frey). */
+  variant: boolean;
+}
+
+const SUFFIX =
+  "(?:\\s+(?:road|rd|street|st|avenue|ave|av|boulevard|blvd|drive|dr|connector|parkway|pkwy|lane|ln|way))?";
+
+/** Lowercases ASCII letters only, so character offsets never move. */
+export function lowerSameLength(text: string): string {
+  return text.replace(/[A-Z]/g, (c) => c.toLowerCase());
+}
+
+function escapeRegex(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** Finds every corner street mention, longest spelling first, without overlaps. */
+export function findStreets(text: string, corner: CornerLexicon): StreetHit[] {
+  const lower = lowerSameLength(text);
+  const spellings = corner.streets
+    .flatMap((s) => s.variants.map((v, i) => ({ street: s, spelling: v, canonical: i === 0 })))
+    .sort((a, b) => b.spelling.length - a.spelling.length);
+  const hits: StreetHit[] = [];
+  const taken = new Array<boolean>(text.length).fill(false);
+  for (const { street, spelling, canonical } of spellings) {
+    const re = new RegExp(`\\b${escapeRegex(spelling).replace(/ /g, "\\s+")}\\b${SUFFIX}`, "g");
+    for (const m of lower.matchAll(re)) {
+      const start = m.index;
+      const end = start + m[0].length;
+      if (taken.slice(start, end).some(Boolean)) continue;
+      for (let i = start; i < end; i++) taken[i] = true;
+      hits.push({
+        streetId: street.id,
+        name: street.name,
+        heard: text.slice(start, end),
+        start,
+        end,
+        variant: !canonical,
+      });
+    }
+  }
+  return hits.sort((a, b) => a.start - b.start);
+}
+
+/** Words before a street suffix that do not name a particular street. */
+const GENERIC_BEFORE_SUFFIX = new Set([
+  "the",
+  "a",
+  "an",
+  "this",
+  "that",
+  "same",
+  "next",
+  "other",
+  "my",
+  "our",
+  "your",
+  "busy",
+  "side",
+  "main road",
+  "across the",
+  "one",
+  "each",
+  "every",
+]);
+
+const NAMED_STREET =
+  /\b([a-z][a-z'-]*(?:\s+[a-z][a-z'-]*)?)\s+(road|rd|street|st|avenue|ave|boulevard|blvd|drive|dr|lane|ln|parkway|pkwy|highway|hwy|place|pl|court|ct|connector)\b/g;
+
+/**
+ * Named streets in the text that this corner does not have, for example
+ * "main street" at Chastain Rd x Frey Rd. Lowercase, as heard.
+ */
+export function findUnknownStreets(text: string, corner: CornerLexicon): string[] {
+  const lower = lowerSameLength(text);
+  const known = findStreets(text, corner);
+  const out: string[] = [];
+  for (const m of lower.matchAll(NAMED_STREET)) {
+    const start = m.index;
+    const end = start + m[0].length;
+    if (known.some((k) => k.start < end && start < k.end)) continue;
+    const words = m[1].split(/\s+/);
+    const name = words[words.length - 1];
+    const pair = words.join(" ");
+    if (GENERIC_BEFORE_SUFFIX.has(name) || GENERIC_BEFORE_SUFFIX.has(pair)) continue;
+    // Keep only the word right before the suffix, plus the suffix: "from main street" -> "main street".
+    out.push(`${name} ${m[2]}`);
+  }
+  return out;
+}
