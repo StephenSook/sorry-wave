@@ -104,5 +104,6 @@ export function markLit(): boolean {
   if (performance.getEntriesByName(ARROW_LAND_MARK, "mark").length === 0) return false;
   if (performance.getEntriesByName(PILE_LIT_MARK, "mark").length > 0) return false;
   performance.mark(PILE_LIT_MARK);
+  window.dispatchEvent(new Event(PILE_LIT_MARK));
   return true;
 }
