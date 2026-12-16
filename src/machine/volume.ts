@@ -2,6 +2,7 @@ import { HEIGHT, type Glyph } from "./glyphs";
 
 export const VOLUME_SIZE = { nx: 32, ny: 32, nz: 48 };
 type Size = typeof VOLUME_SIZE;
+// Dots and arrows are both crash records; an arrow is one whose movement is known.
 type RecordPoint = Pick<Glyph, "kind" | "x" | "y" | "z">;
 
 // One [1, 2, 1] / 4 pass per axis. At a face, keep the missing neighbor's
@@ -25,7 +26,11 @@ export function blurGrid(bins: Float32Array, { nx, ny, nz }: Size) {
 export function densityGrid(rows: readonly RecordPoint[], radius: number, size = VOLUME_SIZE) {
   const dots = rows.filter(
     ({ kind, x, y, z }) =>
-      kind === "dot" && Math.abs(x) <= radius && Math.abs(y) <= radius && z >= 0 && z <= HEIGHT,
+      (kind === "dot" || kind === "arrow") &&
+      Math.abs(x) <= radius &&
+      Math.abs(y) <= radius &&
+      z >= 0 &&
+      z <= HEIGHT,
   );
   if (dots.length < 3) return null;
 
@@ -40,7 +45,11 @@ export function densityGrid(rows: readonly RecordPoint[], radius: number, size =
     bins[ix + nx * (iy + ny * iz)]++;
   }
   const blurred = blurGrid(bins, size);
+  // After the blur a lone record keeps 1/8 of its weight in its own voxel. Scale by 8 so
+  // one record reads as 1, then use a log scale: one pile of hundreds at a spot must not
+  // flatten every smaller cluster to nothing.
+  const level = (value: number) => Math.log1p(8 * value);
   let peak = 0;
-  for (const value of blurred) peak = Math.max(peak, value);
-  return Uint8Array.from(blurred, (value) => Math.round((255 * value) / peak));
+  for (const value of blurred) peak = Math.max(peak, level(value));
+  return Uint8Array.from(blurred, (value) => Math.round((255 * level(value)) / peak));
 }

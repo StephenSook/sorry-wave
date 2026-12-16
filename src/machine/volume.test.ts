@@ -11,18 +11,32 @@ it("places a cluster in x-fastest order and blurs one voxel along each axis", ()
   const peak = 2 + 8 * (3 + 6 * 1);
   expect(grid[peak]).toBe(255);
   for (const stride of [1, 8, 48]) {
-    expect(grid[peak + stride]).toBe(128);
+    // Three records: the center holds 3 lone-record units after the blur, a neighbor 1.5.
+    expect(grid[peak + stride]).toBe(Math.round((255 * Math.log1p(1.5)) / Math.log1p(3)));
     expect(grid[peak + 2 * stride]).toBe(0);
   }
   expect(grid[peak - 1 - 8 - 48]).toBeGreaterThan(0);
 });
 
-it("drops out-of-box points and arrows without adding density to any face", () => {
+it("drops out-of-box points without adding density to any face", () => {
   const extra = [{ x: -41 }, { x: 41 }, { y: -41 }, { y: 41 }, { z: -1 }, { z: HEIGHT + 1 }];
   const rows = [...cluster, ...extra.map((p) => ({ ...dot, ...p }))];
-  expect(densityGrid([...rows, { ...dot, kind: "arrow", x: 39 }], 40, size)).toEqual(
-    densityGrid(cluster, 40, size),
-  );
+  expect(densityGrid(rows, 40, size)).toEqual(densityGrid(cluster, 40, size));
+});
+
+it("counts arrows like dots, since both are crash records", () => {
+  const arrows = cluster.map((g) => ({ ...g, kind: "arrow" as const }));
+  expect(densityGrid(arrows, 40, size)).toEqual(densityGrid(cluster, 40, size));
+});
+
+it("keeps a lone record visible beside a large pile on a log scale", () => {
+  const pile = Array.from({ length: 100 }, () => dot);
+  // An interior voxel, two away from the pile, so no face keeps extra weight.
+  const lone = { ...dot, x: 15, y: -15, z: HEIGHT * 0.625 };
+  const grid = densityGrid([...pile, lone], 40, size)!;
+  // A lone record's center voxel reads log(2) against log(101) for the pile's center.
+  expect(grid[2 + 8 * (3 + 6 * 1)]).toBe(255);
+  expect(grid[5 + 8 * (1 + 6 * 2)]).toBe(Math.round((255 * Math.log(2)) / Math.log(101)));
 });
 
 it("includes both ends of the box and normalizes the default byte grid to 255", () => {
@@ -45,7 +59,8 @@ it("preserves mass at corners, edges and interior before normalization", () => {
   expect(blurred.reduce((sum, n) => sum + n, 0)).toBeCloseTo(5, 6);
 });
 
-it("requires three dots inside the box", () => {
+it("requires three records inside the box", () => {
   expect(densityGrid([], 40)).toBeNull();
-  expect(densityGrid([dot, dot, { ...dot, kind: "arrow" }, { ...dot, x: 41 }], 40)).toBeNull();
+  expect(densityGrid([dot, dot, { ...dot, x: 41 }], 40)).toBeNull();
+  expect(densityGrid([dot, dot, { ...dot, kind: "arrow" }], 40)).not.toBeNull();
 });
