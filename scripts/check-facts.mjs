@@ -36,6 +36,11 @@ const rules = [
   ],
   ["ordinal", "a Markdown ordered list marker locates a step", /^ {0,3}\d+[.)](?=\s)/gm],
   [
+    "snapshot",
+    "labelled SHA-256 digests and the crash sources' dataset identifiers",
+    /\b(?:sha256\s+[a-f0-9]{64}|85ca-t3if|68nd-jvt3|bm4k-52h4|h9gi-nx95)\b/g,
+  ],
+  [
     "identifier",
     "known deployment names, file formats and milestone labels are identifiers",
     /\b(?:moonlit-salmon-276|whimsical-owl-605|sha256|woff2|M[01]|e2e)\b/g,
@@ -43,7 +48,7 @@ const rules = [
   [
     "pronoun",
     "these uses of one refer back to a noun",
-    /\b(?:existing one and its records|this one\.)/g,
+    /\b(?:existing one and its records|one\u2019s own risk|this one\.)/g,
   ],
 ];
 
@@ -111,7 +116,39 @@ async function proofText() {
   const {
     module: { ProofPage },
   } = await runnerImport("./src/routes/pages/ProofPage.tsx", { configFile: false, envDir: false });
-  const fragment = JSDOM.fragment(renderToStaticMarkup(createElement(ProofPage)));
+  // Exercise the populated view offline, including corners whose rows are private.
+  const load = async (file) =>
+    (await runnerImport(file, { configFile: false, envDir: false })).module;
+  const { manifests, whatIsReal } = await load("./data/proof.ts");
+  const { KERNEL_SHA256 } = await load("./src/kernel/artifact.ts");
+  const { CORNER_CATALOG, attributionFor } = await load("./convex/seed.ts");
+  const corners = Object.entries(manifests).map(([slug, m]) => {
+    const { city, source } = JSON.parse(readFileSync(`data/corners/${slug}.json`, "utf8"));
+    return {
+      slug,
+      city,
+      title: CORNER_CATALOG[slug].title,
+      recordsTotal: m.row_count,
+      radiusM: m.radius_m,
+      windowStart: m.window_start,
+      windowEnd: m.window_end,
+      snapshotSha256: m.sha256,
+      retrievedAt: m.retrieved_at,
+      attribution: attributionFor(source, m.retrieved_at),
+    };
+  });
+  const door = corners.find((c) => CORNER_CATALOG[c.slug].judgeDoor);
+  const summary = {
+    corners,
+    kernelHash: KERNEL_SHA256,
+    kernelParity: { slug: door.slug, matches: true },
+    whatIsReal: whatIsReal(corners.length, true),
+  };
+  const fragment = JSDOM.fragment(renderToStaticMarkup(createElement(ProofPage, { summary })));
+  const rendered = fragment.querySelectorAll('[data-testid^="proof-"]').length;
+  console.log(`check-facts: rendered ${rendered} snapshot counts on /proof`);
+  if (!rendered || rendered !== Object.keys(CORNER_CATALOG).length)
+    throw Error("Missing proof counts");
   for (const el of fragment.querySelectorAll("script,style,template")) el.remove();
   for (const el of fragment.querySelectorAll("p,div,li,br,h1,h2,h3,td,th,dt,dd")) el.after("\n");
   return fragment.textContent;

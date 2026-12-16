@@ -50,7 +50,7 @@ Partner counts include each shipped file once per partner, including type import
 
 - **Generated speech, not human recordings: noisy takes**: 114 (MEASURED). `fixtures/speech/*.json rows where noise is true`
 
-- **Convex files**: 17 (MEASURED). `npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)`
+- **Convex files**: 18 (MEASURED). `npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)`
   - `convex/accounts.ts`
   - `convex/convex.config.ts`
   - `convex/corners.ts`
@@ -68,6 +68,7 @@ Partner counts include each shipped file once per partner, including type import
   - `scripts/seed-core.mjs`
   - `src/App.tsx`
   - `src/main.tsx`
+  - `src/routes/pages/ProofPage.tsx`
 
 - **AssemblyAI files**: 3 (MEASURED). `npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)`
   - `convex/speech.ts`

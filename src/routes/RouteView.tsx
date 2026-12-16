@@ -4,7 +4,7 @@ import { AboutPage } from "./pages/AboutPage";
 import { CornerPage } from "./pages/CornerPage";
 import { HomePage } from "./pages/HomePage";
 import { NotFoundPage } from "./pages/NotFoundPage";
-import { ProofPage } from "./pages/ProofPage";
+import { ConnectedProofPage, ProofPage } from "./pages/ProofPage";
 import { RoomPage } from "./pages/RoomPage";
 import { StoriesPage } from "./pages/StoriesPage";
 
@@ -20,7 +20,11 @@ export function RouteView({ route, health }: { route: Route; health: Health }) {
     case "stories":
       return <StoriesPage corner={route.corner} />;
     case "proof":
-      return <ProofPage />;
+      return health.kind === "not-configured" ? (
+        <ProofPage summary={null} />
+      ) : (
+        <ConnectedProofPage />
+      );
     case "about":
       return <AboutPage />;
     case "not-found":
