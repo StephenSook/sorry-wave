@@ -147,7 +147,7 @@ What exists today:
 | Convex     | `useQuery(api.corners.live, { slug: corner })` | `src/components/CornerLoop.tsx:18` | Every open screen's count moves the moment a story is saved                                                       |
 | Convex     | `app.use(staticHosting, { httpPrefix: "/" })`  | `convex/convex.config.ts:9`        | Serves this site                                                                                                  |
 | AssemblyAI | `new sdk.StreamingTranscriber(params)`         | `src/speech/stream.ts:153`         | Turns what you say into words as you speak                                                                        |
-| AssemblyAI | `fetch(TOKEN_URL, {`                           | `convex/speech.ts:147`             | Mints a short-lived token, so the browser never holds the API key                                                 |
+| AssemblyAI | `fetch(TOKEN_URL, {`                           | `convex/speech.ts:148`             | Mints a short-lived token, so the browser never holds the API key                                                 |
 | WorkOS     | `workos.apiKeys.createValidation({ value })`   | `convex/clerk.ts:33`               | The corner clerk checks its organization API key and permission before it scrubs, publishes or takes down a story |
 | WorkOS     | `clerk.workos.auditLogs.createEvent(`          | `convex/clerk.ts:53`               | Records each clerk step as an audit event                                                                         |
 | Sentry     | `Sentry.init({`                                | `src/sentry.ts:25`                 | Reports errors from visitors' browsers                                                                            |

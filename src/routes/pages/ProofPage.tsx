@@ -14,7 +14,14 @@ type Timings = FunctionReturnType<typeof api.timings.p50>;
 export function ConnectedProofPage() {
   const summary = useQuery(api.proof.summary);
   const timings = useQuery(api.timings.p50);
-  return <ProofPage summary={summary} timings={timings} clerk={<CornerClerk />} />;
+  return (
+    <ProofPage
+      summary={summary}
+      timings={timings}
+      clerk={<CornerClerk />}
+      voice={<ConnectedVoiceSpend />}
+    />
+  );
 }
 
 /** Each measured step, in the order a telling goes through them. */
@@ -88,8 +95,10 @@ export function ProofPage({
   summary,
   timings,
   clerk,
+  voice,
 }: {
   clerk?: ReactNode;
+  voice?: ReactNode;
   summary: Summary | null | undefined;
   timings?: Timings | null;
 }) {
@@ -254,6 +263,7 @@ export function ProofPage({
         </p>
         {timings ? <Speed timings={timings} /> : <p role="status">Loading...</p>}
       </section>
+      {voice}
       <section>
         <h2 className={heading}>Read-only API</h2>
         <ul className="space-y-3 text-sm">
@@ -269,6 +279,47 @@ export function ProofPage({
 }
 
 type Answers = FunctionReturnType<typeof api.clerk.demoRefusal>;
+
+type Usage = FunctionReturnType<typeof api.speech.usage>;
+
+function dollars(microUsd: number) {
+  return "$" + (microUsd / 1_000_000).toFixed(2);
+}
+
+function ConnectedVoiceSpend() {
+  return <VoiceSpend usage={useQuery(api.speech.usage)} />;
+}
+
+/** Paid speech in the current day window: sessions charged and their worst-case cost. */
+export function VoiceSpend({ usage }: { usage: Usage | undefined }) {
+  return (
+    <section className="max-w-3xl" aria-labelledby="proof-voice">
+      <h2 id="proof-voice" className={heading}>
+        Voice spend
+      </h2>
+      <p className="mb-4 text-ink-dim">
+        AssemblyAI streaming, in the current one-day window. A session is charged when its token is
+        claimed, at the most it can cost.
+      </p>
+      {!usage ? (
+        <p role="status">Loading...</p>
+      ) : usage.capMicroUsd === null || usage.chargedMicroUsd === null ? (
+        <p data-live>Paid voice is off: no daily cap is set.</p>
+      ) : (
+        <ul data-live className="space-y-2 tabular-nums">
+          <li className="border-t border-line pt-2">
+            <strong className="font-display text-accent">{usage.sessions}</strong> of{" "}
+            {usage.sessionLimit} voice sessions
+          </li>
+          <li className="border-t border-line pt-2">
+            <strong className="font-display text-accent">{dollars(usage.chargedMicroUsd)}</strong>{" "}
+            of the {dollars(usage.capMicroUsd)} daily cap
+          </li>
+        </ul>
+      )}
+    </section>
+  );
+}
 
 function CornerClerk() {
   const recent = useQuery(api.clerkData.recent);

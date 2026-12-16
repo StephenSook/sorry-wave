@@ -28,6 +28,8 @@ See [AssemblyAI documentation](https://www.assemblyai.com/docs).
   (`convex/convex.config.ts:8-10`).
 - For a token request, the limiter uses the supplied hash as a device key and
   updates usage counters (`convex/speech.ts:84-108,127-132`). It receives no audio.
+  The public `speech.usage` query reads only the day's two shared counters, sessions
+  and worst-case charge, for /proof: no device key, words or times.
 - Seed operations write street corners and crash records
   (`convex/seed.ts:254,364,440-457`, `convex/schema.ts:63-124`).
   These are separate from a visitor's report.
