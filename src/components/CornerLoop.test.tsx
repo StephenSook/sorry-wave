@@ -143,7 +143,7 @@ const SCREEN_LINE = "Your words show on the big screen as you talk.";
 
 /** A stand-in for the tab window.open gives the page. */
 function stubTab() {
-  const tab = { opener: {} as unknown, location: { href: "" }, close: vi.fn() };
+  const tab = { closed: false, opener: {} as unknown, location: { href: "" }, close: vi.fn() };
   const open = vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
   return { tab, open };
 }
@@ -289,17 +289,18 @@ describe("CornerLoop: typed", () => {
     stubTab();
     render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
     await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
-    fireEvent.click(screen.getByRole("button", { name: "Open a second screen" }));
-    await screen.findByRole("link", { name: "Open a second screen" });
+    fireEvent.click(screen.getByRole("button", { name: "Big screen" }));
+    await screen.findByText(SCREEN_LINE);
     const roomId = await db.run(async (ctx) => (await ctx.db.query("rooms").unique())!._id);
     const live = async () => (await db.query(api.corners.live, { slug, roomId }))?.room?.live;
     await typeIt(SENTENCE);
+    expect(screen.getByRole("textbox").previousElementSibling).toHaveTextContent(SCREEN_LINE);
     fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
     await waitFor(async () =>
       expect(await live()).toMatchObject({
         fromLeg: "roosevelt-w",
         movement: "LEFT",
-        words: "",
+        words: SENTENCE,
       }),
     );
     // The second approach is still waiting for the pusher's next slot.
@@ -465,6 +466,41 @@ describe("CornerLoop: switching input", () => {
 });
 
 describe("CornerLoop: the second screen", () => {
+  it.each(["judge", "public"] as const)(
+    "puts Big screen beside Tell in a %s room",
+    async (kind) => {
+      const { tab } = stubTab();
+      render(<CornerLoop corner="chi-halsted-roosevelt" kind={kind} />);
+      const tell = await screen.findByRole("button", { name: "Tell what happened" });
+      const button = screen.getByRole("button", { name: "Big screen" });
+      expect(button).toBeVisible();
+      expect(button.querySelector("svg")).toBeInTheDocument();
+      expect(tell.nextElementSibling).toBe(button);
+      expect(screen.queryByText(SCREEN_LINE)).toBeNull();
+      fireEvent.click(button);
+      expect(await screen.findByText(SCREEN_LINE)).toBe(tell.parentElement?.previousElementSibling);
+      fireEvent.click(screen.getByRole("button", { name: "Tap it" }));
+      expect(screen.getByText(SCREEN_LINE)).toBeVisible();
+      tab.closed = true;
+      fireEvent(window, new Event("focus"));
+      expect(screen.queryByText(SCREEN_LINE)).toBeNull();
+    },
+  );
+
+  it("does not share or open a room when the popup is blocked", async () => {
+    vi.spyOn(window, "open").mockReturnValue(null);
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    fireEvent.click(screen.getByRole("button", { name: "Big screen" }));
+    expect(screen.getByText("The big screen did not open.")).toBeVisible();
+    expect(screen.queryByText(SCREEN_LINE)).toBeNull();
+    await typeIt(SENTENCE);
+    fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
+    await screen.findByRole("button", { name: "Don't save" });
+    expect(handlers["rooms:open"]).not.toHaveBeenCalled();
+    expect(handlers["rooms:pushPartial"]).not.toHaveBeenCalled();
+  });
+
   it("drops a declined arrow while the room is still opening", async () => {
     const { tab } = stubTab();
     let finish!: () => void;
@@ -477,8 +513,9 @@ describe("CornerLoop: the second screen", () => {
     });
     render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
     await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
-    fireEvent.click(screen.getByRole("button", { name: "Open a second screen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Big screen" }));
     await waitFor(() => expect(handlers["rooms:open"]).toHaveBeenCalledOnce());
+    expect(screen.queryByText(SCREEN_LINE)).toBeNull();
     await typeIt(SENTENCE);
     fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
     fireEvent.click(await screen.findByRole("button", { name: "Don't save" }));
@@ -494,8 +531,8 @@ describe("CornerLoop: the second screen", () => {
       vi.spyOn(replay, "hasReplay").mockReturnValue(true);
       render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
       await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
-      fireEvent.click(screen.getByRole("button", { name: "Open a second screen" }));
-      await screen.findByRole("link", { name: "Open a second screen" });
+      fireEvent.click(screen.getByRole("button", { name: "Big screen" }));
+      await screen.findByText(SCREEN_LINE);
       await typeIt(SENTENCE);
       fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
       await waitFor(() => expect(handlers["rooms:pushPartial"]).toHaveBeenCalledOnce());
@@ -523,8 +560,9 @@ describe("CornerLoop: the second screen", () => {
     expect(handlers["rooms:pushPartial"]).not.toHaveBeenCalled();
 
     // This session started before the notice. Only the next session may share words.
-    fireEvent.click(screen.getByRole("link", { name: "Open a second screen" }));
-    expect(screen.getByText(SCREEN_LINE)).toBeVisible();
+    stubTab();
+    fireEvent.click(screen.getByRole("button", { name: "Big screen" }));
+    expect(await screen.findByText(SCREEN_LINE)).toBeVisible();
     act(() => voice.turn(turnOf(0, SENTENCE, false)));
     expect(screen.getByTestId("voice-arrow")).toHaveAttribute("data-engine", "voice");
     expect(handlers["rooms:pushPartial"]).not.toHaveBeenCalled();
@@ -566,9 +604,9 @@ describe("CornerLoop: the second screen", () => {
     render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
     await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
 
-    fireEvent.click(screen.getByRole("button", { name: "Open a second screen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Big screen" }));
     expect(open).toHaveBeenCalledTimes(1);
-    expect(screen.getByText(SCREEN_LINE)).toBeVisible();
+    expect(await screen.findByText(SCREEN_LINE)).toBeVisible();
     await waitFor(() => expect(tab.location.href).toBe("/c/chi-halsted-roosevelt/r/room1"));
     expect(tab.opener).toBeNull();
     expect(voice.openMic).not.toHaveBeenCalled();
@@ -634,7 +672,7 @@ describe("CornerPage: the room kind", () => {
       expect(window.location.search).toBe("?judge");
       expect(await screen.findByText(/^Judge room\./)).toBeVisible();
       stubTab();
-      fireEvent.click(screen.getByRole("button", { name: "Open a second screen" }));
+      fireEvent.click(screen.getByRole("button", { name: "Big screen" }));
       await waitFor(() =>
         expect(handlers["rooms:open"]).toHaveBeenCalledWith(
           expect.objectContaining({ kind: "judge" }),
@@ -685,14 +723,10 @@ describe("CornerPage: the room kind", () => {
     fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
     const sheet = await screen.findByRole("region", { name: "Check your words" });
     fireEvent.click(within(sheet).getByRole("checkbox"));
-    stubTab();
-    fireEvent.click(screen.getByRole("button", { name: "Open a second screen" }));
-    await screen.findByRole("link", { name: "Open a second screen" });
-    expect(screen.getByText(SCREEN_LINE)).toBeVisible();
-    expect(screen.getByRole("link", { name: "Open a second screen" })).toHaveAttribute(
-      "href",
-      path + "/r/room1?judge",
-    );
+    const { tab } = stubTab();
+    fireEvent.click(screen.getByRole("button", { name: "Big screen" }));
+    expect(await screen.findByText(SCREEN_LINE)).toBeVisible();
+    expect(tab.location.href).toBe(path + "/r/room1?judge");
 
     fireEvent.click(screen.getByRole("button", { name: "Leave judge room" }));
     const params = new URLSearchParams(window.location.search);
@@ -701,12 +735,11 @@ describe("CornerPage: the room kind", () => {
 
     expect(screen.queryByRole("region", { name: "Check your words" })).toBeNull();
     expect(screen.queryByText(/^Judge room\./)).toBeNull();
-    expect(screen.queryByRole("link", { name: "Open a second screen" })).toBeNull();
     expect(screen.queryByText(SCREEN_LINE)).toBeNull();
     await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
     expect(screen.queryByRole("region", { name: "Check your words" })).toBeNull();
     expect(handlers["accounts:add"]).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Open a second screen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Big screen" }));
     await waitFor(() =>
       expect(handlers["rooms:open"]).toHaveBeenLastCalledWith(
         expect.objectContaining({ kind: "public" }),

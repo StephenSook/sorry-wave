@@ -48,6 +48,8 @@ export interface TalkControlProps {
   start?: VoiceStart["start"];
   /** Which part of the arrow each lit word moved, by word index. */
   segments?: ReadonlyMap<number, Segment>;
+  screenButton?: ReactNode;
+  screenNotice?: ReactNode;
   /** Other ways in (tap, a recorded example), shown beside the talk and type buttons. */
   actions?: ReactNode;
   /** Lets the caller end voice when the person picks one of those other ways in. */
@@ -87,6 +89,8 @@ export function TalkControl({
   stamp,
   start = startSpeech,
   segments,
+  screenButton,
+  screenNotice,
   actions,
   ref,
 }: TalkControlProps) {
@@ -126,7 +130,8 @@ export function TalkControl({
         {notice?.line && <span className="text-body text-ink-body">{notice.line}</span>}
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      {state.typed === "closed" && screenNotice}
+      <div className="flex flex-wrap items-center gap-2">
         {!state.voiceOff && (
           <button
             type="button"
@@ -135,7 +140,7 @@ export function TalkControl({
               setDismissed(stamp);
               store.press({ start, mint, keyterms });
             }}
-            className={`inline-flex min-h-12 cursor-pointer items-center gap-3 rounded-full border-2 border-accent px-5 font-display text-button uppercase transition-colors duration-150 ease-house ${
+            className={`inline-flex min-h-12 cursor-pointer items-center gap-2 rounded-full border-2 border-accent px-3 font-display text-button tracking-wider uppercase transition-colors duration-150 ease-house sm:px-5 ${
               listening ? "text-accent hover:bg-accent/10" : "bg-accent text-on-accent"
             }`}
           >
@@ -143,6 +148,7 @@ export function TalkControl({
             {listening ? "Stop" : "Tell what happened"}
           </button>
         )}
+        {screenButton}
         {STATE_WORD[status] && (
           <span className="font-display text-label text-ink-dim uppercase">
             {STATE_WORD[status]}
@@ -166,6 +172,7 @@ export function TalkControl({
           <label htmlFor={inputId} className="font-display text-label text-ink-dim uppercase">
             Type what happened
           </label>
+          {screenNotice}
           <textarea
             id={inputId}
             disabled={disabled}
