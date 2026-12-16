@@ -137,6 +137,9 @@ const personFollowers = new Set(
     .split(/\s+/u),
 );
 
+// After "and", these mark the words before it as a subject: "Maria and I waved".
+const subjectPronouns = new Set(["i", "we", "he", "she", "they", "you"]);
+
 // A single word that is a vehicle model ("Camry was speeding") is not a name either.
 const modelWords = new Set(
   Object.values(VEHICLE_MODELS).flatMap((models) => models.filter((m) => !m.includes(" "))),
@@ -541,8 +544,22 @@ export function scrub(
     let end = i + 1;
     while (end - i < 4 && nameFollower(end + 1)) end++;
 
-    const verb = words[end + 1];
-    return !(verb?.spaced && personFollowers.has(verb.key));
+    return !actsNext(end + 1);
+  }
+
+  // A person's verb at j. "and" counts only when a pronoun or a person's verb comes after it
+  // ("Maria and I waved"); in "near Frey Smith and then left", Frey Smith is who was near.
+  function actsNext(j: number): boolean {
+    const word = words[j];
+    if (!word?.spaced || !personFollowers.has(word.key)) return false;
+    if (word.key !== "and") return true;
+
+    const after = words[j + 1];
+    return (
+      after !== undefined &&
+      after.spaced &&
+      (subjectPronouns.has(after.key) || (after.key !== "and" && personFollowers.has(after.key)))
+    );
   }
 
   function nameFollower(i: number): boolean {

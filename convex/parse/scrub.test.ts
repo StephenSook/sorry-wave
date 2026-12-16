@@ -274,6 +274,7 @@ const placeCases: [slug: string, input: string][] = [
   ["ga-chastain-frey", "I waited near Frey Construction crews"],
   ["ga-chastain-frey", "I waited near Frey UPS trucks"],
   ["nyc-atlantic-flatbush", "I waited on Atlantic Barclays was packed"],
+  ["ga-chastain-frey", "I waited at Chastain and Frey and then left."],
 ];
 
 // A person's name that shares a word with a street: only the corner's own words used as a
@@ -292,6 +293,12 @@ const nameWithPlaceWordCases: [slug: string | undefined, input: string, expected
   ["ga-chastain-frey", "I yelled at Chastain Lopez.", "I yelled at [name]."],
   // A person's verb after the capitalized words makes them who acted, so the street stays.
   ["ga-chastain-frey", "By Frey Maria Lopez waved", "By Frey [name] waved"],
+  // "and" with no pronoun or person's verb after it does not mark a subject.
+  [
+    "ga-chastain-frey",
+    "I waited near Frey Smith and then left.",
+    "I waited near [name] and then left.",
+  ],
   // Named with the other street, it is a place whatever follows (a heard fixture sentence).
   [
     "ga-chastain-frey",
@@ -443,6 +450,20 @@ describe("scrub", () => {
       kept: "I waited near Frey Road",
       removed: [],
     });
+  });
+
+  it("reads 'and' after a cued street's name as a subject only before a pronoun or verb", () => {
+    const corner = lexiconOf("ga-chastain-frey");
+
+    expect(removedText("I waited near Frey Smith and then left.", { corner })).toEqual({
+      kept: "I waited near [name] and then left.",
+      removed: [["name", "Frey Smith"]],
+    });
+    // "Maria and I waved": Maria is who waved, so Frey ends the place.
+    for (const input of ["By Frey Maria and I waved.", "By Frey Maria and stopped."]) {
+      expect(scrub(input, { corner }).kept).toMatch(/^By Frey /u);
+    }
+    expect(scrub("I waited at Chastain and Frey and then left.", { corner }).removed).toEqual([]);
   });
 
   it("removes every word of an introduced three-word name, up to a place", () => {
