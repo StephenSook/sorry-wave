@@ -60,6 +60,7 @@ export function CornerStage({
   pile,
   live,
   recordsFailed = false,
+  secondScreen = false,
   overlay,
   aside,
   light,
@@ -69,6 +70,8 @@ export function CornerStage({
   live: CornerLive | undefined;
   /** The records query threw: say so instead of waiting. */
   recordsFailed?: boolean;
+  /** Give live words the wide column and put the credits below both columns. */
+  secondScreen?: boolean;
   /** Drawn over the records: a person's arrow and the legs to tap. */
   overlay?: ReactNode;
   /** The talk panel: under the legend on a wide screen, under the count line on a phone. */
@@ -237,10 +240,39 @@ export function CornerStage({
         })
       : null;
 
+  const creditList = (
+    <ul
+      data-testid="credits"
+      role="list"
+      className={
+        secondScreen
+          ? "border-t border-line pt-2 text-micro text-ink-dim lg:col-span-2"
+          : "contents"
+      }
+    >
+      {credits.map((line, i) => (
+        <li
+          key={line}
+          className={
+            secondScreen
+              ? "mr-2 inline"
+              : `text-micro text-ink-dim ${i === 0 ? "max-lg:-order-1" : "lg:-mt-2.5"}`
+          }
+        >
+          {line}
+        </li>
+      ))}
+    </ul>
+  );
+
   return (
     <section
       aria-label="Corner drawing"
-      className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-10"
+      className={
+        secondScreen
+          ? "grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,4fr)_minmax(0,5fr)] lg:items-start lg:gap-x-10"
+          : "flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-10"
+      }
     >
       <div
         ref={stageRef}
@@ -274,7 +306,13 @@ export function CornerStage({
 
       {/* Below lg this column dissolves into the section, so its first credit line can sit
           above the drawing: on the first screen on a phone, upright or on its side. */}
-      <div className="contents lg:flex lg:min-w-0 lg:max-w-sm lg:flex-col lg:gap-4 lg:pt-1">
+      <div
+        className={
+          secondScreen
+            ? "flex min-w-0 flex-col gap-4 lg:self-center"
+            : "contents lg:flex lg:min-w-0 lg:max-w-sm lg:flex-col lg:gap-4 lg:pt-1"
+        }
+      >
         <p
           data-testid="count-line"
           className="min-h-[2lh] text-body text-ink text-pretty lg:-order-2"
@@ -282,7 +320,9 @@ export function CornerStage({
           {count ?? (recordsLost ? RECORDS_FAILED_LINE : null)}
         </p>
         {/* The talk panel: under the count line on a phone, under the legend on a wide screen. */}
-        {aside && <div className="flex flex-col gap-4 lg:pt-2">{aside}</div>}
+        {aside && (
+          <div className={secondScreen ? "-order-3" : "flex flex-col gap-4 lg:pt-2"}>{aside}</div>
+        )}
         {!hidden && points.length > 0 && geometry !== "failed" && (
           <p className="flex items-center gap-2.5 text-micro text-ink-body lg:-order-1">
             <svg aria-hidden="true" viewBox="0 0 12 12" className="size-3 shrink-0" fill="none">
@@ -295,17 +335,9 @@ export function CornerStage({
         {/* The list lays out as its lines. Below lg the first line, the crash data's own
             credit, sits above the drawing, so it shows on the first screen with the dots; any
             longer notice follows the count. */}
-        <ul data-testid="credits" role="list" className="contents">
-          {credits.map((line, i) => (
-            <li
-              key={line}
-              className={`text-micro text-ink-dim ${i === 0 ? "max-lg:-order-1" : "lg:-mt-2.5"}`}
-            >
-              {line}
-            </li>
-          ))}
-        </ul>
+        {!secondScreen && creditList}
       </div>
+      {secondScreen && creditList}
     </section>
   );
 }

@@ -75,11 +75,14 @@ function Glyph({ kind }: { kind: StampKind }) {
   }
 }
 
-export function Stamp({ kind }: { kind: StampKind }) {
+export function Stamp({ kind, large = false }: { kind: StampKind; large?: boolean }) {
+  const size = large
+    ? "max-w-full gap-[0.25em] border-2 px-[0.35em] py-[0.15em] text-[clamp(1.75rem,3.5vw,5rem)] leading-tight font-semibold tracking-wide [&>svg]:size-[0.9em]"
+    : "min-h-8 gap-2 border px-2.5 text-label";
   return (
     <span
       data-stamp={kind}
-      className={`inline-flex min-h-8 items-center gap-2 border px-2.5 font-display text-label uppercase ${STYLE[kind]}`}
+      className={`inline-flex items-center font-display uppercase ${size} ${STYLE[kind]}`}
     >
       <Glyph kind={kind} />
       <span>{WORD[kind]}</span>
