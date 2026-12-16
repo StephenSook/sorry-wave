@@ -7,8 +7,9 @@
 //    <private-dir> is SORRY_WAVE_PRIVATE_DIR or <project>/research/data (the same folder
 //    scripts/data/snapshot_lib.py uses). A missing Georgia file is skipped with a printed
 //    line, and that corner's row is still seeded.
-// 3. Checks every file's sha256, row count and keys against its manifest before anything is
-//    sent, and stops at the first mismatch.
+// 3. Checks every file's sha256 and row count against its manifest, and every row with the
+//    same rules seed:upsertRecords applies (data/record-checks.mjs), before anything is sent.
+//    It stops at the first problem, so a bad row cannot stop a seed halfway through.
 // 4. Calls seed:upsertCorner, then seed:upsertRecords in batches of at most 500 rows, then
 //    seed:finishRecords, through `npx convex run`. Every call is idempotent, so a second run
 //    changes nothing.
@@ -19,6 +20,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
+import { recordsProblem, SOURCE_KINDS } from "../data/record-checks.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 /** Matches MAX_RECORDS_PER_CALL in convex/seed.ts. */
@@ -71,6 +73,9 @@ function loadCorner(slug, opts) {
   if (!existsSync(manifestFile)) fail(`${slug}: no manifest at ${manifestFile}`);
   const manifest = readJson(manifestFile);
   if (corner.slug !== slug) fail(`${slug}: the corner file names slug "${corner.slug}"`);
+  if (!Object.prototype.hasOwnProperty.call(SOURCE_KINDS, slug)) {
+    fail(`${slug}: not one of the corners in data/record-checks.mjs`);
+  }
   if (!/^[0-9a-f]{64}$/.test(manifest.sha256)) fail(`${slug}: the manifest has no sha256`);
   if (!Number.isInteger(manifest.row_count) || manifest.row_count < 0) {
     fail(`${slug}: the manifest has no row_count`);
@@ -109,9 +114,12 @@ function loadCorner(slug, opts) {
       `${slug}: records.json holds ${records.length} rows, manifest says ${manifest.row_count}; refusing to seed`,
     );
   }
-  const keys = new Set(records.map((r) => r.sourceKey));
-  if (keys.size !== records.length || keys.has(undefined) || keys.has("")) {
-    fail(`${slug}: records.json has a missing or repeated sourceKey; refusing to seed`);
+  const problem = recordsProblem(records, {
+    sourceKind: SOURCE_KINDS[slug],
+    legIds: new Set(cornerArgs.legs.map((l) => l.legId)),
+  });
+  if (problem !== undefined) {
+    fail(`${slug}: row ${problem.index + 1} of records.json ${problem.reason}; refusing to seed`);
   }
   return { slug, manifest, cornerArgs, records, file };
 }

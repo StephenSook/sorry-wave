@@ -14,6 +14,7 @@ import {
   CREDITS_BY_SOURCE,
   OSM_CREDIT,
 } from "../data/attribution";
+import { occurredAtOf, recordsProblem, SOURCE_KINDS } from "../data/record-checks.mjs";
 import { leg, vehicle } from "./schema";
 
 /** 500 upserts write at most 500 documents, far under Convex's 16,000 writes per mutation. */
@@ -21,20 +22,23 @@ export const MAX_RECORDS_PER_CALL = 500;
 
 type Source = Doc<"records">["source"];
 
-type CornerMeta = {
+type CatalogEntry = {
   title: string;
   source: Source;
-  sourceKind: Doc<"corners">["sourceKind"];
   judgeDoor: boolean;
   eraNotes?: string;
 };
 
-/** What the files do not say about each corner. The judge door opens on Halsted x Roosevelt. */
-export const CORNER_CATALOG: Readonly<Record<string, CornerMeta>> = {
+type CornerMeta = CatalogEntry & { sourceKind: Doc<"corners">["sourceKind"] };
+
+/**
+ * What the files do not say about each corner. The judge door opens on Halsted x Roosevelt.
+ * Each corner's sourceKind lives in data/record-checks.mjs, which the seed script reads too.
+ */
+export const CORNER_CATALOG: Readonly<Record<string, CatalogEntry>> = {
   "nyc-atlantic-flatbush": {
     title: "Atlantic Ave x Flatbush Ave",
     source: "nyc",
-    sourceKind: "arrows",
     judgeDoor: false,
     // Checked against data/raw/nyc-atlantic-flatbush/vehicles.json: none of the 538 vehicle
     // rows of crashes before 2016 has a travel_direction.
@@ -44,29 +48,27 @@ export const CORNER_CATALOG: Readonly<Record<string, CornerMeta>> = {
   "chi-halsted-roosevelt": {
     title: "Halsted St x Roosevelt Rd",
     source: "chicago",
-    sourceKind: "arrows",
     judgeDoor: true,
     eraNotes: CHICAGO_DATASET_NOTE,
   },
   "ga-chastain-frey": {
     title: "Chastain Rd x Frey Rd",
     source: "gdot",
-    sourceKind: "dots",
     judgeDoor: false,
   },
   "ga-frey-skipspann": {
     title: "Frey Rd x Skip Spann Connector",
     source: "gdot",
-    sourceKind: "dots",
     judgeDoor: false,
   },
 };
 
 function cornerMeta(slug: string): CornerMeta {
-  if (!Object.prototype.hasOwnProperty.call(CORNER_CATALOG, slug)) {
+  const has = (o: object) => Object.prototype.hasOwnProperty.call(o, slug);
+  if (!has(CORNER_CATALOG) || !has(SOURCE_KINDS)) {
     throw new ConvexError(`unknown corner slug "${slug}"`);
   }
-  return CORNER_CATALOG[slug];
+  return { ...CORNER_CATALOG[slug], sourceKind: SOURCE_KINDS[slug] };
 }
 
 /** Credit lines for a corner: the crash source (plus Chicago's required notice), then OSM. */
@@ -95,7 +97,6 @@ export function movementKeyOf(
 
 const SHA256 = /^[0-9a-f]{64}$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const UTC_SECOND = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 
 function requireSha256(label: string, value: string) {
   if (!SHA256.test(value)) throw new ConvexError(`${label} must be 64 lowercase hex characters`);
@@ -243,35 +244,22 @@ export const upsertRecords = internalMutation({
     const corner = await seededCorner(ctx, args.slug, args.snapshotSha256);
     const legIds = new Set(corner.legs.map((l) => l.legId));
 
-    const seen = new Set<string>();
+    // The same checks scripts/seed.mjs runs over the whole file before its first call.
+    const problem = recordsProblem(args.records, { sourceKind: meta.sourceKind, legIds });
+    if (problem !== undefined) {
+      const key = args.records[problem.index].sourceKey;
+      throw new ConvexError(
+        `record ${key === "" ? `#${problem.index + 1}` : key} of "${args.slug}" ${problem.reason}`,
+      );
+    }
+
     const rows = args.records.map((r) => {
-      if (r.sourceKey.length === 0 || seen.has(r.sourceKey)) {
-        throw new ConvexError("every record needs a sourceKey, distinct within its snapshot");
-      }
-      seen.add(r.sourceKey);
-      const occurredAt = UTC_SECOND.test(r.date) ? Date.parse(r.date) : NaN;
-      if (!Number.isFinite(occurredAt)) {
-        throw new ConvexError(`record ${r.sourceKey} has a bad date: ${JSON.stringify(r.date)}`);
-      }
-      if (!Number.isFinite(r.x) || !Number.isFinite(r.y)) {
-        throw new ConvexError(`record ${r.sourceKey} has a bad position`);
-      }
-      if (meta.sourceKind === "dots" && r.vehicles.length > 0) {
-        throw new ConvexError(
-          `record ${r.sourceKey} has vehicles, but "${args.slug}" is a dots corner`,
-        );
-      }
-      for (const veh of r.vehicles) {
-        if (veh.leg !== null && !legIds.has(veh.leg)) {
-          throw new ConvexError(`record ${r.sourceKey} names unknown leg "${veh.leg}"`);
-        }
-      }
       const movementKey = movementKeyOf(r.vehicles);
       return {
         cornerId: corner._id,
         source: meta.source,
         sourceKey: r.sourceKey,
-        occurredAt,
+        occurredAt: occurredAtOf(r.date),
         x: r.x,
         y: r.y,
         collisionType: r.collisionType,
