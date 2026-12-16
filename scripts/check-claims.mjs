@@ -182,6 +182,22 @@ const VENDOR_EXCEPTIONS = [
     phrase: "- Hedra: nothing in the product is generated media.",
     reason: NOT_USED_REASON,
   },
+  {
+    file: "docs/FACTS.md",
+    name: "Codex",
+    phrase:
+      "**Set B labels**: labelled blind by two AI models, Codex and Claude, which agreed on 282 of 300; a third Claude read settled the other 18",
+    reason:
+      "Identifies who labeled the public evaluation comments. The app runs the local grammar.",
+  },
+  {
+    file: "docs/FACTS.md",
+    name: "Claude",
+    phrase:
+      "**Set B labels**: labelled blind by two AI models, Codex and Claude, which agreed on 282 of 300; a third Claude read settled the other 18",
+    reason:
+      "Identifies who labeled the public evaluation comments. The app runs the local grammar.",
+  },
   ...["ElevenLabs", "Cartesia", "Deepgram"].map((name) => ({
     file: "hackathon.md",
     name,

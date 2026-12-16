@@ -129,3 +129,16 @@ it("scans counts beside snapshot hashes and dataset IDs on /proof", () => {
   expect(planted.errors).toHaveLength(2);
   expect(planted.errors.join(" ")).toMatch(/987654.*123456/);
 });
+
+it("matches percentages only to verified percentage facts", () => {
+  // Test data. A count with the same digits is not a percentage.
+  const rows = [
+    { name: "Test rate (%)", value: 22.5, tag: "MEASURED" },
+    { name: "Test count", value: 17, tag: "MEASURED" },
+    { name: "Test guess (%)", value: 91, tag: "NOT VERIFIED" },
+  ];
+  expect(scan("/proof", "22.5% of 17", rows).errors).toEqual([]);
+  const planted = scan("/proof", "17% or 91% or 22.6% or 22.5 comments", rows);
+  expect(planted.count).toBe(4);
+  expect(planted.errors).toHaveLength(4);
+});
