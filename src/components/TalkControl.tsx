@@ -39,6 +39,8 @@ export interface TalkControlProps {
   mint: () => Promise<MintResult>;
   onMovement: TalkHandlers["onMovement"];
   onPartial?: TalkHandlers["onPartial"];
+  onStart?: TalkHandlers["onStart"];
+  onStop?: TalkHandlers["onStop"];
   /** MATCH or FIRST HERE for the last account, once the server has answered. */
   stamp?: ServerStamp;
   /** Starts a voice session. Tests pass a fake; the app uses startSpeech. */
@@ -78,20 +80,24 @@ export function TalkControl({
   mint,
   onMovement,
   onPartial,
+  onStart,
+  onStop,
   stamp,
   start = startSpeech,
   segments,
   actions,
   ref,
 }: TalkControlProps) {
-  const [store] = useState(() => createTalkStore({ corner, onMovement, onPartial }));
+  const [store] = useState(() =>
+    createTalkStore({ corner, onMovement, onPartial, onStart, onStop }),
+  );
   const state = useSyncExternalStore(store.subscribe, store.getState);
   const [text, setText] = useState("");
   const inputId = useId();
 
   useEffect(() => {
-    store.setHandlers({ corner, onMovement, onPartial });
-  }, [store, corner, onMovement, onPartial]);
+    store.setHandlers({ corner, onMovement, onPartial, onStart, onStop });
+  }, [store, corner, onMovement, onPartial, onStart, onStop]);
   useEffect(() => () => store.dispose(), [store]);
   useImperativeHandle(ref, () => ({ stopVoice: () => store.stop() }), [store]);
 

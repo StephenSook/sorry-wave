@@ -50,6 +50,7 @@ beforeEach(() => {
     expiresAt: Date.now() + 864e5,
   }));
   handlers["rooms:pushPartial"] = vi.fn(async () => ({ written: true }));
+  handlers["rooms:stop"] = vi.fn(async () => null);
   handlers["accounts:add"] = vi.fn(async () => ADDED);
   handlers["speech:mintToken"] = vi.fn(async () => ({ ok: false, reason: "OFF" }));
 });
@@ -98,6 +99,27 @@ describe("useRoomClient", () => {
       movement: "LEFT",
     });
     // The save itself writes nothing to the room, and the waiting push never lands after it.
+    await act(() => new Promise((resolve) => setTimeout(resolve, PUSH_EVERY_MS + 100)));
+    expect(handlers["rooms:pushPartial"]).toHaveBeenCalledTimes(1);
+  });
+
+  it("stop writes nothing when nothing was pushed, and takes a push off the room once", async () => {
+    const { result } = renderHook(() => useRoomClient(SLUG, "public"));
+    await act(() => result.current.ensure());
+    act(() => result.current.stop("CANCELLED"));
+    expect(handlers["rooms:stop"]).not.toHaveBeenCalled();
+
+    act(() => result.current.pusher.push({ ...CLAIM, words: "a car", progress: 0.4 }));
+    act(() => result.current.pusher.push({ ...CLAIM, words: "a car turning", progress: 0.4 }));
+    act(() => result.current.stop("STOPPED"));
+    act(() => result.current.stop("STOPPED"));
+    expect(handlers["rooms:stop"]).toHaveBeenCalledTimes(1);
+    expect(handlers["rooms:stop"]).toHaveBeenCalledWith({
+      roomId: "room1",
+      keyHash: expect.stringMatching(/^[0-9a-f]{64}$/),
+      reason: "STOPPED",
+    });
+    // The push that was waiting never lands after the stop.
     await act(() => new Promise((resolve) => setTimeout(resolve, PUSH_EVERY_MS + 100)));
     expect(handlers["rooms:pushPartial"]).toHaveBeenCalledTimes(1);
   });

@@ -42,11 +42,15 @@ interface RoomCalls {
     kind: RoomKind;
   }) => Promise<{ roomId: Id<"rooms">; expiresAt: number }>;
   push: (args: RoomRef & PartialPush) => Promise<{ written: boolean }>;
+  stop: (args: RoomRef & { reason: StopReason }) => Promise<null>;
   add: (args: RoomRef & AddArgs) => Promise<AddResult>;
   mintToken: (args: { keyHash: string; roomId: Id<"rooms"> }) => Promise<MintResult>;
 }
 
 export type AddResult = FunctionReturnType<typeof api.accounts.add>;
+
+/** STOPPED keeps the arrow on the room for a save; CANCELLED takes it off (rooms.stop). */
+export type StopReason = "STOPPED" | "CANCELLED";
 
 /** The room calls for one corner and kind, with the room it holds kept outside React. */
 function createRoomClient(
@@ -57,6 +61,8 @@ function createRoomClient(
 ) {
   let held: RoomRef | null = null;
   let opening: Promise<RoomRef> | null = null;
+  /** True while something this page pushed (words or an arrow) may still be on the room. */
+  let shared = false;
 
   const ensure = (): Promise<RoomRef> => {
     if (held) return Promise.resolve(held);
@@ -88,8 +94,21 @@ function createRoomClient(
 
   const pusher: Pusher = createPusher(async (partial) => {
     if (held === null) return { written: false };
+    shared = true;
     return calls.push({ ...held, ...partial });
   });
+
+  /**
+   * Takes this page's words (and, when CANCELLED, its arrow) off the room at once, and drops
+   * any push still waiting. Writes nothing when nothing was pushed. Best effort: if the call
+   * fails, the server's own clearing (rooms.clearQuietWords) still removes the words.
+   */
+  const stop = (reason: StopReason) => {
+    pusher.cancel();
+    if (held === null || !shared) return;
+    shared = false;
+    calls.stop({ ...held, reason }).catch(() => {});
+  };
 
   /**
    * Saves an account. The leg rides with the save, so nothing on the room (which another tab
@@ -102,7 +121,10 @@ function createRoomClient(
       const ref = await ensure();
       try {
         pusher.cancel();
-        return await calls.add({ ...ref, ...args });
+        const added = await calls.add({ ...ref, ...args });
+        // The land replaced whatever was on the room, words cleared.
+        shared = false;
+        return added;
       } catch (error) {
         const code = refusalCode(error);
         if (attempt === 0 && code !== null && STALE_ROOM.has(code)) {
@@ -119,7 +141,7 @@ function createRoomClient(
     return calls.mintToken({ keyHash: ref.keyHash, roomId: ref.roomId });
   };
 
-  return { ensure, pusher, save, mint };
+  return { ensure, pusher, stop, save, mint };
 }
 
 /**
@@ -129,12 +151,13 @@ function createRoomClient(
 export function useRoomClient(slug: string, kind: RoomKind) {
   const open = useMutation(api.rooms.open);
   const push = useMutation(api.rooms.pushPartial);
+  const stop = useMutation(api.rooms.stop);
   const add = useMutation(api.accounts.add);
   const mintToken = useAction(api.speech.mintToken);
   const [room, setRoom] = useState<RoomRef | null>(null);
   const client = useMemo(
-    () => createRoomClient(slug, kind, { open, push, add, mintToken }, setRoom),
-    [slug, kind, open, push, add, mintToken],
+    () => createRoomClient(slug, kind, { open, push, stop, add, mintToken }, setRoom),
+    [slug, kind, open, push, stop, add, mintToken],
   );
   return { room, ...client };
 }

@@ -7,6 +7,7 @@ import chicagoFile from "../../data/corners/chi-halsted-roosevelt.json";
 import { CORNER_LEXICONS } from "../../convex/parse/corners";
 import { parseFinal } from "../../convex/parse/grammar";
 import { SorryKernel } from "../kernel/api";
+import { PUSH_EVERY_MS } from "../room/pusher";
 import type { StartSpeech } from "../speech/stream";
 import { fakeVoice, OK_MINT, turnOf, type FakeVoice } from "../test/speechFakes";
 import { CornerPage } from "../routes/pages/CornerPage";
@@ -91,6 +92,7 @@ beforeEach(() => {
   setQueries();
   handlers["rooms:open"] = vi.fn(async () => ({ roomId: "room1", expiresAt: Date.now() + 864e5 }));
   handlers["rooms:pushPartial"] = vi.fn(async () => ({ written: true }));
+  handlers["rooms:stop"] = vi.fn(async () => null);
   handlers["accounts:add"] = vi.fn(async () => ({
     accountId: "acc1",
     fromLeg: "roosevelt-w",
@@ -122,6 +124,22 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
+
+const SCREEN_LINE = "Your words show on the big screen as you talk.";
+
+/** A stand-in for the tab window.open gives the page. */
+function stubTab() {
+  const tab = { opener: {} as unknown, location: { href: "" }, close: vi.fn() };
+  const open = vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
+  return { tab, open };
+}
+
+async function pressTalk() {
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Tell what happened" }));
+  });
+  await screen.findByText("Listening");
+}
 
 async function typeIt(text: string) {
   fireEvent.click(await screen.findByRole("button", { name: "Type it" }));
@@ -210,11 +228,6 @@ describe("CornerLoop: tap", () => {
     const typed = parseFinal("Turning left from Roosevelt Rd onto Halsted St.", lexicon);
     expect(args.text).toBe("Turning left from Roosevelt Rd onto Halsted St.");
     expect(tapped).toEqual(typed);
-    expect(handlers["rooms:pushPartial"].mock.calls.at(-1)?.[0]).toMatchObject({
-      fromLeg: "roosevelt-w",
-      movement: "LEFT",
-      engine: "tap",
-    });
     await waitFor(() =>
       expect(screen.getByTestId("voice-arrow")).toHaveAttribute("data-engine", "tap"),
     );
@@ -258,10 +271,7 @@ describe("CornerLoop: switching input", () => {
     handlers["speech:mintToken"] = vi.fn(async () => OK_MINT);
     render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
     await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Tell what happened" }));
-    });
-    await screen.findByText("Listening");
+    await pressTalk();
     act(() => voice.turn(turnOf(0, "A car on Roosevelt", false)));
 
     act(() => {
@@ -278,6 +288,87 @@ describe("CornerLoop: switching input", () => {
   });
 });
 
+describe("CornerLoop: the second screen", () => {
+  it("with no second screen open, a telling by voice or by typing writes nothing to the room", async () => {
+    const voice = fakeVoice();
+    fakeSpeech.voice = voice;
+    handlers["speech:mintToken"] = vi.fn(async () => OK_MINT);
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    expect(screen.queryByText(SCREEN_LINE)).toBeNull();
+
+    await pressTalk();
+    act(() => voice.turn(turnOf(0, "A car on Roosevelt", false)));
+    await act(async () => voice.turn(turnOf(0, SENTENCE, true)));
+    fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Don't save" }));
+
+    await typeIt(SENTENCE);
+    fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
+    await save(false);
+    await waitFor(() => expect(handlers["accounts:add"]).toHaveBeenCalledTimes(1));
+    await act(() => new Promise((resolve) => setTimeout(resolve, PUSH_EVERY_MS + 100)));
+    expect(handlers["rooms:pushPartial"]).not.toHaveBeenCalled();
+    expect(handlers["rooms:stop"]).not.toHaveBeenCalled();
+  });
+
+  it("once opened, says so before the mic starts, shares the words, and clears them at stop and at Don't save", async () => {
+    const { tab, open } = stubTab();
+    const voice = fakeVoice();
+    fakeSpeech.voice = voice;
+    handlers["speech:mintToken"] = vi.fn(async () => OK_MINT);
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Open a second screen" }));
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(SCREEN_LINE)).toBeVisible();
+    await waitFor(() => expect(tab.location.href).toBe("/c/chi-halsted-roosevelt/r/room1"));
+    expect(tab.opener).toBeNull();
+    expect(voice.openMic).not.toHaveBeenCalled();
+    expect(handlers["rooms:pushPartial"]).not.toHaveBeenCalled();
+
+    await pressTalk();
+    expect(voice.openMic).toHaveBeenCalledTimes(1);
+    act(() => voice.turn(turnOf(0, "A car on Roosevelt", false)));
+    await waitFor(() =>
+      expect(handlers["rooms:pushPartial"]).toHaveBeenCalledWith(
+        expect.objectContaining({ roomId: "room1", words: "A car on Roosevelt", engine: "voice" }),
+      ),
+    );
+
+    // The session stops: its words leave the room at once.
+    await act(async () => voice.turn(turnOf(0, SENTENCE, true)));
+    await waitFor(() =>
+      expect(handlers["rooms:stop"]).toHaveBeenCalledWith(
+        expect.objectContaining({ roomId: "room1", reason: "STOPPED" }),
+      ),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
+    await waitFor(
+      () =>
+        expect(handlers["rooms:pushPartial"].mock.calls.at(-1)?.[0]).toMatchObject({
+          fromLeg: "roosevelt-w",
+          movement: "LEFT",
+          words: "",
+        }),
+      { timeout: PUSH_EVERY_MS * 2 },
+    );
+
+    // Don't save: the arrow leaves the room too, and nothing waiting lands after it.
+    fireEvent.click(await screen.findByRole("button", { name: "Don't save" }));
+    await waitFor(() =>
+      expect(handlers["rooms:stop"]).toHaveBeenLastCalledWith(
+        expect.objectContaining({ roomId: "room1", reason: "CANCELLED" }),
+      ),
+    );
+    const pushes = handlers["rooms:pushPartial"].mock.calls.length;
+    await act(() => new Promise((resolve) => setTimeout(resolve, PUSH_EVERY_MS + 100)));
+    expect(handlers["rooms:pushPartial"]).toHaveBeenCalledTimes(pushes);
+    expect(handlers["accounts:add"]).not.toHaveBeenCalled();
+  });
+});
+
 describe("CornerPage: the room kind", () => {
   it("a draft made in a judge room never reaches a public save after the address drops ?judge", async () => {
     window.history.replaceState(null, "", "/c/chi-halsted-roosevelt?judge&nointro");
@@ -287,7 +378,10 @@ describe("CornerPage: the room kind", () => {
     fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
     const sheet = await screen.findByRole("region", { name: "Check your words" });
     fireEvent.click(within(sheet).getByRole("checkbox"));
+    stubTab();
+    fireEvent.click(screen.getByRole("button", { name: "Open a second screen" }));
     await screen.findByRole("link", { name: "Open a second screen" });
+    expect(screen.getByText(SCREEN_LINE)).toBeVisible();
 
     // The corner's own link drops ?judge: from here the page writes to a public room.
     window.history.replaceState(null, "", "/c/chi-halsted-roosevelt?nointro");
@@ -296,6 +390,7 @@ describe("CornerPage: the room kind", () => {
     expect(screen.queryByRole("region", { name: "Check your words" })).toBeNull();
     expect(screen.queryByText(/^Judge room\./)).toBeNull();
     expect(screen.queryByRole("link", { name: "Open a second screen" })).toBeNull();
+    expect(screen.queryByText(SCREEN_LINE)).toBeNull();
     await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
     expect(screen.queryByRole("region", { name: "Check your words" })).toBeNull();
     expect(handlers["accounts:add"]).not.toHaveBeenCalled();

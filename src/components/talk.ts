@@ -179,6 +179,14 @@ export interface TalkHandlers {
   ) => void;
   /** Each change to the words heard, with the grammar's draft, so the arrow can follow. */
   onPartial?: (partial: PartialParse, words: Word[]) => void;
+  /** A voice session is starting: the microphone is about to open. */
+  onStart?: () => void;
+  /**
+   * A voice session that was starting or live is over: STOPPED when it ended (the person
+   * pressed Stop, it stopped by itself, or it failed), CANCELLED when the person switched to
+   * another way in. Called once per session, before its account is reported.
+   */
+  onStop?: (reason: "STOPPED" | "CANCELLED") => void;
 }
 
 export interface VoiceStart {
@@ -236,7 +244,9 @@ export function createTalkStore(first: TalkHandlers): TalkStore {
   const endSession = () => {
     const wasActive = active();
     detach();
-    if (wasActive) set({ ...state, speech: initialSpeech(SPEECH_MODEL), reported: true });
+    if (!wasActive) return;
+    set({ ...state, speech: initialSpeech(SPEECH_MODEL), reported: true });
+    handlers.onStop?.("CANCELLED");
   };
 
   /** Reports a finished voice session once: its Movement, or why it did not land. */
@@ -253,12 +263,14 @@ export function createTalkStore(first: TalkHandlers): TalkStore {
   };
 
   const dispatch = (event: SpeechEvent) => {
+    const wasActive = active();
     set(talkReducer(state, event));
     if (event.type === "turn") {
       const words = heardWords(state.speech);
       handlers.onPartial?.(parsePartial(words, handlers.corner), words);
       if (autoStopDue(state.speech, handlers.corner)) controller?.abort();
     }
+    if (wasActive && !active()) handlers.onStop?.("STOPPED");
     if (state.speech.status === "ended" && !state.reported) finish();
   };
 
@@ -283,6 +295,7 @@ export function createTalkStore(first: TalkHandlers): TalkStore {
         // A session the person has already replaced reports nothing more.
         if (controller === mine) dispatch(event);
       };
+      handlers.onStart?.();
       // startSpeech reports its own failures and resolves; a start that rejects anyway
       // must not leave the control stuck on "Starting".
       start({ dispatch: report, mint, keyterms, signal: mine.signal }).catch(() =>

@@ -145,13 +145,21 @@ test("the page: a typed account lands, lights the pile and counts, and the secon
   try {
     const ownerPage = await owner.newPage();
     await openCorner(ownerPage);
-    await typeAndDraw(ownerPage, TEXT);
-    await ownerPage.getByRole("button", { name: WEST_ON_ROOSEVELT }).click();
-    // The room opens with the arrow; its second-screen link appears.
-    const link = ownerPage.getByRole("link", { name: "Open a second screen" });
-    await expect(link).toBeVisible();
-    const roomPath = await link.getAttribute("href");
-    expect(roomPath).toMatch(new RegExp(`^/c/${SLUG}/r/[A-Za-z0-9]+$`));
+    // Nothing about a telling goes to the room until the person opens a second screen. It
+    // opens the room page in a new tab; the screen here then says the words will show there.
+    const popup = ownerPage.waitForEvent("popup");
+    await ownerPage.getByRole("button", { name: "Open a second screen" }).click();
+    const tab = await popup;
+    await tab.waitForURL(new RegExp(`/c/${SLUG}/r/[A-Za-z0-9]+$`), { timeout: 15_000 });
+    const roomPath = new URL(tab.url()).pathname;
+    await tab.close();
+    await expect(
+      ownerPage.getByText("Your words show on the big screen as you talk."),
+    ).toBeVisible();
+    await expect(ownerPage.getByRole("link", { name: "Open a second screen" })).toHaveAttribute(
+      "href",
+      roomPath,
+    );
 
     const secondPage = await second.newPage();
     await secondPage.addInitScript(() => {
@@ -172,7 +180,9 @@ test("the page: a typed account lands, lights the pile and counts, and the secon
       });
     });
     await secondPage.goto(`${roomPath}?nointro`);
-    // The second screen already shows the owner's arrow, before anything is saved.
+    await typeAndDraw(ownerPage, TEXT);
+    await ownerPage.getByRole("button", { name: WEST_ON_ROOSEVELT }).click();
+    // The second screen shows the owner's arrow, before anything is saved.
     const secondArrow = secondPage.getByTestId("voice-arrow");
     await expect(secondArrow).toHaveAttribute("data-from-leg", "roosevelt-w", { timeout: 15_000 });
     await expect(secondArrow).toHaveAttribute("data-look", "solid");

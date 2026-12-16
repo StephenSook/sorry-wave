@@ -87,6 +87,8 @@ const LOOP_LINES = {
   notReady: "The corner is still loading. Try again in a moment.",
   saveFailed: "Could not save. Try again.",
   replayFailed: "The recorded example did not load.",
+  screen: "Your words show on the big screen as you talk.",
+  screenFailed: "The second screen did not open. Try again.",
 } as const;
 
 const REFUSAL_LINES: Readonly<Record<string, string>> = {
@@ -94,6 +96,9 @@ const REFUSAL_LINES: Readonly<Record<string, string>> = {
   BUSY: "Busy right now. Try again in a minute.",
   NO_EXIT: LOOP_LINES.noExit,
 };
+
+const SCREEN_LINK =
+  "self-start text-micro text-ink-body underline underline-offset-4 hover:text-ink";
 
 const TEXT_BUTTON =
   "inline-flex min-h-11 cursor-pointer items-center px-2 font-display text-button text-ink-body uppercase underline-offset-4 hover:text-ink hover:underline";
@@ -153,6 +158,11 @@ export interface LoopPanelProps {
  * way. The room is opened on first use with this browser's device key; nothing is saved before
  * the confirm. A recorded example, when one ships, lands without saving anything.
  *
+ * Nothing about a telling goes to the room before the save unless the person opened a second
+ * screen. Then the arrow goes there, and the words of a voice session that started with the
+ * second screen open, under a line that says so before the mic starts. The words leave the
+ * room when the session stops, and the arrow too at Don't save; the save replaces both.
+ *
  * Loaded after the corner draws (CornerLoop), so the parser, the scrub and the speech client
  * stay out of the first download.
  */
@@ -163,12 +173,18 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
   const [step, setStep] = useState<Step>({ kind: "idle" });
   const [line, setLine] = useState<string | null>(null);
   const talk = useRef<TalkHandle>(null);
+  /** The person opened a second screen on this room, from this page. */
+  const [screen, setScreen] = useState(false);
+  /** The voice session now running started with a second screen open: its words are shared. */
+  const sharing = useRef(false);
   const keyterms = useMemo(() => (lexicon ? keytermsFor(lexicon) : []), [lexicon]);
   const legs = pile?.corner.legs ?? null;
   const ready = kernel !== null && legs !== null && legs.length > 0 && lexicon !== undefined;
   const replay = hasReplay(corner);
 
-  useEffect(() => () => client.pusher.cancel(), [client.pusher]);
+  // Leaving the page (or the room kind) takes this page's telling off the room.
+  const stopRoom = client.stop;
+  useEffect(() => () => stopRoom("CANCELLED"), [stopRoom]);
 
   const legLabel = (legId: string) =>
     `From the ${legSide(legId)} on ${lexicon ? legStreet(lexicon, legId) : legId}`;
@@ -199,7 +215,8 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
       return;
     }
     setStep({ kind: "confirm", told, move, attempt: 0 });
-    // Every screen on the room sees the arrow; the words wait for the confirm.
+    // A second screen the person opened sees the arrow; the words wait for the save.
+    if (!screen) return;
     void client.ensure().then(
       () => client.pusher.push(claim(told.engine, told.movement.movement, move.fromLeg)),
       () => {},
@@ -223,7 +240,7 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
     }
   };
 
-  /** Each new reading of streaming words: the arrow follows, and the room hears it. */
+  /** Each new reading of streaming words: the arrow follows, and a shared room hears it. */
   const follow = (engine: "voice" | "replay", partial: PartialParse, words: Word[]) => {
     if (!kernel || !legs) return;
     const target = followPartial(kernel, legs, partial);
@@ -245,7 +262,7 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
       segments: reading ? wordSegments(reading) : new Map(),
     });
     setLine(null);
-    if (engine === "voice") {
+    if (engine === "voice" && sharing.current) {
       const movement = target.draft?.movement ?? target.committed?.movement;
       client.pusher.push({
         words: textOf(words),
@@ -292,6 +309,27 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
     if (!done) return;
     const movement = parseFinal(textOf(last), lexicon);
     if (movement.kind === "movement") place({ engine: "replay", heard: textOf(last), movement });
+  };
+
+  /** Opens the room page in a new tab, as a second screen for this room. */
+  const openScreen = () => {
+    // The tab opens inside the click, so the browser allows it; it gets the room's address
+    // once the room exists.
+    const tab = window.open("", "_blank");
+    setScreen(true);
+    setLine(null);
+    client.ensure().then(
+      (room) => {
+        if (tab === null) return;
+        tab.opener = null;
+        tab.location.href = paths.room(corner, room.roomId);
+      },
+      () => {
+        tab?.close();
+        setScreen(false);
+        setLine(LOOP_LINES.screenFailed);
+      },
+    );
   };
 
   const onConfirm = async (kept: string, consent: Consent) => {
@@ -433,11 +471,13 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
           corner={lexicon}
           onConfirm={(kept, consent) => void onConfirm(kept, consent)}
           onCancel={() => {
+            client.stop("CANCELLED");
             setStep({ kind: "idle" });
             setLine(null);
           }}
         />
       )}
+      {screen && <p className="text-body text-ink-body">{LOOP_LINES.screen}</p>}
       {lexicon && (
         <TalkControl
           ref={talk}
@@ -446,6 +486,10 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
           mint={client.mint}
           onMovement={onMovement}
           onPartial={(partial, words) => follow("voice", partial, words)}
+          onStart={() => {
+            sharing.current = screen;
+          }}
+          onStop={client.stop}
           stamp={step.kind === "landed" ? step.stamp : undefined}
           segments={step.kind === "live" ? step.segments : undefined}
           actions={
@@ -479,15 +523,20 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
           }
         />
       )}
-      {client.room && (
+      {client.room ? (
         <a
           href={paths.room(corner, client.room.roomId)}
           target="_blank"
           rel="noreferrer"
-          className="self-start text-micro text-ink-body underline underline-offset-4 hover:text-ink"
+          onClick={() => setScreen(true)}
+          className={SCREEN_LINK}
         >
           Open a second screen
         </a>
+      ) : (
+        <button type="button" onClick={openScreen} className={`cursor-pointer ${SCREEN_LINK}`}>
+          Open a second screen
+        </button>
       )}
     </div>
   );
