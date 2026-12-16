@@ -148,18 +148,16 @@ test("the page: a typed account lands, lights the pile and counts, and the secon
     // Nothing about a telling goes to the room until the person opens a second screen. It
     // opens the room page in a new tab; the screen here then says the words will show there.
     const popup = ownerPage.waitForEvent("popup");
-    await ownerPage.getByRole("button", { name: "Open a second screen" }).click();
+    await ownerPage.getByRole("button", { name: "Big screen" }).click();
     const tab = await popup;
     await tab.waitForURL(new RegExp(`/c/${SLUG}/r/[A-Za-z0-9]+$`), { timeout: 15_000 });
     const roomPath = new URL(tab.url()).pathname;
-    await tab.close();
+    expect(await tab.evaluate(() => window.opener === null)).toBe(true);
+    const notice = "Spoken and drawn words appear on the big screen.";
+    await expect(ownerPage.getByText(notice)).toBeVisible();
     await expect(
-      ownerPage.getByText("Your words show on the big screen as you talk."),
-    ).toBeVisible();
-    await expect(ownerPage.getByRole("link", { name: "Open a second screen" })).toHaveAttribute(
-      "href",
-      roomPath,
-    );
+      ownerPage.getByRole("button", { name: "Tell what happened" }),
+    ).toHaveAccessibleDescription(notice);
 
     const secondPage = await second.newPage();
     await secondPage.addInitScript(() => {
@@ -181,11 +179,15 @@ test("the page: a typed account lands, lights the pile and counts, and the secon
     });
     await secondPage.goto(`${roomPath}?nointro`);
     await typeAndDraw(ownerPage, TEXT);
+    await expect(
+      ownerPage.getByRole("textbox", { name: "Type what happened" }),
+    ).toHaveAccessibleDescription(notice);
     await ownerPage.getByRole("button", { name: WEST_ON_ROOSEVELT }).click();
     // The second screen shows the owner's arrow, before anything is saved.
     const secondArrow = secondPage.getByTestId("voice-arrow");
     await expect(secondArrow).toHaveAttribute("data-from-leg", "roosevelt-w", { timeout: 15_000 });
     await expect(secondArrow).toHaveAttribute("data-look", "solid");
+    await expect(secondPage.getByTestId("room-words")).toHaveText(TEXT);
     const before = await settledNeighbors(secondPage);
     const ownerBefore = await settledNeighbors(ownerPage);
     expect(ownerBefore).toBe(before);

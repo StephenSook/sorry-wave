@@ -148,6 +148,20 @@ describe("useRoomClient", () => {
     expect(handlers["rooms:pushPartial"]).toHaveBeenCalledTimes(1);
   });
 
+  it("clears a stopped voice arrow on a fast decline before the next push", async () => {
+    const { result } = renderHook(() => useRoomClient(SLUG, "public"));
+    await act(() => result.current.ensure());
+    result.current.pusher.push({ ...CLAIM, engine: "voice", words: "turning left" });
+    result.current.stop("STOPPED");
+    result.current.pusher.push({ ...CLAIM, engine: "voice" });
+    result.current.stop("CANCELLED");
+    expect(handlers["rooms:pushPartial"]).toHaveBeenCalledTimes(1);
+    expect(handlers["rooms:stop"].mock.calls.map(([args]) => args.reason)).toEqual([
+      "STOPPED",
+      "CANCELLED",
+    ]);
+  });
+
   it("replaces a room the server no longer takes, once, then saves in the new one", async () => {
     handlers["accounts:add"] = vi
       .fn()

@@ -44,6 +44,16 @@ function typeAndSubmit(text: string) {
 }
 
 describe("TalkControl: voice", () => {
+  it("keeps the empty status available to announce a mic error", async () => {
+    renderTalk(fakeVoice({ micRefused: true }));
+    const status = screen.getByRole("status");
+    expect(status).toBeEmptyDOMElement();
+    expect(status).not.toHaveClass("empty:hidden");
+    expect(status).toHaveClass("empty:sr-only");
+    await pressTalk();
+    await waitFor(() => expect(status).toHaveTextContent(/mic blocked/i));
+  });
+
   it("asks for the microphone only after a press", async () => {
     const voice = fakeVoice();
     renderTalk(voice);
