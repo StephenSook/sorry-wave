@@ -1,7 +1,13 @@
 import { act, render, screen } from "@testing-library/react";
 import { createRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Pt } from "../corner/geometry";
+import {
+  groupSpots,
+  spotCountLabels,
+  spotMergeM,
+  type LegLabel,
+  type Pt,
+} from "../corner/geometry";
 import { ARROW_LAND_MARK, markLand, PILE_LIT_MARK } from "../motion/probe";
 import { lightAt, pileLightMs } from "../motion/timeline";
 import { RecordLayer, type RecordLayerHandle } from "./RecordLayer";
@@ -85,6 +91,55 @@ describe("RecordLayer spots", () => {
     const labels = [...document.querySelectorAll("[data-spot-count]")];
     expect(labels.map((l) => l.textContent)).toEqual(["2"]);
     expect(labels[0]).toHaveAttribute("data-spot-count", "2");
+  });
+
+  it("sizes and places each count by the label rule, so labels never overlap", () => {
+    const painter = createRef<RecordLayerHandle>();
+    render(<RecordLayer ref={painter} points={STACKED} />);
+    act(() => painter.current!.settle());
+    // jsdom has no layout, so the drawing is taken at its phone width, as the layer does.
+    const rule = spotCountLabels(groupSpots(STACKED, spotMergeM(0)), 0).find((l) => l !== null);
+    if (!rule || rule.place === "hidden") throw new Error("the rule shows this count");
+    const label = document.querySelector<HTMLElement>("[data-spot-count]")!;
+    expect(label.style.width).toBe(`${rule.w}px`);
+    expect(label.style.height).toBe(`${rule.h}px`);
+    expect(label.style.lineHeight).toBe(label.style.height);
+    expect(label.style.fontSize).toBe(`${rule.fontPx}px`);
+    expect(label.style.transform).toBe(`translate(${rule.place.dx}px, ${rule.place.dy}px)`);
+  });
+
+  it("places each count clear of the street names it is given", () => {
+    // TEST DATA: a street name laid over the place up and right of the pile at (1, 2) m.
+    const streets: LegLabel[] = [{ legId: "syn", text: "PLANTED", x: 5.3, y: 4, angleDeg: 0 }];
+    const painter = createRef<RecordLayerHandle>();
+    render(<RecordLayer ref={painter} points={STACKED} streets={streets} />);
+    act(() => painter.current!.settle());
+    const spots = groupSpots(STACKED, spotMergeM(0));
+    const rule = spotCountLabels(spots, 0, streets).find((l) => l !== null);
+    const blind = spotCountLabels(spots, 0).find((l) => l !== null);
+    if (!rule || rule.place === "hidden" || !blind || blind.place === "hidden") {
+      throw new Error("the rule shows this count");
+    }
+    expect(rule.place).not.toEqual(blind.place);
+    const label = document.querySelector<HTMLElement>("[data-spot-count]")!;
+    expect(label.style.transform).toBe(`translate(${rule.place.dx}px, ${rule.place.dy}px)`);
+  });
+
+  it("keeps a count with no room hidden in the page, so the counts still add up", () => {
+    // TEST DATA: one record on each point of a grid about 8 px apart on a phone, and a pile of
+    // two at its centre. No count label fits among the marks.
+    const grid: Pt[] = [];
+    for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) grid.push([i * 2.7, j * 2.7]);
+    const painter = createRef<RecordLayerHandle>();
+    render(<RecordLayer ref={painter} points={[...grid, [0, 0]]} />);
+    act(() => painter.current!.settle());
+    const labels = [...document.querySelectorAll<HTMLElement>("[data-spot-count]")];
+    expect(labels.map((l) => l.dataset.spotCount)).toEqual(["2"]);
+    expect(labels[0].hidden).toBe(true);
+    expect(screen.getByTestId("record-layer")).toHaveAttribute(
+      "aria-label",
+      "82 crashes on file at 81 spots, where each record places it. The largest holds 2.",
+    );
   });
 });
 

@@ -12,7 +12,7 @@ Only changes that reduce or protect what the project claims:
 
 1. **Claim-correcting:** text, numbers or labels that were wrong or overstated, so they match the shipped code and data.
 2. **Guard-adding:** a new check that fails on a real violation, with a planted violation proving it can fail.
-3. **Test-adding:** a test for behaviour that already ships.
+3. **Test-adding:** a test for behavior that already ships.
 4. **Docs:** README, `hackathon.md`, this file and other docs, when they describe what already ships.
 
 A fix for a defect a visitor would hit on the live site is allowed when it changes nothing else. It ships as its own pull request, with its own test.

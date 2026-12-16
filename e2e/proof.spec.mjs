@@ -1,11 +1,34 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { test, expect } from "@playwright/test";
 import { scan } from "../scripts/check-facts.mjs";
+
+// Every committed snapshot's digest. A corner on the page with another digest is local test
+// data (the labelled Georgia fixture, shown while a Georgia test has the switch on), not a
+// documented snapshot, so its numbers are not checked against docs/facts.json.
+const committed = readdirSync("data/snapshots").map(
+  (slug) => JSON.parse(readFileSync(`data/snapshots/${slug}/manifest.json`, "utf8")).sha256,
+);
 
 test("the browser shows only documented numbers on the proof page", async ({ page }) => {
   await page.goto("/proof");
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { level: 1, name: "Proof" })).toBeVisible();
+  // The heading shows while the page still says "Checking snapshots...", with no numbers to
+  // check. Wait for the records and the Speed list to load.
+  await expect(main.getByTestId("proof-nyc-atlantic-flatbush")).toBeVisible();
+  await expect(main.getByRole("list", { name: "Speed" })).toBeVisible();
+  // Live readings (the Speed list) and test-data corners are hidden before the text is read.
+  const scanned = await main.evaluate((root, digests) => {
+    for (const el of root.querySelectorAll("[data-live]")) el.style.display = "none";
+    let kept = 0;
+    for (const item of root.querySelectorAll('[data-testid^="proof-"]')) {
+      if (digests.includes(item.querySelector("code")?.textContent ?? "")) kept++;
+      else item.style.display = "none";
+    }
+    return kept;
+  }, committed);
+  // The two public city snapshots are always seeded, so a scan that kept fewer read nothing.
+  expect(scanned).toBeGreaterThanOrEqual(2);
   const facts = JSON.parse(readFileSync("docs/facts.json", "utf8"));
   const result = scan("/proof", await main.innerText(), facts);
   expect(result.errors).toEqual([]);

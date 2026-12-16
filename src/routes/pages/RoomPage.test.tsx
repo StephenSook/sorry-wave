@@ -23,7 +23,10 @@ describe("RoomPage", () => {
     );
     render(<RoomPage corner="chi-halsted-roosevelt" room="not-a-room" connected />);
     expect(await screen.findByText("This room did not load.")).toBeInTheDocument();
-    expect(screen.getByTestId("room-code")).toHaveTextContent("not-a-room");
+    expect(screen.queryByText("not-a-room")).toBeNull();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+      "Halsted St x Roosevelt Rd",
+    );
     expect(screen.getByTestId("stage")).toBeInTheDocument();
   });
 });

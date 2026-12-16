@@ -28,7 +28,9 @@ function Speed({ timings }: { timings: Timings }) {
   const order = Object.keys(STEP_LABELS) as TimingName[];
   const rows = [...timings].sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name));
   return (
-    <ul aria-labelledby="proof-speed" className="space-y-2">
+    // data-live: measured in visitors' browsers as they use the page, so no number here is a
+    // documented fact; the proof spec leaves this list out of its facts check.
+    <ul aria-labelledby="proof-speed" data-live className="space-y-2">
       {rows.map((row) => (
         <li
           key={row.name}
@@ -42,7 +44,10 @@ function Speed({ timings }: { timings: Timings }) {
               <strong className="font-display text-accent tabular-nums">
                 {Math.round(row.p50)} ms
               </strong>
-              <span className="text-ink-dim tabular-nums">median of {row.n}</span>
+              {/* One sample is one try, not a median. */}
+              <span className="text-ink-dim tabular-nums">
+                {row.n === 1 ? "from 1 try" : `median of ${row.n}`}
+              </span>
             </>
           )}
         </li>

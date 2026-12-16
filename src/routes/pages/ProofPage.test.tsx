@@ -90,6 +90,8 @@ it("distinguishes a failed parity check from no check and no snapshots", () => {
 it("shows each step's median from visitors' browsers, and says when a step has no samples", () => {
   const view = render(<ProofPage summary={summary} timings={timings} />);
   const speed = screen.getByRole("list", { name: "Speed" });
+  // Live readings: the proof spec's documented-numbers check leaves this list out.
+  expect(speed).toHaveAttribute("data-live");
   expect(within(speed).getAllByRole("listitem")).toHaveLength(ALLOWED.timings.length);
   expect(within(speed).getByText("First words on screen").closest("li")).toHaveTextContent(
     "First words on screen412 msmedian of 37",
@@ -99,4 +101,16 @@ it("shows each step's median from visitors' browsers, and says when a step has n
   // While the query loads, no step claims to have no samples.
   view.rerender(<ProofPage summary={summary} timings={undefined} />);
   expect(screen.queryByText("No samples yet")).toBeNull();
+});
+
+it("shows a step with one sample as one try, never as a median", () => {
+  // Test data: one step with a single sample.
+  const one: FunctionReturnType<typeof api.timings.p50> = ALLOWED.timings.map((name) =>
+    name === "corner.voice" ? { name, n: 1, p50: 2480.4 } : { name, n: 0, p50: null },
+  );
+  render(<ProofPage summary={summary} timings={one} />);
+  const speed = screen.getByRole("list", { name: "Speed" });
+  const row = within(speed).getByText("Whole telling").closest("li");
+  expect(row).toHaveTextContent("Whole telling2480 msfrom 1 try");
+  expect(speed).not.toHaveTextContent(/median of 1\b/);
 });

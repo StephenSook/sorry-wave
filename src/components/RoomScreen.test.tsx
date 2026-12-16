@@ -98,7 +98,7 @@ afterEach(() => {
 describe("RoomScreen", () => {
   it("follows the room: its words and its arrow with the engine that drew it", async () => {
     setLive({
-      words: "a car on roosevelt turning left",
+      words: "a car on Roosevelt turning left. i stopped.",
       fromLeg: "roosevelt-w",
       movement: "LEFT",
       progress: 0.8,
@@ -106,13 +106,58 @@ describe("RoomScreen", () => {
     });
     render(<RoomScreen corner="chi-halsted-roosevelt" room="room1" />);
     expect(asked["corners:live"]?.[0]).toEqual({ slug: "chi-halsted-roosevelt", roomId: "room1" });
-    expect(screen.getByTestId("room-words")).toHaveTextContent("a car on roosevelt turning left");
+    expect(screen.getByTestId("room-words")).toHaveTextContent(
+      "A car on Roosevelt turning left. I stopped.",
+    );
     await waitFor(() => expect(screen.getByTestId("voice-arrow")).toBeVisible());
     const arrow = screen.getByTestId("voice-arrow");
     expect(arrow).toHaveAttribute("data-look", "solid");
     expect(arrow).toHaveAttribute("data-engine", "voice");
     expect(arrow).toHaveAttribute("data-from-leg", "roosevelt-w");
     expect(screen.getByText("Voice")).toBeVisible();
+  });
+
+  it("keeps the latest words in view as a long telling grows", () => {
+    setLive({ words: "I stopped.", engine: "voice", progress: 0.2 });
+    const view = render(<RoomScreen corner="chi-halsted-roosevelt" room="room1" />);
+    const words = screen.getByTestId("room-words");
+    Object.defineProperty(words, "scrollHeight", { value: 800 });
+    setLive({ words: "I stopped. A car turned.", engine: "voice", progress: 0.4 });
+    view.rerender(<RoomScreen corner="chi-halsted-roosevelt" room="room1" />);
+    expect(words.scrollTop).toBe(800);
+    expect(words).toHaveClass("overflow-y-auto", "wrap-anywhere");
+  });
+
+  it("scales the words for a wide screen", () => {
+    setLive({ words: "I stopped.", engine: "voice", progress: 0.2 });
+    render(<RoomScreen corner="chi-halsted-roosevelt" room="room1" />);
+    expect(screen.getByTestId("room-words")).toHaveClass("text-[clamp(1.5rem,2.75vw,4rem)]");
+  });
+
+  it("keeps the data credit in a full row below the drawing and words", () => {
+    setLive(null);
+    render(<RoomScreen corner="chi-halsted-roosevelt" room="room1" />);
+    const credits = screen.getByTestId("credits");
+    expect(credits).toHaveTextContent("Crash data: test credit.");
+    expect(credits).toHaveClass("lg:col-span-2");
+  });
+
+  it.each(["MATCH", "FIRST_HERE"])("scales the %s stamp above the word size", (stamp) => {
+    setLive({
+      words: "",
+      engine: "voice",
+      progress: 1,
+      landed: {
+        accountId: "acc2",
+        stamp,
+        matchCount: stamp === "MATCH" ? 1 : 0,
+        basis: "records",
+        held: false,
+      },
+    });
+    render(<RoomScreen corner="chi-halsted-roosevelt" room="room1" />);
+    const label = screen.getByText(stamp === "MATCH" ? "Match" : "First here");
+    expect(label.closest("[data-stamp]")).toHaveClass("text-[clamp(1.75rem,3.5vw,5rem)]");
   });
 
   it("lands with the stamp, lights the pile and counts with the room's update", async () => {
@@ -138,6 +183,9 @@ describe("RoomScreen", () => {
       expect(screen.getByTestId("voice-arrow")).toHaveAttribute("data-look", "landed"),
     );
     expect(screen.getByText("Same way as 1 on file")).toBeVisible();
+    expect(screen.getByText("Same way as 1 on file")).toHaveClass(
+      "text-[clamp(1.5rem,2.75vw,4rem)]",
+    );
     expect(screen.getByText("Match")).toBeVisible();
     expect(screen.getByTestId("record-layer")).toHaveAttribute("data-lit", "1");
     expect(screen.getByTestId("count-line")).toHaveTextContent(/5 neighbou?rs/);

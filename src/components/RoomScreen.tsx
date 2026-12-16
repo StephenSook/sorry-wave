@@ -1,4 +1,5 @@
 import { useQuery } from "convex/react";
+import { useLayoutEffect, useRef } from "react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { moveFor, type ArrowEngine } from "../corner/arrow";
@@ -12,6 +13,25 @@ import { matchLine } from "./matchLine";
 import { VoiceArrow } from "./VoiceArrow";
 
 const ARROW_ENGINES: readonly string[] = ["voice", "typed", "tap", "replay"];
+const ROOM_TEXT = "font-sans text-[clamp(1.5rem,2.75vw,4rem)] leading-[1.2] font-semibold text-ink";
+
+function LiveWords({ words }: { words: string }) {
+  const paragraph = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    const node = paragraph.current;
+    if (node) node.scrollTop = node.scrollHeight;
+  }, [words]);
+
+  return (
+    <p
+      ref={paragraph}
+      data-testid="room-words"
+      className={`${ROOM_TEXT} max-h-[50svh] overflow-y-auto wrap-anywhere`}
+    >
+      {words.replace(/(^|[.!?]\s+)\p{Ll}/gu, (start) => start.toUpperCase())}
+    </p>
+  );
+}
 
 /**
  * A second screen on a room: the corner with whatever the room's owner is telling, as they
@@ -40,28 +60,22 @@ export function RoomScreen({ corner, room }: { corner: CornerSlug; room: string 
 
   const aside = (
     <div data-testid="room-screen" className="flex flex-col gap-4">
-      {line && <p className="text-body text-ink">{line}</p>}
+      {line && <p className={ROOM_TEXT}>{line}</p>}
       {landed && (
-        <div role="status" className="flex flex-col items-start gap-2">
-          <Stamp kind={landed.stamp} />
+        <div role="status" className="flex flex-col items-start gap-4">
+          <Stamp kind={landed.stamp} large />
           {landed.stamp === "MATCH" && (
-            <p className="text-body text-ink">{matchLine(landed.matchCount, landed.basis)}</p>
+            <p className={ROOM_TEXT}>{matchLine(landed.matchCount, landed.basis)}</p>
           )}
         </div>
       )}
-      {now && !landed && now.words !== "" && (
-        <p
-          data-testid="room-words"
-          className="text-[1.125rem] leading-[1.35] font-medium text-ink sm:text-[1.25rem]"
-        >
-          {now.words}
-        </p>
-      )}
+      {now && !landed && now.words !== "" && <LiveWords words={now.words} />}
     </div>
   );
 
   return (
     <CornerStage
+      secondScreen
       corner={corner}
       pile={pile}
       live={live ?? undefined}
