@@ -118,7 +118,7 @@ export function playCornerDraw(
   const ctx = gsap.context(() => {
     const timeline = gsap.timeline({
       onStart: () => {
-        entry = motionStart(CORNER_DRAW.name);
+        entry = motionStart(CORNER_DRAW.name, (tl?.time() ?? 0) * 1000);
       },
       onComplete: () => {
         if (mode === "full") gsap.set(paths, { clearProps: "strokeDasharray,strokeDashoffset" });
@@ -190,7 +190,7 @@ export function playRecordsDrop(
     delay: Math.max(0, delayMs) / 1000,
     ease: "none",
     onStart: () => {
-      entry = motionStart(RECORDS_DROP.name);
+      entry = motionStart(RECORDS_DROP.name, tween.time() * 1000);
     },
     onUpdate: () => {
       if (mode === "reduce") paint.fade(fadeAt(clock.t));

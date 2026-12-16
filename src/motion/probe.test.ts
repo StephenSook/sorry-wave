@@ -30,6 +30,14 @@ describe("the window.__corner probe", () => {
     ]);
   });
 
+  it("dates a motion from its own clock when it was already part way in at its first frame", () => {
+    const now = vi.spyOn(performance, "now");
+    now.mockReturnValue(100);
+    // GSAP calls onStart on the first frame after the playhead moved, here 26 ms in.
+    const entry = motionStart("records.drop", 26);
+    expect(entry.startedAt).toBe(74);
+  });
+
   it("keeps the first end time when a motion is ended twice", () => {
     const now = vi.spyOn(performance, "now");
     now.mockReturnValue(0);

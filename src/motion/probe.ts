@@ -47,9 +47,13 @@ export function resetProbe(): void {
   probe.canvas.totalMs = 0;
 }
 
-/** Records that a named motion started now, and returns its entry. */
-export function motionStart(name: string): MotionEntry {
-  const entry: MotionEntry = { name, startedAt: performance.now(), endedAt: null };
+/**
+ * Records that a named motion started, and returns its entry. GSAP calls onStart on the first
+ * frame after the playhead moved, so pass how far in it already is (`elapsedMs`): the start is
+ * dated on the motion's own clock, and a long first frame does not shorten the measured run.
+ */
+export function motionStart(name: string, elapsedMs = 0): MotionEntry {
+  const entry: MotionEntry = { name, startedAt: performance.now() - elapsedMs, endedAt: null };
   cornerProbe().motion.push(entry);
   return entry;
 }
