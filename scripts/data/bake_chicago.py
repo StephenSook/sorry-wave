@@ -92,8 +92,12 @@ def parse_unit(row: dict[str, Any]) -> arrow_bake.Unit | None:
     )
 
 
-def is_ped_bike_unit(row: dict[str, Any]) -> bool:
-    return str(row.get("unit_type", "")).upper() in PED_BIKE_UNITS
+def ped_bike(crash: arrow_bake.Crash, units: list[dict[str, Any]]) -> bool:
+    """Chicago pedBike: a walker or cyclist was involved, from the first crash type or any
+    unit's type (Chicago files every unit, hurt or not)."""
+    return crash.ped_bike or any(
+        str(u.get("unit_type", "")).upper() in PED_BIKE_UNITS for u in units
+    )
 
 
 def unmapped(rows: list[dict[str, Any]]) -> dict[str, int]:
@@ -130,7 +134,7 @@ ADAPTER = arrow_bake.Adapter(
     tz="America/Chicago",
     parse_crash=parse_crash,
     parse_unit=parse_unit,
-    is_ped_bike_unit=is_ped_bike_unit,
+    ped_bike=ped_bike,
     unmapped=unmapped,
 )
 

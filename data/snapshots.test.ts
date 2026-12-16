@@ -561,4 +561,41 @@ describe("arrow bakes on synthetic pulls (made-up rows, not real crashes)", () =
     expect(res.stderr).toMatch(/REFUSED/);
     expect(existsSync(out)).toBe(false);
   });
+
+  // NYC pedBike comes from the four injury and death counts only (data/README.md).
+  it("NYC pedBike is false for a bicycle in the vehicle table with no one hurt", () => {
+    const { res, out, slug } = bakeSynth(
+      "nyc",
+      [synthCity.nyc.crash("A"), synthCity.nyc.crash("B", { number_of_cyclist_injured: "1" })],
+      [
+        synthCity.nyc.vehicle("A", "17", { vehicle_type: "Bicycle" }),
+        synthCity.nyc.vehicle("B", "18", { vehicle_type: "Bicycle" }),
+      ],
+    );
+    expect(res.stderr).toBe("");
+    expect(res.status).toBe(0);
+    const records = readJson<CrashRecord[]>(join(out, slug, "records.json"));
+    expect(records.map((r) => [r.sourceKey, r.pedBike])).toEqual([
+      ["A", false],
+      ["B", true],
+    ]);
+  });
+
+  it("Chicago pedBike is true when a unit is a bicycle (involvement, as documented)", () => {
+    const { res, out, slug } = bakeSynth(
+      "chi",
+      [synthCity.chi.crash("A"), synthCity.chi.crash("B")],
+      [
+        synthCity.chi.vehicle("A", "17", { unit_type: "BICYCLE" }),
+        synthCity.chi.vehicle("B", "18"),
+      ],
+    );
+    expect(res.stderr).toBe("");
+    expect(res.status).toBe(0);
+    const records = readJson<CrashRecord[]>(join(out, slug, "records.json"));
+    expect(records.map((r) => [r.sourceKey, r.pedBike])).toEqual([
+      ["A", true],
+      ["B", false],
+    ]);
+  });
 });

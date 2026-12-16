@@ -183,10 +183,20 @@ Maneuvers:
 not say which way the vehicle turned). NYC files no collision type, so its `collisionType`
 is `null`. Chicago's is `first_crash_type`; Georgia's is GDOT `COLLISION_TYPE`.
 
-`pedBike` is true when the crash hurt or killed a walker or cyclist (NYC), or the first
-crash type or a unit is a walker or cyclist (Chicago). A Chicago pedestrian unit is not a
-vehicle, so it is left out of `vehicles`; bicycles stay in, as they do in NYC's vehicle
-table.
+`pedBike` means a different thing in each city, because the two sources file different
+things:
+
+- NYC: the crash hurt or killed a walker or cyclist. It comes from the crash row's four
+  counts (`number_of_pedestrians_injured`, `number_of_pedestrians_killed`,
+  `number_of_cyclist_injured`, `number_of_cyclist_killed`) and nothing else. A bicycle in
+  the vehicle table with no one hurt leaves it `false`. NYC files a walker only when the
+  walker is hurt, so a "walker or cyclist involved" flag could not be built for NYC.
+- Chicago: a walker or cyclist was involved, hurt or not. It is true when the first crash
+  type is PEDESTRIAN or PEDALCYCLIST, or any unit is a PEDESTRIAN, BICYCLE or NON-MOTOR
+  VEHICLE.
+
+A Chicago pedestrian unit is not a vehicle, so it is left out of `vehicles`; bicycles stay
+in, as they do in NYC's vehicle table.
 
 ## Credits and licences
 

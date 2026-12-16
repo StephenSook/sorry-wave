@@ -60,7 +60,9 @@ class Adapter:
     tz: str
     parse_crash: Callable[[dict[str, Any], ZoneInfo], Crash | None]
     parse_unit: Callable[[dict[str, Any]], Unit | None]
-    is_ped_bike_unit: Callable[[dict[str, Any]], bool]
+    # pedBike for one crash from its crash row and its vehicle rows. Each source has its own
+    # definition (data/README.md), so the rule lives in the adapter, not in this driver.
+    ped_bike: Callable[[Crash, list[dict[str, Any]]], bool]
     unmapped: Callable[[list[dict[str, Any]]], dict[str, int]]
 
 
@@ -203,7 +205,7 @@ def build(
             continue
         x, y = lib.local_xy(lat0, lon0, crash.lat, crash.lon)
         units = units_by_key.get(crash.key, [])
-        ped_bike = crash.ped_bike or any(ad.is_ped_bike_unit(u) for u in units)
+        ped_bike = ad.ped_bike(crash, units)
         vehs = []
         for unit_row in units:
             unit = ad.parse_unit(unit_row)

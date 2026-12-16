@@ -51,9 +51,6 @@ PRE_CRASH = {
     "Parked": ("PARKED", False),
 }
 
-BIKE_TYPES = ("bike", "e-bike", "e-bik", "bicycle", "e bike", "ebike", "pedicab")
-
-
 def parse_crash(row: dict[str, Any], tz: ZoneInfo) -> arrow_bake.Crash | None:
     try:
         lat = float(row["latitude"])
@@ -95,9 +92,12 @@ def parse_unit(row: dict[str, Any]) -> arrow_bake.Unit:
     )
 
 
-def is_ped_bike_unit(row: dict[str, Any]) -> bool:
-    kind = str(row.get("vehicle_type", "")).strip().lower()
-    return kind.startswith(BIKE_TYPES)
+def ped_bike(crash: arrow_bake.Crash, units: list[dict[str, Any]]) -> bool:
+    """NYC pedBike: a walker or cyclist was hurt or killed, from the crash row's four injury
+    and death counts only. A bicycle in the vehicle table with no one hurt does not set it;
+    NYC files walkers only when they are hurt, so an involvement flag would cover bicycles
+    but not walkers."""
+    return crash.ped_bike
 
 
 def unmapped(rows: list[dict[str, Any]]) -> dict[str, int]:
@@ -134,7 +134,7 @@ ADAPTER = arrow_bake.Adapter(
     tz="America/New_York",
     parse_crash=parse_crash,
     parse_unit=parse_unit,
-    is_ped_bike_unit=is_ped_bike_unit,
+    ped_bike=ped_bike,
     unmapped=unmapped,
 )
 
