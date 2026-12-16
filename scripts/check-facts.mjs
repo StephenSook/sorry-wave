@@ -1,0 +1,128 @@
+// Check visible copy, including values computed or supplied by ProofPage's children.
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const words =
+  "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(
+    " ",
+  );
+const number = new RegExp(
+  String.raw`(?<![\w])(?:[-+]?\d{1,3}(?:,\d{3})+|[-+]?\d+)(?:\.\d+)?%?|\b(?:${words.join("|")})\b`,
+  "gi",
+);
+
+// Replace with spaces, preserving line numbers and keeping adjacent claims separate.
+const rules = [
+  [
+    "code",
+    "Markdown code spans and fenced command examples are literal syntax",
+    /^ {0,3}`{3}[^\n]*\n[\s\S]*?^ {0,3}`{3} *$|`[^`\n]+`/gm,
+  ],
+  ["port", "local host and port pairs address services", /\b(?:localhost|127\.0\.0\.1):\d{1,5}\b/g],
+  [
+    "link",
+    "URL and link destinations are addresses, visible labels still count",
+    /https?:\/\/[^\s)<>]+|(?<=\]\()[^\s)]*(?=\))/g,
+  ],
+  [
+    "date",
+    "ISO calendar dates and timestamps date the log or snapshot",
+    /\b\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])(?:T\d{2}:\d{2}:\d{2}Z)?\b/g,
+  ],
+  [
+    "version",
+    "named software releases and v-prefixed versions identify software",
+    /\b(?:(?:Node\.js|React|Tailwind CSS|Playwright(?: version)?) +\(?v?|v)\d+(?:\.\d+)*\b/g,
+  ],
+  ["ordinal", "a Markdown ordered list marker locates a step", /^ {0,3}\d+[.)](?=\s)/gm],
+  [
+    "identifier",
+    "known deployment names, file formats and milestone labels are identifiers",
+    /\b(?:moonlit-salmon-276|whimsical-owl-605|sha256|woff2|M[01]|e2e)\b/g,
+  ],
+  [
+    "pronoun",
+    "these uses of one refer back to a noun",
+    /\b(?:existing one and its records|this one\.)/g,
+  ],
+];
+
+export function scan(file, text, facts) {
+  const errors = [];
+  const warnings = [];
+  const known = new Set(
+    facts
+      .filter((f) => f.tag !== "NOT VERIFIED" && typeof f.value === "number")
+      .map((f) => f.value),
+  );
+  let count = 0;
+  const blank = (s) => s.replace(/[^\n]/g, " ");
+  for (const [name, , rule] of rules) {
+    if (!file.endsWith(".md") && (name === "ordinal" || name === "code")) continue;
+    text = text.replace(rule, blank);
+  }
+
+  // Historical exceptions only match their original words on their own surface.
+  // Never put an unsupported number into the general pool of accepted values.
+  for (const fact of facts) {
+    if (fact.tag !== "NOT VERIFIED" || fact.source !== file) continue;
+    const start = text.indexOf(fact.value);
+    if (
+      start < 0 ||
+      /[\w.,]/.test(text[start - 1] ?? "") ||
+      /\w/.test(text[start + fact.value.length] ?? "")
+    )
+      continue;
+    count += [...fact.value.matchAll(number)].length;
+    warnings.push(
+      `${file}:${text.slice(0, start).split("\n").length} NOT VERIFIED: ${fact.value} (${fact.name})`,
+    );
+    text = text.replace(fact.value, blank);
+  }
+  text.split("\n").forEach((line, i) => {
+    for (const [token] of line.matchAll(number)) {
+      count++;
+      const word = words.indexOf(token.toLowerCase());
+      const value = word < 0 ? Number(token.replaceAll(",", "")) : word;
+      if (!known.has(value)) errors.push(`${file}:${i + 1}: ${token} missing from docs/facts.json`);
+    }
+  });
+  return { count, errors, warnings };
+}
+
+async function proofText() {
+  const { runnerImport } = await import("vite");
+  const { createElement } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { JSDOM } = await import("jsdom");
+  const {
+    module: { ProofPage },
+  } = await runnerImport("./src/routes/pages/ProofPage.tsx", { configFile: false, envDir: false });
+  const fragment = JSDOM.fragment(renderToStaticMarkup(createElement(ProofPage)));
+  for (const el of fragment.querySelectorAll("script,style,template")) el.remove();
+  for (const el of fragment.querySelectorAll("p,div,li,br,h1,h2,h3,td,th,dt,dd")) el.after("\n");
+  return fragment.textContent;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const read = (file) => readFileSync(file, "utf8");
+  const facts = JSON.parse(read("docs/facts.json"));
+  const surfaces = [
+    ["README.md", read("README.md")],
+    ["hackathon.md", read("hackathon.md")],
+    ["src/routes/pages/ProofPage.tsx (/proof)", await proofText()],
+  ];
+  for (const [name, reason] of rules) console.log(`allow ${name}: ${reason}`);
+  let total = 0;
+  for (const [file, text] of surfaces) {
+    if (!text.trim()) throw Error(`Empty surface: ${file}`);
+    const { count, errors, warnings } = scan(file, text, facts);
+    console.log(`${file}: ${count} numbers`);
+    total += count;
+    for (const warning of warnings) console.warn(warning);
+    for (const error of errors) console.error(error);
+    if (errors.length) process.exitCode = 1;
+  }
+  console.log(`check-facts: read ${total} numbers on ${surfaces.length} surfaces after exemptions`);
+  if (!total) throw Error("No numbers scanned");
+}

@@ -24,6 +24,8 @@
     "sentry:sourcemaps": "bash scripts/sentry-sourcemaps.sh",
     "deploy": "bash scripts/deploy.sh",
     "seed": "node scripts/seed.mjs",
+    "facts": "node scripts/facts.mjs",
+    "check:facts": "node scripts/check-facts.mjs",
     "check:public": "bash scripts/check-public.sh",
     "check:text": "node scripts/check-text.mjs",
     "check:claims": "node scripts/check-claims.mjs",

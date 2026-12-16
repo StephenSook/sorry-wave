@@ -1,0 +1,297 @@
+[
+  {
+    "name": "Snapshot corners",
+    "value": 4,
+    "tag": "MEASURED",
+    "source": "data/corners/*.json file count"
+  },
+  {
+    "name": "Routed corners",
+    "value": 3,
+    "tag": "MEASURED",
+    "source": "src/routes/corners.ts CORNER_SLUGS length"
+  },
+  {
+    "name": "chi-halsted-roosevelt crash records",
+    "value": 384,
+    "tag": "MEASURED",
+    "source": "data/snapshots/chi-halsted-roosevelt/records.json rows with hypot(x, y) <= data/snapshots/chi-halsted-roosevelt/manifest.json radius_m"
+  },
+  {
+    "name": "chi-halsted-roosevelt radius (m)",
+    "value": 40,
+    "tag": "SOURCED",
+    "source": "data/snapshots/chi-halsted-roosevelt/manifest.json radius_m"
+  },
+  {
+    "name": "chi-halsted-roosevelt first date",
+    "value": "2015-08-29",
+    "tag": "SOURCED",
+    "source": "data/snapshots/chi-halsted-roosevelt/manifest.json window_start"
+  },
+  {
+    "name": "chi-halsted-roosevelt last date",
+    "value": "2026-11-18",
+    "tag": "SOURCED",
+    "source": "data/snapshots/chi-halsted-roosevelt/manifest.json window_end"
+  },
+  {
+    "name": "ga-chastain-frey crash records",
+    "value": 113,
+    "tag": "SOURCED",
+    "source": "data/snapshots/ga-chastain-frey/manifest.json row_count (private rows)"
+  },
+  {
+    "name": "ga-chastain-frey radius (m)",
+    "value": 40,
+    "tag": "SOURCED",
+    "source": "data/snapshots/ga-chastain-frey/manifest.json radius_m"
+  },
+  {
+    "name": "ga-chastain-frey first date",
+    "value": "2023-12-18",
+    "tag": "SOURCED",
+    "source": "data/snapshots/ga-chastain-frey/manifest.json window_start"
+  },
+  {
+    "name": "ga-chastain-frey last date",
+    "value": "2026-11-17",
+    "tag": "SOURCED",
+    "source": "data/snapshots/ga-chastain-frey/manifest.json window_end"
+  },
+  {
+    "name": "ga-frey-skipspann crash records",
+    "value": 45,
+    "tag": "SOURCED",
+    "source": "data/snapshots/ga-frey-skipspann/manifest.json row_count (private rows)"
+  },
+  {
+    "name": "ga-frey-skipspann radius (m)",
+    "value": 40,
+    "tag": "SOURCED",
+    "source": "data/snapshots/ga-frey-skipspann/manifest.json radius_m"
+  },
+  {
+    "name": "ga-frey-skipspann first date",
+    "value": "2024-01-10",
+    "tag": "SOURCED",
+    "source": "data/snapshots/ga-frey-skipspann/manifest.json window_start"
+  },
+  {
+    "name": "ga-frey-skipspann last date",
+    "value": "2026-11-08",
+    "tag": "SOURCED",
+    "source": "data/snapshots/ga-frey-skipspann/manifest.json window_end"
+  },
+  {
+    "name": "nyc-atlantic-flatbush crash records",
+    "value": 674,
+    "tag": "MEASURED",
+    "source": "data/snapshots/nyc-atlantic-flatbush/records.json rows with hypot(x, y) <= data/snapshots/nyc-atlantic-flatbush/manifest.json radius_m"
+  },
+  {
+    "name": "nyc-atlantic-flatbush radius (m)",
+    "value": 40,
+    "tag": "SOURCED",
+    "source": "data/snapshots/nyc-atlantic-flatbush/manifest.json radius_m"
+  },
+  {
+    "name": "nyc-atlantic-flatbush first date",
+    "value": "2012-07-03",
+    "tag": "SOURCED",
+    "source": "data/snapshots/nyc-atlantic-flatbush/manifest.json window_start"
+  },
+  {
+    "name": "nyc-atlantic-flatbush last date",
+    "value": "2026-12-04",
+    "tag": "SOURCED",
+    "source": "data/snapshots/nyc-atlantic-flatbush/manifest.json window_end"
+  },
+  {
+    "name": "Generated speech, not human recordings: takes",
+    "value": 228,
+    "tag": "MEASURED",
+    "source": "fixtures/speech/*.json rows count"
+  },
+  {
+    "name": "Generated speech, not human recordings: voices",
+    "value": 19,
+    "tag": "MEASURED",
+    "source": "fixtures/speech/*.json rows distinct voice"
+  },
+  {
+    "name": "Generated speech, not human recordings: right movement",
+    "value": 228,
+    "tag": "MEASURED",
+    "source": "fixtures/speech/*.json rows where convex/parse/grammar.ts parseFinal(heard, CORNER_LEXICONS[corner]).movement equals expect"
+  },
+  {
+    "name": "Generated speech, not human recordings: noisy takes",
+    "value": 114,
+    "tag": "MEASURED",
+    "source": "fixtures/speech/*.json rows where noise is true"
+  },
+  {
+    "name": "Convex files",
+    "value": 14,
+    "tag": "MEASURED",
+    "source": "npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)",
+    "files": [
+      "convex/convex.config.ts",
+      "convex/corners.ts",
+      "convex/crons.ts",
+      "convex/health.ts",
+      "convex/http.ts",
+      "convex/kernel.ts",
+      "convex/limits.ts",
+      "convex/schema.ts",
+      "convex/seed.ts",
+      "convex/speech.ts",
+      "scripts/deploy.sh",
+      "scripts/seed.mjs",
+      "src/App.tsx",
+      "src/main.tsx"
+    ]
+  },
+  {
+    "name": "AssemblyAI files",
+    "value": 3,
+    "tag": "MEASURED",
+    "source": "npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)",
+    "files": ["convex/speech.ts", "src/speech/stream.ts", "src/speech/turns.ts"]
+  },
+  {
+    "name": "Sentry files",
+    "value": 3,
+    "tag": "MEASURED",
+    "source": "npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)",
+    "files": ["scripts/sentry-sourcemaps.sh", "src/main.tsx", "src/sentry.ts"]
+  },
+  {
+    "name": "WorkOS files",
+    "value": 0,
+    "tag": "MEASURED",
+    "source": "npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)",
+    "files": []
+  },
+  {
+    "name": "Documented guards with selftests",
+    "value": 5,
+    "tag": "MEASURED",
+    "source": "README.md check commands matched to package.json scripts and .github/workflows/ci.yml --selftest steps"
+  },
+  {
+    "name": "Self-hosted typefaces",
+    "value": 2,
+    "tag": "MEASURED",
+    "source": "src/styles/fonts.css Fontsource URLs"
+  },
+  {
+    "name": "Health internal actions",
+    "value": 1,
+    "tag": "MEASURED",
+    "source": "convex/health.ts internalAction declarations"
+  },
+  {
+    "name": "Browser image digests",
+    "value": 1,
+    "tag": "MEASURED",
+    "source": ".github/workflows/{ci,live,deploy}.yml distinct image digests"
+  },
+  {
+    "name": "Deploy secrets",
+    "value": 2,
+    "tag": "MEASURED",
+    "source": ".github/workflows/deploy.yml distinct secret references"
+  },
+  {
+    "name": "Minimum hashed asset cache (years)",
+    "value": 1,
+    "tag": "MEASURED",
+    "source": "e2e-live/smoke.spec.ts minimum max-age in seconds divided by seconds in a 365-day year"
+  },
+  {
+    "name": "Allowed console errors",
+    "value": 0,
+    "tag": "MEASURED",
+    "source": "e2e-live/smoke.spec.ts expected errors array length"
+  },
+  {
+    "name": "Missing page label",
+    "value": 404,
+    "tag": "SOURCED",
+    "source": "src/routes/pages/NotFoundPage.tsx Eyebrow"
+  },
+  {
+    "name": "Reported apt mirror status",
+    "value": 403,
+    "tag": "SOURCED",
+    "source": "scripts/check-workflows.mjs apt mirror comment (no run log)"
+  },
+  {
+    "name": "Browser runner user",
+    "value": 1001,
+    "tag": "SOURCED",
+    "source": "scripts/check-workflows.mjs RUNNER_UID"
+  },
+  {
+    "name": "Browser workflow violations in the selftest",
+    "value": 10,
+    "tag": "MEASURED",
+    "source": "scripts/check-workflows.mjs selftest browser cases with shouldPass false"
+  },
+  {
+    "name": "Live smoke width (px), case 1",
+    "value": 390,
+    "tag": "SOURCED",
+    "source": "e2e-live/smoke.spec.ts width loop"
+  },
+  {
+    "name": "Live smoke width (px), case 2",
+    "value": 1360,
+    "tag": "SOURCED",
+    "source": "e2e-live/smoke.spec.ts width loop"
+  },
+  {
+    "name": "The backend now exports additional queries",
+    "value": "one public query",
+    "tag": "NOT VERIFIED",
+    "source": "README.md"
+  },
+  {
+    "name": "The backend now exports additional mutations",
+    "value": "one internal mutation",
+    "tag": "NOT VERIFIED",
+    "source": "README.md"
+  },
+  {
+    "name": "No saved mutation run",
+    "value": "2 planted in the real files",
+    "tag": "NOT VERIFIED",
+    "source": "hackathon.md"
+  },
+  {
+    "name": "No matching deploy test report",
+    "value": "10 planted violations, each caught",
+    "tag": "NOT VERIFIED",
+    "source": "hackathon.md"
+  },
+  {
+    "name": "No saved live run",
+    "value": "passes 3 of 3 on the live URL",
+    "tag": "NOT VERIFIED",
+    "source": "hackathon.md"
+  },
+  {
+    "name": "No saved control run",
+    "value": "fails 2 of 3 against a deployment with no site",
+    "tag": "NOT VERIFIED",
+    "source": "hackathon.md"
+  },
+  {
+    "name": "The starter home spec contains a browser test and an HTTP test",
+    "value": "one Playwright smoke test",
+    "tag": "NOT VERIFIED",
+    "source": "hackathon.md"
+  }
+]

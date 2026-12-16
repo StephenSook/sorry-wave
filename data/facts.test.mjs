@@ -1,0 +1,115 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { countWithin, speechResults, partnerUses, staleFiles } from "../scripts/facts.mjs";
+import { scan } from "../scripts/check-facts.mjs";
+
+const read = (path) => readFileSync(path, "utf8");
+const facts = () => JSON.parse(read("docs/facts.json"));
+
+describe("fact sheet", () => {
+  it("counts the boundary and excludes a test row beyond the radius", () => {
+    expect(
+      countWithin(
+        [
+          { x: 3, y: 4 },
+          { x: 4, y: 4 },
+        ],
+        5,
+      ),
+    ).toBe(1);
+    expect(() => countWithin([{ x: null, y: 0 }], 5)).toThrow(/coordinate/);
+  });
+
+  it("distinguishes public measurements from private manifest counts for every corner", () => {
+    for (const fact of facts().filter((f) => f.name.endsWith(" crash records"))) {
+      const slug = fact.name.split(" ")[0];
+      const dir = `data/snapshots/${slug}`;
+      const manifest = JSON.parse(read(`${dir}/manifest.json`));
+      expect(fact.tag).toBe(manifest.records_in_repo ? "MEASURED" : "SOURCED");
+      expect(fact.value).toBe(manifest.row_count);
+      expect(fact.source).toContain(
+        dir + (manifest.records_in_repo ? "/records.json" : "/manifest.json"),
+      );
+    }
+    expect(facts().filter((f) => f.name.endsWith(" crash records"))).toHaveLength(4);
+  });
+
+  it("scores heard words with the shipped parser, including a deliberately wrong test label", async () => {
+    const row = JSON.parse(read("fixtures/speech/stress-macos-say.json")).rows[0];
+    const result = await speechResults([
+      row,
+      { ...row, expect: row.expect === "LEFT" ? "RIGHT" : "LEFT" },
+    ]);
+    expect(result).toMatchObject({ takes: 2, voices: 1, correct: 1 });
+  });
+
+  it("counts imports, host calls and CLI use, excluding comments and ordinary mentions", () => {
+    expect(partnerUses("src/testcase.ts", '// import "assemblyai";\nconst s = "Convex";')).toEqual(
+      [],
+    );
+    expect(partnerUses("src/file.ts", 'import type { X } from "assemblyai/streaming";')).toEqual([
+      "AssemblyAI",
+    ]);
+    expect(partnerUses("convex/file.ts", 'fetch("https://token.assemblyai.com/v1/token")')).toEqual(
+      ["AssemblyAI"],
+    );
+    expect(partnerUses("convex/file.ts", 'await import("@workos-inc/node")')).toEqual(["WorkOS"]);
+    expect(partnerUses("scripts/upload.sh", "npx sentry-cli sourcemaps upload")).toEqual([
+      "Sentry",
+    ]);
+    expect(partnerUses("src/file.ts", 'import "convex/react"; import "convex/values"')).toEqual([
+      "Convex",
+    ]);
+  });
+
+  it("requires a call for a partner URL, even when the URL lives in a constant", () => {
+    const declaration = 'const url = "https://token.assemblyai.com/v1/token";';
+    expect(partnerUses("src/file.ts", declaration)).toEqual([]);
+    expect(partnerUses("src/file.ts", declaration + " fetch(url);")).toEqual(["AssemblyAI"]);
+  });
+
+  it("reports drift in either output without writing it", () => {
+    const outputs = { "docs/facts.json": "[]", "docs/FACTS.md": "# Test data" };
+    expect(staleFiles(outputs, (path) => outputs[path])).toEqual([]);
+    expect(staleFiles(outputs, (path) => outputs[path] + " ")).toEqual(Object.keys(outputs));
+  });
+});
+
+describe("numbers in public copy", () => {
+  it("rejects an invented count in a scratch copy of README and accepts the original", () => {
+    const original = read("README.md");
+    const planted = original + "\nWe recorded 9,876,543 crashes.\n";
+    expect(scan("README.md", planted, facts()).errors.join(" ")).toMatch(/README.md.*9,876,543/);
+    expect(scan("README.md", original, facts()).errors).toEqual([]);
+  });
+
+  it("limits exemptions to the syntax they describe", () => {
+    const text =
+      "7. React 19 on 2026-12-16 at localhost:5173, `npm run e2e`, [link](https://a/4321)";
+    expect(scan("README.md", text, []).errors).toEqual([]);
+    const bad = scan("README.md", "19 crashes, 5173 voices, 17.25%, [9876](https://a/4321)", []);
+    expect(bad.errors).toHaveLength(4);
+  });
+
+  it("names historical gaps and never accepts a changed historical result", () => {
+    const log = read("hackathon.md");
+    const result = scan("hackathon.md", log, facts());
+    expect(result.errors).toEqual([]);
+    expect(result.warnings.join(" ")).toMatch(/NOT VERIFIED.*3 of 3/);
+    expect(
+      scan("hackathon.md", log.replace("3 of 3", "8888 of 3"), facts()).errors.join(" "),
+    ).toContain("8888");
+  });
+
+  it("does not hide a larger number ending in the digits of a historical claim", () => {
+    expect(
+      scan("hackathon.md", "32 planted in the real files", facts()).errors.join(" "),
+    ).toContain("32");
+  });
+
+  it("reads a number at the start of a rendered paragraph as text, not Markdown", () => {
+    expect(scan("/proof", "987654. That was the total.", facts()).errors.join(" ")).toContain(
+      "987654",
+    );
+  });
+});

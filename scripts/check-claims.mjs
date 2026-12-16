@@ -7,6 +7,7 @@
 // Usage: node scripts/check-claims.mjs [--selftest]
 import { execFileSync } from "node:child_process";
 import { readFileSync, existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 /** Evidence each partner id needs. A regex is matched against shipped source. */
 const PARTNER_EVIDENCE = {
@@ -44,11 +45,12 @@ export function isShipped(f) {
     !/(^|\/)test\.setup\.ts$/.test(f) &&
     !f.startsWith("src/test/") &&
     !f.startsWith("scripts/check-") &&
+    f !== "scripts/facts.mjs" &&
     !f.startsWith("convex/_generated/")
   );
 }
 
-function trackedFiles() {
+export function trackedFiles() {
   return execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], {
     encoding: "utf8",
   })
@@ -198,4 +200,6 @@ function selftest() {
   return ok;
 }
 
-process.exit(process.argv.includes("--selftest") ? selftest() : check());
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  process.exitCode = process.argv.includes("--selftest") ? selftest() : check();
+}

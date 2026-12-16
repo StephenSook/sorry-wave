@@ -172,6 +172,9 @@ jobs:
           node-version-file: .nvmrc
       - run: node scripts/check-claims.mjs --selftest
       - run: node scripts/check-claims.mjs
+      - run: npm ci
+      - run: npm run facts -- --check
+      - run: npm run check:facts
 
   banned:
     name: Banned call paths
