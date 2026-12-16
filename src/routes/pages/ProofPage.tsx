@@ -365,7 +365,10 @@ function ConnectedTexting() {
   return <Texting counts={useQuery(api.photon.proof)} />;
 }
 
-/** Text it instead, by the numbers: how many texts came in and how many a YES saved. */
+/**
+ * Text it instead, by the numbers: how many texts came in, how many voice notes were heard,
+ * and how many a YES saved.
+ */
 export function Texting({ counts }: { counts: Texted | undefined }) {
   if (!counts?.on) return null;
   const n = (x: number) => (x >= counts.cap ? `${counts.cap}+` : String(x));
@@ -380,6 +383,10 @@ export function Texting({ counts }: { counts: Texted | undefined }) {
       <ul data-live className="space-y-2 tabular-nums">
         <li className="border-t border-line pt-2">
           <strong className="font-display text-accent">{n(counts.messages)}</strong> texts in
+        </li>
+        <li className="border-t border-line pt-2">
+          <strong className="font-display text-accent">{n(counts.voiceHeard)}</strong> voice notes
+          heard by AssemblyAI
         </li>
         <li className="border-t border-line pt-2">
           <strong className="font-display text-accent">{n(counts.threads)}</strong> threads
@@ -401,7 +408,10 @@ function ConnectedVoiceSpend() {
   return <VoiceSpend usage={useQuery(api.speech.usage)} />;
 }
 
-/** Paid speech in the current day window: sessions charged and their worst-case cost. */
+/**
+ * Paid speech in the current day window: streaming sessions, and the worst-case cost of those
+ * sessions and of texted voice notes together.
+ */
 export function VoiceSpend({ usage }: { usage: Usage | undefined }) {
   return (
     <section className="max-w-3xl" aria-labelledby="proof-voice">
@@ -409,8 +419,8 @@ export function VoiceSpend({ usage }: { usage: Usage | undefined }) {
         Voice spend
       </h2>
       <p className="mb-4 text-ink-dim">
-        AssemblyAI streaming, in the current one-day window. A session is charged when its token is
-        claimed, at the most it can cost.
+        AssemblyAI streaming, and voice notes texted to the line, in the current one-day window.
+        Each is charged when it starts, at the most it can cost.
       </p>
       {!usage ? (
         <p role="status">Loading...</p>

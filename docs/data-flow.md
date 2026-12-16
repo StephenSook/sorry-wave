@@ -99,7 +99,23 @@ See [AssemblyAI documentation](https://www.assemblyai.com/docs).
 5. Photon keeps its own copy of the chat under its own terms. The component stores
    the project API key in its config table, and its outbox holds the reply texts and,
    for a failed send, Photon's error text.
-   Voice notes get a reply asking for typed words; nothing downloads them.
+6. A voice note is held back from its turn and heard first (`convex/photonVoice.ts`).
+   Nothing is sent to AssemblyAI until the thread has been sent the consent line,
+   which names it; a note sent earlier is answered with a line asking to send it
+   again. Typed STOP beside a note stops the thread at once, and the note is not
+   downloaded. Otherwise the note takes a per-thread and a daily slot and its worst
+   case against the same daily cap as streaming voice (`SW_DAILY_USD_CAP`), all in one
+   transaction; past any of them, or while `SW_PAUSE=1`, it is answered as busy. The
+   audio is downloaded from Photon into memory, refused unless it is audio under
+   10 MB, uploaded to AssemblyAI's pre-recorded API with the corners' street names as
+   keyterms, and transcribed only up to two minutes (`audio_end_at`), which is all
+   AssemblyAI bills. The transcript is checked every 2 seconds in scheduled steps.
+   Its words are scrubbed like a text, and the transcript is then deleted at
+   AssemblyAI, which deletes the uploaded audio with it. The note then joins its
+   thread as the newest message. A transcript not yet deleted is kept as an id in
+   `photonVoiceJobs`, and the voice sweep deletes it after 10 minutes; a note whose
+   hearing stopped part way is answered as failed. STOP marks every note still
+   being heard as stopped, so none is read, even after START. No row holds audio.
 
 ## Convex rows
 

@@ -271,7 +271,8 @@ it("shows voice sessions and their worst-case charge against the daily cap", () 
       .getAllByRole("listitem")
       .map((li) => li.textContent),
   ).toEqual(["3 of 300 voice sessions", "$0.13 of the $20.00 daily cap"]);
-  expect(section).toHaveTextContent("charged when its token is claimed, at the most it can cost");
+  expect(section).toHaveTextContent("voice notes texted to the line");
+  expect(section).toHaveTextContent("charged when it starts, at the most it can cost");
 });
 
 it("says paid voice is off when no daily cap is set", () => {
@@ -292,11 +293,15 @@ it("leads with the crash records, then kernel parity, then the real-comment scor
 
 it("shows Text it instead counts only while it is on", () => {
   const view = render(
-    <Texting counts={{ on: false, messages: 4, threads: 2, saved: 1, cap: 10_000 }} />,
+    <Texting
+      counts={{ on: false, messages: 4, voiceHeard: 1, threads: 2, saved: 1, cap: 10_000 }}
+    />,
   );
   expect(view.container).toBeEmptyDOMElement();
   view.rerender(
-    <Texting counts={{ on: true, messages: 4, threads: 2, saved: 10_000, cap: 10_000 }} />,
+    <Texting
+      counts={{ on: true, messages: 4, voiceHeard: 1, threads: 2, saved: 10_000, cap: 10_000 }}
+    />,
   );
   const list = screen.getByRole("list");
   expect(list).toHaveAttribute("data-live");
@@ -306,6 +311,7 @@ it("shows Text it instead counts only while it is on", () => {
       .map((li) => li.textContent),
   ).toEqual([
     "4 texts in",
+    "1 voice notes heard by AssemblyAI",
     "2 threads",
     "10000+ saved after a YES, shown once the clerk checks them",
   ]);

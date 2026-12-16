@@ -17,8 +17,8 @@ import {
   type QueryCtx,
 } from "./_generated/server";
 import { getKernel } from "./kernel";
-import { PHOTON_HOLD_MS, rateLimiter } from "./limits";
-import { isStart } from "./photonText";
+import { PHOTON_HOLD_MS, rateLimiter, SPEND_PERIOD_MS } from "./limits";
+import { intentOf, isStart } from "./photonText";
 import { placeMovement } from "../src/kernel/place";
 import type { Movement } from "./parse/grammar";
 
@@ -54,12 +54,57 @@ async function dropWords(ctx: MutationCtx, spaceId: string, messageIds?: readonl
   }
 }
 
+/** A voice note still being heard: held back from its turn until hearing settles. */
+const hearing = (row: Doc<"photonMessages">) =>
+  row.voiceState === "waiting" || row.voiceState === "working";
+
+/** Marks every voice note of the space still being heard as stopped: none goes to a turn. */
+async function stopVoices(ctx: MutationCtx, spaceId: string) {
+  const rows = await ctx.db
+    .query("photonMessages")
+    .withIndex("by_space_receivedAt", (q) => q.eq("spaceId", spaceId))
+    .collect();
+  for (const row of rows) {
+    if (hearing(row))
+      await ctx.db.patch("photonMessages", row._id, { voiceState: "stopped", held: undefined });
+  }
+}
+
+type Queued = {
+  platform: string;
+  message: unknown;
+  senderId: string;
+  kind?: string;
+};
+
+/** Hands a stored message to the component's queue; its turn calls photonTurn.respond. */
+async function enqueue(ctx: MutationCtx, spaceId: string, messageId: string, queued: Queued) {
+  await ctx.runMutation(components.photon.inbound.enqueue, {
+    spaceId,
+    messageId,
+    platform: queued.platform,
+    message: queued.message,
+    senderId: queued.senderId,
+    ...(queued.kind ? { kind: queued.kind } : {}),
+    triggersTurn: true,
+    mode: "collapse",
+    debounceMs: 0,
+    onTurn: await createFunctionHandle(internal.photonTurn.respond),
+  });
+}
+
 /**
  * One verified, cleaned message. A redelivery (Photon delivers at least once) is found by its
  * message id before anything is written, and changes nothing. A new one is stored with its
  * scrubbed words, ties its sender's seat to the space, raises the thread's revision, and goes
  * to the component's queue in the same transaction, so a failure stores nothing and Photon's
  * retry starts clean.
+ *
+ * A voice note is held back instead: it is stored without a revision and handed to
+ * photonVoice.hear, and goes to the queue, raising the revision, once its hearing settles. Its
+ * revision comes when it is queued, so a turn already running is not overtaken by a message
+ * that cannot be carried into the next turn yet. Typed STOP beside a voice note is a STOP now,
+ * and nothing is sent to be heard.
  *
  * After STOP, no words are read. A text from someone who holds a seat again (asked for on the
  * site) gets a turn that only says how to restart; START restarts the thread and sends the
@@ -73,6 +118,7 @@ export const receive = internalMutation({
     kind: messageKind,
     words: v.optional(v.string()),
     voiceAttachmentId: v.optional(v.string()),
+    voiceDurationMs: v.optional(v.number()),
     senderKey: v.string(),
     agentSenderId: v.string(),
     spaceKind: v.optional(v.string()),
@@ -94,16 +140,34 @@ export const receive = internalMutation({
     const read = !stopped;
     // Stopped, and no seat: nothing is answered.
     const answered = !(stopped && seat === null);
-    const rev = (thread?.rev ?? 0) + 1;
+    const voice = read && args.kind === "voice" && args.voiceAttachmentId !== undefined;
+    const hold = voice && !(args.words !== undefined && intentOf(args.words).kind === "stop");
+    // A held voice note raises the revision when it is queued (settleVoice), not now.
+    const rev = (thread?.rev ?? 0) + (hold ? 0 : 1);
+    const queued: Queued = {
+      platform: args.platform,
+      message: args.stored,
+      senderId: args.agentSenderId,
+      ...(args.spaceKind ? { kind: args.spaceKind } : {}),
+    };
     const now = Date.now();
     await ctx.db.insert("photonMessages", {
       messageId: args.messageId,
       spaceId: args.spaceId,
       kind: args.kind,
       ...(read && args.words ? { words: args.words, wordsExpireAt: now + PHOTON_HOLD_MS } : {}),
-      ...(read && args.voiceAttachmentId ? { voiceAttachmentId: args.voiceAttachmentId } : {}),
+      ...(voice
+        ? {
+            voiceAttachmentId: args.voiceAttachmentId,
+            ...(args.voiceDurationMs !== undefined
+              ? { voiceDurationMs: args.voiceDurationMs }
+              : {}),
+            voiceState: hold ? ("waiting" as const) : ("stopped" as const),
+          }
+        : {}),
+      ...(hold ? { held: queued } : {}),
       receivedAt: now,
-      ...(answered ? { rev } : {}),
+      ...(answered && !hold ? { rev } : {}),
     });
     if (!answered) return { fresh: true, read: false };
 
@@ -127,19 +191,198 @@ export const receive = internalMutation({
       });
     }
 
-    await ctx.runMutation(components.photon.inbound.enqueue, {
-      spaceId: args.spaceId,
-      messageId: args.messageId,
-      platform: args.platform,
-      message: args.stored,
-      senderId: args.agentSenderId,
-      ...(args.spaceKind ? { kind: args.spaceKind } : {}),
-      triggersTurn: true,
-      mode: "collapse",
-      debounceMs: 0,
-      onTurn: await createFunctionHandle(internal.photonTurn.respond),
-    });
+    if (hold) {
+      await ctx.scheduler.runAfter(0, internal.photonVoice.hear, { messageId: args.messageId });
+      return { fresh: true, read };
+    }
+    await enqueue(ctx, args.spaceId, args.messageId, queued);
     return { fresh: true, read };
+  },
+});
+
+/**
+ * Starts hearing a waiting voice note, or settles it without hearing. A thread not yet shown
+ * the consent line (which names AssemblyAI) is not heard: the note is answered as early. With
+ * `capMicroUsd` absent (texting's voice is off, paused or not configured), or past any limit,
+ * it is answered as busy. Otherwise every limit is taken in this one transaction, the note is
+ * working, and the caller sends it to AssemblyAI.
+ */
+export const claimVoice = internalMutation({
+  args: {
+    messageId: v.string(),
+    capMicroUsd: v.optional(v.number()),
+    costMicroUsd: v.number(),
+  },
+  returns: v.union(
+    v.object({
+      go: v.literal(true),
+      attachmentId: v.string(),
+      durationMs: v.optional(v.number()),
+    }),
+    v.object({ go: v.literal(false) }),
+  ),
+  handler: async (ctx, { messageId, capMicroUsd, costMicroUsd }) => {
+    const row = await messageOf(ctx, messageId);
+    if (row === null || row.voiceState !== "waiting" || row.voiceAttachmentId === undefined)
+      return { go: false as const };
+    const thread = await threadOf(ctx, row.spaceId);
+    if (!thread?.consentSent) {
+      await settleVoice(ctx, row, "early");
+      return { go: false as const };
+    }
+    if (capMicroUsd === undefined) {
+      await settleVoice(ctx, row, "busy");
+      return { go: false as const };
+    }
+    const checks = [
+      ["photonVoicePerThread", { key: row.spaceId }],
+      ["photonVoiceDaily", {}],
+      [
+        "spendDaily",
+        {
+          count: costMicroUsd,
+          config: { kind: "fixed window", rate: capMicroUsd, period: SPEND_PERIOD_MS },
+        },
+      ],
+    ] as const;
+    for (const [name, opts] of checks) {
+      if (!(await rateLimiter.check(ctx, name, opts)).ok) {
+        await settleVoice(ctx, row, "busy");
+        return { go: false as const };
+      }
+    }
+    for (const [name, opts] of checks) await rateLimiter.limit(ctx, name, opts);
+    await ctx.db.patch("photonMessages", row._id, { voiceState: "working" });
+    return {
+      go: true as const,
+      attachmentId: row.voiceAttachmentId,
+      ...(row.voiceDurationMs !== undefined ? { durationMs: row.voiceDurationMs } : {}),
+    };
+  },
+});
+
+/**
+ * A voice note's hearing is over: `heard` with its scrubbed words, or not heard and why.
+ * Idempotent: a note no longer being heard is left as it is.
+ */
+export const finishVoice = internalMutation({
+  args: {
+    messageId: v.string(),
+    outcome: v.union(v.literal("heard"), v.literal("busy"), v.literal("failed")),
+    words: v.optional(v.string()),
+  },
+  returns: v.null(),
+  handler: async (ctx, { messageId, outcome, words }) => {
+    const row = await messageOf(ctx, messageId);
+    if (row !== null) await settleVoice(ctx, row, outcome, words);
+    return null;
+  },
+});
+
+async function messageOf(ctx: QueryCtx, messageId: string) {
+  return await ctx.db
+    .query("photonMessages")
+    .withIndex("by_messageId", (q) => q.eq("messageId", messageId))
+    .unique();
+}
+
+/**
+ * Settles a voice note being heard and queues it for a turn as the thread's newest message.
+ * Heard words join any typed beside the note and are held from when the note arrived, so
+ * they keep the consent line's day. In a stopped thread nothing is kept or queued.
+ */
+async function settleVoice(
+  ctx: MutationCtx,
+  row: Doc<"photonMessages">,
+  outcome: "heard" | "early" | "busy" | "failed",
+  heardWords?: string,
+) {
+  if (!hearing(row)) return;
+  const thread = await threadOf(ctx, row.spaceId);
+  if (thread === null || thread.stopped) {
+    await ctx.db.patch("photonMessages", row._id, {
+      voiceState: "stopped",
+      held: undefined,
+      words: undefined,
+      wordsExpireAt: undefined,
+    });
+    return;
+  }
+  const heard = outcome === "heard" ? (heardWords ?? "").trim() : "";
+  const state = outcome === "heard" && heard === "" ? "failed" : outcome;
+  const expireAt = row.receivedAt + PHOTON_HOLD_MS;
+  const words = [row.words ?? "", heard].join(" ").trim();
+  const rev = thread.rev + 1;
+  await ctx.db.patch("photonMessages", row._id, {
+    voiceState: state,
+    held: undefined,
+    rev,
+    ...(words !== "" && expireAt > Date.now()
+      ? { words, wordsExpireAt: expireAt }
+      : { words: undefined, wordsExpireAt: undefined }),
+  });
+  await ctx.db.patch("photonThreads", thread._id, { rev });
+  if (row.held) await enqueue(ctx, row.spaceId, row.messageId, row.held);
+}
+
+/** Records an AssemblyAI transcript to delete; photonVoice.erase removes the row once it is. */
+export const addVoiceJob = internalMutation({
+  args: { transcriptId: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { transcriptId }) => {
+    await ctx.db.insert("photonVoiceJobs", { transcriptId, createdAt: Date.now() });
+    return null;
+  },
+});
+
+export const dropVoiceJob = internalMutation({
+  args: { transcriptId: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { transcriptId }) => {
+    const rows = await ctx.db
+      .query("photonVoiceJobs")
+      .withIndex("by_transcriptId", (q) => q.eq("transcriptId", transcriptId))
+      .collect();
+    for (const row of rows) await ctx.db.delete("photonVoiceJobs", row._id);
+    return null;
+  },
+});
+
+/** Transcripts recorded before `before` and not yet confirmed deleted, oldest first. */
+export const voiceJobsDue = internalQuery({
+  args: { before: v.number(), limit: v.number() },
+  returns: v.array(v.string()),
+  handler: async (ctx, { before, limit }) => {
+    const rows = await ctx.db
+      .query("photonVoiceJobs")
+      .withIndex("by_createdAt", (q) => q.lt("createdAt", before))
+      .take(limit);
+    return rows.map((r) => r.transcriptId);
+  },
+});
+
+/**
+ * Voice notes whose hearing has not settled since `before` (a hearing that stopped part way)
+ * are answered as failed, so no note is held back from its turn for good. Returns how many.
+ */
+export const failStuckVoices = internalMutation({
+  args: { before: v.number(), limit: v.number() },
+  returns: v.number(),
+  handler: async (ctx, { before, limit }) => {
+    let failed = 0;
+    for (const state of ["waiting", "working"] as const) {
+      const rows = await ctx.db
+        .query("photonMessages")
+        .withIndex("by_voiceState_receivedAt", (q) =>
+          q.eq("voiceState", state).lt("receivedAt", before),
+        )
+        .take(limit);
+      for (const row of rows) {
+        await settleVoice(ctx, row, "failed");
+        failed += 1;
+      }
+    }
+    return failed;
   },
 });
 
@@ -179,7 +422,11 @@ export const turnState = internalQuery({
         .unique();
       if (row !== null && row.spaceId === spaceId) {
         const live = row.wordsExpireAt !== undefined && row.wordsExpireAt > now;
-        messages.push({ kind: row.kind, words: live ? (row.words ?? "") : "" });
+        messages.push({
+          kind: row.kind,
+          words: live ? (row.words ?? "") : "",
+          ...(row.voiceState !== undefined ? { voice: row.voiceState } : {}),
+        });
         rev = Math.max(rev, row.rev ?? 0);
         receivedAt = Math.min(receivedAt, row.receivedAt);
       }
@@ -331,6 +578,7 @@ export const stop = internalMutation({
       });
     }
     await dropWords(ctx, spaceId);
+    await stopVoices(ctx, spaceId);
     if (!seat) return null;
     if (seat.state !== "releasing") {
       await ctx.db.patch("photonSeats", seat._id, { state: "releasing" });

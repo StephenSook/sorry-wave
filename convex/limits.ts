@@ -47,6 +47,12 @@ export const PHOTON_SEAT_MS = 30 * 24 * 60 * 60 * 1000;
 export const PHOTON_HOLD_MS = 23 * 60 * 60 * 1000;
 /** Most replies one thread gets in an hour: a guard against a loop with another bot. */
 export const PHOTON_REPLIES_PER_HOUR = 20;
+/** Most voice notes one thread gets heard in an hour. */
+export const PHOTON_VOICE_PER_HOUR = 6;
+/** Most voice notes heard in a day, site-wide, whatever the spend cap still allows. */
+export const PHOTON_VOICE_DAILY = 200;
+/** Only this much of a voice note is sent to be heard, and so the most one can cost. */
+export const PHOTON_VOICE_MAX_MS = 2 * 60 * 1000;
 
 export const rateLimiter = new RateLimiter(components.rateLimiter, {
   // Anonymous browser timings, site-wide. Drop excess samples without blocking speech.
@@ -121,6 +127,11 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
   photonOptInDaily: { kind: "fixed window", rate: 40, period: DAY },
   // Replies per thread, keyed on the Photon space id (PHOTON_REPLIES_PER_HOUR).
   photonReplies: { kind: "fixed window", rate: PHOTON_REPLIES_PER_HOUR, period: 60 * MINUTE },
+  // Voice notes sent to AssemblyAI (convex/photonVoice.ts): per thread, keyed on the space id,
+  // and site-wide. Each is also charged its worst case against spendDaily, the same daily cap
+  // as streaming voice.
+  photonVoicePerThread: { kind: "fixed window", rate: PHOTON_VOICE_PER_HOUR, period: 60 * MINUTE },
+  photonVoiceDaily: { kind: "fixed window", rate: PHOTON_VOICE_DAILY, period: DAY },
 });
 
 /** The spend window: one day. SW_DAILY_USD_CAP is the most paid speech may cost in it. */

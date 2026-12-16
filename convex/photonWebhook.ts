@@ -106,6 +106,7 @@ export const webhook = httpAction(async (ctx, request) => {
       kind: clean.kind === "other" ? "attachment" : clean.kind,
       ...(words ? { words } : {}),
       ...(clean.voiceAttachmentId ? { voiceAttachmentId: clean.voiceAttachmentId } : {}),
+      ...(clean.voiceDurationMs !== undefined ? { voiceDurationMs: clean.voiceDurationMs } : {}),
       senderKey,
       agentSenderId,
       ...(str(obj(message.space)?.kind) ? { spaceKind: str(obj(message.space)?.kind) } : {}),

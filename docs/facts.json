@@ -325,7 +325,7 @@
   },
   {
     "name": "Convex files",
-    "value": 37,
+    "value": 38,
     "tag": "MEASURED",
     "source": "npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)",
     "files": [
@@ -345,6 +345,7 @@
       "convex/photonData.ts",
       "convex/photonSeats.ts",
       "convex/photonTurn.ts",
+      "convex/photonVoice.ts",
       "convex/photonWebhook.ts",
       "convex/proof.ts",
       "convex/rooms.ts",
