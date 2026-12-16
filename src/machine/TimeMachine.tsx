@@ -173,24 +173,27 @@ function History({ pile, live, ...props }: Props & { pile: HistoryPile; live: Li
       <div className="lg:flex">
         <div className="relative mx-auto w-full max-w-[46rem] min-w-0 lg:flex-1">
           <div className="h-[clamp(24rem,78dvh,48rem)] pl-24">
-            <Canvas
-              orthographic
-              frameloop="demand"
-              dpr={[1, 2]}
-              gl={{ antialias: true, alpha: true }}
-              flat
-            >
-              <Scene
-                {...props}
-                live={live}
-                rows={rows}
-                axis={axis}
-                summary={summary}
-                controllerRef={controllerRef}
-                root={root}
-                selection={selected}
-              />
-            </Canvas>
+            {/* Positioned, so the canvas's own width never widens the page on a phone. */}
+            <div className="absolute inset-y-0 right-0 left-24">
+              <Canvas
+                orthographic
+                frameloop="demand"
+                dpr={[1, 2]}
+                gl={{ antialias: true, alpha: true }}
+                flat
+              >
+                <Scene
+                  {...props}
+                  live={live}
+                  rows={rows}
+                  axis={axis}
+                  summary={summary}
+                  controllerRef={controllerRef}
+                  root={root}
+                  selection={selected}
+                />
+              </Canvas>
+            </div>
             <div
               data-stacks=""
               className="pointer-events-none absolute inset-y-0 right-0 left-24 overflow-hidden"
