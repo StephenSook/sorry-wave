@@ -80,6 +80,13 @@ afterEach(() => {
 });
 
 describe("CornerStage", () => {
+  it("gives the desktop drawing more height than the phone layout", () => {
+    render(<CornerStage corner="chi-halsted-roosevelt" pile={undefined} live={undefined} />);
+    const stage = screen.getByTestId("stage");
+    expect(stage).toHaveClass("w-[min(100%,max(16rem,calc(100svh-25rem)))]");
+    expect(stage).toHaveClass("lg:w-[min(100%,max(24rem,calc(100svh-22.5rem)))]");
+  });
+
   it("draws the corner's streets from its road file, with their names", async () => {
     render(<CornerStage corner="chi-halsted-roosevelt" pile={undefined} live={undefined} />);
     await waitFor(() => expect(document.querySelectorAll("[data-road]").length).toBeGreaterThan(1));

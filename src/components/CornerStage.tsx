@@ -283,7 +283,7 @@ export function CornerStage({
         className={`reticle shrink-0 overflow-hidden border border-line bg-bg ${
           secondScreen
             ? "w-[min(100%,max(24rem,calc(100svh-19rem)))]"
-            : "w-[min(100%,max(16rem,calc(100svh-25rem)))] self-center lg:max-w-[54%] lg:self-start short-wide:col-start-1 short-wide:row-span-3 short-wide:row-start-1 short-wide:w-full short-wide:max-w-none short-wide:self-start"
+            : "w-[min(100%,max(16rem,calc(100svh-25rem)))] self-center lg:w-[min(100%,max(24rem,calc(100svh-22.5rem)))] lg:max-w-[54%] lg:self-start short-wide:col-start-1 short-wide:row-span-3 short-wide:row-start-1 short-wide:w-full short-wide:max-w-none short-wide:self-start"
         }`}
       >
         <div
