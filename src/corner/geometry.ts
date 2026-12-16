@@ -417,8 +417,13 @@ export function groupSpots(points: readonly Pt[], mergeM: number): Spot[] {
 export const MARK_HALF_PX = MARK_RADIUS_PX + MARK_LINE_PX / 2;
 /** A spot that holds this many records or more always shows its count. */
 export const ALWAYS_SHOWN_COUNT = 10;
-/** Clear space kept around a count label, so it never touches a mark or another label. */
+/**
+ * Clear space kept between a count label and its own mark, another label or a street name, so
+ * it never touches them.
+ */
 const LABEL_GAP_PX = 1;
+/** Clear space kept between a count label and any other spot's mark, so it reads as its own. */
+const OTHER_MARK_GAP_PX = 2;
 /**
  * How far a box may cross a gap or an edge and still count as clear, in CSS pixels. Each first
  * place sits exactly LABEL_GAP_PX from its own mark, and rounding (2.8e-14 px at x = 150) would
@@ -590,7 +595,9 @@ function sharedTurnedArea(a: Box, t: TurnedBox): number {
 /**
  * Places each spot's count label beside its mark, so that no label covers a mark, another label
  * or a street name (`streets`, turned boxes) and every label stays inside the drawing, `viewPx`
- * square. Larger counts go first and win the free space. A label tries eight places around its
+ * square. It keeps LABEL_GAP_PX from its own mark (the mark at its point), from other labels and
+ * from street names, and OTHER_MARK_GAP_PX from every other mark, so it reads as its own mark's.
+ * Larger counts go first and win the free space. A label tries eight places around its
  * mark, then the same eight half a label further out. A count under ALWAYS_SHOWN_COUNT that fits
  * none is hidden. A larger one moves further out, step by step, until it fits; with no room
  * anywhere near, it takes, of every place it tried, kept inside the drawing, the one that covers
@@ -604,23 +611,29 @@ export function placeLabels(
   viewPx: number,
   streets: readonly TurnedBox[] = [],
 ): LabelPlace[] {
-  const taken: Box[] = marks.map(([x, y]) => ({
+  const markBoxes: Box[] = marks.map(([x, y]) => ({
     x: x - MARK_HALF_PX,
     y: y - MARK_HALF_PX,
     w: 2 * MARK_HALF_PX,
     h: 2 * MARK_HALF_PX,
   }));
-  const fits = (b: Box) =>
+  /** The labels placed so far. */
+  const taken: Box[] = [];
+  const fits = (b: Box, own: LabelRequest) =>
     b.x >= -LABEL_TOLERANCE_PX &&
     b.y >= -LABEL_TOLERANCE_PX &&
     b.x + b.w <= viewPx + LABEL_TOLERANCE_PX &&
     b.y + b.h <= viewPx + LABEL_TOLERANCE_PX &&
+    !marks.some(([x, y], j) =>
+      crowds(b, markBoxes[j], x === own.x && y === own.y ? LABEL_GAP_PX : OTHER_MARK_GAP_PX),
+    ) &&
     !taken.some((t) => crowds(b, t, LABEL_GAP_PX)) &&
     !streets.some((t) => crowdsTurned(b, t, LABEL_GAP_PX));
-  const firstFree = ({ x, y, w, h }: LabelRequest, rings: number) => {
+  const firstFree = (label: LabelRequest, rings: number) => {
+    const { x, y, w, h } = label;
     for (let ring = 0; ring <= rings; ring++) {
       const free = aroundMark(w, h, (ring * h) / 2).find((p) =>
-        fits({ x: x + p.dx, y: y + p.dy, w, h }),
+        fits({ x: x + p.dx, y: y + p.dy, w, h }, label),
       );
       if (free) return free;
     }
@@ -638,6 +651,7 @@ export function placeLabels(
           h,
         };
         const area =
+          markBoxes.reduce((sum, t) => sum + sharedArea(b, t), 0) +
           taken.reduce((sum, t) => sum + sharedArea(b, t), 0) +
           streets.reduce((sum, t) => sum + sharedTurnedArea(b, t), 0);
         if (area < bestArea) {

@@ -647,6 +647,47 @@ describe("spotCountLabels", () => {
     expect(hits).toEqual([]);
   });
 
+  it.each(
+    (
+      [
+        ["nyc-atlantic-flatbush", nycRecords],
+        ["chi-halsted-roosevelt", chicagoRecords],
+      ] as const
+    ).flatMap(([slug, rows]) => [328, 358, 540, 554, 594].map((w) => [slug, w, rows] as const)),
+  )(
+    "%s at %i px: a count keeps 1 px from its own mark and 2 px from every other mark",
+    (slug, widthPx, rows) => {
+      const spots = groupSpots(pts(rows), spotMergeM(widthPx));
+      const labels = spotCountLabels(spots, widthPx, STREETS[slug]);
+      const scale = widthPx / (2 * VIEW_HALF_M);
+      const marks = spots.map((s) =>
+        markBox([(s.x + VIEW_HALF_M) * scale, (VIEW_HALF_M - s.y) * scale]),
+      );
+      const close: string[] = [];
+      labels.forEach((label, i) => {
+        if (label === null || label.place === "hidden") return;
+        const box = {
+          x: label.x + label.place.dx,
+          y: label.y + label.place.dy,
+          w: label.w,
+          h: label.h,
+        };
+        marks.forEach((m, j) => {
+          const gap = Math.hypot(
+            Math.max(m.x - (box.x + box.w), box.x - (m.x + m.w), 0),
+            Math.max(m.y - (box.y + box.h), box.y - (m.y + m.h), 0),
+          );
+          if (gap < (i === j ? 1 : 2) - 1e-6) {
+            close.push(
+              `${label.count} ${gap.toFixed(2)} px from ${i === j ? "its own" : "another"} mark`,
+            );
+          }
+        });
+      });
+      expect(close).toEqual([]);
+    },
+  );
+
   it("moves NYC's 2-crash count at (16.99, -31.23) off Flatbush Ave on a 328 px drawing", () => {
     const widthPx = 328;
     const spots = groupSpots(pts(nycRecords), spotMergeM(widthPx));
@@ -829,6 +870,15 @@ describe("placeLabels", () => {
     // Without the name the first, rightward places cover the least; with it, a left one does.
     expect(blind.dx).toBeGreaterThan(0);
     expect(seeing.dx).toBeLessThan(0);
+  });
+
+  it("keeps 2 px from another spot's mark, and 1 px from its own", () => {
+    // TEST DATA: another mark 1.5 px right of the up-and-right place, then 2.5 px right of it.
+    const neRight = 100 + NE.dx + W;
+    const near: Pt = [neRight + 1.5 + MARK_HALF_PX, 100 - H / 2];
+    expect(placeLabels([label(100, 100, 2)], [[100, 100], near], 400)[0]).not.toEqual(NE);
+    const apart: Pt = [neRight + 2.5 + MARK_HALF_PX, 100 - H / 2];
+    expect(placeLabels([label(100, 100, 2)], [[100, 100], apart], 400)[0]).toEqual(NE);
   });
 
   it("keeps a label inside the drawing, moving it off the edge side", () => {
