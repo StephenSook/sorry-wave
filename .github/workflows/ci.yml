@@ -26,6 +26,8 @@ jobs:
       - run: npm run lint
       - run: npm run format:check
       - run: npm run typecheck
+      - run: node scripts/check-workflows.mjs --selftest
+      - run: node scripts/check-workflows.mjs
 
   unit:
     name: Unit tests
