@@ -23,6 +23,9 @@
 
 ## Log
 
+### 2026-12-16 - crash history
+Added a WebGL2 time view below the corner drawing. The floor uses the corner's road lines. Crashes rise to their dates. Records without a placed movement stay dots. The table and month slider use the same dates as the view. The live query now includes the newest published public movement, without story text.
+
 ### 2026-12-16 - rooms, accounts and a second screen
 A phone opens a room for a corner, and only a hash of its device key is stored. The second screen shows the live words scrubbed; they are cleared soon after the last one, at once on stop, cancel or save, and when the room expires, and the public room view carries no exact time. An account is read by the server's own parser, placed by the kernel and kept to the month. It reaches the public corner only with the person's consent, and over a shared cap it is held instead. Its scrubbed words are kept only if the person says so, and their edit may only remove whole words. The kernel gives the same answer in the browser and on the server (`convex/rooms.ts`, `convex/accounts.ts`, `convex/limits.ts`, `convex/proof.test.ts`, `e2e/kernel-parity.spec.ts`, `SECURITY.md`).
 

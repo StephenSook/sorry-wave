@@ -1,0 +1,344 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { Group, InstancedMesh, Mesh, OrthographicCamera, Scene, ShaderMaterial } from "three";
+import type { RootState } from "@react-three/fiber";
+import { driver } from "./driver";
+import * as motion from "./motion";
+import { STACK_MERGE_M } from "./scene";
+import { groupSpots } from "../corner/geometry";
+import { loadKernel } from "../kernel/load";
+import { setMotion } from "../prefs/motion";
+import { HEIGHT, type Glyph } from "./glyphs";
+import chicago from "../../data/corners/chi-halsted-roosevelt.json";
+
+// Test-only renderer and kernel path. No WebGL or network in the unit suite.
+vi.mock("../kernel/load", () => ({
+  loadKernel: vi.fn(async () => ({
+    kernel: {
+      loadLegs: () => 4,
+      snapMovement: () => 1,
+      arcPath: () => new Float32Array(48),
+    },
+  })),
+}));
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+function setup(rows: Glyph[] = []) {
+  const fillText = vi.fn();
+  const ctx = new Proxy({}, { get: (_, key) => (key === "fillText" ? fillText : () => {}) });
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
+    ctx as CanvasRenderingContext2D,
+  );
+  const marks: string[] = [];
+  vi.stubGlobal("performance", { now: () => Date.now(), mark: (s: string) => marks.push(s) });
+  const canvas = document.createElement("canvas");
+  const scene = new Scene();
+  const camera = new OrthographicCamera();
+  const gl = {
+    domElement: canvas,
+    getPixelRatio: () => 2,
+    compile: vi.fn(),
+    render: vi.fn(),
+    info: { render: { calls: 1 } },
+  };
+  const axis = { start: Date.UTC(2020, 0), end: Date.UTC(2022, 0) };
+  const controls = {
+    handle: document.createElement("div"),
+    rail: document.createElement("div"),
+    range: document.createElement("input"),
+    labels: document.createElement("div"),
+    readout: document.createElement("span"),
+  };
+  const api = driver(
+    { scene, camera, gl, invalidate: vi.fn() } as unknown as RootState,
+    "chi-halsted-roosevelt",
+    rows,
+    axis,
+    controls,
+  );
+  const frame = () => api.frame(360, 460);
+  return { api, frame, gl, marks, canvas, scene, camera, controls, fillText };
+}
+
+it("paints each road leg and the north marker into the floor once", () => {
+  const { api, frame, fillText } = setup();
+  try {
+    frame();
+    frame();
+    expect(fillText.mock.calls.map(([text]) => text)).toEqual([
+      ...chicago.legs.map((leg) => leg.name),
+      "N",
+    ]);
+  } finally {
+    api.dispose();
+  }
+});
+
+it("counts the entire selected month and excludes the first day of the next month", () => {
+  const rows = [Date.UTC(2021, 0), Date.UTC(2020, 11, 31), Date.UTC(2020, 11, 1)].map(
+    (occurredAt, i): Glyph => ({ id: String(i), kind: "dot", x: 0, y: 0, z: 0, occurredAt }),
+  );
+  const { api, controls } = setup(rows);
+  try {
+    expect(controls.readout).toHaveTextContent("THROUGH JAN 2022 · 3 OF 3");
+    api.scrub(Date.UTC(2020, 11), false);
+    expect(controls.readout).toHaveTextContent("THROUGH DEC 2020 · 2 OF 3");
+    api.scrub(Date.UTC(2020, 10), false);
+    expect(controls.readout).toHaveTextContent("THROUGH NOV 2020 · 0 OF 3");
+  } finally {
+    api.dispose();
+  }
+});
+
+it("keeps the date short on the handle and reads the whole month on the slider", () => {
+  const { api, controls } = setup();
+  try {
+    api.scrub(Date.UTC(2021, 11), false);
+    expect(controls.handle).toHaveTextContent("DEC 2021");
+    expect(controls.range).toHaveAttribute("aria-valuetext", "December 2021");
+  } finally {
+    api.dispose();
+  }
+});
+
+it("sizes marks in CSS pixels on a high density screen and updates on resize", () => {
+  const dot: Glyph = { id: "a", kind: "dot", x: 0, y: 0, z: 0, occurredAt: Date.UTC(2020, 0) };
+  const { api, frame, scene, camera } = setup([
+    dot,
+    { ...dot, id: "b", kind: "arrow", bearing: 90 },
+  ]);
+  try {
+    frame();
+    const [dots, arrows] = scene.children[0].children.filter((c) => c instanceof InstancedMesh);
+    expect(arrows.geometry.getAttribute("position").getX(1) * 2).toBe(6.5);
+    const uniforms = (dots.material as ShaderMaterial).uniforms;
+    expect(uniforms.uPixelRatio.value).toBe(2);
+    expect(uniforms.uZoom.value).toBe(camera.zoom);
+    api.frame(220, 460);
+    expect(uniforms.uZoom.value).toBe(camera.zoom);
+  } finally {
+    api.dispose();
+  }
+});
+
+it("regroups lit records before counting stacks and restores all spots on clear", () => {
+  setMotion("reduce");
+  // The busiest point joins both sides until the movement hides it from the count.
+  const key = "halsted-s:STRAIGHT";
+  const rows = Array.from({ length: 128 }, (_, i): Glyph => ({
+    id: String(i),
+    x: (i < 45 ? 0 : i < 86 ? -0.75 : 0.75) * STACK_MERGE_M,
+    y: 0,
+    kind: i < 45 ? "dot" : "arrow",
+    key: i < 45 ? undefined : key,
+    occurredAt: Date.UTC(2021, 0),
+    z: HEIGHT / 2,
+  }));
+  const { api, frame, controls } = setup(rows);
+  function check(points: Glyph[]) {
+    frame();
+    const spots = groupSpots(
+      points.map((g) => [g.x, g.y]),
+      STACK_MERGE_M,
+    );
+    const labels = controls.labels.querySelectorAll("span:not([hidden])");
+    expect(Array.from(labels, (label) => label.textContent)).toEqual(
+      spots.map((spot) => spot.count + " AT ONE SPOT"),
+    );
+  }
+  try {
+    frame();
+    frame();
+    check(rows);
+    api.select(key);
+    check(rows.filter((g) => g.key === key));
+    api.select("halsted-s:LEFT");
+    check([]);
+    api.select();
+    check(rows);
+  } finally {
+    api.dispose();
+  }
+});
+
+it("labels and dims only spots over 40, grouped like the 2D drawing", () => {
+  setMotion("reduce");
+  // 41 records at one spot and 40 at a spot farther away than the 2D merge distance.
+  const rows = Array.from({ length: 81 }, (_, i): Glyph => ({
+    id: String(i),
+    x: i < 41 ? 2 : 2 + STACK_MERGE_M + 5,
+    y: 1,
+    kind: "dot",
+    occurredAt: Date.UTC(2021, 0),
+    z: HEIGHT / 2,
+  }));
+  const { api, frame, controls, scene } = setup(rows);
+  try {
+    frame();
+    frame();
+    frame();
+    expect(controls.labels).toHaveTextContent("41 AT ONE SPOT");
+    expect(controls.labels).not.toHaveTextContent("40 AT ONE SPOT");
+    const mesh = scene.children[0].children.find((c) => c instanceof InstancedMesh)!;
+    const opacity = mesh.geometry.getAttribute("aOpacity");
+    expect(opacity.getX(0)).toBeCloseTo(0.2);
+    expect(opacity.getX(41)).toBeCloseTo(0.74);
+    api.scrub(Date.UTC(2020, 1), true);
+    frame();
+    expect(controls.labels.firstElementChild).toHaveAttribute("hidden");
+  } finally {
+    api.dispose();
+  }
+  expect(controls.labels).toBeEmptyDOMElement();
+});
+
+it("starts the sweep after upload, accepts a key skip and releases its scene", () => {
+  const { api, frame, gl, marks, canvas, scene } = setup();
+  try {
+    expect(gl.compile).toHaveBeenCalledOnce();
+    frame();
+    expect(gl.render).toHaveBeenCalledOnce();
+    expect(marks).toEqual(["machine.warm"]);
+    frame();
+    expect(marks).toContain("time.sweep:start");
+    window.dispatchEvent(new KeyboardEvent("keydown"));
+    expect(canvas.dataset.phase).toBe("settled");
+    expect(marks).toContain("machine.tilt:end");
+  } finally {
+    api.dispose();
+  }
+  expect(scene.children).toHaveLength(0);
+});
+
+it.each([0.5, 1])("keeps the camera fixed after reducing motion at pan progress %s", (progress) => {
+  setMotion("full");
+  const animate = vi.spyOn(motion, "animate");
+  const edge: Glyph = {
+    id: "edge",
+    kind: "dot",
+    x: 12.2,
+    y: -24.99,
+    z: 0,
+    occurredAt: Date.UTC(2020, 0),
+  };
+  const center = {
+    ...edge,
+    id: "center",
+    x: 0,
+    y: 0,
+    z: HEIGHT / 2,
+    occurredAt: Date.UTC(2021, 0),
+  };
+  const { api, camera, controls } = setup([edge, center]);
+  const frame = () => api.frame(500, 624);
+  try {
+    frame();
+    frame();
+    window.dispatchEvent(new KeyboardEvent("keydown"));
+    frame();
+    const initial = camera.matrixWorld.clone();
+    api.focus(edge);
+    const jump = animate.mock.results.at(-1)!;
+    expect(jump.type).toBe("return");
+    jump.value.progress(progress);
+    frame();
+    const panned = camera.matrixWorld.clone();
+    expect(panned.equals(initial)).toBe(false);
+    setMotion("reduce");
+    frame();
+    expect(camera.matrixWorld.equals(panned)).toBe(true);
+    expect(controls.handle).toHaveTextContent("JAN 2020");
+    api.scrub(Date.UTC(2020, 5), true);
+    frame();
+    expect(camera.matrixWorld.equals(panned)).toBe(true);
+    api.focus(center);
+    frame();
+    expect(controls.handle).toHaveTextContent("JAN 2021");
+    expect(camera.matrixWorld.equals(panned)).toBe(true);
+  } finally {
+    api.dispose();
+  }
+});
+
+it("never shows a present-day story at a past date, including under reduced motion", async () => {
+  setMotion("reduce");
+  const { api, frame, marks, scene, camera } = setup();
+  try {
+    frame();
+    frame();
+    const initial = camera.matrixWorld.clone();
+    await api.arrive("halsted-s:STRAIGHT", true, false);
+    frame();
+    const group = scene.children[0] as Group;
+    const stem = group.children.find(
+      (c) => c instanceof Mesh && c.geometry.type === "CylinderGeometry",
+    ) as Mesh;
+    expect(stem.scale.y).toBe(HEIGHT);
+    expect(stem.visible).toBe(true);
+    api.scrub(Date.UTC(2021, 0), true);
+    frame();
+    expect(stem.visible).toBe(false);
+    expect(camera.matrixWorld.equals(initial)).toBe(true);
+    expect(marks).not.toContain("machine.tilt:start");
+  } finally {
+    api.dispose();
+  }
+});
+
+it("ignores a kernel failure from a closed view after reopening", async () => {
+  let reject!: (error: Error) => void;
+  vi.mocked(loadKernel).mockReturnValueOnce(new Promise((_, fail) => (reject = fail)));
+  const closed = setup();
+  const pending = closed.api.arrive("halsted-s:STRAIGHT", false, true);
+  closed.api.dispose();
+  const reopened = setup();
+  try {
+    await reopened.api.arrive("halsted-s:STRAIGHT", false, true);
+    reject(new Error("Old request failed"));
+    await expect(pending).resolves.toBeUndefined();
+  } finally {
+    reopened.api.dispose();
+  }
+});
+
+it("ignores a superseded failure but reports the current kernel failure", async () => {
+  const error = new Error("Kernel unavailable");
+  vi.mocked(loadKernel).mockRejectedValueOnce(error);
+  const { api } = setup();
+  try {
+    const stale = api.arrive("halsted-s:STRAIGHT", false, true);
+    const current = api.arrive("halsted-s:LEFT", true, false);
+    await expect(current).rejects.toBe(error);
+    await expect(stale).resolves.toBeUndefined();
+  } finally {
+    api.dispose();
+  }
+});
+
+it("starts a vertical trace on a new public insert even without the drawing event", async () => {
+  const { api, marks, frame } = setup();
+  try {
+    frame();
+    frame();
+    await api.arrive("halsted-s:STRAIGHT", false, false);
+    expect(marks).toContain("neighbour.arrive:start");
+    expect(marks).toContain("trace.rise:start");
+  } finally {
+    api.dispose();
+  }
+});
+
+it("settles on the first visible frame if a press lands during warmup", () => {
+  const { api, frame, marks, canvas } = setup();
+  try {
+    frame();
+    window.dispatchEvent(new Event("pointerdown"));
+    frame();
+    expect(canvas.dataset.phase).toBe("settled");
+    expect(marks).not.toContain("machine.tilt:start");
+  } finally {
+    api.dispose();
+  }
+});
