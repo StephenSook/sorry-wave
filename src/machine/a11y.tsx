@@ -9,7 +9,7 @@ const lanes = dot + "flatbush-ave-bus-priority-mtp-briefing-apr2026.pdf";
 const eras = [
   ["Dec 2016", "2016-12", "Rubber island at 4th Ave", islands],
   ["Fall 2017", "2017-10", "Refuge islands and a walk signal head start", islands],
-  ["Nov 2026", "2026-11", "Centre bus lanes", lanes],
+  ["Nov 2026", "2026-11", "Center bus lanes", lanes],
 ];
 
 export function Eras({ go }: { go: (ms: number) => void }) {
