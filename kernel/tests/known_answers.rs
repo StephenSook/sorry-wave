@@ -148,8 +148,9 @@ fn leg_for_heading_known_answers() {
     assert_eq!(k.leg_for_heading(134.5), -1);
 
     // The other convention (nearest to the heading itself) gives the wrong first answer:
-    // 298 is 3 off the 295 leg (index 1), not the 118 leg.
-    assert_eq!(legs::nearest_leg(k.legs(), 298.0), 1);
+    // 298 is 3 off the 295 leg (index 1), not the 118 leg. (Bearings in tenths.)
+    assert_eq!(k.legs_tenths(), &[1180, 2950, 1490, 3340]);
+    assert_eq!(legs::nearest_leg(k.legs_tenths(), 2980), 1);
 }
 
 #[test]
@@ -169,11 +170,12 @@ fn leg_for_heading_edges() {
     // -10 and 710 are the same bearing as 350.
     let wrapped = kernel_with_legs(&[-10.0, 710.0]);
     assert_eq!(wrapped.legs(), &[350.0, 350.0]);
+    assert_eq!(wrapped.legs_tenths(), &[3500, 3500]);
 }
 
 /// Review M3: a huge finite heading. 2^32 mod 360 is 256, so the target is 76 and the
 /// answer is the 76 leg. In f32, 2^32 + 180 rounds back to 2^32 and the 180 was lost, so the
-/// old code picked the 256 leg. The heading is now reduced first, then shifted, in f64.
+/// old code picked the 256 leg. The heading is now reduced first, then shifted.
 #[test]
 fn huge_heading_is_reduced_before_the_half_turn() {
     let k = kernel_with_legs(&[76.0, 256.0]);
@@ -181,20 +183,43 @@ fn huge_heading_is_reduced_before_the_half_turn() {
     assert_eq!(k.leg_for_heading(-4_294_967_296.0), 1); // -2^32 mod 360 = 104, target 284
 }
 
-/// Review M5: angles are added and subtracted in f64, so a value just past a boundary stays
-/// past it. In f32, 0.000001 + 180 rounded to exactly 180 and 135 - 0.000001 to exactly 135.
+/// Review M5: boundaries are exact. In f32, 0.000001 + 180 rounded to exactly 180 and moved
+/// a value across the 45 degree line. Angles are now compared in integer tenths, so 45.0 is
+/// in, 45.1 is out, and a sub-tenth input rounds to its tenth first (the contract in
+/// kernel/src/legs.rs: inputs carry at most one decimal place).
 #[test]
-fn boundary_arithmetic_happens_in_f64() {
-    // Target 180.000001 is 45.000001 off the 135 leg: more than 45, so unplaced.
+fn boundaries_are_exact_in_tenths() {
     let one = kernel_with_legs(&[135.0]);
-    assert_eq!(one.leg_for_heading(0.000001), -1);
-    // Exactly 45 off is still allowed.
-    assert_eq!(one.leg_for_heading(0.0), 0);
-    // Approach on the 0.000001 leg (heading 180.000001), exit on 135: the turn is
-    // 45.000001 degrees to the left, just past the 45 degree straight band.
-    let k = kernel_with_legs(&[0.000001, 135.0]);
+    assert_eq!(one.leg_for_heading(0.0), 0); // exactly 45.0 off: allowed
+    assert_eq!(one.leg_for_heading(0.1), -1); // 45.1 off
+    assert_eq!(one.leg_for_heading(359.9), 0); // 44.9 off
+    assert_eq!(one.leg_for_heading(0.000001), 0); // rounds to 0.0, so exactly 45.0 off
+    // Approach on the 0.1 leg (heading 180.1), exit on 135: 45.1 degrees to the left.
+    let k = kernel_with_legs(&[0.1, 135.0]);
     assert_eq!(k.classify_turn(0, 1), LEFT);
     assert_eq!(k.classify_turn(1, 0), RIGHT);
+    // On exactly 45.0 the turn is STRAIGHT.
+    let k = kernel_with_legs(&[0.0, 135.0]);
+    assert_eq!(k.classify_turn(0, 1), STRAIGHT);
+    assert_eq!(k.classify_turn(1, 0), STRAIGHT);
+}
+
+/// The tenths conversion: floor(x * 10 + 0.5) after reducing into [0, 360), 3600 read as 0.
+#[test]
+fn to_tenths_rounds_half_up_and_wraps() {
+    assert_eq!(legs::to_tenths(1.3), Some(13));
+    assert_eq!(legs::to_tenths(1.3f32 as f64), Some(13));
+    assert_eq!(legs::to_tenths(16.3f32 as f64), Some(163));
+    assert_eq!(legs::to_tenths(0.25), Some(3)); // exact half rounds up, not to even
+    assert_eq!(legs::to_tenths(15.25), Some(153));
+    assert_eq!(legs::to_tenths(0.15), Some(2)); // 0.15 is 0.1499999... in binary, times 10 is 1.5
+    assert_eq!(legs::to_tenths(359.96), Some(0));
+    assert_eq!(legs::to_tenths(-0.04), Some(0));
+    assert_eq!(legs::to_tenths(-0.0), Some(0));
+    assert_eq!(legs::to_tenths(-90.0), Some(2700));
+    assert_eq!(legs::to_tenths(4_294_967_296.0), Some(2560));
+    assert_eq!(legs::to_tenths(f64::NAN), None);
+    assert_eq!(legs::to_tenths(f64::NEG_INFINITY), None);
 }
 
 #[test]

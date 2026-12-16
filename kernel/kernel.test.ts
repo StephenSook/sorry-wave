@@ -108,15 +108,18 @@ describe("known answers", () => {
     expect(k.legForHeading(134.5)).toBe(UNPLACED);
   });
 
-  it("reduces a huge heading first and keeps boundary arithmetic in f64", async () => {
+  it("reduces a huge heading first and compares angles in exact tenths", async () => {
     const k = await freshKernel();
     // 2^32 mod 360 = 256, so the target is 76. In f32, 2^32 + 180 lost the 180.
     k.loadLegs([76, 256]);
     expect(k.legForHeading(4_294_967_296)).toBe(0);
-    // Target 180.000001 is 45.000001 off the 135 leg: unplaced. Exactly 45 off is allowed.
+    // Exactly 45.0 off the 135 leg is allowed and 45.1 is not.
     k.loadLegs([135]);
-    expect(k.legForHeading(0.000001)).toBe(UNPLACED);
     expect(k.legForHeading(0)).toBe(0);
+    expect(k.legForHeading(0.1)).toBe(UNPLACED);
+    // The review's margin case: 16.3 - 1.3 is exactly 15.0 in tenths, so leg 0.
+    k.loadLegs([1.3, 16.3]);
+    expect(k.legForHeading(180)).toBe(0);
   });
 
   it("classifies turns on a four-way corner, with U_TURN on the same leg", async () => {

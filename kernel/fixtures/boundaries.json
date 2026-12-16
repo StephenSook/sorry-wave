@@ -1,0 +1,87 @@
+{
+  "about": "Approach-leg cases on the exact boundaries, shared by the Rust kernel (kernel/tests/boundaries.rs) and the Python bake's place_leg (kernel/boundaries.test.ts). Both sides must give the leg listed here on every case. legs are outward bearings in degrees, heading is the travel heading, leg is the expected leg index or null for unplaced. The contract: normalise each angle into [0, 360), convert it to integer tenths of a degree with t = floor(x * 10 + 0.5) (3600 becomes 0), then take the leg nearest heading + 1800 tenths. It is unplaced when that leg is more than 450 tenths off, or beats the runner-up by less than 150 tenths.",
+  "cases": [
+    { "name": "one leg exactly 45.0 off", "legs": [45], "heading": 180, "leg": 0 },
+    { "name": "one leg 45.1 off", "legs": [45.1], "heading": 180, "leg": null },
+    { "name": "one leg exactly 45.0 off across north", "legs": [315], "heading": 180, "leg": 0 },
+    { "name": "one leg 45.1 off across north", "legs": [314.9], "heading": 180, "leg": null },
+    {
+      "name": "heading across north, leg exactly 45.0 off",
+      "legs": [134.5],
+      "heading": 359.5,
+      "leg": 0
+    },
+    {
+      "name": "heading 0, legs exactly 45.0 and 60.0 off",
+      "legs": [135, 120],
+      "heading": 0,
+      "leg": 0
+    },
+    { "name": "margin exactly 15.0", "legs": [5, 20], "heading": 180, "leg": 0 },
+    {
+      "name": "margin exactly 15.0, best leg across north",
+      "legs": [355, 20],
+      "heading": 180,
+      "leg": 0
+    },
+    {
+      "name": "margin exactly 15.0, both legs across north",
+      "legs": [350, 335],
+      "heading": 180,
+      "leg": 0
+    },
+    { "name": "margin 14.9", "legs": [5, 19.9], "heading": 180, "leg": null },
+    {
+      "name": "best exactly 45.0 off, margin exactly 15.0",
+      "legs": [45, 60],
+      "heading": 180,
+      "leg": 0
+    },
+    {
+      "name": "best exactly 45.0 off across north, margin exactly 15.0",
+      "legs": [315, 300],
+      "heading": 180,
+      "leg": 0
+    },
+    { "name": "exact tie", "legs": [10, 350], "heading": 180, "leg": null },
+    {
+      "name": "review M4: margin exactly 15.0 in tenths",
+      "legs": [1.3, 16.3],
+      "heading": 180,
+      "leg": 0
+    },
+    {
+      "name": "margin 15.0 that double subtraction makes 14.999999999999998",
+      "legs": [1.4, 16.4],
+      "heading": 180,
+      "leg": 0
+    },
+    { "name": "margin exactly 15.0 from 0.1", "legs": [0.1, 15.1], "heading": 180, "leg": 0 },
+    {
+      "name": "exact half tenth on a leg rounds up, not to even",
+      "legs": [0.3, 15.25],
+      "heading": 180,
+      "leg": 0
+    },
+    {
+      "name": "exact half tenth on the heading rounds up, not to even",
+      "legs": [139.2],
+      "heading": 4.25,
+      "leg": null
+    },
+    {
+      "name": "leg that rounds to 3600 tenths is north",
+      "legs": [359.96, 15],
+      "heading": 180,
+      "leg": 0
+    },
+    {
+      "name": "huge heading is reduced before the half turn",
+      "legs": [76, 256],
+      "heading": 4294967296,
+      "leg": 0
+    },
+    { "name": "huge negative heading", "legs": [76, 256], "heading": -4294967296, "leg": 1 },
+    { "name": "four-way corner", "legs": [0, 90, 180, 270], "heading": 90, "leg": 3 }
+  ]
+}

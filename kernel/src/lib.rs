@@ -44,8 +44,11 @@ pub const MAX_RECORDS: usize = BUF_CAP / RECORD_BYTES;
 /// the global lives in zero-initialised memory and adds nothing to the wasm file.
 pub struct Kernel {
     origin: Origin,
-    /// Outward bearings in [0, 360), widened to f64 when loaded.
+    /// Outward bearings in [0, 360), widened to f64 when loaded. Arc drawing uses these.
     legs: [f64; MAX_LEGS],
+    /// The same bearings in integer tenths of a degree. Placement, classification and
+    /// snapping use these (see `legs`).
+    legs_tenths: [i32; MAX_LEGS],
     n_legs: usize,
     records: [Record; MAX_RECORDS],
     n_records: usize,
@@ -62,6 +65,7 @@ impl Kernel {
         Kernel {
             origin: Origin::UNSET,
             legs: [0.0; MAX_LEGS],
+            legs_tenths: [0; MAX_LEGS],
             n_legs: 0,
             records: [Record::ZERO; MAX_RECORDS],
             n_records: 0,
@@ -70,6 +74,10 @@ impl Kernel {
 
     pub fn legs(&self) -> &[f64] {
         self.legs.get(..self.n_legs).unwrap_or(&[])
+    }
+
+    pub fn legs_tenths(&self) -> &[i32] {
+        self.legs_tenths.get(..self.n_legs).unwrap_or(&[])
     }
 
     pub fn records(&self) -> &[Record] {
@@ -89,7 +97,7 @@ impl Kernel {
     }
 
     /// Reads `n` f32 outward bearings from `input` and keeps them as f64, wrapped into
-    /// [0, 360).
+    /// [0, 360), and as integer tenths ([`legs::to_tenths`]).
     /// Returns `n`, or -1 (keeping the old legs) when `n > MAX_LEGS` or any bearing is
     /// not finite.
     pub fn legs_load(&mut self, input: &[u8], n: u32) -> i32 {
@@ -98,28 +106,31 @@ impl Kernel {
             return -1;
         }
         let mut next = [0.0f64; MAX_LEGS];
-        for (i, slot) in next.iter_mut().take(n).enumerate() {
-            let b = legs::norm360(buf::read_f32(input, i * 4) as f64);
-            if b.is_nan() {
+        let mut next_tenths = [0i32; MAX_LEGS];
+        for i in 0..n {
+            let raw = buf::read_f32(input, i * 4) as f64;
+            let Some(t) = legs::to_tenths(raw) else {
                 return -1;
-            }
-            *slot = b;
+            };
+            next[i] = legs::norm360(raw);
+            next_tenths[i] = t;
         }
         self.legs = next;
+        self.legs_tenths = next_tenths;
         self.n_legs = n;
         n as i32
     }
 
     pub fn leg_for_heading(&self, heading_deg: f32) -> i32 {
-        legs::leg_for_heading(self.legs(), heading_deg as f64)
+        legs::leg_for_heading(self.legs_tenths(), heading_deg as f64)
     }
 
     pub fn classify_turn(&self, from: i32, to: i32) -> u32 {
-        movement::classify_turn(self.legs(), from, to)
+        movement::classify_turn(self.legs_tenths(), from, to)
     }
 
     pub fn snap_movement(&self, from: i32, turn: u32) -> i32 {
-        movement::snap_movement(self.legs(), from, turn)
+        movement::snap_movement(self.legs_tenths(), from, turn)
     }
 
     pub fn arc_path(&self, from: i32, to: i32, lane_offset_m: f32, n_pts: u32, out: &mut [u8]) -> u32 {

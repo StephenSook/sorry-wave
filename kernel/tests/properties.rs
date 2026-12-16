@@ -64,6 +64,19 @@ proptest! {
     }
 
     #[test]
+    fn tenths_are_in_range_and_match_the_formula(x in any::<f64>()) {
+        match legs::to_tenths(x) {
+            Some(t) => {
+                prop_assert!(x.is_finite());
+                prop_assert!((0..legs::TENTHS_PER_TURN).contains(&t), "to_tenths({}) = {}", x, t);
+                let raw = (legs::norm360(x) * 10.0 + 0.5).floor() as i32;
+                prop_assert_eq!(t, raw % legs::TENTHS_PER_TURN);
+            }
+            None => prop_assert!(!x.is_finite()),
+        }
+    }
+
+    #[test]
     fn loaded_legs_are_in_range(raw in prop::collection::vec(any::<f32>(), 0..=MAX_LEGS)) {
         let mut k = Box::new(Kernel::new());
         let bytes: Vec<u8> = raw.iter().flat_map(|b| b.to_le_bytes()).collect();
@@ -72,6 +85,9 @@ proptest! {
             prop_assert_eq!(r, raw.len() as i32);
             for &b in k.legs() {
                 prop_assert!((0.0..360.0).contains(&b), "leg {}", b);
+            }
+            for &t in k.legs_tenths() {
+                prop_assert!((0..legs::TENTHS_PER_TURN).contains(&t), "leg tenths {}", t);
             }
         } else {
             prop_assert_eq!(r, -1);
@@ -150,9 +166,11 @@ proptest! {
         let k = load(&bearings);
         let leg = k.leg_for_heading(h);
         if leg >= 0 {
-            let b = k.legs()[leg as usize];
-            let off = legs::ang_diff(b, legs::norm360(legs::norm360(h as f64) + 180.0));
-            prop_assert!(off <= 45.0, "leg {} bearing {} off {}", leg, b, off);
+            let b = k.legs_tenths()[leg as usize];
+            let h = legs::to_tenths(h as f64).unwrap();
+            let target = (h + legs::HALF_TURN_TENTHS) % legs::TENTHS_PER_TURN;
+            let off = legs::ang_diff(b, target);
+            prop_assert!(off <= legs::MAX_OFF_TENTHS, "leg {} tenths {} off {}", leg, b, off);
         } else {
             prop_assert_eq!(leg, -1);
         }

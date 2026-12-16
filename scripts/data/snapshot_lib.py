@@ -212,8 +212,43 @@ def bearing_deg(x: float, y: float) -> float:
 
 
 def ang_diff(a: float, b: float) -> float:
+    """Unsigned float difference of two angles. Leg placement does not use it: see place_leg."""
     d = abs(a - b) % 360.0
     return 360.0 - d if d > 180.0 else d
+
+
+# Leg placement compares angles in integer tenths of a degree. The geometry kernel
+# (kernel/src/legs.rs) uses the same contract, and kernel/fixtures/boundaries.json holds both to
+# the same answers. Float comparisons cannot: in doubles 16.4 - 1.4 is 14.999999999999998, so a
+# margin of exactly 15 degrees would be refused.
+TENTHS_PER_TURN = 3600
+HALF_TURN_TENTHS = 1800
+MAX_OFF_TENTHS = 450
+MIN_MARGIN_TENTHS = 150
+
+
+def to_tenths(deg: float) -> int | None:
+    """An angle as integer tenths of a degree in [0, 3600), or None when it is not finite.
+
+    Normalise into [0, 360), then t = floor(x * 10 + 0.5), and 3600 becomes 0. floor(+0.5)
+    rounds an exact half up; round() rounds it to even and would disagree with the kernel.
+    Inputs carry at most one decimal place (corner bearings are baked to 0.1 and headings come
+    from compass words), so this rounding never moves a real input.
+    """
+    if not math.isfinite(deg):
+        return None
+    t = math.floor((deg % 360.0) * 10.0 + 0.5)
+    return 0 if t == TENTHS_PER_TURN else t
+
+
+def ang_diff_tenths(a: int, b: int) -> int:
+    """Unsigned difference of two angles in tenths, in [0, 1800]."""
+    d = a - b
+    if d > HALF_TURN_TENTHS:
+        d -= TENTHS_PER_TURN
+    elif d <= -HALF_TURN_TENTHS:
+        d += TENTHS_PER_TURN
+    return abs(d)
 
 
 def circular_mean(values: list[float]) -> float:
@@ -230,16 +265,26 @@ def compass8(bearing: float) -> str:
 def place_leg(heading: float | None, legs: list[dict[str, Any]]) -> str | None:
     """Approach leg = leg whose outward bearing is nearest heading + 180.
 
-    Unplaced (None) when the best leg is more than 45 degrees off, or beats the runner-up by
-    less than 15 degrees.
+    Unplaced (None) when the heading is missing or not finite, when the best leg is more than
+    45.0 degrees off, or when it beats the runner-up by less than 15.0 degrees. All of it is
+    worked in integer tenths (to_tenths), the same as the geometry kernel's leg_for_heading.
     """
     if heading is None or not legs:
         return None
-    target = (heading + 180.0) % 360.0
-    ranked = sorted((ang_diff(target, leg["bearingDeg"]), leg["legId"]) for leg in legs)
+    h = to_tenths(heading)
+    if h is None:
+        return None
+    target = (h + HALF_TURN_TENTHS) % TENTHS_PER_TURN
+    ranked = []
+    for leg in legs:
+        b = to_tenths(leg["bearingDeg"])
+        if b is None:
+            raise ValueError(f"leg {leg['legId']} has a bearing that is not finite")
+        ranked.append((ang_diff_tenths(target, b), leg["legId"]))
+    ranked.sort()
     best_diff, best_id = ranked[0]
-    runner_diff = ranked[1][0] if len(ranked) > 1 else 360.0
-    if best_diff > 45.0 or runner_diff - best_diff < 15.0:
+    runner_diff = ranked[1][0] if len(ranked) > 1 else TENTHS_PER_TURN
+    if best_diff > MAX_OFF_TENTHS or runner_diff - best_diff < MIN_MARGIN_TENTHS:
         return None
     return best_id
 
