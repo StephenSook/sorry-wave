@@ -324,3 +324,52 @@ export function viewPercent(
 ): { left: number; top: number } {
   return { left: ((x + half) / (2 * half)) * 100, top: ((half - y) / (2 * half)) * 100 };
 }
+
+/** A place on the drawing holding one or more records, drawn as one mark. */
+export interface Spot {
+  x: number;
+  y: number;
+  count: number;
+}
+
+/** A mark's ring in CSS pixels: its radius and its line. RecordLayer draws it this size. */
+export const MARK_RADIUS_PX = 3.2;
+export const MARK_LINE_PX = 1.25;
+/** The drawing's width on a common phone, used before the real width is known. */
+const PHONE_DRAWING_PX = 358;
+
+/**
+ * How close two record positions are, in metres, when their marks would overlap on a drawing
+ * `widthPx` CSS pixels wide: one ring's width at that scale. About 2.6 m on a phone.
+ */
+export function spotMergeM(widthPx: number): number {
+  const px = widthPx > 0 ? widthPx : PHONE_DRAWING_PX;
+  return (2 * MARK_RADIUS_PX + MARK_LINE_PX) / (px / (2 * VIEW_HALF_M));
+}
+
+/**
+ * Groups records whose marks would overlap into spots, so a pile of records at one place reads
+ * as one mark with its count instead of one ring hiding hundreds. Positions are taken busiest
+ * first; each joins the first spot already within `mergeM` metres, else starts a spot. A spot
+ * sits where its busiest position is, a place a record really gives, never between records.
+ * The counts always add up to the number of records.
+ */
+export function groupSpots(points: readonly Pt[], mergeM: number): Spot[] {
+  const exact = new Map<string, Spot>();
+  for (const [x, y] of points) {
+    const key = `${x},${y}`;
+    const at = exact.get(key);
+    if (at) at.count += 1;
+    else exact.set(key, { x, y, count: 1 });
+  }
+  const busiestFirst = [...exact.values()].sort(
+    (a, b) => b.count - a.count || a.x - b.x || a.y - b.y,
+  );
+  const spots: Spot[] = [];
+  for (const p of busiestFirst) {
+    const home = spots.find((s) => Math.hypot(s.x - p.x, s.y - p.y) < mergeM);
+    if (home) home.count += p.count;
+    else spots.push({ ...p });
+  }
+  return spots;
+}

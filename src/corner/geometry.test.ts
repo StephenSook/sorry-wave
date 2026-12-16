@@ -2,10 +2,16 @@ import { describe, expect, it } from "vitest";
 import chicago from "../../data/corners/chi-halsted-roosevelt.json";
 import chastain from "../../data/corners/ga-chastain-frey.json";
 import nyc from "../../data/corners/nyc-atlantic-flatbush.json";
+import chicagoManifest from "../../data/snapshots/chi-halsted-roosevelt/manifest.json";
+import chicagoRecords from "../../data/snapshots/chi-halsted-roosevelt/records.json";
+import nycManifest from "../../data/snapshots/nyc-atlantic-flatbush/manifest.json";
+import nycRecords from "../../data/snapshots/nyc-atlantic-flatbush/records.json";
 import {
   clipPolyline,
   cornerGeometryProblem,
   extendLooseEnds,
+  groupSpots,
+  spotMergeM,
   labelLengthM,
   legLabels,
   outward,
@@ -322,5 +328,63 @@ describe("cornerGeometryProblem", () => {
   it("refuses something that is not an object", () => {
     expect(cornerGeometryProblem(null, slug)).toBeDefined();
     expect(cornerGeometryProblem([], slug)).toBeDefined();
+  });
+});
+
+describe("groupSpots", () => {
+  const pts = (rows: { x: number; y: number }[]): Pt[] => rows.map((r) => [r.x, r.y]);
+
+  it("keeps every record: spot counts sum to the record count and the snapshot's row count", () => {
+    for (const [rows, manifest] of [
+      [nycRecords, nycManifest],
+      [chicagoRecords, chicagoManifest],
+    ] as const) {
+      for (const widthPx of [330, 358, 594, 900]) {
+        const spots = groupSpots(pts(rows), spotMergeM(widthPx));
+        const total = spots.reduce((sum, s) => sum + s.count, 0);
+        expect(total).toBe(rows.length);
+        expect(total).toBe(manifest.row_count);
+      }
+    }
+  });
+
+  it("merges the NYC pile that sits within half a metre into one spot of 655", () => {
+    const spots = groupSpots(pts(nycRecords), spotMergeM(358));
+    expect(spots[0].count).toBe(655);
+    expect(spots.length).toBeLessThan(12);
+  });
+
+  it("places each spot on a real record position, never between records", () => {
+    const real = new Set(pts(chicagoRecords).map(([x, y]) => `${x},${y}`));
+    for (const s of groupSpots(pts(chicagoRecords), spotMergeM(358))) {
+      expect(real.has(`${s.x},${s.y}`)).toBe(true);
+    }
+  });
+
+  it("merges marks that would overlap and keeps apart marks that would not", () => {
+    // TEST DATA: made-up positions.
+    const near: Pt[] = [
+      [0, 0],
+      [0, 0],
+      [1, 0],
+      [10, 10],
+    ];
+    expect(groupSpots(near, 2)).toEqual([
+      { x: 0, y: 0, count: 3 },
+      { x: 10, y: 10, count: 1 },
+    ]);
+    expect(groupSpots(near, 0.5)).toEqual([
+      { x: 0, y: 0, count: 2 },
+      { x: 1, y: 0, count: 1 },
+      { x: 10, y: 10, count: 1 },
+    ]);
+    expect(groupSpots([], 2)).toEqual([]);
+  });
+
+  it("merges at about 2.3 to 2.6 m on a phone and less on a laptop", () => {
+    expect(spotMergeM(358)).toBeGreaterThan(2.2);
+    expect(spotMergeM(358)).toBeLessThan(2.7);
+    expect(spotMergeM(594)).toBeLessThan(spotMergeM(358));
+    expect(Number.isFinite(spotMergeM(0))).toBe(true);
   });
 });

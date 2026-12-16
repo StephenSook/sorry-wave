@@ -4,16 +4,11 @@ import type { api } from "../../convex/_generated/api";
 import { loadCornerGeometry } from "../corner/cornerFiles";
 import { legLabels, roadPaths, type CornerGeometry, type Pt } from "../corner/geometry";
 import { markCoreReady, resetProbe } from "../motion/probe";
-import {
-  playCornerDraw,
-  playRecordsDrop,
-  type RecordPainter,
-  type Running,
-} from "../motion/timeline";
+import { playCornerDraw, playRecordsDrop, type Running } from "../motion/timeline";
 import { motionMode, onMotionChange } from "../prefs/motion";
 import type { CornerSlug } from "../routes/corners";
 import { countLine, MARK_LEGEND } from "./count";
-import { RecordLayer } from "./RecordLayer";
+import { RecordLayer, type RecordLayerHandle } from "./RecordLayer";
 import { RoadLabels, RoadLayer } from "./RoadLayer";
 
 export type CornerPile = FunctionReturnType<typeof api.corners.pile>;
@@ -72,7 +67,7 @@ export function CornerStage({
   const [startIntro] = useState(introMode);
   const intro = useRef<Intro>(startIntro);
   const stageRef = useRef<HTMLDivElement>(null);
-  const painter = useRef<RecordPainter>(null);
+  const painter = useRef<RecordLayerHandle>(null);
   /** When records.drop may start (performance.now() ms); null until corner.draw has begun. */
   const dropFrom = useRef<number | null>(null);
   const dropped = useRef(false);
@@ -138,7 +133,8 @@ export function CornerStage({
       painter.current.settle();
       return;
     }
-    dropping.current = playRecordsDrop(points.length, mode, from - performance.now(), {
+    const marks = painter.current.marks();
+    dropping.current = playRecordsDrop(marks, mode, from - performance.now(), {
       drop: (t) => painter.current?.drop(t),
       fade: (a) => painter.current?.fade(a),
       settle: () => {

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   BINS,
   MARK_LEGEND,
+  spotsLabel,
   NO_TURNS_NOTE,
   ILLUSTRATION_LINE,
   binOf,
@@ -116,11 +117,24 @@ describe("bins", () => {
 
 describe("fixed lines", () => {
   it("keeps one legend for every corner, a no-turns note about the file only, and the report line", () => {
-    expect(MARK_LEGEND).toBe("One ring is one crash on file.");
+    expect(MARK_LEGEND).toBe("Each mark is a spot. The number is crashes on file there.");
     expect(NO_TURNS_NOTE).toBe("This file has no turn data.");
     expect(NO_TURNS_NOTE).not.toMatch(/Georgia/);
     expect(ILLUSTRATION_LINE).toBe(
       "Illustration only. Not a police report. Call 911 in an emergency.",
     );
+  });
+});
+
+describe("spotsLabel", () => {
+  it("names the total, the spots and the largest spot, from the data", () => {
+    expect(spotsLabel(674, [655, 10, 9])).toBe(
+      "674 crashes on file at 3 spots, where each record places it. The largest holds 655.",
+    );
+    expect(spotsLabel(2, [1, 1])).toBe(
+      "2 crashes on file at 2 spots, where each record places it. The largest holds 1.",
+    );
+    expect(spotsLabel(5, [5])).toBe("5 crashes on file at one spot, where each record places it.");
+    expect(spotsLabel(1, [1])).toBe("1 crash on file at one spot, where the record places it.");
   });
 });

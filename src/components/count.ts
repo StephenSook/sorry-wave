@@ -3,7 +3,7 @@
 // the components only lay them out.
 
 /** The legend under the drawing, the same on every corner. */
-export const MARK_LEGEND = "One ring is one crash on file.";
+export const MARK_LEGEND = "Each mark is a spot. The number is crashes on file there.";
 /**
  * For a corner whose file has no turn data, once other corners show movement. It speaks of the
  * file only, never of what a source records in general.
@@ -84,4 +84,16 @@ export const BINS: readonly Bin[] = [
 export function binOf(n: number): Bin | null {
   if (!Number.isInteger(n) || n < 1) return null;
   return BINS.find((b) => n >= b.min && n <= b.max) ?? null;
+}
+
+/**
+ * The record drawing's text alternative: the total, the spots and the largest spot, each from
+ * the data. `spotCounts` holds one count per spot.
+ */
+export function spotsLabel(total: number, spotCounts: readonly number[]): string {
+  const crashes = `${total} ${total === 1 ? "crash" : "crashes"} on file`;
+  const where = total === 1 ? "where the record places it" : "where each record places it";
+  if (spotCounts.length === 1) return `${crashes} at one spot, ${where}.`;
+  const largest = Math.max(...spotCounts);
+  return `${crashes} at ${spotCounts.length} spots, ${where}. The largest holds ${largest}.`;
 }

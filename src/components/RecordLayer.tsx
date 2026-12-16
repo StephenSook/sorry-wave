@@ -1,13 +1,35 @@
-import { useEffect, useImperativeHandle, useLayoutEffect, useRef, type Ref } from "react";
-import { VIEW_HALF_M, type Pt } from "../corner/geometry";
+import {
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Ref,
+} from "react";
+import {
+  groupSpots,
+  MARK_LINE_PX,
+  MARK_RADIUS_PX,
+  spotMergeM,
+  VIEW_HALF_M,
+  viewPercent,
+  type Pt,
+  type Spot,
+} from "../corner/geometry";
 import { canvasFrame } from "../motion/probe";
 import { dropAt, type RecordPainter } from "../motion/timeline";
+import { spotsLabel } from "./count";
 
-/** Ring size and line in CSS pixels, whatever the drawing's size. */
-const RING_RADIUS_PX = 3.2;
-const RING_LINE_PX = 1.25;
-const RING_ALPHA = 0.62;
+const RING_ALPHA = 0.8;
 const MAX_DPR = 2;
+/** Spot counts sit a little smaller than the street names. */
+const COUNT_FONT_SIZE = "clamp(9px, 2.5cqi, 12px)";
+
+/** The record layer's handle: the painter, plus how many marks the drop animates. */
+export interface RecordLayerHandle extends RecordPainter {
+  marks(): number;
+}
 
 type Frame =
   | { kind: "blank" }
@@ -15,8 +37,8 @@ type Frame =
   | { kind: "fade"; alpha: number }
   | { kind: "settled" };
 
-/** Draws one frame of the record layer. */
-function render(canvas: HTMLCanvasElement | null, next: Frame, list: Pt[]): void {
+/** Draws one frame of the record layer: one ring per spot. */
+function render(canvas: HTMLCanvasElement | null, next: Frame, list: Spot[]): void {
   const g = canvas?.getContext("2d");
   if (!canvas || !g) return;
   const started = performance.now();
@@ -27,9 +49,8 @@ function render(canvas: HTMLCanvasElement | null, next: Frame, list: Pt[]): void
   if (next.kind === "blank" || list.length === 0 || canvas.width === 0) return;
   const scale = canvas.width / (2 * VIEW_HALF_M);
   const dpr = canvas.width / Math.max(1, canvas.clientWidth);
-  g.globalCompositeOperation = "lighter";
   g.strokeStyle = "#ffffff";
-  g.lineWidth = RING_LINE_PX * dpr;
+  g.lineWidth = MARK_LINE_PX * dpr;
   for (let i = 0; i < list.length; i++) {
     let ring = 1;
     let alpha = 1;
@@ -41,13 +62,13 @@ function render(canvas: HTMLCanvasElement | null, next: Frame, list: Pt[]): void
       alpha = next.alpha;
     }
     if (alpha <= 0) continue;
-    const [x, y] = list[i];
+    const { x, y } = list[i];
     g.globalAlpha = alpha * RING_ALPHA;
     g.beginPath();
     g.arc(
       (x + VIEW_HALF_M) * scale,
       (VIEW_HALF_M - y) * scale,
-      RING_RADIUS_PX * dpr * ring,
+      MARK_RADIUS_PX * dpr * ring,
       0,
       2 * Math.PI,
     );
@@ -57,34 +78,48 @@ function render(canvas: HTMLCanvasElement | null, next: Frame, list: Pt[]): void
 }
 
 /**
- * Every crash on file, each a thin ring where it happened, on a 2D canvas over the roads.
- * Rings add their light where they overlap, so a busy spot reads brighter. Georgia records are
- * the same rings: dots only, never a direction.
+ * Every crash on file, on a 2D canvas over the roads, each where the record places it. Records
+ * whose marks would overlap at the drawing's size share one mark, a spot, and a spot holding 2
+ * or more shows its count beside it, so a pile of hundreds never reads as one crash. Marks sit
+ * on positions the records give and are never spread out. Georgia records are the same marks:
+ * dots only, never a direction.
  */
-export function RecordLayer({ points, ref }: { points: Pt[]; ref?: Ref<RecordPainter> }) {
+export function RecordLayer({ points, ref }: { points: Pt[]; ref?: Ref<RecordLayerHandle> }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const frame = useRef<Frame>({ kind: "blank" });
-  const pointsRef = useRef(points);
+  /** The drawing's CSS width, for how close marks may sit before they share a spot. */
+  const [widthPx, setWidthPx] = useState(0);
+  const spots = useMemo(() => groupSpots(points, spotMergeM(widthPx)), [points, widthPx]);
+  const spotsRef = useRef(spots);
+  /** Counts show once the marks have settled, not while they drop. */
+  const [counted, setCounted] = useState(false);
+  const countedRef = useRef(false);
 
   const paint = (next: Frame) => {
     frame.current = next;
-    render(canvasRef.current, next, pointsRef.current);
+    render(canvasRef.current, next, spotsRef.current);
+    const settled = next.kind === "settled";
+    if (settled !== countedRef.current) {
+      countedRef.current = settled;
+      setCounted(settled);
+    }
   };
 
   useImperativeHandle(ref, () => ({
     drop: (elapsedMs) => paint({ kind: "drop", elapsedMs }),
     fade: (alpha) => paint({ kind: "fade", alpha }),
     settle: () => paint({ kind: "settled" }),
+    marks: () => spotsRef.current.length,
   }));
 
   // New records (a live update) redraw at the current moment. No records clears the canvas at
   // once, whatever the moment: a motion that stops part way must not leave its marks behind.
   useLayoutEffect(() => {
-    pointsRef.current = points;
-    if (points.length === 0 || frame.current.kind === "settled") {
-      render(canvasRef.current, frame.current, points);
+    spotsRef.current = spots;
+    if (spots.length === 0 || frame.current.kind === "settled") {
+      render(canvasRef.current, frame.current, spots);
     }
-  }, [points]);
+  }, [spots]);
 
   // The canvas matches its box in device pixels (at most 2x), and redraws when the box changes
   // or the screen density does (a window moved to another display keeps its CSS size).
@@ -98,7 +133,7 @@ export function RecordLayer({ points, ref }: { points: Pt[]; ref?: Ref<RecordPai
       if (canvas.width !== width || canvas.height !== height) {
         canvas.width = width;
         canvas.height = height;
-        render(canvas, frame.current, pointsRef.current);
+        render(canvas, frame.current, spotsRef.current);
       }
     };
     let density: MediaQueryList | null = null;
@@ -116,7 +151,10 @@ export function RecordLayer({ points, ref }: { points: Pt[]; ref?: Ref<RecordPai
     }
     fit();
     watchDensity();
-    const observer = new ResizeObserver(fit);
+    const observer = new ResizeObserver(() => {
+      fit();
+      setWidthPx(canvas.clientWidth);
+    });
     // The device-pixel box also changes with the density; where a browser lacks it, the
     // resolution query above covers the move.
     try {
@@ -132,18 +170,48 @@ export function RecordLayer({ points, ref }: { points: Pt[]; ref?: Ref<RecordPai
 
   const n = points.length;
   return (
-    <canvas
-      ref={canvasRef}
-      data-testid="record-layer"
-      data-records={n}
-      data-marks="dots"
-      className="pointer-events-none absolute inset-0 size-full"
-      {...(n > 0
-        ? {
-            role: "img",
-            "aria-label": `${n} ${n === 1 ? "crash" : "crashes"} on file, each a ring where it happened`,
-          }
-        : { "aria-hidden": true })}
-    />
+    <>
+      <canvas
+        ref={canvasRef}
+        data-testid="record-layer"
+        data-records={n}
+        data-spots={spots.length}
+        data-marks="dots"
+        className="pointer-events-none absolute inset-0 size-full"
+        {...(n > 0
+          ? {
+              role: "img",
+              "aria-label": spotsLabel(
+                n,
+                spots.map((s) => s.count),
+              ),
+            }
+          : { "aria-hidden": true })}
+      />
+      {counted && (
+        <div className="pointer-events-none absolute inset-0" aria-hidden="true">
+          {spots
+            .filter((s) => s.count > 1)
+            .map((s) => {
+              const at = viewPercent(s.x, s.y);
+              return (
+                <span
+                  key={`${s.x},${s.y}`}
+                  data-spot-count={s.count}
+                  className="absolute bg-bg/80 px-[0.3em] leading-[1.3] font-sans text-ink tabular-nums whitespace-nowrap"
+                  style={{
+                    fontSize: COUNT_FONT_SIZE,
+                    left: `${at.left}%`,
+                    top: `${at.top}%`,
+                    transform: `translate(${MARK_RADIUS_PX + 2}px, -110%)`,
+                  }}
+                >
+                  {s.count}
+                </span>
+              );
+            })}
+        </div>
+      )}
+    </>
   );
 }

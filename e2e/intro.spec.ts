@@ -59,8 +59,9 @@ async function roadCount(page: Page): Promise<number> {
   return page.locator("[data-road]").count();
 }
 
-async function recordsDrawn(page: Page): Promise<number> {
-  return Number(await page.getByTestId("record-layer").getAttribute("data-records"));
+/** The marks the drop animates: one per spot. */
+async function marksDrawn(page: Page): Promise<number> {
+  return Number(await page.getByTestId("record-layer").getAttribute("data-spots"));
 }
 
 test.describe("the intro", () => {
@@ -70,13 +71,13 @@ test.describe("the intro", () => {
     await page.goto("/c/chi-halsted-roosevelt");
     const [draw, drop] = await bothMotions(page);
     const roads = await roadCount(page);
-    const records = await recordsDrawn(page);
+    const marks = await marksDrawn(page);
     expect(roads).toBeGreaterThan(1);
-    expect(records).toBeGreaterThan(0);
+    expect(marks).toBeGreaterThan(0);
 
     const drawMs = expectedDrawMs(roads);
     expect(Math.abs(lasted(draw) - drawMs) / drawMs).toBeLessThanOrEqual(0.15);
-    const dropMs = expectedDropMs(records);
+    const dropMs = expectedDropMs(marks);
     expect(Math.abs(lasted(drop) - dropMs) / dropMs).toBeLessThanOrEqual(0.15);
 
     // M2 starts once M1 is 70% done, never before.
@@ -151,6 +152,30 @@ test.describe("the intro", () => {
       .evaluateAll((els) => els.filter((el) => el.getAttribute("style")?.includes("dash")).length);
     expect(dashed).toBe(0);
   });
+});
+
+test("NYC: stacked records show as spots whose counts add up to the count line", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/c/nyc-atlantic-flatbush?nointro");
+  const layer = page.getByTestId("record-layer");
+  await expect(layer).toHaveAttribute("data-records", "674");
+  const labels = page.locator("[data-spot-count]");
+  await expect(labels.first()).toBeVisible();
+  const counts = (await labels.evaluateAll((els) =>
+    els.map((el) => Number(el.getAttribute("data-spot-count"))),
+  )) as number[];
+  const spots = Number(await layer.getAttribute("data-spots"));
+  const singles = spots - counts.length;
+  const total = counts.reduce((a, b) => a + b, 0) + singles;
+  expect(Math.max(...counts)).toBe(655);
+  expect(total).toBe(674);
+  const line = await page.getByTestId("count-line").textContent();
+  expect(Number(line?.match(/^(\d+) crash/)?.[1])).toBe(total);
+  await expect(
+    page.getByText("Each mark is a spot. The number is crashes on file there."),
+  ).toBeVisible();
 });
 
 test.describe("crash data credits", () => {

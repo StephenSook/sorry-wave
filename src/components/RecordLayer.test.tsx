@@ -1,9 +1,8 @@
-import { render } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { createRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Pt } from "../corner/geometry";
-import type { RecordPainter } from "../motion/timeline";
-import { RecordLayer } from "./RecordLayer";
+import { RecordLayer, type RecordLayerHandle } from "./RecordLayer";
 
 // TEST DATA: made-up positions, not real crashes.
 const POINTS: Pt[] = [
@@ -40,7 +39,7 @@ afterEach(() => {
 
 describe("RecordLayer", () => {
   it("clears the canvas when the records go, even part way through a motion", () => {
-    const painter = createRef<RecordPainter>();
+    const painter = createRef<RecordLayerHandle>();
     const view = render(<RecordLayer ref={painter} points={POINTS} />);
     painter.current!.drop(50);
     const before = clears;
@@ -49,7 +48,7 @@ describe("RecordLayer", () => {
   });
 
   it("does not redraw when it renders again with the same records", () => {
-    const painter = createRef<RecordPainter>();
+    const painter = createRef<RecordLayerHandle>();
     const view = render(<RecordLayer ref={painter} points={POINTS} />);
     painter.current!.settle();
     expect(arcs).toBe(POINTS.length);
@@ -57,6 +56,33 @@ describe("RecordLayer", () => {
     view.rerender(<RecordLayer ref={painter} points={POINTS} />);
     view.rerender(<RecordLayer ref={painter} points={POINTS} />);
     expect(clears).toBe(before);
+  });
+});
+
+describe("RecordLayer spots", () => {
+  // TEST DATA: two records at one place and one apart, not real crashes.
+  const STACKED: Pt[] = [
+    [1, 2],
+    [1, 2],
+    [-20, 4],
+  ];
+
+  it("draws one mark per spot and, once settled, the count beside a spot of 2 or more", () => {
+    const painter = createRef<RecordLayerHandle>();
+    render(<RecordLayer ref={painter} points={STACKED} />);
+    const canvas = screen.getByTestId("record-layer");
+    expect(canvas).toHaveAttribute("data-records", "3");
+    expect(canvas).toHaveAttribute("data-spots", "2");
+    expect(canvas).toHaveAttribute(
+      "aria-label",
+      "3 crashes on file at 2 spots, where each record places it. The largest holds 2.",
+    );
+    expect(document.querySelectorAll("[data-spot-count]")).toHaveLength(0);
+    act(() => painter.current!.settle());
+    expect(arcs).toBe(2);
+    const labels = [...document.querySelectorAll("[data-spot-count]")];
+    expect(labels.map((l) => l.textContent)).toEqual(["2"]);
+    expect(labels[0]).toHaveAttribute("data-spot-count", "2");
   });
 });
 
