@@ -69,10 +69,11 @@ test("the kernel streams into the browser and agrees with Convex on the fixture"
   expect(response.ok()).toBe(true);
   const body = (await response.json()) as {
     status: string;
-    value: FixtureRun & { sha256: string };
+    value: FixtureRun & { buildSha256: string };
   };
   expect(body.status).toBe("success");
-  expect(body.value.sha256).toBe(browser.sha256);
+  // Convex reports the hash recorded at build time; the browser measured the bytes it fetched.
+  expect(body.value.buildSha256).toBe(browser.sha256);
   expect(body.value.records).toBe(browser.records);
   expect(body.value.countsByKey).toEqual(browser.countsByKey);
   expect(body.value.withinRadius40).toBe(browser.withinRadius40);
