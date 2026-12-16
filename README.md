@@ -35,9 +35,10 @@ You need Node.js 22.14 or later (see `.nvmrc`) and npm.
    the rules the backend applies, before it sends anything. It refuses to run against anything
    but a local deployment, and can run again without changing anything. A corner moves to a
    new snapshot only once all of its rows are in, so a run that stops halfway leaves the corner
-   as it was, and the next run finishes it.
-   Without the private Georgia files it seeds the two Georgia corners with no records and says
-   so (`npm run seed -- --dry-run` checks the files and sends nothing):
+   as it was, and the next run finishes it. Without the private Georgia files it says so,
+   creates a Georgia corner with no records only if it does not exist yet, and leaves an
+   existing one and its records as they are (`npm run seed -- --dry-run` checks the files and
+   sends nothing):
 
    ```sh
    npm run seed

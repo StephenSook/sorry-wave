@@ -6,7 +6,8 @@
 //    Georgia rows stay outside the repo, in <private-dir>/baked/<slug>/records.json, where
 //    <private-dir> is SORRY_WAVE_PRIVATE_DIR or <project>/research/data (the same folder
 //    scripts/data/snapshot_lib.py uses). A missing Georgia file is skipped with a printed
-//    line, and that corner's row is still seeded.
+//    line: an existing corner and its rows are left exactly as they are, and only a corner
+//    that does not exist yet is created, with no records.
 // 3. Checks every file's sha256 and row count against its manifest, and every row with the
 //    same rules seed:upsertRecords applies (data/record-checks.mjs), before anything is sent.
 //    It stops at the first problem, so a bad row cannot stop a seed halfway through.
@@ -197,11 +198,14 @@ function convexRunner(deployment) {
 }
 
 function seedCorner(run, c) {
-  const corner = run("seed:upsertCorner", c.cornerArgs);
   if (c.records === undefined) {
-    console.log(`${c.slug}: corner ${corner.change}; records skipped (no private file)`);
+    // No rows to seed: never stage or change an existing corner, only create a missing one.
+    const created = run("seed:upsertCorner", { ...c.cornerArgs, createOnly: true });
+    const what = created.change === "inserted" ? "inserted with no records" : "left as it is";
+    console.log(`${c.slug}: corner ${what}; records skipped (no private file)`);
     return;
   }
+  const corner = run("seed:upsertCorner", c.cornerArgs);
   const totals = { inserted: 0, updated: 0, unchanged: 0 };
   for (const batch of batches(c.records)) {
     const r = run("seed:upsertRecords", {
@@ -248,7 +252,8 @@ function main() {
   for (const c of corners) {
     if (c.records === undefined) {
       console.log(
-        `${c.slug}: private records file not found at ${c.file}; seeding the corner row only`,
+        `${c.slug}: private records file not found at ${c.file}; an existing corner and its ` +
+          "rows are left as they are",
       );
     } else {
       console.log(`${c.slug}: ${c.records.length} records, sha256 matches the manifest`);

@@ -178,13 +178,20 @@ function cornerFieldsFor(slug: string, snapshot: Snapshot) {
   };
 }
 
-const change = v.union(v.literal("inserted"), v.literal("unchanged"), v.literal("staged"));
+const change = v.union(
+  v.literal("inserted"),
+  v.literal("unchanged"),
+  v.literal("staged"),
+  v.literal("skipped"),
+);
 
 /**
  * Inserts a corner row, or stages a changed one. A corner that is new is inserted as it is; its
  * records stay hidden until finishRecords. On an existing corner a different snapshot (or
  * catalog entry) is only staged in `pending`, and the corner keeps its fields until
- * finishRecords; when nothing differs, any stale staging is cleared.
+ * finishRecords; when nothing differs, any stale staging is cleared. With `createOnly` (the
+ * seed sends it when a corner's private records file is missing) an existing corner is left
+ * exactly as it is, and only a missing one is inserted.
  */
 export const upsertCorner = internalMutation({
   args: {
@@ -195,6 +202,7 @@ export const upsertCorner = internalMutation({
     snapshotSha256: v.string(),
     windowStart: v.string(),
     windowEnd: v.string(),
+    createOnly: v.optional(v.boolean()),
   },
   returns: v.object({ cornerId: v.id("corners"), change }),
   handler: async (ctx, args) => {
@@ -226,6 +234,9 @@ export const upsertCorner = internalMutation({
     const existing = await cornerBySlug(ctx, args.slug);
     if (existing === null) {
       return { cornerId: await ctx.db.insert("corners", next), change: "inserted" as const };
+    }
+    if (args.createOnly === true) {
+      return { cornerId: existing._id, change: "skipped" as const };
     }
     const { pending, ...current } = fieldsOf(existing);
     const staged = same(current, next) ? undefined : snapshot;

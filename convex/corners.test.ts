@@ -332,6 +332,40 @@ describe("seed.upsertCorner", () => {
   });
 });
 
+describe("seed.upsertCorner with createOnly", () => {
+  // The seed sends createOnly when a corner's private records file is missing.
+  it("leaves an existing corner and its rows untouched, even for another snapshot", async () => {
+    const t = newTest();
+    await seed(t, "ga-chastain-frey");
+    const cornerBefore = await cornerRow(t, "ga-chastain-frey");
+    const rowsBefore = await allRecords(t);
+
+    const r = await t.mutation(internal.seed.upsertCorner, {
+      ...cornerArgs("ga-chastain-frey", "b".repeat(64)),
+      windowEnd: "2026-12-31",
+      createOnly: true,
+    });
+
+    expect(r).toEqual({ cornerId: cornerBefore?._id, change: "skipped" });
+    expect(await cornerRow(t, "ga-chastain-frey")).toEqual(cornerBefore);
+    expect(await allRecords(t)).toEqual(rowsBefore);
+  });
+
+  it("still inserts a corner that does not exist yet, with no records", async () => {
+    const t = newTest();
+    const r = await t.mutation(internal.seed.upsertCorner, {
+      ...cornerArgs("ga-frey-skipspann"),
+      createOnly: true,
+    });
+
+    expect(r.change).toBe("inserted");
+    expect((await cornerRow(t, "ga-frey-skipspann"))?.snapshotSha256).toBe(
+      SHA["ga-frey-skipspann"],
+    );
+    expect(await allRecords(t)).toHaveLength(0);
+  });
+});
+
 describe("seed.upsertRecords", () => {
   it("refuses a snapshot whose sha256 differs from its manifest, and writes nothing", async () => {
     const t = newTest();

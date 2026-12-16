@@ -139,15 +139,34 @@ describe("scripts/seed.mjs", () => {
     expect(r.out).toContain("dry run: nothing was sent to Convex");
   });
 
-  it("seeds the Georgia corner rows without records when the private files are missing", () => {
+  it("says so when the private Georgia files are missing", () => {
     const r = runSeed(["--dry-run", "--private-dir", tmp()]);
     expect(r.status, r.out).toBe(0);
     for (const slug of ["ga-chastain-frey", "ga-frey-skipspann"]) {
       expect(manifest(slug).records_in_repo).toBe(false);
       expect(r.out).toMatch(
-        new RegExp(`${slug}: private records file not found at .+; seeding the corner row only`),
+        new RegExp(
+          `${slug}: private records file not found at .+; an existing corner and its rows ` +
+            "are left as they are",
+        ),
       );
     }
+  });
+
+  it("only creates a missing Georgia corner, and never updates one, without its private file", () => {
+    const fake = fakeConvex();
+    const r = runSeed(["--private-dir", tmp()], fake.env);
+    expect(r.status, r.out).toBe(0);
+
+    for (const slug of ["ga-chastain-frey", "ga-frey-skipspann"]) {
+      const calls = fake.calls().filter((c) => c.args.slug === slug);
+      expect(calls.map((c) => c.fn)).toEqual(["seed:upsertCorner"]);
+      expect(calls[0].args.createOnly).toBe(true);
+      expect(r.out).toContain(`${slug}: corner left as it is; records skipped (no private file)`);
+    }
+    // Corners with their records are staged as usual.
+    const chi = fake.calls().find((c) => c.args.slug === "chi-halsted-roosevelt");
+    expect(chi?.args.createOnly).toBeUndefined();
   });
 
   it("refuses a committed snapshot whose sha256 differs from its manifest", () => {
