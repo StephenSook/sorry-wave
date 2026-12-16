@@ -160,6 +160,28 @@ describe("CornerStage", () => {
     );
   });
 
+  it("keeps the Georgia credit's date on one line, so a phone never breaks it at a hyphen", () => {
+    render(
+      <CornerStage
+        corner="ga-chastain-frey"
+        pile={pile("ga-chastain-frey", [{ x: 1, y: 2 }])}
+        live={live(1)}
+      />,
+    );
+    const credits = screen.getByTestId("credits");
+    const walker = document.createTreeWalker(credits, NodeFilter.SHOW_TEXT);
+    let holder: Element | null | undefined;
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (node.textContent?.includes("2026-12-16")) holder = node.parentElement;
+    }
+    expect(holder, "a text node holds the date").toBeDefined();
+    expect(
+      holder?.closest(".whitespace-nowrap"),
+      "the date sits in a no-wrap element",
+    ).not.toBeNull();
+    expect(holder?.closest(".whitespace-nowrap")?.textContent).toBe("2026-12-16");
+  });
+
   it("with Georgia rows hidden, draws no dots and keeps one plain count line", async () => {
     render(
       <CornerStage

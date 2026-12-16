@@ -308,6 +308,10 @@ test.describe("Georgia", () => {
       const credit = page.getByTestId("credits").getByText(GA_CREDIT);
       await expect(credit).toBeInViewport({ ratio: 1 });
       await expect(page.getByTestId("stage")).toBeInViewport();
+      // The snapshot date never breaks at a hyphen: one box, on one line.
+      const day = credit.getByText(/^\d{4}-\d{2}-\d{2}$/);
+      expect(await day.evaluate((el) => getComputedStyle(el).whiteSpace)).toBe("nowrap");
+      expect(await day.evaluate((el) => el.getClientRects().length)).toBe(1);
     });
   }
 });

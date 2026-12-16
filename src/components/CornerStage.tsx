@@ -9,6 +9,7 @@ import { playCornerDraw, playRecordsDrop, type Running } from "../motion/timelin
 import { motionMode, onMotionChange } from "../prefs/motion";
 import { cornerStreets, type CornerSlug } from "../routes/corners";
 import { countLine, HIDDEN_ROWS_LINE, MARK_LEGEND, stageLabel } from "./count";
+import { CreditLine } from "./CreditLine";
 import { RecordLayer, type RecordLayerHandle } from "./RecordLayer";
 import { RoadLabels, RoadLayer } from "./RoadLayer";
 
@@ -253,7 +254,7 @@ export function CornerStage({
               key={line}
               className={`text-micro text-ink-dim ${i === 0 ? "max-lg:-order-1" : "lg:-mt-2.5"}`}
             >
-              {line}
+              <CreditLine text={line} />
             </li>
           ))}
         </ul>
