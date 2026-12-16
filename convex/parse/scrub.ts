@@ -84,19 +84,27 @@ const contextWords = new Set(
    day days night nights morning afternoon evening noon midnight today
    yesterday tonight monday tuesday wednesday thursday friday saturday sunday
    route highway interstate exit mile miles mph plate phone call name friend
-   model fault drunk idiot maniac texting
-   make makes making made hang hangs hanging take takes taking took swing swings
-   swinging swung hook hooks hooked hooking whip whips whipped whipping pull pulls pulled
-   pulling head heads heading headed come comes coming fly flies flying flew speed speeds
-   speeding sped barrel barreled barrelled barreling barrelling zoom zoomed zooming race
-   races raced racing cruise cruises cruised cruising runs running shot roll rolls rolled
-   rolling blast blasts blasted blasting blew blow blows blowing`
+   model fault drunk idiot maniac texting`
     .trim()
     .split(/\s+/u),
 );
-// The grammar's turn and through verbs (grammar.ts MANEUVER_PATTERNS) are kept above, so
-// "I'm making a left" keeps the words that say how they moved. "Hung" is left out on
-// purpose: it is also a given name, so "my friend Hung" stays removed.
+
+// A turn or through phrase from the grammar's maneuver patterns (grammar.ts): a verb, then
+// the direction it went ("making a left", "hung a right", "heading straight", "blew the
+// red"). After an introduction ("I'm", "my friend", "the driver,") a word that starts one is
+// how they moved, not a name. The verbs are not context words: on their own, capitalized,
+// "Cruise" or "Head" can still be a name.
+const MANEUVER_START = new RegExp(
+  "^(?:turn(?:s|ing|ed)?|mak(?:e|es|ing)|made|hang(?:s|ing)?|hung|tak(?:e|es|ing)|took|" +
+    "swing(?:s|ing)?|swung|hook(?:s|ed|ing)?|whip(?:s|ped|ping)?|pull(?:s|ed|ing)?|" +
+    "go(?:es|ing)?|went|dr(?:ive|ives|iving|ove)|com(?:e|es|ing)|came|head(?:s|ing|ed)?|" +
+    "fl(?:y|ies|ying|ew)|speed(?:s|ing)?|sped|barrel(?:l?ed|l?ing)?|zoom(?:ed|ing)?|" +
+    "rac(?:e|ed|es|ing)|cruis(?:e|ed|es|ing)|ran|run(?:s|ning)?|shot|roll(?:s|ed|ing)?|" +
+    "blast(?:s|ed|ing)?|blew|blow(?:s|ing)?)\\s+(?:right\\s+)?(?:(?:a|an|the)\\s+)?" +
+    "(?:(?:hard|quick|sharp|fast|wide|sudden)\\s+)?" +
+    "(?:left|right|straight|through|thru|past|u-?turn|u\\b|red|light|stop)",
+  "iu",
+);
 
 const introductions = ["my name is", "my friend", "i'm", "i am"] as const;
 
@@ -548,7 +556,7 @@ export function scrub(
     if (!word || isContextWord(word)) return false;
     if (!available(word.start, word.end)) return false;
     if (!/^\p{L}[\p{L}\p{M}'’-]*$/u.test(word.raw)) return false;
-    if (introduced) return true;
+    if (introduced) return !MANEUVER_START.test(text.slice(word.start));
 
     return (
       isCapitalized(word) && (!placeAt[i] || startsNameAfterCue(i)) && !fillerWords.has(word.key)

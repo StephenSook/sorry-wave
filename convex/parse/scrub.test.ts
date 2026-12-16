@@ -450,10 +450,16 @@ describe("scrub", () => {
     }
   });
 
-  it("still removes a name after an introduction", () => {
+  it("still removes a name after an introduction, even one spelled like a verb", () => {
     expect(scrub("My friend Dana made a left onto Halsted").kept).toBe(
       "My friend [name] made a left onto Halsted",
     );
+    expect(scrub("My friend Hung made a left onto Halsted").kept).toBe(
+      "My friend [name] made a left onto Halsted",
+    );
+    expect(scrub("I'm Cruise and a car ran the red").kept).toBe("I'm [name] and a car ran the red");
+    expect(scrub("Tom Cruise ran the red on Halsted").kept).toBe("[name] ran the red on Halsted");
+    expect(scrub("A car hit Sam Head on Halsted").kept).toBe("A car hit [name] on Halsted");
   });
 
   // The three examples from the second-model review, word for word.
