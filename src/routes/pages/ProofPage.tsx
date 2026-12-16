@@ -2,6 +2,7 @@ import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
 import { OSM_CREDIT, OSM_COPYRIGHT_URL } from "../../../data/attribution";
+import score from "../../../data/evals/setB/result.json";
 import { Page } from "../../components/Page";
 import { PageHeading } from "../../components/PageHeading";
 import type { TimingName } from "../../telemetry";
@@ -106,6 +107,28 @@ export function ProofPage({
   return (
     <Page className="gap-12 text-ink-body">
       <PageHeading>Proof</PageHeading>
+      <section aria-labelledby="proof-drawn">
+        <h2 id="proof-drawn" className={heading}>
+          Drawn right
+        </h2>
+        <p>
+          Drawn right{" "}
+          <strong className="font-display text-accent tabular-nums">
+            {score.right} of {score.n}
+          </strong>{" "}
+          real comments ({score.confidence}% interval {(score.lo * 100).toFixed(1)}% to{" "}
+          {(score.hi * 100).toFixed(1)}%),{" "}
+          <a
+            className="underline"
+            href="https://github.com/StephenSook/sorry-wave/blob/main/data/evals/setB/items.jsonl"
+          >
+            set B
+          </a>
+          , {score.labelStatus}.
+        </p>
+        <Digest hash={score.sha256} />
+        <p className="mt-2 text-sm text-ink-dim">Set A (CISS crash narratives) is not built yet.</p>
+      </section>
       <section>
         <h2 className={heading}>Crash records</h2>
         {!corners.length && <p>No snapshots yet.</p>}

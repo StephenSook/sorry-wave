@@ -50,6 +50,26 @@ Partner counts include each shipped file once per partner, including type import
 
 - **Generated speech, not human recordings: noisy takes**: 114 (MEASURED). `fixtures/speech/*.json rows where noise is true`
 
+- **Set B labels**: labelled by us (first pass: Codex; a second pass follows) (SOURCED). `data/evals/setB/result.json labelStatus`
+
+- **Set B sample size**: 300 (SOURCED). `data/evals/setB/result.json sampleSize`
+
+- **Set B comments with a movement**: 28 (SOURCED). `data/evals/setB/result.json n`
+
+- **Set B drawn right (approach street and movement)**: 7 (SOURCED). `data/evals/setB/result.json right`
+
+- **Set B refusals**: 14 (SOURCED). `data/evals/setB/result.json refusals`
+
+- **Set B wrong answers**: 7 (SOURCED). `data/evals/setB/result.json wrong`
+
+- **Set B Wilson confidence (%)**: 95 (SOURCED). `data/evals/setB/result.json confidence`
+
+- **Set B lower bound (%)**: 12.7 (MEASURED). `data/evals/setB/result.json lo as a percent`
+
+- **Set B upper bound (%)**: 43.4 (MEASURED). `data/evals/setB/result.json hi as a percent`
+
+- **Set B sha256**: 6dd5cb292113f9cf6e1e50c5e16921dc5a4f78ec9a626937907d4c3f0114229b (SOURCED). `data/evals/setB/result.json sha256`
+
 - **Convex files**: 23 (MEASURED). `npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)`
   - `convex/accounts.ts`
   - `convex/convex.config.ts`

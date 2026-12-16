@@ -190,6 +190,13 @@ const VENDOR_EXCEPTIONS = [
   },
   {
     file: "docs/FACTS.md",
+    name: "Codex",
+    phrase: "**Set B labels**: labelled by us (first pass: Codex; a second pass follows)",
+    reason:
+      "Identifies who labeled the public evaluation comments. The app runs the local grammar.",
+  },
+  {
+    file: "docs/FACTS.md",
     name: "WorkOS",
     phrase: "**WorkOS files**: 0 (MEASURED)",
     reason:

@@ -99,6 +99,32 @@ async function speechFacts() {
   ];
 }
 
+function textFacts() {
+  const file = "data/evals/setB/result.json";
+  const result = json(file);
+  const label = "Set B";
+  return [
+    sourced(`${label} labels`, result.labelStatus, `${file} labelStatus`),
+    sourced(`${label} sample size`, result.sampleSize, `${file} sampleSize`),
+    sourced(`${label} comments with a movement`, result.n, `${file} n`),
+    sourced(`${label} drawn right (approach street and movement)`, result.right, `${file} right`),
+    sourced(`${label} refusals`, result.refusals, `${file} refusals`),
+    sourced(`${label} wrong answers`, result.wrong, `${file} wrong`),
+    sourced(`${label} Wilson confidence (%)`, result.confidence, `${file} confidence`),
+    measured(
+      `${label} lower bound (%)`,
+      Number((100 * result.lo).toFixed(1)),
+      `${file} lo as a percent`,
+    ),
+    measured(
+      `${label} upper bound (%)`,
+      Number((100 * result.hi).toFixed(1)),
+      `${file} hi as a percent`,
+    ),
+    sourced(`${label} sha256`, result.sha256, `${file} sha256`),
+  ];
+}
+
 const partners = {
   Convex:
     /^(?:convex(?:\/|$)|@convex-dev\/|(?:\.\.\/|\.\/)*(?:convex\/)?_generated\/(?:api|server)$)/,
@@ -298,6 +324,7 @@ async function generate() {
     measured("Routed corners", CORNER_SLUGS.length, "src/routes/corners.ts CORNER_SLUGS length"),
     ...slugs.flatMap(cornerFacts),
     ...(await speechFacts()),
+    ...textFacts(),
     ...partnerFacts(),
     ...otherFacts(),
     ...unverified(),

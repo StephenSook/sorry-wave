@@ -132,6 +132,66 @@
     "source": "fixtures/speech/*.json rows where noise is true"
   },
   {
+    "name": "Set B labels",
+    "value": "labelled by us (first pass: Codex; a second pass follows)",
+    "tag": "SOURCED",
+    "source": "data/evals/setB/result.json labelStatus"
+  },
+  {
+    "name": "Set B sample size",
+    "value": 300,
+    "tag": "SOURCED",
+    "source": "data/evals/setB/result.json sampleSize"
+  },
+  {
+    "name": "Set B comments with a movement",
+    "value": 28,
+    "tag": "SOURCED",
+    "source": "data/evals/setB/result.json n"
+  },
+  {
+    "name": "Set B drawn right (approach street and movement)",
+    "value": 7,
+    "tag": "SOURCED",
+    "source": "data/evals/setB/result.json right"
+  },
+  {
+    "name": "Set B refusals",
+    "value": 14,
+    "tag": "SOURCED",
+    "source": "data/evals/setB/result.json refusals"
+  },
+  {
+    "name": "Set B wrong answers",
+    "value": 7,
+    "tag": "SOURCED",
+    "source": "data/evals/setB/result.json wrong"
+  },
+  {
+    "name": "Set B Wilson confidence (%)",
+    "value": 95,
+    "tag": "SOURCED",
+    "source": "data/evals/setB/result.json confidence"
+  },
+  {
+    "name": "Set B lower bound (%)",
+    "value": 12.7,
+    "tag": "MEASURED",
+    "source": "data/evals/setB/result.json lo as a percent"
+  },
+  {
+    "name": "Set B upper bound (%)",
+    "value": 43.4,
+    "tag": "MEASURED",
+    "source": "data/evals/setB/result.json hi as a percent"
+  },
+  {
+    "name": "Set B sha256",
+    "value": "6dd5cb292113f9cf6e1e50c5e16921dc5a4f78ec9a626937907d4c3f0114229b",
+    "tag": "SOURCED",
+    "source": "data/evals/setB/result.json sha256"
+  },
+  {
     "name": "Convex files",
     "value": 23,
     "tag": "MEASURED",
