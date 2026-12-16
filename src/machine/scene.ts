@@ -24,6 +24,7 @@ import skip from "../../data/corners/ga-frey-skipspann.json";
 import { TURN, type SorryKernel } from "../kernel/api";
 import { ARC_LANE_OFFSET_M, ARC_POINTS } from "../kernel/place";
 import { HEIGHT, type Glyph, type Axis } from "./glyphs";
+import { TILT } from "./camera";
 import glyphVertex from "./shaders/glyph.vert.glsl?raw";
 import glyphFragment from "./shaders/glyph.frag.glsl?raw";
 import floorVertex from "./shaders/floor.vert.glsl?raw";
@@ -67,6 +68,11 @@ function floorTexture(map: (typeof maps)[number]) {
     }
   }
   ctx.setLineDash([]);
+  ctx.fillStyle = "#fff";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = '600 2.5px "Saira Variable", sans-serif';
+  const squash = Math.cos(TILT);
   for (const leg of map.legs) {
     const angle = (leg.bearingDeg * Math.PI) / 180;
     ctx.beginPath();
@@ -75,7 +81,32 @@ function floorTexture(map: (typeof maps)[number]) {
     ctx.lineWidth = 0.65;
     ctx.strokeStyle = "#fff";
     ctx.stroke();
+
+    // Undo the canvas reflection and the settled camera's foreshortening
+    // before aligning the text with the projected road.
+    const east = Math.sin(angle),
+      north = Math.cos(angle);
+    ctx.save();
+    ctx.translate(22 * east, 22 * north);
+    ctx.scale(1, -1 / squash);
+    ctx.rotate(Math.atan2(-north * squash, east) + (east < 0 ? Math.PI : 0));
+    const width = 27 * Math.hypot(east, north * squash);
+    ctx.lineWidth = 0.65;
+    ctx.strokeStyle = "#070912";
+    ctx.strokeText(leg.name, 0, 0, width);
+    ctx.fillText(leg.name, 0, 0, width);
+    ctx.restore();
   }
+  ctx.translate(19, 19);
+  ctx.scale(1, -1 / squash);
+  ctx.beginPath();
+  ctx.moveTo(0, -5);
+  ctx.lineTo(1.6, 0);
+  ctx.lineTo(0, -1);
+  ctx.lineTo(-1.6, 0);
+  ctx.fill();
+  ctx.font = '700 3px "Saira Variable", sans-serif';
+  ctx.fillText("N", 0, 2);
   return new CanvasTexture(canvas);
 }
 

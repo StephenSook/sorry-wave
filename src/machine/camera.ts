@@ -1,6 +1,8 @@
 import { Vector3, type OrthographicCamera } from "three";
 import { HEIGHT } from "./glyphs";
 
+export const TILT = (58 * Math.PI) / 180;
+
 // Orthographic projection keeps a metre on the floor the same size in every year.
 // Fit the complete 40 m disc and both ends of the time axis into the available panel.
 export function fit(
@@ -11,14 +13,12 @@ export function fit(
   target?: Vector3,
   pan = 0,
 ) {
-  const polar = (tilt * 58 * Math.PI) / 180,
-    azimuth = (-tilt * Math.PI) / 6;
+  // Tilt from the south so east stays right and north stays up throughout.
+  const polar = tilt * TILT;
   const s = Math.sin(polar),
-    c = Math.cos(polar),
-    x = Math.sin(azimuth),
-    y = -Math.cos(azimuth);
-  camera.position.set(200 * s * x, 200 * s * y, HEIGHT / 2 + 200 * c);
-  camera.up.set(-x * c, -y * c, s);
+    c = Math.cos(polar);
+  camera.position.set(0, -200 * s, HEIGHT / 2 + 200 * c);
+  camera.up.set(0, c, s);
   camera.lookAt(0, 0, HEIGHT / 2);
   camera.updateMatrixWorld();
   const span = 86 * c + HEIGHT * s;

@@ -4,6 +4,7 @@ import type { RootState } from "@react-three/fiber";
 import { driver } from "./driver";
 import { setMotion } from "../prefs/motion";
 import { HEIGHT, type Glyph } from "./glyphs";
+import chicago from "../../data/corners/chi-halsted-roosevelt.json";
 
 // Test-only renderer and kernel path. No WebGL or network in the unit suite.
 vi.mock("../kernel/load", () => ({
@@ -21,7 +22,8 @@ afterEach(() => {
 });
 
 function setup(rows: Glyph[] = []) {
-  const ctx = new Proxy({}, { get: () => () => {} });
+  const fillText = vi.fn();
+  const ctx = new Proxy({}, { get: (_, key) => (key === "fillText" ? fillText : () => {}) });
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
     ctx as CanvasRenderingContext2D,
   );
@@ -53,8 +55,22 @@ function setup(rows: Glyph[] = []) {
     controls,
   );
   const frame = () => api.frame(360, 460);
-  return { api, frame, gl, marks, canvas, scene, camera, controls };
+  return { api, frame, gl, marks, canvas, scene, camera, controls, fillText };
 }
+
+it("paints each road leg and the north marker into the floor once", () => {
+  const { api, frame, fillText } = setup();
+  try {
+    frame();
+    frame();
+    expect(fillText.mock.calls.map(([text]) => text)).toEqual([
+      ...chicago.legs.map((leg) => leg.name),
+      "N",
+    ]);
+  } finally {
+    api.dispose();
+  }
+});
 
 it("counts the entire selected month and excludes the first day of the next month", () => {
   const rows = [Date.UTC(2021, 0), Date.UTC(2020, 11, 31), Date.UTC(2020, 11, 1)].map(

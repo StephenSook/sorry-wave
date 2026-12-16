@@ -22,6 +22,9 @@ it.each([
   const project = (p: Vector3) => p.clone().project(camera);
   for (const tilt of [0, 0.5, 1]) {
     fit(camera, width, height, tilt);
+    const north = project(new Vector3(0, 40, 0));
+    expect(north.x).toBeCloseTo(0);
+    expect(north.y).toBeGreaterThan(project(new Vector3(0, 0, 0)).y);
     for (const z of [0, HEIGHT]) {
       for (let i = 0; i < 64; i++) {
         const p = project(new Vector3(40 * Math.cos(i), 40 * Math.sin(i), z));
