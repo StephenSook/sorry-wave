@@ -698,6 +698,29 @@ describe("scrub", () => {
     expect(read(kept)).toBe(read(input));
   });
 
+  it.each([
+    "I was riding with Roosevelt Smith LEFT-HAND TURN onto Halsted.",
+    "I was riding with Roosevelt Smith U TURN onto Halsted.",
+    "I was riding with Roosevelt Smith LEFT-TURN onto Halsted.",
+    "I was riding with Roosevelt Smith UTURN onto Halsted.",
+    "I was riding with Roosevelt Smith\nLEFT-HAND TURN onto Halsted.",
+    "I was riding with Roosevelt Smith MAKING A LEFT-HAND TURN onto Halsted.",
+    "I was riding with Roosevelt Smith TOOK A LEFTHAND TURN onto Halsted.",
+    "I was riding with Roosevelt Smith MAKING A U TURN onto Halsted.",
+  ])("keeps every word of a turn after a companion's name: %j", (input) => {
+    const corner = lexiconOf("chi-halsted-roosevelt");
+    expect(removedText(input, { corner })).toEqual({
+      kept: input.replace("Roosevelt Smith", "[name]").replace("\n", " "),
+      removed: [["name", "Roosevelt Smith"]],
+    });
+    const read = (text: string) => {
+      const result = parseFinal(text, corner);
+      return result.kind === "refusal" ? result.reason : result.movement;
+    };
+    expect(read(input)).not.toBe("NO_MOVEMENT");
+    expect(read(scrub(input, { corner }).kept)).toBe(read(input));
+  });
+
   it("reads every word of an all-capitals telling with the same rule", () => {
     const corner = lexiconOf("ga-chastain-frey");
     const input =

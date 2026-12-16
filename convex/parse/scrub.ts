@@ -104,8 +104,24 @@ const MANEUVER_START = new RegExp(
     "(?:left|right|straight|through|thru|past|u-?turn|u|red|light|stop)(?![\\p{L}\\p{N}'’-])",
   "u",
 );
-// The same turn in any case, for a telling in capitals ("MAKING A LEFT").
-const MANEUVER_START_ANY_CASE = new RegExp(MANEUVER_START.source, "iu");
+// The same turn in any case, for a telling in capitals ("MAKING A LEFT"), and with the
+// compound directions a telling uses ("TOOK A LEFT-HAND TURN", "MAKING A U TURN").
+const MANEUVER_DIRECTIONS = "(?:left|right|straight|through|thru|past|u-?turn|u|red|light|stop)";
+if (!MANEUVER_START.source.includes(MANEUVER_DIRECTIONS)) throw new Error("maneuver pattern");
+const MANEUVER_START_ANY_CASE = new RegExp(
+  MANEUVER_START.source.replace(
+    MANEUVER_DIRECTIONS,
+    "(?:(?:left|right)(?:-?hand|-turn)?|straight|through|thru|past|u[- ]?turn|u-?ey|u|red|light|stop)",
+  ),
+  "iu",
+);
+// Directions the grammar reads with no verb before them ("LEFT-HAND TURN", "UTURN").
+const turnWords = new Set(
+  `left right straight left-hand lefthand left-turn right-hand righthand right-turn
+   u-turn uturn u-ey uey`
+    .trim()
+    .split(/\s+/u),
+);
 
 const introductions = ["my name is", "my friend", "i'm", "i am"] as const;
 const relations = new Set([
@@ -736,7 +752,7 @@ export function scrub(
         !cornerWords.has(words[last + 1].key) &&
         !personFollowers.has(words[last + 1].key) &&
         !subjectPronouns.has(words[last + 1].key) &&
-        !maneuverAt(last + 1) &&
+        !turnAt(last + 1) &&
         nameCandidate(last + 1)
       ) {
         last++;
@@ -751,6 +767,14 @@ export function scrub(
 
   function maneuverAt(j: number): boolean {
     return MANEUVER_START_ANY_CASE.test(text.slice(words[j].start));
+  }
+
+  // A turn with or without a verb: "LEFT-HAND TURN", "U TURN", "MAKING A LEFT-HAND TURN".
+  function turnAt(j: number): boolean {
+    const word = words[j];
+    if (turnWords.has(word.key)) return true;
+    if (word.key === "u" && words[j + 1]?.key.startsWith("turn")) return true;
+    return maneuverAt(j);
   }
 
   // A person's verb that a car or a thing does not take, or "and" with a pronoun after it:
