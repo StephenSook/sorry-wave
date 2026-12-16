@@ -129,7 +129,7 @@ export function TalkControl({
 
       <div
         role="status"
-        className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1 empty:hidden"
+        className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1 empty:sr-only"
       >
         {notice?.stamp && <Stamp kind={notice.stamp} />}
         {notice?.line && <span className="text-body text-ink-body">{notice.line}</span>}
