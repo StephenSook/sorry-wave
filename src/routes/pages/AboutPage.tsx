@@ -81,7 +81,8 @@ function Words({ model }: { model: boolean }) {
       {model && (
         <p>
           When the words leave more than one street, a model reached through AssemblyAI may suggest
-          one. It sees only that turn&apos;s words. You still tap the street.
+          one. It sees that turn&apos;s words and the corner&apos;s street names, nothing else. You
+          still tap the street.
         </p>
       )}
       <p>

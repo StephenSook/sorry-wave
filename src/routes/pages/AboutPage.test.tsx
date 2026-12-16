@@ -45,6 +45,9 @@ it("names the model only while this deployment runs the check", () => {
   const { unmount } = render(<AboutPage connected />);
   let words = screen.getByRole("region", { name: "Where your words go" });
   expect(words).toHaveTextContent(MODEL);
+  expect(words).toHaveTextContent(
+    "It sees that turn's words and the corner's street names, nothing else.",
+  );
   expect(words).toHaveTextContent("You still tap the street.");
   expect(words).toHaveTextContent("Typed words are not sent to AssemblyAI or the model.");
   unmount();
