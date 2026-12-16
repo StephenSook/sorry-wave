@@ -113,6 +113,24 @@ function syntheticGeorgia(slug: string, rows: object[]) {
   return { priv, data };
 }
 
+/**
+ * A copy of the data folder whose Chicago records.json has its first row broken by `change`,
+ * with the manifest's sha256 updated to match. The broken row is a deliberately damaged copy of
+ * a committed Chicago row and stays in the temporary folder.
+ */
+function chicagoWithBrokenFirstRow(change: Record<string, unknown>) {
+  const data = copyOfData();
+  const dir = join(data, "snapshots", "chi-halsted-roosevelt");
+  const rows = JSON.parse(readFileSync(join(dir, "records.json"), "utf8"));
+  rows[0] = { ...rows[0], ...change };
+  const bytes = JSON.stringify(rows);
+  writeFileSync(join(dir, "records.json"), bytes);
+  const m = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8"));
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  writeFileSync(join(dir, "manifest.json"), JSON.stringify({ ...m, sha256 }));
+  return data;
+}
+
 /** One SYNTHETIC Georgia dots row, not GDOT data. */
 const syntheticRow = (n: number) => ({
   sourceKey: `synthetic-ga-${n}`,
@@ -291,6 +309,32 @@ describe("scripts/seed.mjs", () => {
 
     expect(r.status, r.out).toBe(1);
     expect(r.out).toContain("ga-chastain-frey: row 2 of records.json has a missing or repeated");
+    expect(fake.calls()).toEqual([]);
+  });
+
+  // Vehicle shapes the mutation's argument validator refuses. Before the pre-check mirrored the
+  // validator, these rows passed it and were sent, so the seed stopped partway instead.
+  it.each([
+    ["vehicles null", { vehicles: null }, "has vehicles that are not a list"],
+    [
+      "a vehicle missing maneuver",
+      { vehicles: [{ leg: null }] },
+      "has a vehicle with a missing or unknown maneuver",
+    ],
+    [
+      "an unknown maneuver",
+      { vehicles: [{ leg: null, maneuver: "DRIFTING" }] },
+      "has a vehicle with a missing or unknown maneuver",
+    ],
+  ])("refuses a row with %s before anything is sent", (_name, change, reason) => {
+    const data = chicagoWithBrokenFirstRow(change);
+    const fake = fakeConvex();
+    const r = runSeed(["--data-dir", data, "--private-dir", tmp()], fake.env);
+
+    expect(r.status, r.out).toBe(1);
+    expect(r.out).toContain(
+      `chi-halsted-roosevelt: row 1 of records.json ${reason}; refusing to seed`,
+    );
     expect(fake.calls()).toEqual([]);
   });
 });

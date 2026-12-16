@@ -248,7 +248,11 @@ export const upsertCorner = internalMutation({
   },
 });
 
-const snapshotRecord = v.object({
+/**
+ * One row of a snapshot's records.json, as seed:upsertRecords accepts it. data/record-checks.mjs
+ * checks the same fields before the seed sends anything; keep the two in step.
+ */
+export const snapshotRecord = v.object({
   sourceKey: v.string(),
   /** UTC timestamp to the second, as written in records.json: "2015-08-29T19:50:00Z". */
   date: v.string(),

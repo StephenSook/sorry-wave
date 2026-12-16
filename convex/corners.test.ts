@@ -15,7 +15,14 @@ import {
   NYC_CREDIT,
   OSM_CREDIT,
 } from "../data/attribution";
-import { movementKeyOf } from "./seed";
+import {
+  MANEUVERS,
+  RECORD_FIELDS,
+  recordsProblem,
+  VEHICLE_FIELDS,
+} from "../data/record-checks.mjs";
+import { maneuver, vehicle } from "./schema";
+import { movementKeyOf, snapshotRecord } from "./seed";
 
 type Row = {
   sourceKey: string;
@@ -513,6 +520,61 @@ describe("seed.upsertRecords", () => {
         records: [{ ...GA_SYNTHETIC_ROWS[0], date: "15 Jan 2025" }],
       }),
     ).rejects.toThrow("bad date");
+  });
+});
+
+describe("seed: the pre-check refuses every row the mutation refuses", () => {
+  const slug = "chi-halsted-roosevelt";
+  const legIds = new Set(CORNER_FILES[slug].legs.map(([legId]) => legId));
+  const precheck = (row: unknown) => recordsProblem([row], { sourceKind: "arrows", legIds });
+  /** Sends one row to seed:upsertRecords on a fresh corner; resolves with what was written. */
+  async function send(row: unknown) {
+    const t = newTest();
+    await t.mutation(internal.seed.upsertCorner, cornerArgs(slug));
+    const result = await t.mutation(internal.seed.upsertRecords, {
+      slug,
+      snapshotSha256: SHA[slug],
+      fileSha256: SHA[slug],
+      records: [row as Row],
+    });
+    return { result, rows: await allRecords(t) };
+  }
+
+  it("accepts the unbroken row in both", async () => {
+    expect(precheck(CHI_ROWS[1])).toBeUndefined();
+    expect((await send(CHI_ROWS[1])).result.inserted).toBe(1);
+  });
+
+  it("checks the same fields and maneuvers the validators name", () => {
+    // When this fails, a validator changed: change recordsProblem to match, then these lists.
+    expect(Object.keys(snapshotRecord.fields)).toEqual([...RECORD_FIELDS]);
+    expect(Object.keys(vehicle.fields)).toEqual([...VEHICLE_FIELDS]);
+    expect(vehicle.fields.onRed.isOptional).toBe("optional");
+    expect(maneuver.members.map((m) => m.value)).toEqual([...MANEUVERS]);
+  });
+
+  // Each case breaks one field of a committed Chicago row; the broken values are SYNTHETIC.
+  it.each([
+    ["vehicles null", { vehicles: null }],
+    ["vehicles that are an object", { vehicles: {} }],
+    ["a vehicle that is null", { vehicles: [null] }],
+    ["a vehicle missing maneuver", { vehicles: [{ leg: "halsted-s" }] }],
+    ["an unknown maneuver", { vehicles: [{ leg: "halsted-s", maneuver: "DRIFTING" }] }],
+    ["a vehicle missing leg", { vehicles: [{ maneuver: "LEFT" }] }],
+    ["a leg that is a number", { vehicles: [{ leg: 3, maneuver: "LEFT" }] }],
+    ["onRed that is not a boolean", { vehicles: [{ leg: null, maneuver: "LEFT", onRed: "y" }] }],
+    ["a vehicle field the schema lacks", { vehicles: [{ leg: null, maneuver: "LEFT", n: 1 }] }],
+    ["sourceKey that is not a string", { sourceKey: 7 }],
+    ["date that is not a string", { date: 1440877800000 }],
+    ["x that is not a number", { x: "6.86" }],
+    ["collisionType that is a number", { collisionType: 4 }],
+    ["pedBike that is a string", { pedBike: "no" }],
+    ["pedBike missing", { pedBike: undefined }],
+    ["a row field the schema lacks", { note: "synthetic" }],
+  ])("refuses %s in the pre-check and in the mutation", async (_name, change) => {
+    const row = { ...CHI_ROWS[1], ...change };
+    expect(precheck(row)).toBeDefined();
+    await expect(send(row)).rejects.toThrow();
   });
 });
 
