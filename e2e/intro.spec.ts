@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { setGeorgiaRowsPublic } from "./local-convex";
+import { bigCounts, missingCounts, spotCountsAt } from "./spot-counts";
 
 // The corner drawing: its two intro motions, the bb:core-ready mark, ?nointro, reduced motion,
 // and the credit for the crash data on every corner.
@@ -205,7 +206,20 @@ test("Chicago on a phone: spot counts never overlap, fit their boxes, and 10 or 
   );
   const shown = boxes.filter((b) => b.shown);
   expect(shown.length).toBeGreaterThan(5);
-  for (const b of boxes) if (b.count >= 10) expect(b.shown).toBe(true);
+  // Every spot of 10 or more, worked out from the records at the drawing's width, shows its own
+  // count: the check fails if those labels vanish while smaller ones remain.
+  const layer = page.getByTestId("record-layer");
+  const widthPx = await layer.evaluate((el) => el.clientWidth);
+  const spots = spotCountsAt("chi-halsted-roosevelt", widthPx);
+  await expect(layer).toHaveAttribute("data-spots", String(spots.length));
+  const big = bigCounts(spots);
+  expect(big.length).toBeGreaterThan(5);
+  expect(
+    missingCounts(
+      big,
+      shown.map((b) => b.count),
+    ),
+  ).toEqual([]);
   for (const b of shown) {
     expect(b.fits).toBe(true);
     expect(b.left).toBeGreaterThanOrEqual(stage.left - 0.5);
