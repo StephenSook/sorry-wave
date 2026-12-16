@@ -8,6 +8,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import kotlinx.coroutines.*
@@ -93,6 +94,12 @@ fun Talk(
                 permission.launch(Manifest.permission.RECORD_AUDIO)
             }
         }) { Text("Talk") }
-        Text("AssemblyAI transcribes your audio.", style = MaterialTheme.typography.bodySmall, color = Muted)
+        Text(VOICE_NOTICE, style = MaterialTheme.typography.bodySmall, color = Muted)
+        wordsPageUrl(BuildConfig.CONVEX_URL)?.let { url ->
+            val uriHandler = LocalUriHandler.current
+            TextButton(onClick = { uriHandler.openUri(url) }) {
+                Text("Where it goes", style = MaterialTheme.typography.bodySmall)
+            }
+        }
     }
 }
