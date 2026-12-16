@@ -4,18 +4,177 @@
 // 2. Every variable name in .env.example must be read somewhere, and every
 //    variable the code reads must be listed in .env.example (or be a standard
 //    name set by a tool).
+// 3. Every vendor name on a judge-facing surface (README.md, hackathon.md,
+//    docs/*.md, index.html and the app's .tsx copy) must be invoked by product
+//    code (src/, convex/, kernel/ or scripts/deploy.sh). One direction only: a
+//    vendor the code calls need not be named. A mention that is not a product
+//    claim needs an exception naming its file, an exact phrase and a reason.
 // Usage: node scripts/check-claims.mjs [--selftest]
 import { execFileSync } from "node:child_process";
 import { readFileSync, existsSync } from "node:fs";
 
-/** Evidence each partner id needs. A regex is matched against shipped source. */
+/**
+ * Evidence each partner or vendor id needs: an import, a call to the vendor's API
+ * host, a CLI call or a model id. A regex is matched against shipped source. An
+ * empty list means no call pattern is known yet, so a claim fails until one is added.
+ */
 const PARTNER_EVIDENCE = {
   convex: [/from\s+["']convex\//],
-  sentry: [/from\s+["']@sentry\//],
+  sentry: [/from\s+["']@sentry\//, /\bnpx\s+sentry(?:-cli)?\s+(?:release|sourcemaps)\b/],
   workos: [/from\s+["']@workos-inc\/node["']/],
-  assemblyai: [/from\s+["']assemblyai(\/[a-z]+)?["']/, /streaming\.assemblyai\.com/],
+  assemblyai: [
+    /from\s+["']assemblyai(\/[a-z]+)?["']/,
+    /streaming\.assemblyai\.com/,
+    /api\.assemblyai\.com/,
+  ],
   entire: "entire",
+  mastra: [/from\s+["']@mastra\//],
+  composio: [/from\s+["']@composio\//],
+  daytona: [/from\s+["']@daytona(?:io)?\/sdk/, /api\.daytona\.(?:io|com)/],
+  supermemory: [/from\s+["']supermemory["']/, /api\.supermemory\.ai/],
+  photon: [/from\s+["']@photon-ai\//, /api\.photon\.codes/],
+  treg: [/treg\.to\/call\//],
+  anchorbrowser: [/from\s+["']anchorbrowser["']/, /api\.anchorbrowser\.io/],
+  firecrawl: [/from\s+["']@mendable\/firecrawl-js["']/, /api\.firecrawl\.dev/],
+  tinyfish: [/agent\.tinyfish\.ai/],
+  apify: [/from\s+["']apify(?:-client)?["']/, /api\.apify\.com/],
+  instabox: [],
+  hedra: [/api\.hedra\.com/],
+  openai: [/from\s+["'](?:openai|@ai-sdk\/openai)["']/, /api\.openai\.com/],
+  gpt: [/["'`]gpt-[\w.-]+["'`]/],
+  codex: [/["'`](?:gpt-[\w.-]*codex[\w.-]*|codex-[\w.-]+)["'`]/],
+  anthropic: [/from\s+["'](?:@anthropic-ai\/sdk|@ai-sdk\/anthropic)["']/, /api\.anthropic\.com/],
+  claude: [/["'`]claude-[\w.-]+["'`]/],
+  gemini: [
+    /from\s+["'](?:@google\/genai|@google\/generative-ai|@ai-sdk\/google)["']/,
+    /generativelanguage\.googleapis\.com/,
+  ],
+  grok: [/from\s+["']@ai-sdk\/xai["']/, /api\.x\.ai/],
+  elevenlabs: [/from\s+["']@elevenlabs\//, /api\.elevenlabs\.io/],
+  cartesia: [/from\s+["']@cartesia\//, /api\.cartesia\.ai/],
+  deepgram: [/from\s+["']@deepgram\//, /api\.deepgram\.com/],
+  whisper: [/["'`]whisper-[\w.-]+["'`]/],
+  vercel: [/from\s+["']@vercel\//, /\bvercel\s+deploy\b/],
+  supabase: [/from\s+["']@supabase\//, /\.supabase\.co\b/],
+  mapbox: [/from\s+["'](?:mapbox-gl|@mapbox\/[\w-]+)["']/, /api\.mapbox\.com/],
+  googlemaps: [
+    /from\s+["'](?:@googlemaps\/[\w-]+|@vis\.gl\/react-google-maps)["']/,
+    /maps\.googleapis\.com/,
+  ],
 };
+
+/** Vendor names checked on every surface, each with its key in PARTNER_EVIDENCE. */
+const VENDOR_NAMES = {
+  Convex: "convex",
+  Sentry: "sentry",
+  WorkOS: "workos",
+  AssemblyAI: "assemblyai",
+  Entire: "entire",
+  Mastra: "mastra",
+  Composio: "composio",
+  Daytona: "daytona",
+  Supermemory: "supermemory",
+  Photon: "photon",
+  Treg: "treg",
+  "Anchor Browser": "anchorbrowser",
+  Firecrawl: "firecrawl",
+  TinyFish: "tinyfish",
+  Apify: "apify",
+  Instabox: "instabox",
+  Hedra: "hedra",
+  OpenAI: "openai",
+  GPT: "gpt",
+  Codex: "codex",
+  Anthropic: "anthropic",
+  Claude: "claude",
+  Gemini: "gemini",
+  Grok: "grok",
+  ElevenLabs: "elevenlabs",
+  Cartesia: "cartesia",
+  Deepgram: "deepgram",
+  Whisper: "whisper",
+  Vercel: "vercel",
+  Supabase: "supabase",
+  Mapbox: "mapbox",
+  "Google Maps": "googlemaps",
+};
+
+const ENTIRE_REASON =
+  "Entire is the dev tool that records coding sessions; it ships no product code, and" +
+  " the partner rule checks it through .entire/settings.json";
+const NOT_USED_REASON = 'listed under "Considered and not used": says the vendor is not used';
+
+/**
+ * Surface mentions of a vendor that are not product claims. Each one covers only
+ * its vendor, only inside its phrase, only in its file, and fails when the phrase
+ * is gone. Runs of spaces in a phrase match any whitespace, so rewrapping is safe.
+ */
+const VENDOR_EXCEPTIONS = [
+  {
+    file: "README.md",
+    name: "Entire",
+    phrase: "Coding sessions are recorded with Entire (`.entire/settings.json`)",
+    reason: ENTIRE_REASON,
+  },
+  {
+    file: "README.md",
+    name: "Entire",
+    phrase: "Entire (session checkpoints)",
+    reason: ENTIRE_REASON,
+  },
+  {
+    file: "hackathon.md",
+    name: "Entire",
+    phrase: "**Partner stack:** convex, sentry, entire",
+    reason: ENTIRE_REASON,
+  },
+  {
+    file: "hackathon.md",
+    name: "Entire",
+    phrase:
+      "**Entire:** coding sessions are recorded as checkpoints in a separate private" +
+      " repository; public commits carry an `Entire-Checkpoint` id (`.entire/settings.json`)",
+    reason: ENTIRE_REASON,
+  },
+  {
+    file: "hackathon.md",
+    name: "Entire",
+    phrase:
+      "Entire session capture enabled with checkpoints sent to a separate private repo" +
+      " (`.entire/settings.json`)",
+    reason: ENTIRE_REASON,
+  },
+  {
+    file: "README.md",
+    name: "Supermemory",
+    phrase: "- Supermemory: stories are structured rows",
+    reason: NOT_USED_REASON,
+  },
+  {
+    file: "README.md",
+    name: "Daytona",
+    phrase: "- Daytona: the app runs no untrusted code.",
+    reason: NOT_USED_REASON,
+  },
+  {
+    file: "README.md",
+    name: "Treg",
+    phrase: "- Treg: every data source is free and needs no key.",
+    reason: NOT_USED_REASON,
+  },
+  {
+    file: "README.md",
+    name: "Instabox",
+    phrase: "- Instabox: no job in the product.",
+    reason: NOT_USED_REASON,
+  },
+  {
+    file: "README.md",
+    name: "Hedra",
+    phrase: "- Hedra: nothing in the product is generated media.",
+    reason: NOT_USED_REASON,
+  },
+];
 
 /** Names read by tools, not by this code, with the reason. */
 const TOOL_READ = {
@@ -32,6 +191,121 @@ const STANDARD = new Set([
   "LIVE_URL",
   "STATIC_HOSTING_BASE_PATH",
 ]);
+
+/** Fewest judge-facing surface files a real run may scan before it counts as vacuous. */
+const MIN_SURFACES = 4;
+
+/** Judge-facing surfaces: the docs, the page shell and the app's user-visible copy. */
+export function isSurface(f) {
+  return (
+    f === "README.md" ||
+    f === "hackathon.md" ||
+    f === "index.html" ||
+    /^docs\/.+\.md$/.test(f) ||
+    (/^src\/.+\.tsx$/.test(f) && !/\.test\.tsx$/.test(f) && !f.startsWith("src/test/"))
+  );
+}
+
+/** Where a vendor named on a surface must be invoked: product code and the deploy script. */
+export function isEvidenceSource(f) {
+  return isShipped(f) && (/^(src|convex|kernel)\//.test(f) || f === "scripts/deploy.sh");
+}
+
+function escapeRe(s) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** Case-insensitive and word-bounded: no letter or digit may touch either end. */
+export function nameRegex(name) {
+  const body = name.trim().split(/\s+/).map(escapeRe).join("\\s+");
+  return new RegExp(`(?<![\\p{L}\\p{N}])${body}(?![\\p{L}\\p{N}])`, "giu");
+}
+
+/** An exact phrase, except that any run of whitespace matches any other. */
+function phraseRegex(phrase) {
+  return new RegExp(phrase.trim().split(/\s+/).map(escapeRe).join("\\s+"), "g");
+}
+
+function codeRules(name) {
+  const rule = PARTNER_EVIDENCE[VENDOR_NAMES[name]];
+  return Array.isArray(rule) ? rule : [];
+}
+
+/**
+ * Vendor names on the surfaces that no shipped code invokes, outside an exception
+ * phrase. `surfaces` and `evidence` are [file, text] pairs. Returns the problems
+ * and every match found, with how it was settled.
+ */
+export function vendorProblems(surfaces, evidence, exceptions = VENDOR_EXCEPTIONS) {
+  const problems = [];
+  const found = [];
+  if (surfaces.length < MIN_SURFACES) {
+    problems.push(`${surfaces.length} surface files scanned, expected at least ${MIN_SURFACES}`);
+    return { problems, found };
+  }
+  const texts = new Map(surfaces);
+
+  const covered = [];
+  for (const ex of exceptions) {
+    const where = `exception for ${ex.name} in ${ex.file}`;
+    if (!VENDOR_NAMES[ex.name]) {
+      problems.push(`${where}: ${ex.name} is not a checked vendor name`);
+      continue;
+    }
+    if (!ex.reason) problems.push(`${where}: gives no reason`);
+    if (!nameRegex(ex.name).test(ex.phrase)) {
+      problems.push(`${where}: its phrase does not name ${ex.name}`);
+      continue;
+    }
+    const text = texts.get(ex.file);
+    const spans = text === undefined ? [] : [...text.matchAll(phraseRegex(ex.phrase))];
+    if (spans.length === 0) {
+      problems.push(`${where}: phrase "${ex.phrase}" is not in ${ex.file}, so it covers nothing`);
+      continue;
+    }
+    for (const m of spans) {
+      covered.push({ ...ex, start: m.index, end: m.index + m[0].length });
+    }
+  }
+
+  const evidenceFor = new Map();
+  const evidenceOf = (name) => {
+    if (!evidenceFor.has(name)) {
+      const rules = codeRules(name);
+      evidenceFor.set(name, evidence.find(([, src]) => rules.some((re) => re.test(src)))?.[0]);
+    }
+    return evidenceFor.get(name);
+  };
+
+  for (const [file, text] of surfaces) {
+    for (const name of Object.keys(VENDOR_NAMES)) {
+      for (const m of text.matchAll(nameRegex(name))) {
+        const line = text.slice(0, m.index).split("\n").length;
+        const end = m.index + m[0].length;
+        const hit = evidenceOf(name);
+        if (hit) {
+          found.push({ file, line, name, how: `evidence ${hit}` });
+          continue;
+        }
+        const ex = covered.find(
+          (c) => c.file === file && c.name === name && c.start <= m.index && end <= c.end,
+        );
+        if (ex) {
+          found.push({ file, line, name, how: `exception: ${ex.reason}` });
+          continue;
+        }
+        found.push({ file, line, name, how: "NO EVIDENCE" });
+        problems.push(
+          `${file}:${line} names ${name}, but no shipped code invokes it` +
+            " (wire the call, reword the text, or add an exception with a reason)",
+        );
+      }
+    }
+  }
+  if (found.length === 0)
+    problems.push("no vendor name found on any surface, so this proved nothing");
+  return { problems, found };
+}
 
 const SHIPPED =
   /^(src|convex|scripts|kernel\/src)\/.*\.(ts|tsx|mjs|js|sh|rs)$|^[a-z.]+\.config\.ts$/;
@@ -148,11 +422,31 @@ function check() {
     }
   }
 
+  const surfaces = files.filter(isSurface).map((f) => [f, readFileSync(f, "utf8")]);
+  const evidence = sources.filter(([f]) => isEvidenceSource(f));
+  const vendors = vendorProblems(surfaces, evidence);
+  const groups = new Map();
+  for (const { file, line, name, how } of vendors.found) {
+    const key = `${name} in ${file}|${how}`;
+    groups.set(key, [...(groups.get(key) ?? []), line]);
+  }
+  for (const [key, lines] of groups) {
+    const [where, how] = key.split("|");
+    console.log(`vendor ${where}:${lines.join(",")}: ${how}`);
+  }
+  for (const p of vendors.problems) {
+    console.error(`FAIL: ${p}`);
+    bad++;
+  }
+
   if (bad > 0) {
     console.error(`check-claims: ${bad} problem(s).`);
     return 1;
   }
-  console.log(`check-claims: clean, ${shipped.length} shipped files, ${listed.length} env names.`);
+  console.log(
+    `check-claims: clean, ${shipped.length} shipped files, ${listed.length} env names,` +
+      ` ${vendors.found.length} vendor mentions on ${surfaces.length} surfaces.`,
+  );
   return 0;
 }
 
@@ -195,7 +489,109 @@ function selftest() {
     PARTNER_EVIDENCE.sentry[0].test('from "convex/react"'),
     false,
   );
-  return ok;
+  expect("README is a surface", isSurface("README.md"), true);
+  expect("a docs page is a surface", isSurface("docs/FREEZE.md"), true);
+  expect("a route component is a surface", isSurface("src/routes/pages/AboutPage.tsx"), true);
+  expect("a component test is not a surface", isSurface("src/App.test.tsx"), false);
+  expect("the deploy script is evidence", isEvidenceSource("scripts/deploy.sh"), true);
+  expect("a guard is not evidence", isEvidenceSource("scripts/check-claims.mjs"), false);
+  expect("a test is not evidence", isEvidenceSource("convex/health.test.ts"), false);
+  return ok | vendorSelftest();
+}
+
+/** The base surfaces for the vendor selftest: every name is either invoked or excepted. */
+const VENDOR_SURFACES = {
+  "README.md": "Built on Convex.\n\n- Treg: not used here.\n",
+  "hackathon.md": "sentry watches errors.\n",
+  "docs/a.md": "Plain words.\n",
+  "src/App.tsx": "export const t = <p>Hello</p>;\n",
+};
+const VENDOR_EVIDENCE = [
+  [
+    "src/main.tsx",
+    'import { ConvexProvider } from "convex/react";\nimport * as S from "@sentry/react";',
+  ],
+];
+const VENDOR_EXCEPTIONS_FIXTURE = [
+  {
+    file: "README.md",
+    name: "Treg",
+    phrase: "- Treg: not used here.",
+    reason: "says it is unused",
+  },
+];
+
+/** Planted cases for the vendor rule; each failing case must fail for its own reason. */
+function vendorSelftest() {
+  const cases = [
+    ["the good set passes", {}, null],
+    [
+      "a surface naming a vendor with no evidence fails",
+      { surfaces: { "docs/a.md": "We call mastra for agents.\n" } },
+      /names Mastra, but no shipped code invokes it/,
+    ],
+    [
+      "a two-word vendor split across lines fails without evidence",
+      { surfaces: { "docs/a.md": "Pins on Google\nMaps.\n" } },
+      /names Google Maps, but no shipped code invokes it/,
+    ],
+    [
+      "an exception whose phrase is absent fails",
+      { surfaces: { "README.md": "Built on Convex.\n" } },
+      /phrase "- Treg: not used here\." is not in README\.md/,
+    ],
+    [
+      "an exception covers only its own phrase",
+      {
+        surfaces: {
+          "README.md": "Built on Convex.\n\n- Treg: not used here.\n\nTreg finds leads.\n",
+        },
+      },
+      /README\.md:5 names Treg, but no shipped code invokes it/,
+    ],
+    [
+      "an exception whose phrase does not name its vendor fails",
+      { exceptions: [{ ...VENDOR_EXCEPTIONS_FIXTURE[0], phrase: "not used here." }] },
+      /its phrase does not name Treg/,
+    ],
+    ["an empty surface set fails the floor", { empty: true }, /0 surface files scanned/],
+    [
+      "a surface set with no vendor name fails the floor",
+      {
+        surfaces: { "README.md": "Plain.\n", "hackathon.md": "Plain.\n" },
+        exceptions: [],
+      },
+      /no vendor name found on any surface/,
+    ],
+    [
+      "a name inside a longer word does not match",
+      {
+        surfaces: { "docs/a.md": "Mastracraft was entirely made up; so were Grokking and GPTs.\n" },
+      },
+      null,
+    ],
+  ];
+  let failed = 0;
+  for (const [label, over, wantProblem] of cases) {
+    const surfaces = over.empty
+      ? []
+      : Object.entries({ ...VENDOR_SURFACES, ...(over.surfaces ?? {}) });
+    const { problems } = vendorProblems(
+      surfaces,
+      VENDOR_EVIDENCE,
+      over.exceptions ?? VENDOR_EXCEPTIONS_FIXTURE,
+    );
+    const pass =
+      wantProblem === null
+        ? problems.length === 0
+        : problems.length > 0 && problems.some((p) => wantProblem.test(p));
+    console.log(`selftest ${pass ? "ok" : "FAILED"}: ${label}`);
+    if (!pass) {
+      failed = 1;
+      console.error(`  problems: ${problems.join("; ") || "none"}`);
+    }
+  }
+  return failed;
 }
 
 process.exit(process.argv.includes("--selftest") ? selftest() : check());

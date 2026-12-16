@@ -13,7 +13,7 @@
 - **Auth:** none
 - **AI models:** none
 - **Started:** 2026-12-15T19:27:23Z
-- **Last updated:** 2026-12-16T04:28:25Z
+- **Last updated:** 2026-12-16T06:48:40Z
 
 ## Partner evidence
 
@@ -22,6 +22,9 @@
 - **Entire:** coding sessions are recorded as checkpoints in a separate private repository; public commits carry an `Entire-Checkpoint` id (`.entire/settings.json`)
 
 ## Log
+
+### 2026-12-16 - every vendor a page names is called by the code
+`scripts/check-claims.mjs` now also reads every judge-facing surface (`README.md`, this file, `docs/`, `index.html` and the app's `.tsx` copy) for 32 vendor and model names, matched without case and only as whole words, and fails when a name has no import, API host, CLI call or model id in `src/`, `convex/`, `kernel/` or `scripts/deploy.sh`. A mention that is not a product claim needs a written exception naming its file, an exact phrase and a reason; the 10 exceptions today cover the dev tool that records coding sessions and the five vendors the README lists as considered and not used. The check also fails when it scans fewer than 4 surfaces or finds no name at all (7 planted violations in the selftest; each of 11 rule mutations is caught by its own case, and 2 violations planted in real files fail the real run).
 
 ### 2026-12-16 - browsers from the Playwright image
 The end-to-end, live smoke and deploy jobs now run in the official Playwright image, pinned to the locked Playwright version (1.66.0) and to one image digest, so no apt step runs in CI. A Microsoft apt mirror answering 403 had failed a green tree on main inside `playwright install --with-deps`. `scripts/check-workflows.mjs` now fails when a browser job leaves the image, when the tag drifts from `package-lock.json`, when the digest is missing, malformed or differs between jobs, when the container runs as any user but 1001, or when any step runs `playwright install`, however it is spaced (10 planted violations in the selftest, each caught by its own guard under mutation, and 2 planted in the real files).

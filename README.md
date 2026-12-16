@@ -60,7 +60,8 @@ carries an AI co-author line, and five guards that each prove they can fail befo
 ```sh
 npm run check:public   # nothing private, no real env file, no credential-shaped string
 npm run check:text     # no em or en dashes in user-facing text and docs
-npm run check:claims   # every claimed partner and env name is used by shipped code
+npm run check:claims   # every claimed partner, every vendor a page names, and every env
+                       # name is used by shipped code
 npm run check:banned   # call paths this project has ruled out
 npm run check:bundle   # after a build: core JS at most 185 KB gzip, no 3D code in it,
                        # both fonts present, whole woff2 files and at most 63,964 bytes
@@ -99,7 +100,9 @@ What exists today:
 
 Wired today: Convex (backend and hosting), Sentry (errors, releases, source maps, uptime), Entire
 (session checkpoints). `scripts/check-claims.mjs` fails CI when a listed partner has no call in the
-shipped code.
+shipped code, and when this README, `hackathon.md`, `docs/`, `index.html` or the app's own copy
+names a vendor that no shipped code calls, unless a written exception says why the mention is not
+a product claim.
 
 Considered and not used:
 
