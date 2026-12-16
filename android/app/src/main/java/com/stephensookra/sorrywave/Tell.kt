@@ -94,7 +94,7 @@ fun Tell(repo: ConvexRepository, corner: Corner, kind: String, saved: Saved?, on
         }
     }) { Text(if (busy) "Checking..." else "Review") }
     preview?.let { review ->
-        ReviewSheet(repo, corner, review, onEdit = { preview = null }) { result, published ->
+        ReviewSheet(corner.legs, review, repo::add, onEdit = { preview = null }) { result, published ->
             notice = when {
                 result.held -> "Saved. Not counted yet."
                 !published -> "Saved without sharing."
@@ -110,8 +110,9 @@ fun Tell(repo: ConvexRepository, corner: Corner, kind: String, saved: Saved?, on
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ReviewSheet(
-    repo: ConvexRepository, corner: Corner, review: Preview,
+internal fun ReviewSheet(
+    legs: List<Leg>, review: Preview,
+    save: suspend (Preview, Boolean, String?) -> Saved,
     onEdit: () -> Unit, onSave: (Saved, Boolean) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -130,7 +131,7 @@ private fun ReviewSheet(
             Text(review.kept)
             if (choices.isNotEmpty()) {
                 Text("Where did it come from?")
-                for (option in corner.legs.filter { it.legId in choices }) {
+                for (option in legs.filter { it.legId in choices }) {
                     FilterChip(selected = leg == option.legId, enabled = !saving,
                         onClick = { leg = option.legId },
                         label = { Text("${option.name} from ${option.legId.substringAfterLast('-').uppercase()}") })
@@ -150,7 +151,7 @@ private fun ReviewSheet(
                     error = null
                     scope.launch {
                         try {
-                            val result = withTimeout(15000) { repo.add(review, publish, leg) }
+                            val result = withTimeout(15000) { save(review, publish, leg) }
                             onSave(result, publish)
                         } catch (e: Exception) {
                             ensureActive()
