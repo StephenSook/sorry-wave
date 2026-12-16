@@ -926,20 +926,32 @@ describe("CornerLoop: the model street check", () => {
     }
   });
 
-  it("marks nothing when the model's street keeps every option", async () => {
-    handlers["gateway:check"] = vi.fn(async () => ({
-      ok: true,
-      fromStreet: "roosevelt",
-      movement: "LEFT",
-    }));
-    await tellByVoice("A car turning left onto Halsted almost hit me.");
+  it.each(["A car turning left onto Halsted almost hit me.", "A car on Roosevelt turned left."])(
+    "never asks the model when every option lies on one street: %s",
+    async (text) => {
+      await tellByVoice(text);
+      expect(await screen.findByText(PICK_LINE)).toBeVisible();
+      expect(screen.getByRole("button", { name: ROOSEVELT[0] })).toBeVisible();
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      expect(handlers["gateway:check"]).not.toHaveBeenCalled();
+    },
+  );
+
+  it("ignores an answer once a new voice session starts", async () => {
+    let answer!: (value: unknown) => void;
+    handlers["gateway:check"] = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    );
+    await tellByVoice(NO_STREET);
     await waitFor(() => expect(handlers["gateway:check"]).toHaveBeenCalledTimes(1));
-    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
-    expect(screen.getByText(PICK_LINE)).toBeVisible();
-    for (const name of ROOSEVELT) {
-      expect(screen.getByRole("button", { name })).not.toHaveAttribute("data-suggested");
-    }
-    expect(screen.queryByRole("button", { name: HALSTED[0] })).toBeNull();
+    // The person starts telling again before the first answer comes back.
+    await pressTalk();
+    await act(async () => answer({ ok: true, fromStreet: "roosevelt", movement: "LEFT" }));
+    expect(screen.queryByText(/A model suggests/)).toBeNull();
+    expect(document.querySelectorAll("[data-suggested]")).toHaveLength(0);
   });
 
   it("ignores an answer for an earlier telling", async () => {

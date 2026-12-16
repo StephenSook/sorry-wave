@@ -11,9 +11,9 @@
 - **Partner stack:** convex, sentry, assemblyai, workos, entire
 - **Convex features:** schema, indexes, queries, mutations, actions, HTTP actions, a cron (the clerk sweep), scheduled functions, realtime queries, two registered components
 - **Auth:** none for visitors; the corner clerk holds a WorkOS organization API key on the server and checks its permission on every call
-- **AI models:** AssemblyAI streaming speech-to-text, `assemblyai-stt-3-7-realtime`; `gemini-2.5-flash-lite` through AssemblyAI's LLM Gateway to suggest the street a spoken turn came along, off on the live site unless `SW_GATEWAY=1`
+- **AI models:** AssemblyAI streaming speech-to-text, `assemblyai-stt-3-7-realtime`; `gemini-2.5-flash-lite` through AssemblyAI's LLM Gateway to suggest the street a voice telling came along, off on the live site unless `SW_GATEWAY=1`
 - **Started:** 2026-12-15T19:27:23Z
-- **Last updated:** 2026-12-16T16:23:05Z
+- **Last updated:** 2026-12-16T16:42:34Z
 
 ## Partner evidence
 
@@ -24,6 +24,9 @@
 - **Entire:** coding sessions are recorded as checkpoints in a separate private repository; public commits carry an `Entire-Checkpoint` id (`.entire/settings.json`)
 
 ## Log
+
+### 2026-12-16 - three fixes from a second model's review
+A review of the voice-loop suggestion by a second model family found three real problems, each with a reproduction. The model was sent every turn of the voice session, while /about said one turn: /about and the data flow now say it sees what was said since Tell what happened. The browser asked the model even when every option lay on one street, where a street answer cannot help: it now asks only across streets. And a check answer could mark an old pick that stayed on screen after the person started talking again: a new voice session now voids it. /about also says the AssemblyAI account is set not to train on the audio, from its Data Controls page, and the data flow notes that the same page lists a 30-day deletion that its docs page does not.
 
 ### 2026-12-16 - the model suggests, the person picks
 When a spoken turn leaves more than one way in, the voice loop now asks the model street check which street the person came along, places the grammar's reading again with that street, and marks the approaches it keeps: "A model suggests Roosevelt Rd. Tap a street." It never picks. The person taps the approach and the save carries their tap, so a wrong suggestion costs one tap, not a wrong arrow. Typed and tapped tellings never go to the model, and an answer that comes back after the person picked, or for an earlier telling, marks nothing. The site had never said where spoken words go, even for the speech service. Now a line under Tell what happened says the voice goes to AssemblyAI before the mic starts and links to /about, and /about names the model only while the deployment's own switch is on, so neither page describes a step that is off. The check is still off on the live site.

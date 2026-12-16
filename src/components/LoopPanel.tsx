@@ -36,7 +36,7 @@ import {
 } from "../corner/arrow";
 import { countSameMovements, type MovementRecord } from "../kernel/movements";
 import type { SorryKernel } from "../kernel/api";
-import type { PlaceLeg, PlacedMove } from "../kernel/place";
+import { streetOfLeg, type PlaceLeg, type PlacedMove } from "../kernel/place";
 import { useKernelLoader } from "../kernel/useKernel";
 import { useLandSignal } from "../corner/useLandSignal";
 import { cornerPath, parseMovement, replaceMovement } from "../corner/urlState";
@@ -326,12 +326,15 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
   };
 
   const checkStreet = useAction(api.gateway.check);
+  /** Counts voice sessions started here, so a check answer from an earlier one marks nothing. */
+  const sessions = useRef(0);
 
   /**
-   * Asks the server's model street check (off unless SW_GATEWAY=1) which street a voice turn
-   * came along, places the grammar's reading again with that street, and marks the options it
-   * keeps. It never picks for the person and never holds up the pick: a failure, a different
-   * turn, or a street that rules nothing out leaves the options as they were.
+   * Asks the server's model street check (off unless SW_GATEWAY=1) which street a voice
+   * telling came along, places the grammar's reading again with that street, and marks the
+   * options it keeps. It never picks for the person and never holds up the pick: a failure, a
+   * different turn, a street that rules nothing out, or a new voice session in the meantime
+   * leaves the options as they were.
    */
   const suggest = async (
     told: Told,
@@ -339,12 +342,14 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
     geometry: SorryKernel,
     cornerLegs: readonly PlaceLeg[],
   ) => {
+    const session = sessions.current;
     let result: Awaited<ReturnType<typeof checkStreet>>;
     try {
       result = await checkStreet({ keyHash: await deviceKeyHash(), corner, text: told.heard });
     } catch {
       return;
     }
+    if (session !== sessions.current) return;
     if (!result.ok || result.movement !== told.movement.movement) return;
     const narrowed = placeWords(geometry, cornerLegs, {
       ...told.movement,
@@ -401,7 +406,11 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
     } else if (placement.status === "ambiguous") {
       setStep({ kind: "pick", told, options: placement.options });
       // Spoken words already went to the speech service; typed and tapped tellings never go.
-      if (told.engine === "voice") void suggest(told, placement.options, geometry, legs);
+      // A street can only help when the options lie on more than one street.
+      const streets = new Set(placement.options.map((o) => streetOfLeg(o.fromLeg)));
+      if (told.engine === "voice" && streets.size > 1) {
+        void suggest(told, placement.options, geometry, legs);
+      }
     } else {
       toConfirm(told, placement.move);
     }
@@ -723,6 +732,7 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
           onMovement={onMovement}
           onPartial={(partial, words) => follow("voice", partial, words)}
           onStart={() => {
+            sessions.current += 1;
             waiting.current = null;
             if (!kernel) void retry();
             sharing.current = checkTab() ? screen : null;
