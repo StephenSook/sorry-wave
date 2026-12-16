@@ -34,6 +34,7 @@ import {
   type LabelRequest,
   type LegLabel,
   type Pt,
+  type Spot,
 } from "./geometry";
 
 const CORNERS = [nyc, chicago, chastain] as unknown as CornerGeometry[];
@@ -563,6 +564,11 @@ describe("the overlap check the label tests use", () => {
   });
 });
 
+/** Distance to the nearest point of the count box, including its edges and corners. */
+function boxDistance(b: Box, x: number, y: number): number {
+  return Math.hypot(Math.max(b.x - x, x - (b.x + b.w), 0), Math.max(b.y - y, y - (b.y + b.h), 0));
+}
+
 describe("spotCountLabels", () => {
   const pts = (rows: { x: number; y: number }[]): Pt[] => rows.map((r) => [r.x, r.y]);
   /** Each shipped corner with its records in the repo, and its street names as drawn. */
@@ -570,12 +576,81 @@ describe("spotCountLabels", () => {
     "nyc-atlantic-flatbush": legLabels(nyc as unknown as CornerGeometry),
     "chi-halsted-roosevelt": legLabels(chicago as unknown as CornerGeometry),
   } as const;
-  const cases = (
-    [
-      ["nyc-atlantic-flatbush", nycRecords],
-      ["chi-halsted-roosevelt", chicagoRecords],
-    ] as const
-  ).flatMap(([slug, rows]) => [328, 330, 358, 540, 594].map((w) => [slug, w, rows] as const));
+  const corners = [
+    ["nyc-atlantic-flatbush", nycRecords],
+    ["chi-halsted-roosevelt", chicagoRecords],
+  ] as const;
+  const cases = corners.flatMap(([slug, rows]) =>
+    [328, 330, 358, 540, 594].map((w) => [slug, w, rows] as const),
+  );
+
+  function labelDistances(spots: Spot[], slug: keyof typeof STREETS, widthPx: number) {
+    const scale = widthPx / (2 * VIEW_HALF_M);
+    const labels = spotCountLabels(spots, widthPx, STREETS[slug]);
+    const marks: Pt[] = spots.map((s) => [
+      (s.x + VIEW_HALF_M) * scale,
+      (VIEW_HALF_M - s.y) * scale,
+    ]);
+    return labels.map((label, i) => {
+      if (!label || label.place === "hidden") return null;
+      const box = {
+        x: label.x + label.place.dx,
+        y: label.y + label.place.dy,
+        w: label.w,
+        h: label.h,
+      };
+      const own = boxDistance(box, ...marks[i]);
+      const other = Math.min(...marks.map((m, j) => (i === j ? Infinity : boxDistance(box, ...m))));
+      const clear = marks.every(([x, y], j) => {
+        const gap = MARK_HALF_PX + (i === j ? 1 : 2);
+        return (
+          Math.max(box.x - x, x - (box.x + box.w), box.y - y, y - (box.y + box.h)) >= gap - 1e-6
+        );
+      });
+      return { count: label.count, own, other, clear };
+    });
+  }
+
+  it("keeps Chicago's 29 nearer its own mark than any other at 328 px", () => {
+    const spots = groupSpots(pts(chicagoRecords), spotMergeM(328));
+    const at = spots.findIndex((s) => s.x === 6.86 && s.y === 10.9);
+    const labels = labelDistances(spots, "chi-halsted-roosevelt", 328);
+    const label = labels[at];
+    if (!label) throw new Error("Chicago's 29 must show");
+    expect(label.count).toBe(29);
+    expect(label.own).toBeLessThan(label.other);
+  });
+
+  it.each(corners)(
+    "%s keeps every shown count nearest its own mark at 240 to 1000 px",
+    (slug, rows) => {
+      const points = pts(rows);
+      let shown = 0;
+      let hidden = 0;
+      const failures: string[] = [];
+      for (let width = 240; width <= 1000; width++) {
+        const spots = groupSpots(points, spotMergeM(width));
+        const labels = labelDistances(spots, slug, width);
+        expect(labels).toHaveLength(spots.length);
+        labels.forEach((label, i) => {
+          if (!label) {
+            if (spots[i].count > 1) hidden++;
+            return;
+          }
+          shown++;
+          if (!(label.own < label.other))
+            failures.push(`${width} px: ${label.count} (${label.own} vs ${label.other})`);
+          if (!label.clear) failures.push(`${width} px: ${label.count} too close to a mark`);
+        });
+      }
+      console.info(
+        `${slug} 240 to 1000 px: ${shown} shown, ${hidden} hidden, ${failures.length} failures`,
+      );
+      expect(shown).toBeGreaterThan(0);
+      expect(failures.slice(0, 5)).toEqual([]);
+      expect(hidden).toBe(0);
+    },
+  );
 
   it.each(cases)(
     "%s at %i px: no label overlaps another label or any mark, and every count of 10 or more shows",
@@ -731,7 +806,7 @@ describe("spotCountLabels", () => {
   // more shows up here. Read from spotCountLabels at each width, street names in place.
   const HIDDEN: Record<string, Record<number, number[]>> = {
     "nyc-atlantic-flatbush": { 328: [], 358: [], 540: [], 594: [] },
-    "chi-halsted-roosevelt": { 328: [], 358: [], 540: [3], 594: [] },
+    "chi-halsted-roosevelt": { 328: [], 358: [], 540: [], 594: [] },
   };
   it.each(
     (
@@ -800,6 +875,41 @@ describe("placeLabels", () => {
     count,
     w: W,
     h: H,
+  });
+
+  it("rejects a box equally near two marks even when it clears both", () => {
+    // TEST DATA: the street blocks the inner ring. The next up-right box is a tie.
+    const street = { cx: 60, cy: 100, w: 16, h: 16, angleDeg: 0 };
+    const otherX = 60 + 2 * (NE.dx + H / 2) + W;
+    const [place] = placeLabels(
+      [label(60, 100, 2)],
+      [
+        [60, 100],
+        [otherX, 100],
+      ],
+      200,
+      [street],
+    );
+    if (place === "hidden") throw new Error("the 2 has room on the left");
+    const box = { x: 60 + place.dx, y: 100 + place.dy, w: W, h: H };
+    expect(boxDistance(box, 60, 100)).toBeLessThan(boxDistance(box, otherX, 100));
+  });
+
+  it("prefers a fallback nearer its own mark even when another place covers less", () => {
+    // TEST DATA: the street blocks all places but covers less of the far right ones.
+    const street = { cx: 77.5, cy: 100, w: 155, h: 200, angleDeg: 0 };
+    const [place] = placeLabels(
+      [label(100, 100, 10)],
+      [
+        [100, 100],
+        [142, 100],
+      ],
+      200,
+      [street],
+    );
+    if (place === "hidden") throw new Error("the 10 must show");
+    const box = { x: 100 + place.dx, y: 100 + place.dy, w: W, h: H };
+    expect(boxDistance(box, 100, 100)).toBeLessThan(boxDistance(box, 142, 100));
   });
 
   it("gives the free space to the larger count, in whatever order the labels come", () => {

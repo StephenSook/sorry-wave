@@ -101,6 +101,7 @@ describe("RecordLayer spots", () => {
     const label = document.querySelector<HTMLElement>("[data-spot-count]")!;
     expect(label.style.width).toBe(`${rule.w}px`);
     expect(label.style.height).toBe(`${rule.h}px`);
+    expect(label.style.lineHeight).toBe(label.style.height);
     expect(label.style.fontSize).toBe(`${rule.fontPx}px`);
     expect(label.style.transform).toBe(`translate(${rule.place.dx}px, ${rule.place.dy}px)`);
   });

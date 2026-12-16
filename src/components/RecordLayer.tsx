@@ -213,11 +213,12 @@ export function RecordLayer({
                 key={`${s.x},${s.y}`}
                 data-spot-count={s.count}
                 hidden={place === null}
-                className="absolute bg-bg/80 text-center leading-[1.3] font-sans text-ink tabular-nums whitespace-nowrap"
+                className="absolute bg-bg/80 text-center font-sans text-ink tabular-nums whitespace-nowrap"
                 style={{
                   fontSize: `${label.fontPx}px`,
                   width: `${label.w}px`,
                   height: `${label.h}px`,
+                  lineHeight: `${label.h}px`,
                   left: `${at.left}%`,
                   top: `${at.top}%`,
                   ...(place && { transform: `translate(${place.dx}px, ${place.dy}px)` }),
