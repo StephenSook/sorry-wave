@@ -228,15 +228,18 @@ function isCuedPlate(value: string): boolean {
 /**
  * Which words are the corner's own street or landmark words used as a place: before a street
  * suffix ("Frey Road"), after a place cue ("on Frey", "Chastain and Frey"), inside a
- * multi-word street or landmark ("Barrett Lakes", "Barclays Center"), or beside another of
- * the corner's words ("Chastain Frey"). Without a corner, no word is a place.
+ * multi-word street or landmark ("Barrett Lakes", "Barclays Center"), beside another of the
+ * corner's words ("Chastain Frey") or joined to one by "and" ("Chastain and Frey Lighter").
+ * cueOnly marks the words that are a place only because a place cue comes before them; a
+ * name can still start there ("near Frey Smith"). Without a corner, no word is a place.
  */
 function placesIn(
   words: Word[],
   corner: CornerLexicon | undefined,
-): { placeAt: boolean[]; cornerWords: Set<string> } {
+): { placeAt: boolean[]; cueOnly: boolean[]; cornerWords: Set<string> } {
   const placeAt = words.map(() => false);
-  if (corner === undefined) return { placeAt, cornerWords: new Set() };
+  const cueOnly = words.map(() => false);
+  if (corner === undefined) return { placeAt, cueOnly, cornerWords: new Set() };
 
   const phrases = [...corner.streets.flatMap((street) => street.variants), ...corner.landmarks].map(
     (phrase) => phrase.toLowerCase().split(/\s+/u).join(" "),
@@ -249,6 +252,19 @@ function placesIn(
     for (let j = i; j <= last; j++) placeAt[j] = true;
   }
 
+  // "Chastain and Frey": the words from a to b (a < b) are a corner word, "and", a corner word.
+  function joinedByAnd(a: number, b: number): boolean {
+    return (
+      a >= 0 &&
+      b < words.length &&
+      words[a + 1].key === "and" &&
+      words[a + 1].spaced &&
+      words[b].spaced &&
+      cornerWords.has(words[a].key) &&
+      cornerWords.has(words[b].key)
+    );
+  }
+
   for (let i = 0; i < words.length; i++) {
     if (!cornerWords.has(words[i].key)) continue;
 
@@ -257,17 +273,20 @@ function placesIn(
     const afterPrevious = previous !== undefined && words[i].spaced;
     const beforeNext = next !== undefined && next.spaced;
 
-    if (
+    const named =
+      placeAt[i] ||
       (beforeNext && streetSuffixes.has(next.key)) ||
-      (afterPrevious && placeCues.has(previous.key)) ||
       (afterPrevious && cornerWords.has(previous.key)) ||
-      (beforeNext && cornerWords.has(next.key))
-    ) {
-      placeAt[i] = true;
-    }
+      (beforeNext && cornerWords.has(next.key)) ||
+      joinedByAnd(i, i + 2) ||
+      joinedByAnd(i - 2, i);
+    const cued = afterPrevious && placeCues.has(previous.key);
+
+    placeAt[i] = named || cued;
+    cueOnly[i] = cued && !named;
   }
 
-  return { placeAt, cornerWords };
+  return { placeAt, cueOnly, cornerWords };
 }
 
 export function scrub(
@@ -283,7 +302,7 @@ export function scrub(
 ): { kept: string; removed: Removed[] } {
   const words = tokenize(text);
   const removed: Removed[] = [];
-  const { placeAt, cornerWords } = placesIn(words, opts?.corner);
+  const { placeAt, cueOnly, cornerWords } = placesIn(words, opts?.corner);
 
   // Each position refers to a UTF-16 offset in the original input.
   const occupied = new Uint8Array(text.length);
@@ -448,7 +467,37 @@ export function scrub(
     if (!/^\p{L}[\p{L}\p{M}'’-]*$/u.test(word.raw)) return false;
     if (introduced) return true;
 
-    return isCapitalized(word) && !placeAt[i] && !ordinaryWords.has(word.key);
+    return (
+      isCapitalized(word) && (!placeAt[i] || startsNameAfterCue(i)) && !ordinaryWords.has(word.key)
+    );
+  }
+
+  // A street word that is a place only by its cue starts a name when a name-like word follows
+  // it: "near Frey Smith". A suffix, landmark, street, ordinary word, vehicle model or acronym
+  // after it ("near Frey Road", "near Frey KSU", "near Frey Police") keeps it a place. So does
+  // a person's verb after the capitalized words: in "By Halsted Maria waved", Maria is who
+  // waved, so Halsted ends the place.
+  function startsNameAfterCue(i: number): boolean {
+    if (!cueOnly[i] || !nameFollower(i + 1)) return false;
+
+    let end = i + 1;
+    while (end - i < 4 && nameFollower(end + 1)) end++;
+
+    const verb = words[end + 1];
+    return !(verb?.spaced && personFollowers.has(verb.key));
+  }
+
+  function nameFollower(i: number): boolean {
+    const word = words[i];
+
+    return (
+      word !== undefined &&
+      word.spaced &&
+      !cornerWords.has(word.key) &&
+      !modelWords.has(word.key) &&
+      word.raw !== word.raw.toUpperCase() &&
+      nameCandidate(i, false)
+    );
   }
 
   function removeName(i: number, introduced: boolean): void {

@@ -209,6 +209,14 @@ const placeCases: [slug: string, input: string][] = [
   ["nyc-atlantic-flatbush", "Atlantic Flatbush was a mess"],
   ["ga-frey-skipspann", "Skip Spann was backed up at Frey"],
   ["ga-frey-skipspann", "I crossed Skip Spann near KSU"],
+  // A street word after a place cue stays a place when a suffix, landmark or ordinary word
+  // follows it, or when it is named with the other street ("Chastain and Frey").
+  ["ga-chastain-frey", "I waited near Frey Road"],
+  ["ga-chastain-frey", "I waited near Frey KSU was packed"],
+  ["ga-chastain-frey", "I waited near Frey Police were there"],
+  ["ga-chastain-frey", "I waited near Frey Camry drivers"],
+  ["ga-chastain-frey", "I waited near Frey UPS trucks"],
+  ["nyc-atlantic-flatbush", "I waited on Atlantic Barclays was packed"],
 ];
 
 // A person's name that shares a word with a street: only the corner's own words used as a
@@ -222,6 +230,17 @@ const nameWithPlaceWordCases: [slug: string | undefined, input: string, expected
   ["nyc-atlantic-flatbush", "I yelled at Mike Frey", "I yelled at [name]"],
   // "near" marks a place, but Frey is not a street at Chicago, so this is a person.
   ["chi-halsted-roosevelt", "I waited near Frey Smith", "I waited near [name]"],
+  // At its own corner too: a place cue does not protect a street word that starts a name.
+  ["ga-chastain-frey", "I waited near Frey Smith.", "I waited near [name]."],
+  ["ga-chastain-frey", "I yelled at Chastain Lopez.", "I yelled at [name]."],
+  // A person's verb after the capitalized words makes them who acted, so the street stays.
+  ["ga-chastain-frey", "By Frey Maria Lopez waved", "By Frey [name] waved"],
+  // Named with the other street, it is a place whatever follows (a heard fixture sentence).
+  [
+    "ga-chastain-frey",
+    "But the Chastain and Frey Lighter Camry ran the red",
+    "But the Chastain and Frey [name] ran the red",
+  ],
   [undefined, "I saw Mike Frey", "I saw [name]"],
   [undefined, "Barclays Center was packed.", "[name] was packed."],
 ];
@@ -348,6 +367,25 @@ describe("scrub", () => {
       ["phone", "555-0142"],
       ["time", "seven thirty"],
     ]);
+  });
+
+  // Examples from the second review of the scrub, word for word, as [kind, removed text].
+  function removedText(input: string, opts?: Parameters<typeof scrub>[1]) {
+    const { kept, removed } = scrub(input, opts);
+    return { kept, removed: removed.map(({ kind, span }) => [kind, input.slice(...span)]) };
+  }
+
+  it("removes a name that starts with the corner's street after a place cue", () => {
+    const corner = lexiconOf("ga-chastain-frey");
+
+    expect(removedText("I waited near Frey Smith.", { corner })).toEqual({
+      kept: "I waited near [name].",
+      removed: [["name", "Frey Smith"]],
+    });
+    expect(removedText("I waited near Frey Road", { corner })).toEqual({
+      kept: "I waited near Frey Road",
+      removed: [],
+    });
   });
 
   // False-positive guard: every speech fixture sentence (said and heard), scrubbed at its own
