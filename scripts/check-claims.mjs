@@ -55,6 +55,8 @@ const PARTNER_EVIDENCE = {
   gemini: [
     /from\s+["'](?:@google\/genai|@google\/generative-ai|@ai-sdk\/google)["']/,
     /generativelanguage\.googleapis\.com/,
+    // A Gemini model named in a request, as the AssemblyAI LLM Gateway takes it.
+    /["'`]gemini-[\w.-]+["'`]/,
   ],
   grok: [/from\s+["']@ai-sdk\/xai["']/, /api\.x\.ai/],
   elevenlabs: [/from\s+["']@elevenlabs\//, /api\.elevenlabs\.io/],
