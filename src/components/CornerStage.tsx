@@ -74,6 +74,7 @@ export function CornerStage({
   /** When records.drop may start (performance.now() ms); null until corner.draw has begun. */
   const dropFrom = useRef<number | null>(null);
   const dropped = useRef(false);
+  const dropping = useRef<Running | null>(null);
 
   useEffect(() => {
     resetProbe();
@@ -95,26 +96,36 @@ export function CornerStage({
     };
   }, [roads, intro]);
 
+  // A running drop stops only when the drawing itself changes or goes.
+  useLayoutEffect(
+    () => () => {
+      dropping.current?.kill();
+      dropping.current = null;
+    },
+    [roads, intro],
+  );
+
   // M2 records.drop, once M1 is far enough along and the records are here. It runs after the
-  // M1 effect above, so it sees M1's start. Records that change after the drop has run are
-  // drawn at once, with no new motion.
+  // M1 effect above, so it sees M1's start. Records that change while the drop runs do not
+  // restart it: the painter draws whatever records it holds at each frame. Records that change
+  // after the drop has run are drawn at once, with no new motion.
   useLayoutEffect(() => {
     const from = dropFrom.current;
     if (from === null || painter.current === null || points.length === 0) return;
+    if (dropping.current !== null) return;
     if (intro === "none" || dropped.current) {
       painter.current.settle();
       return;
     }
-    let drop: Running | null = playRecordsDrop(points.length, intro, from - performance.now(), {
+    dropping.current = playRecordsDrop(points.length, intro, from - performance.now(), {
       drop: (t) => painter.current?.drop(t),
       fade: (a) => painter.current?.fade(a),
       settle: () => {
         dropped.current = true;
-        drop = null;
+        dropping.current = null;
         painter.current?.settle();
       },
     });
-    return () => drop?.kill();
   }, [roads, points, intro]);
 
   // bb:core-ready: the first frame that shows the roads, once the records query has answered.

@@ -155,16 +155,18 @@ test.describe("Georgia", () => {
     expect((await motions(page)).map((m) => m.name)).not.toContain("records.drop");
   });
 
-  test("rows turned off in the middle of the drop: the drawing clears", async ({ page }) => {
+  /**
+   * Opens Georgia with its rows shown and the page clock standing still, then moves the clock on
+   * until the drop is part way through. Returns the running drop.
+   */
+  async function pauseMidDrop(page: Page): Promise<Motion> {
     setGeorgiaRowsPublic(true);
-    // The page clock stands still, so the drop is caught part way and stays there.
     await page.clock.install();
     await page.clock.pauseAt(Date.now() + 1_000);
     await page.goto("/c/ga-chastain-frey");
     await expect(page.getByTestId("record-layer")).not.toHaveAttribute("data-records", "0");
     for (let i = 0; i < 200; i++) {
-      const drop = (await motions(page)).find((m) => m.name === "records.drop");
-      if (drop) break;
+      if ((await motions(page)).some((m) => m.name === "records.drop")) break;
       await page.clock.runFor(16);
     }
     await page.clock.runFor(96);
@@ -172,12 +174,30 @@ test.describe("Georgia", () => {
     expect(drop, "records.drop started").toBeDefined();
     expect(drop!.endedAt, "records.drop still running").toBeNull();
     expect(await paintedPixels(page), "dots partly drawn").toBeGreaterThan(0);
+    return drop!;
+  }
 
+  test("rows turned off in the middle of the drop: the drawing clears", async ({ page }) => {
+    await pauseMidDrop(page);
     setGeorgiaRowsPublic(false);
     await expect(page.getByTestId("record-layer")).toHaveAttribute("data-records", "0");
     expect(await paintedPixels(page)).toBe(0);
     await page.clock.runFor(2_000);
     expect(await paintedPixels(page)).toBe(0);
+  });
+
+  test("records that change part way through the drop do not restart it", async ({ page }) => {
+    const first = await pauseMidDrop(page);
+    setGeorgiaRowsPublic(false);
+    await expect(page.getByTestId("record-layer")).toHaveAttribute("data-records", "0");
+    setGeorgiaRowsPublic(true);
+    await expect(page.getByTestId("record-layer")).not.toHaveAttribute("data-records", "0");
+    await page.clock.runFor(2_000);
+    const drops = (await motions(page)).filter((m) => m.name === "records.drop");
+    expect(drops).toHaveLength(1);
+    expect(drops[0].startedAt).toBe(first.startedAt);
+    expect(drops[0].endedAt).not.toBeNull();
+    expect(await paintedPixels(page)).toBeGreaterThan(0);
   });
 
   for (const size of [
