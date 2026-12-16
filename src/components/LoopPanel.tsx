@@ -39,7 +39,7 @@ import { cornerPath, parseMovement, replaceMovement } from "../corner/urlState";
 import type { RoomKind } from "../room/device";
 import { refusalCode, useRoomClient, type RoomRef } from "../room/useRoomClient";
 import type { CornerSlug } from "../routes/corners";
-import { subscribe } from "../routes/history";
+import { href, subscribe } from "../routes/history";
 import { matchRoute, paths } from "../routes/match";
 import { hasReplay, loadReplay, play } from "../speech/replay";
 import type { Consent } from "./consent";
@@ -132,6 +132,44 @@ const REFUSAL_LINES: Readonly<Record<string, string>> = {
 
 const TEXT_BUTTON =
   "inline-flex min-h-11 cursor-pointer items-center px-2 font-display text-button text-ink-body uppercase underline-offset-4 hover:text-ink hover:underline";
+
+function CopyLink({ path }: { path: string }) {
+  const url = new URL(href(path), window.location.origin).href;
+  const [status, setStatus] = useState<"ready" | "copied" | "manual">("ready");
+  useEffect(() => {
+    if (status !== "copied") return;
+    const timer = window.setTimeout(() => setStatus("ready"), 2000);
+    return () => window.clearTimeout(timer);
+  }, [status]);
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(url);
+      setStatus("copied");
+    } catch {
+      setStatus("manual");
+    }
+  }
+
+  if (status === "manual") {
+    return (
+      <input
+        aria-label="Corner link"
+        readOnly
+        autoFocus
+        value={url}
+        onFocus={(event) => event.currentTarget.select()}
+        onBlur={() => setStatus("ready")}
+        className="min-h-11 w-full min-w-0 border border-line bg-bg px-2 text-body text-ink"
+      />
+    );
+  }
+  return (
+    <button type="button" className={TEXT_BUTTON} onClick={copy} aria-live="polite">
+      {status === "copied" ? "Copied" : "Copy link"}
+    </button>
+  );
+}
 
 /** The arrow the current step draws, if any. */
 function arrowOf(step: Step): {
@@ -677,6 +715,7 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
                   Play a real account
                 </button>
               )}
+              <CopyLink key={path} path={path} />
             </>
           }
         />

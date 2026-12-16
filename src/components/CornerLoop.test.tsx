@@ -908,6 +908,63 @@ describe("CornerPage: movement links", () => {
   );
 });
 
+describe("CornerPage: copy link", () => {
+  const path = "/c/chi-halsted-roosevelt";
+
+  it("copies only the corner, judge flag and selection and announces success for two seconds", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    history.replaceState(
+      null,
+      "",
+      path + "?judge=1&nointro&move=roosevelt-w:LEFT&room=private#words",
+    );
+    render(<ConnectedApp />);
+    await screen.findByText("Same way as 2 on file");
+    const button = screen.getByRole("button", { name: "Copy link" });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await act(async () => {
+        fireEvent.click(button);
+      });
+      expect(writeText).toHaveBeenCalledWith(
+        location.origin + path + "?judge&move=roosevelt-w%3ALEFT",
+      );
+      expect(screen.getByText("Copied").closest('[aria-live="polite"]')).toBeVisible();
+      act(() => {
+        vi.advanceTimersByTime(1999);
+      });
+      expect(button).toHaveTextContent("Copied");
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(button).toHaveTextContent("Copy link");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each(["missing", "denied"])(
+    "selects a read-only link when clipboard access is %s",
+    async (mode) => {
+      const clipboard =
+        mode === "missing"
+          ? undefined
+          : { writeText: vi.fn().mockRejectedValue(new Error("denied")) };
+      vi.stubGlobal("navigator", { clipboard });
+      history.replaceState(null, "", path + "?move=%3Cscript%3E&account=private");
+      render(<ConnectedApp />);
+      fireEvent.click(await screen.findByRole("button", { name: "Copy link" }));
+      const input = await screen.findByRole<HTMLInputElement>("textbox", { name: "Corner link" });
+      expect(input).toHaveFocus();
+      expect(input).toHaveAttribute("readonly");
+      expect(input).toHaveValue(location.origin + path);
+      expect([input.selectionStart, input.selectionEnd]).toEqual([0, input.value.length]);
+      expect(screen.queryByText("Copied")).toBeNull();
+    },
+  );
+});
+
 describe("CornerPage: the room kind", () => {
   const path = "/c/chi-halsted-roosevelt";
 
