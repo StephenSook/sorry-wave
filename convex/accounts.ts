@@ -192,15 +192,16 @@ export const add = mutation({
     } else {
       const same = await ctx.db
         .query("accounts")
-        .withIndex("by_corner_pile_leg_movement", (q) =>
+        .withIndex("by_corner_pile_status_leg_movement", (q) =>
           q
             .eq("cornerId", corner._id)
             .eq("pile", pileName)
+            .eq("status", "published")
             .eq("fromLeg", move.fromLeg)
             .eq("movement", movement),
         )
         .collect();
-      matchCount = same.filter((a) => a.status === "published").length;
+      matchCount = same.length;
       basis = "neighbours";
     }
     const result: "MATCH" | "FIRST_HERE" = matchCount > 0 ? "MATCH" : "FIRST_HERE";
@@ -213,6 +214,11 @@ export const add = mutation({
         ? "published"
         : "held";
     const held = status === "held";
+    if (status !== "published") {
+      // An uncounted account still costs a row: bounded per pile (see limits.ts).
+      const uncounted = await rateLimiter.limit(ctx, "accountHeldDaily", { key: pileName });
+      if (!uncounted.ok) refuse("BUSY", { retryAfterMs: Math.ceil(uncounted.retryAfter) });
+    }
 
     const now = Date.now();
     const accountId = await ctx.db.insert("accounts", {
@@ -271,18 +277,18 @@ export const matches = query({
       .withIndex("by_slug", (q) => q.eq("slug", args.cornerSlug))
       .unique();
     if (corner === null) return null;
-    const rows = await ctx.db
+    const published = await ctx.db
       .query("accounts")
-      .withIndex("by_corner_pile_leg_movement", (q) =>
+      .withIndex("by_corner_pile_status_leg_movement", (q) =>
         q
           .eq("cornerId", corner._id)
           .eq("pile", args.pile)
+          .eq("status", "published")
           .eq("fromLeg", args.fromLeg)
           .eq("movement", args.movement),
       )
       .order("desc")
-      .collect();
-    const published = rows.filter((a) => a.status === "published").slice(0, MATCHES_LIMIT);
+      .take(MATCHES_LIMIT);
     return await Promise.all(
       published.map(async (a) => {
         const given = await ctx.db

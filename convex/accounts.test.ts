@@ -9,7 +9,11 @@ import rateLimiter from "@convex-dev/rate-limiter/test";
 import { ConvexError } from "convex/values";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "./_generated/api";
-import { ACCOUNT_DAILY_PER_PILE, rateLimiter as limits } from "./limits";
+import {
+  ACCOUNT_DAILY_PER_PILE,
+  ACCOUNT_HELD_DAILY_PER_PILE,
+  rateLimiter as limits,
+} from "./limits";
 import type { Doc, Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { modules } from "./test.setup";
@@ -333,14 +337,36 @@ describe("accounts.add: flood limits", () => {
     return (await t.run(async (ctx) => await ctx.db.get("accounts", accountId)))?.status;
   }
 
-  async function matchIds(t: T, pile: "public" | "judge" = "public") {
-    const rows = await t.query(api.accounts.matches, {
+  async function matchIds(
+    t: T,
+    pile: "public" | "judge" = "public",
+    where: { cornerSlug: string; fromLeg: string; movement: "LEFT" | "RIGHT" } = {
       cornerSlug: CHI,
       fromLeg: "roosevelt-w",
       movement: "LEFT",
-      pile,
-    });
+    },
+  ) {
+    const rows = await t.query(api.accounts.matches, { ...where, pile });
     return (rows ?? []).map((r) => r.accountId);
+  }
+
+  /** Uses up what is left of a pile's held cap, as a long flood of uncounted accounts would. */
+  async function useUpHeldDaily(t: T, pile: "public" | "judge", alreadyHeld: number) {
+    await t.run(async (ctx) => {
+      const used = await limits.limit(ctx, "accountHeldDaily", {
+        key: pile,
+        count: ACCOUNT_HELD_DAILY_PER_PILE - alreadyHeld,
+      });
+      if (!used.ok) throw new Error("test setup: the held bucket was already in use");
+    });
+  }
+
+  /** How many account and consent rows exist. */
+  async function rowCounts(t: T) {
+    return await t.run(async (ctx) => ({
+      accounts: (await ctx.db.query("accounts").collect()).length,
+      consents: (await ctx.db.query("consents").collect()).length,
+    }));
   }
 
   it("after the corner's cap fills, a new device's add still lands, held, and the count does not rise", async () => {
@@ -452,6 +478,69 @@ describe("accounts.add: flood limits", () => {
     }
     expect((await addAs(t, device(3))).held).toBe(false);
     expect(await neighboursPublic(t)).toBe(1);
+  });
+
+  it("past the held cap a held account is refused with BUSY, and nothing is written", async () => {
+    const t = setup();
+    await seedChicago(t);
+    for (let i = 0; i < 3; i++) await addAs(t, device(i));
+    expect((await addAs(t, device(3))).held).toBe(true);
+    await useUpHeldDaily(t, "public", 1);
+    const roomId = await openRoom(t, "public", device(4));
+    await claim(t, roomId, "roosevelt-w", "LEFT", device(4));
+    const before = await everyRow(t);
+    const counts = await rowCounts(t);
+    const refused = await refusalData(add(t, roomId, PII_TEXT, KEEP_WORDS, { keyHash: device(4) }));
+    expect(refused.code).toBe("BUSY");
+    expect(refused.retryAfterMs).toBeGreaterThan(0);
+    expect(await rowCounts(t)).toEqual(counts);
+    expect(await everyRow(t)).toBe(before);
+    // A counted account still lands: the held cap only stops uncounted writes.
+    vi.setSystemTime(NOW + 61_000);
+    expect((await addAs(t, device(5))).held).toBe(false);
+  });
+
+  it("past the held cap a private account is refused too, so no uncounted write is unbounded", async () => {
+    const t = setup();
+    await seedChicago(t);
+    await useUpHeldDaily(t, "public", 0);
+    const counts = await rowCounts(t);
+    expect(await refusal(addAs(t, device(0), CHI, "public", PRIVATE))).toBe("BUSY");
+    expect(await rowCounts(t)).toEqual(counts);
+  });
+
+  it("the judge and public held caps are separate", async () => {
+    const t = setup();
+    await seedChicago(t);
+    for (let i = 0; i < 3; i++) await addAs(t, device(i));
+    await useUpHeldDaily(t, "public", 0);
+    expect(await refusal(addAs(t, device(3)))).toBe("BUSY");
+    for (let i = 4; i < 7; i++) await addAs(t, device(i), CHI, "judge");
+    const judgeHeld = await addAs(t, device(7), CHI, "judge");
+    expect(judgeHeld.held).toBe(true);
+    await useUpHeldDaily(t, "judge", 1);
+    expect(await refusal(addAs(t, device(8), CHI, "judge"))).toBe("BUSY");
+  });
+
+  it("counts, matches and neighbour match counts read published rows only, with held and removed rows present", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    const where = { cornerSlug: GA, fromLeg: "chastain-e", movement: "RIGHT" as const };
+    const counted = [];
+    for (let i = 0; i < 3; i++) counted.push((await addAs(t, device(i), GA)).accountId);
+    for (let i = 3; i < 6; i++) expect((await addAs(t, device(i), GA)).held).toBe(true);
+    // A judge account at the same corner, and a removed public one, are not counted either.
+    vi.setSystemTime(NOW + 61_000);
+    await addAs(t, device(6), GA, "judge");
+    const gone = await addAs(t, device(7), GA);
+    expect(gone).toMatchObject({ held: false, matchCount: 3 });
+    await t.mutation(api.accounts.removeMine, { accountId: gone.accountId, keyHash: device(7) });
+
+    expect(await neighboursPublic(t, GA)).toBe(3);
+    expect(new Set(await matchIds(t, "public", where))).toEqual(new Set(counted));
+    // The next account's neighbours are the 3 published ones, not the 3 held or the removed.
+    expect(await addAs(t, device(8), GA)).toMatchObject({ matchCount: 3, held: false });
+    expect(await neighboursPublic(t, GA)).toBe(4);
   });
 
   it("a device over its own limit is still refused, even when its corner is full", async () => {

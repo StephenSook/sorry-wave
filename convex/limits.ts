@@ -13,6 +13,12 @@ declare const process: { env: Record<string, string | undefined> };
  */
 export const ACCOUNT_DAILY_PER_PILE = 200;
 
+/**
+ * The most accounts one pile saves in a day without counting them (held, or kept off the
+ * public corner), site-wide.
+ */
+export const ACCOUNT_HELD_DAILY_PER_PILE = 1000;
+
 export const rateLimiter = new RateLimiter(components.rateLimiter, {
   // One device may open up to 3 voice sessions in a burst, then 3 a minute.
   mintPerDevice: { kind: "token bucket", rate: 3, period: MINUTE, capacity: 3 },
@@ -54,6 +60,13 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
   //    anonymous callers out of the judge pile; holding, not refusing, is what keeps a flood
   //    of judge rooms from refusing a judge.
   accountDaily: { kind: "fixed window", rate: ACCOUNT_DAILY_PER_PILE, period: DAY },
+  // 4. Accounts saved without counting (held, or kept off the public corner) are written
+  //    whatever the device keys, so rotated keys could grow storage without bound. The site
+  //    saves ACCOUNT_HELD_DAILY_PER_PILE of them a day per pile, keyed on the pile; past it
+  //    the add is refused with BUSY and nothing is written. This keeps storage bounded, at
+  //    the cost of refusing uncounted accounts, a real person's included, during a flood.
+  //    Counted accounts never use this cap.
+  accountHeldDaily: { kind: "fixed window", rate: ACCOUNT_HELD_DAILY_PER_PILE, period: DAY },
 });
 
 /** The spend window: one day. SW_DAILY_USD_CAP is the most paid speech may cost in it. */

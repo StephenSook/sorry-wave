@@ -203,6 +203,14 @@ export default defineSchema({
     ),
   })
     .index("by_corner_pile_leg_movement", ["cornerId", "pile", "fromLeg", "movement"])
+    // Counts and lists read published rows only, so held and removed rows are never read.
+    .index("by_corner_pile_status_leg_movement", [
+      "cornerId",
+      "pile",
+      "status",
+      "fromLeg",
+      "movement",
+    ])
     .index("by_room", ["roomId"])
     .index("by_corner_room", ["cornerId", "roomId"]),
 

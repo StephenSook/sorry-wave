@@ -158,11 +158,11 @@ export const live = query({
     // Aggregate candidate: published accounts in the corner's public pile.
     const publicPile = await ctx.db
       .query("accounts")
-      .withIndex("by_corner_pile_leg_movement", (q) =>
-        q.eq("cornerId", corner._id).eq("pile", "public"),
+      .withIndex("by_corner_pile_status_leg_movement", (q) =>
+        q.eq("cornerId", corner._id).eq("pile", "public").eq("status", "published"),
       )
       .collect();
-    const neighboursPublic = publicPile.filter((a) => a.status === "published").length;
+    const neighboursPublic = publicPile.length;
 
     const counts = { recordsTotal, neighboursPublic, byMovement };
     if (roomId === undefined) return counts;
