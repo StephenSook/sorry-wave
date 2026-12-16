@@ -256,6 +256,8 @@ export default defineSchema({
     engine,
     status: accountStatus,
     clerkScrubbed: v.optional(v.boolean()),
+    // How many times the sweep retried this story. A count, not a time: accounts keep the month.
+    clerkSweeps: v.optional(v.number()),
     wordsKept: v.optional(v.string()),
     parseVersion: v.number(),
     kernelHash: v.string(),
@@ -278,6 +280,7 @@ export default defineSchema({
       "movement",
     ])
     .index("by_status", ["status"])
+    .index("by_status_sweeps", ["status", "clerkSweeps"])
     .index("by_room", ["roomId"])
     .index("by_corner_room", ["cornerId", "roomId"]),
 

@@ -132,23 +132,26 @@ export const recent = query({
   },
 });
 
-// A story whose save and every retry failed stays pending. Try the oldest again,
-// one attempt each (no new retry chain), until they publish or are removed.
+// A story whose save and every retry failed stays pending. Try it again, one
+// attempt each (no new retry chain), least-retried first, so a story that keeps
+// failing cannot hold back the others.
 export const sweepPending = internalMutation({
   args: {},
   returns: v.number(),
   handler: async (ctx) => {
+    const cutoff = Date.now() - CLERK_STALE_MS;
     const stale = await ctx.db
       .query("accounts")
-      .withIndex("by_status", (q) =>
-        q.eq("status", "pending").lt("_creationTime", Date.now() - CLERK_STALE_MS),
-      )
+      .withIndex("by_status_sweeps", (q) => q.eq("status", "pending"))
+      .filter((q) => q.lt(q.field("_creationTime"), cutoff))
       .take(CLERK_SWEEP_BATCH);
-    for (const row of stale)
+    for (const row of stale) {
+      await ctx.db.patch("accounts", row._id, { clerkSweeps: (row.clerkSweeps ?? 0) + 1 });
       await ctx.scheduler.runAfter(0, internal.clerk.process, {
         accountId: row._id,
         attempt: CLERK_RETRY_DELAYS.length,
       });
+    }
     return stale.length;
   },
 });

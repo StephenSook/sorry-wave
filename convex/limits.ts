@@ -23,8 +23,10 @@ export const ACCOUNT_HELD_DAILY_PER_PILE = 1000;
 export const CLERK_RETRY_DELAYS = [5000, 30000, 120000, 600000];
 /** A pending story older than this has used every retry; the sweep tries it again. */
 export const CLERK_STALE_MS = CLERK_RETRY_DELAYS.reduce((a, b) => a + b, 0) + 5 * 60_000;
-/** The most stale stories one sweep retries. */
+/** The most stale stories one sweep retries, least-retried first. */
 export const CLERK_SWEEP_BATCH = 20;
+/** How often the sweep runs. */
+export const CLERK_SWEEP_MINUTES = 10;
 
 export const rateLimiter = new RateLimiter(components.rateLimiter, {
   // Anonymous browser timings, site-wide. Drop excess samples without blocking speech.

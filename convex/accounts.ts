@@ -254,6 +254,7 @@ export const add = mutation({
       monthBucket: monthBucket(now),
       engine: args.engine,
       status,
+      ...(status === "pending" ? { clerkSweeps: 0 } : {}),
       ...(wordsKept === undefined ? {} : { wordsKept }),
       parseVersion: PARSE_VERSION,
       kernelHash,

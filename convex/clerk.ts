@@ -97,9 +97,15 @@ const runClerk = internalAction({
       }
       const publish = !clerk || key?.permissions.includes("story:publish");
       const action = publish ? "story.published" : "story.publish_refused";
-      // The owner removed it while WorkOS recorded "published": correct the log.
-      if (!(await audit(ctx, clerk, actor, story, action)) && publish)
-        await audit(ctx, clerk, actor, story, "story.publish_refused");
+      if (!(await audit(ctx, clerk, actor, story, action)) && publish) {
+        // WorkOS recorded "published" but the row did not change. Correct the log
+        // only when the owner's removal won, not when another run published first.
+        const after: Story | null = await ctx.runQuery(internal.clerkData.story, {
+          story: accountId,
+        });
+        if (after?.status === "removed")
+          await audit(ctx, clerk, actor, story, "story.publish_refused");
+      }
     } catch {
       // Never log a provider exception: it could contain a credential.
       if (attempt < delays.length) {

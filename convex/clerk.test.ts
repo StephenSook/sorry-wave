@@ -4,6 +4,7 @@ import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import schema from "./schema";
+import crons from "./crons";
 import { modules } from "./test.setup";
 
 const { validate, send } = vi.hoisted(() => ({ validate: vi.fn(), send: vi.fn() }));
@@ -202,6 +203,43 @@ it("does not resurrect a story removed while publication is in flight", async ()
     ["story.published", "superseded"],
     ["story.publish_refused", "sent"],
   ]);
+});
+it("sends no correction when another run published the story first", async () => {
+  const { t, tick, row, accountId } = await save();
+  send.mockResolvedValueOnce(undefined).mockImplementationOnce(async () => {
+    await t.run((ctx) => ctx.db.patch("accounts", accountId, { status: "published" }));
+  });
+  await tick();
+  expect((await row())?.status).toBe("published");
+  expect(send.mock.calls.map((c) => c[1].action)).toEqual(["story.scrubbed", "story.published"]);
+});
+it("runs the clerk sweep every 10 minutes", () => {
+  expect(crons.crons["clerk sweep"]).toEqual({
+    name: "clerkData:sweepPending",
+    args: [{}],
+    schedule: { type: "interval", minutes: 10 },
+  });
+});
+it("retries the least-retried stale stories first, so stuck ones cannot block the rest", async () => {
+  validate.mockRejectedValue(new Error("test outage"));
+  const { t, tick, accountId } = await save();
+  await tick();
+  // The oldest story has already been swept three times; twenty newer ones never were.
+  const copies = await t.run(async (ctx) => {
+    const row = await ctx.db.get("accounts", accountId);
+    if (!row) throw new Error("no row");
+    await ctx.db.patch("accounts", accountId, { clerkSweeps: 3 });
+    const { _id, _creationTime, ...fields } = row;
+    return Promise.all(
+      Array.from({ length: 20 }, () => ctx.db.insert("accounts", { ...fields, clerkSweeps: 0 })),
+    );
+  });
+  await tick(3600000);
+  expect(await t.mutation(internal.clerkData.sweepPending, {})).toBe(20);
+  const swept = (id: typeof accountId) =>
+    t.run(async (ctx) => (await ctx.db.get("accounts", id))?.clerkSweeps);
+  expect(await swept(accountId)).toBe(3);
+  expect(await Promise.all(copies.map(swept))).toEqual(Array(20).fill(1));
 });
 it("sweeps a story that missed every retry, one attempt per sweep", async () => {
   validate.mockRejectedValue(new Error("test outage"));
