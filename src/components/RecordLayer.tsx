@@ -77,10 +77,13 @@ export function RecordLayer({ points, ref }: { points: Pt[]; ref?: Ref<RecordPai
     settle: () => paint({ kind: "settled" }),
   }));
 
-  // New records (a live update) redraw at the current moment.
+  // New records (a live update) redraw at the current moment. No records clears the canvas at
+  // once, whatever the moment: a motion that stops part way must not leave its marks behind.
   useLayoutEffect(() => {
     pointsRef.current = points;
-    if (frame.current.kind === "settled") render(canvasRef.current, frame.current, points);
+    if (points.length === 0 || frame.current.kind === "settled") {
+      render(canvasRef.current, frame.current, points);
+    }
   }, [points]);
 
   // The canvas matches its box in device pixels (at most 2x), and redraws when the box changes.

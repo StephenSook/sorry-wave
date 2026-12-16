@@ -154,6 +154,17 @@ describe("CornerStage", () => {
     expect(screen.queryByText(GEORGIA_BANNER)).toBeNull();
   });
 
+  it("with rows hidden, draws nothing even if the pile carries rows", async () => {
+    render(
+      <CornerStage
+        corner="ga-chastain-frey"
+        pile={pile("ga-chastain-frey", [{ x: 1, y: 2 }], true)}
+        live={live(1)}
+      />,
+    );
+    expect(screen.getByTestId("record-layer")).toHaveAttribute("data-records", "0");
+  });
+
   it("with no backend, still draws the streets and shows no count", async () => {
     render(<CornerStage corner="ga-chastain-frey" pile={null} live={undefined} />);
     await waitFor(() => expect(document.querySelectorAll("[data-road]").length).toBeGreaterThan(1));

@@ -39,6 +39,15 @@ afterEach(() => {
 });
 
 describe("RecordLayer", () => {
+  it("clears the canvas when the records go, even part way through a motion", () => {
+    const painter = createRef<RecordPainter>();
+    const view = render(<RecordLayer ref={painter} points={POINTS} />);
+    painter.current!.drop(50);
+    const before = clears;
+    view.rerender(<RecordLayer ref={painter} points={[]} />);
+    expect(clears).toBe(before + 1);
+  });
+
   it("does not redraw when it renders again with the same records", () => {
     const painter = createRef<RecordPainter>();
     const view = render(<RecordLayer ref={painter} points={POINTS} />);

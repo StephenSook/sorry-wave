@@ -64,7 +64,8 @@ export function CornerStage({
   const labels = useMemo(() => (ready ? legLabels(ready) : []), [ready]);
   const radiusM = pile?.corner.radiusM ?? ready?.radius_m ?? 40;
 
-  const records = pile?.records;
+  // Rows hidden means nothing is drawn, whatever the pile holds.
+  const records = pile?.rowsHidden === true ? undefined : pile?.records;
   const points = useMemo<Pt[]>(() => (records ?? []).map((r) => [r.x, r.y] as const), [records]);
 
   const [intro] = useState(introMode);

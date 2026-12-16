@@ -42,6 +42,19 @@ async function bothMotions(page: Page): Promise<[Motion, Motion]> {
 
 const lasted = (m: Motion) => (m.endedAt ?? Number.NaN) - m.startedAt;
 
+/** How many pixels of the record canvas hold any paint, read from the canvas itself. */
+async function paintedPixels(page: Page): Promise<number> {
+  return page.getByTestId("record-layer").evaluate((el) => {
+    const canvas = el as HTMLCanvasElement;
+    const g = canvas.getContext("2d");
+    if (!g || canvas.width === 0) return -1;
+    const data = g.getImageData(0, 0, canvas.width, canvas.height).data;
+    let painted = 0;
+    for (let i = 3; i < data.length; i += 4) if (data[i] > 0) painted++;
+    return painted;
+  });
+}
+
 async function roadCount(page: Page): Promise<number> {
   return page.locator("[data-road]").count();
 }
@@ -140,6 +153,31 @@ test.describe("Georgia", () => {
       .poll(() => page.evaluate(() => performance.getEntriesByName("bb:core-ready", "mark").length))
       .toBe(1);
     expect((await motions(page)).map((m) => m.name)).not.toContain("records.drop");
+  });
+
+  test("rows turned off in the middle of the drop: the drawing clears", async ({ page }) => {
+    setGeorgiaRowsPublic(true);
+    // The page clock stands still, so the drop is caught part way and stays there.
+    await page.clock.install();
+    await page.clock.pauseAt(Date.now() + 1_000);
+    await page.goto("/c/ga-chastain-frey");
+    await expect(page.getByTestId("record-layer")).not.toHaveAttribute("data-records", "0");
+    for (let i = 0; i < 200; i++) {
+      const drop = (await motions(page)).find((m) => m.name === "records.drop");
+      if (drop) break;
+      await page.clock.runFor(16);
+    }
+    await page.clock.runFor(96);
+    const drop = (await motions(page)).find((m) => m.name === "records.drop");
+    expect(drop, "records.drop started").toBeDefined();
+    expect(drop!.endedAt, "records.drop still running").toBeNull();
+    expect(await paintedPixels(page), "dots partly drawn").toBeGreaterThan(0);
+
+    setGeorgiaRowsPublic(false);
+    await expect(page.getByTestId("record-layer")).toHaveAttribute("data-records", "0");
+    expect(await paintedPixels(page)).toBe(0);
+    await page.clock.runFor(2_000);
+    expect(await paintedPixels(page)).toBe(0);
   });
 
   for (const size of [
