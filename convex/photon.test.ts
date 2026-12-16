@@ -54,6 +54,8 @@ interface Held {
   released: boolean;
 }
 const atPhoton = new Map<string, Held>();
+/** Handles that have texted the line, so Photon reports their seat as received. */
+const texted = new Set<string>();
 const byKey = new Map<string, string>();
 /** ok; refuse (422, nothing made); lost (made at Photon, but the answer is a 500). */
 let createMode: "ok" | "refuse" | "lost" = "ok";
@@ -64,7 +66,8 @@ function assignment(held: Held) {
     id: held.id,
     assignedPhoneNumber: LINE,
     handle: held.handle,
-    optIn: { state: "pending" },
+    // A seat Photon has received a text on reports "received", as the real API does.
+    optIn: { state: [...texted].some((h) => h === held.handle) ? "received" : "pending" },
     platform: "imessage",
     projectId: PROJECT,
     createdAt: new Date(held.createdAt).toISOString(),
@@ -264,6 +267,7 @@ beforeEach(() => {
   sent = [];
   logged = [];
   atPhoton.clear();
+  texted.clear();
   byKey.clear();
   createMode = "ok";
   releaseFails = false;
@@ -531,6 +535,30 @@ describe("photon thread", () => {
     expect((await rows(t)).every((r) => r.words === undefined)).toBe(true);
   });
 
+  it("after STOP, a new seat alone reads nothing; only START restarts the thread", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await optIn(t);
+    await deliver(t, delivery(text(SAID)));
+    await deliver(t, delivery(text("STOP")));
+    // Anyone can type the number on the site: that makes a new seat, not a restart.
+    await optIn(t, HANDLE, "public", "b".repeat(64));
+    const before = replies().length;
+    await deliver(t, delivery(text(SAID)));
+    expect(replies().slice(before)).toEqual([LINES.restart]);
+    expect((await rows(t)).every((r) => r.words === undefined)).toBe(true);
+    expect((await threads(t))[0]).toMatchObject({ stopped: true });
+    expect((await threads(t))[0]!.draft).toBeUndefined();
+    expect((await seats(t)).at(-1)!.state).toBe("pending");
+
+    await deliver(t, delivery(text("START")));
+    expect(replies().slice(before + 1)).toEqual([CONSENT_LINE, LINES.typeIt]);
+    expect((await threads(t))[0]!.stopped).toBeUndefined();
+    expect((await seats(t)).at(-1)!.state).toBe("active");
+    await deliver(t, delivery(text(SAID)));
+    expect((await threads(t))[0]!.draft).toBeDefined();
+  });
+
   it("a failed release stays releasing and the sweep retries it", async () => {
     const t = setup();
     await seedGeorgia(t);
@@ -639,18 +667,38 @@ describe("photon seats", () => {
     expectNoneOf(logged.join("\n"));
   });
 
-  it("asking from the other room moves the seat and clears its draft", async () => {
+  it("the device that asked can move its seat to the other room, which clears its draft", async () => {
     const t = setup();
     await seedGeorgia(t);
     await optIn(t);
     await deliver(t, delivery(text(SAID)));
     expect((await threads(t))[0]!.draft).toBeDefined();
-    expect(await optIn(t, HANDLE, "judge", "b".repeat(64))).toMatchObject({ ok: true });
+    expect(await optIn(t, HANDLE, "judge")).toMatchObject({ ok: true });
     expect((await seats(t))[0]!.room).toBe("judge");
     expect((await threads(t))[0]).toMatchObject({ room: "judge" });
     expect((await threads(t))[0]!.draft).toBeUndefined();
     await deliver(t, delivery(text("YES")));
     expect(await accounts(t)).toEqual([]);
+  });
+
+  it("another device typing the same number changes nothing and learns nothing", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await optIn(t);
+    texted.add(HANDLE);
+    await deliver(t, delivery(text(SAID)));
+    const before = await threads(t);
+    // The device that asked sees the first text arrived; any other device sees a new seat.
+    expect(await optIn(t)).toEqual({ ok: true, line: LINE, waiting: false });
+    const other = "b".repeat(64);
+    expect(await optIn(t, HANDLE, "public", other)).toEqual({
+      ok: true,
+      line: LINE,
+      waiting: true,
+    });
+    expect(await optIn(t, HANDLE, "judge", other)).toEqual({ ok: true, line: LINE, waiting: true });
+    expect((await seats(t))[0]!.room).toBe("public");
+    expect(await threads(t)).toEqual(before);
   });
 
   it("a first text keeps a seat active through settle and an expiry release", async () => {

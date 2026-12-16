@@ -18,6 +18,7 @@ import {
 } from "./_generated/server";
 import { getKernel } from "./kernel";
 import { PHOTON_HOLD_MS, rateLimiter } from "./limits";
+import { isStart } from "./photonText";
 import { placeMovement } from "../src/kernel/place";
 import type { Movement } from "./parse/grammar";
 
@@ -58,8 +59,11 @@ async function dropWords(ctx: MutationCtx, spaceId: string, messageIds?: readonl
  * message id before anything is written, and changes nothing. A new one is stored with its
  * scrubbed words, ties its sender's seat to the space, raises the thread's revision, and goes
  * to the component's queue in the same transaction, so a failure stores nothing and Photon's
- * retry starts clean. After STOP, texts are stored without words and not read, until the
- * person asks for a line again on the site.
+ * retry starts clean.
+ *
+ * After STOP, no words are read. A text from someone who holds a seat again (asked for on the
+ * site) gets a turn that only says how to restart; START restarts the thread and sends the
+ * consent line again. A new seat alone restarts nothing, because anyone can type a number.
  */
 export const receive = internalMutation({
   args: {
@@ -84,9 +88,9 @@ export const receive = internalMutation({
 
     const seat = await liveSeatOf(ctx, args.senderKey);
     const thread = await threadOf(ctx, args.spaceId);
-    // A pending seat is a fresh ask from the site, so a stopped thread starts again.
-    const resumed = seat?.state === "pending";
-    const read = !thread?.stopped || resumed;
+    const stopped = thread?.stopped === true;
+    const restart = stopped && seat !== null && args.kind === "text" && isStart(args.words ?? "");
+    const read = !stopped;
     const now = Date.now();
     await ctx.db.insert("photonMessages", {
       messageId: args.messageId,
@@ -96,9 +100,10 @@ export const receive = internalMutation({
       ...(read && args.voiceAttachmentId ? { voiceAttachmentId: args.voiceAttachmentId } : {}),
       receivedAt: now,
     });
-    if (!read) return { fresh: true, read: false };
+    // Stopped, and no seat: nothing is answered.
+    if (stopped && seat === null) return { fresh: true, read: false };
 
-    if (seat && (seat.state === "pending" || seat.spaceId === undefined)) {
+    if (seat && (!stopped || restart) && (seat.state === "pending" || seat.spaceId === undefined)) {
       await ctx.db.patch("photonSeats", seat._id, { state: "active", spaceId: args.spaceId });
     }
     if (thread === null) {
@@ -112,7 +117,9 @@ export const receive = internalMutation({
     } else {
       await ctx.db.patch("photonThreads", thread._id, {
         rev: thread.rev + 1,
-        ...(resumed ? { stopped: undefined, room: seat.room } : {}),
+        ...(restart
+          ? { stopped: undefined, consentSent: false, draft: undefined, room: seat.room }
+          : {}),
       });
     }
 
@@ -128,7 +135,7 @@ export const receive = internalMutation({
       debounceMs: 0,
       onTurn: await createFunctionHandle(internal.photonTurn.respond),
     });
-    return { fresh: true, read: true };
+    return { fresh: true, read };
   },
 });
 

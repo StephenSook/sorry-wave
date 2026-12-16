@@ -53,7 +53,19 @@ export const respond = internalAction({
       spaceId: args.spaceId,
       messageIds,
     });
-    if (state.stopped) return await done();
+    if (state.stopped) {
+      // Someone who stopped and holds a seat again: say how to restart, and read nothing.
+      if (
+        !(await photon.isCancelled(ctx, { turnId: args.turnId })) &&
+        (await ctx.runMutation(internal.photonData.takeReply, { spaceId: args.spaceId }))
+      ) {
+        await photon.sendMessage(ctx, {
+          ...turn,
+          content: { type: "text", format: "plain", text: LINES.restart },
+        });
+      }
+      return await done();
+    }
     const decision = await decide({
       draft: state.draft,
       messages: state.messages,

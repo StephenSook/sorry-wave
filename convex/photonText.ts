@@ -175,6 +175,16 @@ export function intentOf(scrubbed: string): Intent {
   return { kind: "words", text: scrubbed.trim() };
 }
 
+/** Whether a scrubbed text asks to restart a thread the person stopped. */
+export function isStart(scrubbed: string): boolean {
+  return /^(start|unstop)$/.test(
+    scrubbed
+      .trim()
+      .toLowerCase()
+      .replace(/[.!]+$/, ""),
+  );
+}
+
 /** The corners a thread can choose from, in the order the "Which corner?" reply lists them. */
 export const THREAD_CORNERS = [
   { slug: "ga-chastain-frey", label: "Chastain and Frey" },
@@ -256,6 +266,7 @@ export const LINES = {
   noExit: "That turn has no way out at this corner. Text it again?",
   couldNotSave: "That did not save. Reply YES again in a few minutes.",
   voiceIgnored: "Voice notes are coming soon, so I read only your typed words.",
+  restart: "You stopped this thread. Reply START to begin again.",
 } as const;
 
 /** The reply after a YES saves the account. It shows once the corner clerk checks it. */

@@ -60,7 +60,8 @@ export function failure(error: unknown): string {
 type Refusal = "OFF" | "PAUSED" | "BAD_NUMBER" | "SLOW_DOWN" | "BUSY" | "FULL" | "UPSTREAM";
 type OptInResult = { ok: true; line: string; waiting: boolean } | { ok: false; reason: Refusal };
 type ClaimResult =
-  { ok: true; seatId: Id<"photonSeats">; assignmentId: string } | { ok: false; reason: Refusal };
+  | { ok: true; seatId: Id<"photonSeats">; assignmentId: string; owner: boolean }
+  | { ok: false; reason: Refusal };
 
 const refusal = v.union(
   v.literal("OFF"),
@@ -114,10 +115,12 @@ export const optIn = action({
           path: { projectId: api.projectId, assignmentId: claim.assignmentId },
         });
         if (seat.releasedAt === undefined) {
+          // Only the device that asked learns whether the person has texted; to anyone else
+          // who types the same number, an existing seat looks like a new one.
           return {
             ok: true as const,
             line: seat.assignedPhoneNumber,
-            waiting: seat.optIn.state !== "received",
+            waiting: !claim.owner || seat.optIn.state !== "received",
           };
         }
         // Released at Photon's end: record it, and the person can ask again.
@@ -171,14 +174,21 @@ async function seatsInUse(
 
 /**
  * Holds a place for one seat: the device's limit, then the person's existing seat if they have
- * one, then the room's seat cap, then the room's daily limit. A seat asked for from the other
- * room moves there, and the thread's draft is cleared so nothing is saved to the room it left.
- * A new seat starts as "creating".
+ * one, then the room's seat cap, then the room's daily limit. A new seat starts as "creating"
+ * and records the device that asked. When that same device asks from the other room, the seat
+ * moves there and the thread's draft is cleared, so nothing is saved to the room it left. Any
+ * other device gets the line and changes nothing: typing someone's number is not proof of
+ * being them.
  */
 export const claim = internalMutation({
   args: { keyHash: v.string(), handleKey: v.string(), room: roomKind },
   returns: v.union(
-    v.object({ ok: v.literal(true), seatId: v.id("photonSeats"), assignmentId: v.string() }),
+    v.object({
+      ok: v.literal(true),
+      seatId: v.id("photonSeats"),
+      assignmentId: v.string(),
+      owner: v.boolean(),
+    }),
     v.object({ ok: v.literal(false), reason: refusal }),
   ),
   handler: async (ctx, { keyHash, handleKey: key, room }): Promise<ClaimResult> => {
@@ -194,7 +204,8 @@ export const claim = internalMutation({
       .at(-1);
     if (existing?.state === "releasing") return { ok: false as const, reason: "BUSY" as const };
     if (existing) {
-      if (existing.room !== room) {
+      const owner = existing.deviceKey === keyHash;
+      if (owner && existing.room !== room) {
         if ((await seatsInUse(ctx, room, existing._id)) >= PHOTON_SEATS[room])
           return { ok: false as const, reason: "FULL" as const };
         await ctx.db.patch("photonSeats", existing._id, { room });
@@ -212,7 +223,12 @@ export const claim = internalMutation({
           });
         }
       }
-      return { ok: true as const, seatId: existing._id, assignmentId: existing.assignmentId };
+      return {
+        ok: true as const,
+        seatId: existing._id,
+        assignmentId: existing.assignmentId,
+        owner,
+      };
     }
     if ((await seatsInUse(ctx, room)) >= PHOTON_SEATS[room])
       return { ok: false as const, reason: "FULL" as const };
@@ -224,8 +240,9 @@ export const claim = internalMutation({
       room,
       state: "creating",
       createdAt: Date.now(),
+      deviceKey: keyHash,
     });
-    return { ok: true as const, seatId, assignmentId: "" };
+    return { ok: true as const, seatId, assignmentId: "", owner: true };
   },
 });
 
