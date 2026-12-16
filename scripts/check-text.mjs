@@ -1,4 +1,5 @@
-// Fails when user-facing text or docs contain an em dash (U+2014) or en dash (U+2013).
+// Fails when user-facing text or docs contain an em dash (U+2014) or en dash (U+2013),
+// written as the character or as an HTML entity that renders as one.
 // Usage: node scripts/check-text.mjs [--selftest]
 import { execFileSync } from "node:child_process";
 import { readFileSync, existsSync } from "node:fs";
@@ -12,15 +13,13 @@ const SCOPE = [
   /^index\.html$/,
 ];
 const MIN_FILES = 5;
-const DASH = /[\u2013\u2014]/;
+const DASH = /[\u2013\u2014]|&(?:mdash|ndash|#821[12]|#x201[34]);/gi;
 
 /** Returns [line, column] pairs (1-based) of every dash in the text. */
 export function findDashes(text) {
   const hits = [];
   text.split("\n").forEach((line, i) => {
-    for (let c = 0; c < line.length; c++) {
-      if (DASH.test(line[c])) hits.push([i + 1, c + 1]);
-    }
+    for (const m of line.matchAll(DASH)) hits.push([i + 1, m.index + 1]);
   });
   return hits;
 }
@@ -62,6 +61,9 @@ function selftest() {
     ["a range 3\u20135", 1],
     ["line one\nline two \u2014 here\n\u2013", 2],
     ["hyphen-ated and a - minus", 0],
+    ["<p>First &mdash; second &ndash; third</p>", 2],
+    ["&#8212; &#x2013; &#X2014;", 3],
+    ["&amp; and &minus; stay", 0],
   ];
   let ok = 0;
   for (const [text, want] of cases) {
