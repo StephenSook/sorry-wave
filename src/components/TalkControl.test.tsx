@@ -275,3 +275,23 @@ describe("TalkControl: stamps from the server", () => {
     expect(within(screen.getByRole("status")).getByText(/first here/i)).toBeInTheDocument();
   });
 });
+
+describe("TalkControl: loop pieces", () => {
+  it("says MATCH against neighbors where the corner's records carry no movement", () => {
+    renderTalk(fakeVoice(), { stamp: { kind: "MATCH", count: 3, basis: "neighbours" } });
+    expect(within(screen.getByRole("status")).getByText("Same way as 3 neighbors")).toBeVisible();
+  });
+
+  it("marks each lit word with the part of the arrow it moved", async () => {
+    const voice = fakeVoice();
+    renderTalk(voice, { segments: new Map([[2, "turn" as const]]) });
+    await pressTalk();
+    act(() => voice.turn(turnOf(0, "a car turning right", false)));
+    expect(screen.getByText("turning")).toHaveAttribute("data-segment", "turn");
+  });
+
+  it("shows the other ways in beside its own buttons", () => {
+    renderTalk(fakeVoice(), { actions: <button type="button">Tap it</button> });
+    expect(screen.getByRole("button", { name: "Tap it" })).toBeVisible();
+  });
+});

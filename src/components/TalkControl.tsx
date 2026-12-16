@@ -1,7 +1,17 @@
-import { useEffect, useId, useState, useSyncExternalStore, type FormEvent } from "react";
+import {
+  useEffect,
+  useId,
+  useState,
+  useSyncExternalStore,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import type { CornerLexicon } from "../../convex/parse/lexicon";
 import type { MintResult } from "../../convex/speech";
+import type { Segment } from "../corner/arrow";
 import { startSpeech } from "../speech/stream";
+import { LiveWords } from "./LiveWords";
+import { matchLine } from "./matchLine";
 import { Stamp } from "./Stamp";
 import {
   createTalkStore,
@@ -12,8 +22,12 @@ import {
   type VoiceStart,
 } from "./talk";
 
-/** The match result for the last account, from the server (accounts.add). */
-export type ServerStamp = { kind: "MATCH"; count: number } | { kind: "FIRST_HERE" };
+/**
+ * The match result for the last account, from the server (accounts.add). `basis` says what
+ * the count counts: crash records on file, or neighbors where the records carry no movement.
+ */
+export type ServerStamp =
+  { kind: "MATCH"; count: number; basis?: "records" | "neighbours" } | { kind: "FIRST_HERE" };
 
 export interface TalkControlProps {
   corner: CornerLexicon;
@@ -27,12 +41,15 @@ export interface TalkControlProps {
   stamp?: ServerStamp;
   /** Starts a voice session. Tests pass a fake; the app uses startSpeech. */
   start?: VoiceStart["start"];
+  /** Which part of the arrow each lit word moved, by word index. */
+  segments?: ReadonlyMap<number, Segment>;
+  /** Other ways in (tap, a recorded example), shown beside the talk and type buttons. */
+  actions?: ReactNode;
 }
 
 function serverNotice(stamp: ServerStamp): Notice {
-  return stamp.kind === "MATCH"
-    ? { stamp: "MATCH", line: `Same way as ${stamp.count} on file`, openTyped: false }
-    : { stamp: "FIRST_HERE", line: "", openTyped: false };
+  if (stamp.kind === "FIRST_HERE") return { stamp: "FIRST_HERE", line: "", openTyped: false };
+  return { stamp: "MATCH", line: matchLine(stamp.count, stamp.basis), openTyped: false };
 }
 
 const STATE_WORD: Partial<Record<string, string>> = {
@@ -54,6 +71,8 @@ export function TalkControl({
   onPartial,
   stamp,
   start = startSpeech,
+  segments,
+  actions,
 }: TalkControlProps) {
   const [store] = useState(() => createTalkStore({ corner, onMovement, onPartial }));
   const state = useSyncExternalStore(store.subscribe, store.getState);
@@ -77,16 +96,7 @@ export function TalkControl({
 
   return (
     <div className="flex flex-col gap-4">
-      {words.length > 0 && (
-        <p className="text-[1.125rem] leading-[1.35] font-medium sm:text-[1.25rem]">
-          {words.map((word, i) => (
-            <span key={i} className={word.word_is_final ? "text-ink" : "text-ink-dim"}>
-              {i > 0 && " "}
-              {word.text}
-            </span>
-          ))}
-        </p>
-      )}
+      <LiveWords words={words} segments={segments} />
 
       <div role="status" className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1">
         {notice?.stamp && <Stamp kind={notice.stamp} />}
@@ -120,6 +130,7 @@ export function TalkControl({
             Type it
           </button>
         )}
+        {actions}
       </div>
 
       {state.typed !== "closed" && (
