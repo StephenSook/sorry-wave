@@ -983,6 +983,17 @@ describe("openBrowserMic", () => {
     expect(audio.track.stop).toHaveBeenCalledTimes(1);
   });
 
+  it("lets close() resolve within the bound when closing the context never settles", async () => {
+    vi.useFakeTimers();
+    const audio = browserAudio({ closeContext: () => new Promise(() => {}) });
+    const capture = await openBrowserMic(() => {});
+    let done = false;
+    void capture.close().then(() => (done = true));
+    await vi.advanceTimersByTimeAsync(TEARDOWN_STEP_TIMEOUT_MS);
+    expect(done).toBe(true);
+    expect(audio.track.stop).toHaveBeenCalledTimes(1);
+  });
+
   it("builds no worklet node when aborted while the worklet loads and it then loads", async () => {
     const loaded = deferred<void>();
     const audio = browserAudio({ addModule: () => loaded.promise });

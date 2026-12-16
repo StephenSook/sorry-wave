@@ -190,7 +190,12 @@ export const openBrowserMic: OpenMic = async (onBlock, signal) => {
         await settle(() => node.disconnect());
       }
       if (source) await settle(() => source.disconnect());
-      if (context && context.state !== "closed") await settle(() => context.close());
+      if (context && context.state !== "closed") {
+        await within(
+          settle(() => context.close()),
+          TEARDOWN_STEP_TIMEOUT_MS,
+        );
+      }
     })());
   // Listen as soon as the tracks exist, so an abort stops them at once, even while a
   // setup step below is still waiting (a worklet that never loads).
