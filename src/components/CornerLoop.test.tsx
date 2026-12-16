@@ -942,6 +942,26 @@ describe("CornerLoop: the model street check", () => {
     expect(screen.queryByRole("button", { name: HALSTED[0] })).toBeNull();
   });
 
+  it("ignores an answer for an earlier telling", async () => {
+    let answer!: (value: unknown) => void;
+    handlers["gateway:check"] = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    );
+    await tellByVoice(NO_STREET);
+    await waitFor(() => expect(handlers["gateway:check"]).toHaveBeenCalledTimes(1));
+    // A new telling by typing replaces the spoken one while its check is still out.
+    await typeIt(NO_STREET);
+    expect(await screen.findByText(PICK_LINE)).toBeVisible();
+    await act(async () => answer({ ok: true, fromStreet: "roosevelt", movement: "LEFT" }));
+    expect(screen.getByText(PICK_LINE)).toBeVisible();
+    for (const name of ROOSEVELT) {
+      expect(screen.getByRole("button", { name })).not.toHaveAttribute("data-suggested");
+    }
+  });
+
   it("ignores an answer that arrives after the person picked", async () => {
     let answer!: (value: unknown) => void;
     handlers["gateway:check"] = vi.fn(
