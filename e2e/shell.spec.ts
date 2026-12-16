@@ -102,9 +102,18 @@ test.describe("on a short screen", () => {
     expect(homeY).toBeGreaterThan(0);
     await link.click();
     await expect(page.locator("#judges")).toBeFocused();
-    const aboutY = await scrollY(page);
+
+    // Read on from the anchor to a place of the reader's own. If Forward only
+    // went to the anchor again, it would not come back here.
+    const anchorY = await scrollY(page);
+    expect(anchorY).toBe(await judgesAnchorY(page));
+    await page.mouse.move(195, 200);
+    await page.mouse.wheel(0, -160);
+    const aboutY = anchorY - 160;
+    await expect.poll(() => scrollY(page)).toBe(aboutY);
     expect(aboutY).toBeGreaterThan(0);
     expect(aboutY).not.toBe(homeY);
+    await expect(page.locator("#judges")).toBeInViewport();
 
     // Back: the home page is where the reader left it, with focus on the link
     // they used. That link is on screen, and the heading above it is not.
@@ -115,12 +124,13 @@ test.describe("on a short screen", () => {
     await expect(link).toBeInViewport();
     await expect(page.getByRole("heading", { level: 1, name: "Sorry Wave" })).not.toBeInViewport();
 
-    // Forward: the about page is where the reader left it, with focus on the
-    // section they were reading.
+    // Forward: the about page is where the reader left it, which is not the
+    // anchor, with focus on the section they were reading.
     await page.goForward();
     await expect(page).toHaveURL(/\/about#judges$/);
     await expect(page.locator("#judges")).toBeFocused();
     await expect.poll(() => scrollY(page)).toBe(aboutY);
+    expect(await scrollY(page)).not.toBe(anchorY);
 
     // A header link is never drawn again, and Back returns to it as well.
     await page.getByRole("link", { name: "Proof" }).click();
