@@ -12,7 +12,7 @@ import {
   type SpeechSdk,
   type Transcriber,
 } from "./stream";
-import type { SpeechEvent } from "./turns";
+import { initialSpeech, speechReducer, type SpeechEvent } from "./turns";
 
 const MIC_RATE = 48_000;
 /** 20 ms of microphone audio, as the worklet posts it. */
@@ -80,7 +80,9 @@ const OK_MINT: MintResult = {
   model: "assemblyai-stt-3-7-realtime",
 };
 
-function fakes(options: { connect?: () => Promise<void> } = {}): Fakes {
+function fakes(
+  options: { connect?: () => Promise<void>; configuration?: { model: string } } = {},
+): Fakes {
   const listeners = new Map<string, (...args: unknown[]) => void>();
   const transcriber: Fakes["transcriber"] = {
     sent: [],
@@ -91,7 +93,12 @@ function fakes(options: { connect?: () => Promise<void> } = {}): Fakes {
     fire: (event, ...args) => listeners.get(event)?.(...args),
     connect: async () => {
       await (options.connect?.() ?? Promise.resolve());
-      const begin = { type: "Begin" as const, id: "session-1", expires_at: 0 };
+      const begin = {
+        type: "Begin" as const,
+        id: "session-1",
+        expires_at: 0,
+        ...(options.configuration ? { configuration: options.configuration } : {}),
+      };
       listeners.get("open")?.(begin);
       return begin;
     },
@@ -592,5 +599,33 @@ describe("startSpeech after the socket drops", () => {
     expect(f.mic.closed).toBe(1);
     expect(f.transcriber.closes).toHaveLength(1);
     expect(f.events.at(-1)).toEqual({ type: "error", message: "The voice connection dropped." });
+  });
+});
+
+describe("startSpeech when Begin reports another model", () => {
+  it("sends no audio, stops the session with Terminate, and the reducer keeps the error", async () => {
+    const f = fakes({
+      configuration: { model: "universal-streaming-english" },
+      connect: async () => {
+        for (let i = 0; i < 25; i++) f.mic.feed(tone(BLOCK));
+      },
+    });
+    const session = await startSpeech({
+      dispatch: (e) => f.events.push(e),
+      mint: f.mint,
+      keyterms: [],
+      loadSdk: async () => f.sdk,
+      openMic: openMicWith(f),
+    });
+    expect(session).toBeNull();
+    expect(f.transcriber.sent).toHaveLength(0);
+    expect(f.mic.closed).toBe(1);
+    expect(f.transcriber.closes).toEqual([[true, TERMINATION_TIMEOUT_MS]]);
+    // What the server sends after Terminate must not hide the error.
+    f.transcriber.fire("termination", { type: "Termination", session_duration_seconds: 1 });
+    f.transcriber.fire("close", 1000, "Session ended");
+    const state = f.events.reduce(speechReducer, initialSpeech(OK_MINT.ok ? OK_MINT.model : ""));
+    expect(state.status).toBe("error");
+    expect(state.modelCheck).toBe("mismatch");
   });
 });

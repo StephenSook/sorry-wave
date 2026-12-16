@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { initialSpeech, speechReducer, transcriptWords, type SpeechEvent } from "./turns";
+import {
+  initialSpeech,
+  isModelMismatch,
+  speechReducer,
+  transcriptWords,
+  type SpeechEvent,
+} from "./turns";
 
 const MODEL = "assemblyai-stt-3-7-realtime";
 
@@ -52,6 +58,15 @@ describe("speechReducer", () => {
     expect(s.status).toBe("error");
     expect(s.modelCheck).toBe("mismatch");
     expect(s.error).toContain("universal-streaming-english");
+  });
+
+  it("calls it a mismatch only when Begin names a different model", () => {
+    const begin = { type: "Begin" as const, id: "s", expires_at: 0 };
+    expect(isModelMismatch(begin, MODEL)).toBe(false);
+    expect(isModelMismatch({ ...begin, configuration: null }, MODEL)).toBe(false);
+    expect(isModelMismatch({ ...begin, configuration: { model: null } }, MODEL)).toBe(false);
+    expect(isModelMismatch({ ...begin, configuration: { model: MODEL } }, MODEL)).toBe(false);
+    expect(isModelMismatch({ ...begin, configuration: { model: "other" } }, MODEL)).toBe(true);
   });
 
   it("confirms the model when Begin echoes the one asked for", () => {

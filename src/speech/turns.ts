@@ -56,6 +56,16 @@ export function initialSpeech(requestedModel: string): SpeechState {
   return { status: "idle", requestedModel, modelCheck: "pending", turns: [] };
 }
 
+/**
+ * True when Begin names a model other than the one asked for. A Begin with no model
+ * echo is not a mismatch. The reducer and the stream (which stops such a session)
+ * both use this, so they cannot disagree.
+ */
+export function isModelMismatch(begin: BeginMessage, requested: string): boolean {
+  const model = begin.configuration?.model ?? undefined;
+  return model !== undefined && model !== requested;
+}
+
 function settled(status: SpeechStatus): boolean {
   return (
     status === "ended" ||
@@ -85,7 +95,7 @@ export function speechReducer(state: SpeechState, event: SpeechEvent): SpeechSta
       const model = event.begin.configuration?.model ?? undefined;
       const base = { ...state, sessionId: event.begin.id };
       if (model === undefined) return { ...base, status: "live", modelCheck: "unconfirmed" };
-      if (model !== state.requestedModel) {
+      if (isModelMismatch(event.begin, state.requestedModel)) {
         return {
           ...base,
           status: "error",

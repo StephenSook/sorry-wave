@@ -12,7 +12,7 @@ import type {
   TurnEvent,
 } from "assemblyai/streaming";
 import type { MintResult } from "../../convex/speech";
-import type { BeginMessage, SpeechEvent } from "./turns";
+import { isModelMismatch, type BeginMessage, type SpeechEvent } from "./turns";
 
 /** AssemblyAI streaming takes 16 kHz mono PCM. */
 export const TARGET_RATE = 16_000;
@@ -410,6 +410,12 @@ export async function startSpeech(options: StartSpeech): Promise<SpeechSession |
   if (connected === null || ended) return giveUp();
   if (!connected.ok) return fail({ type: "error", message: "Voice could not connect." });
   clearTimeout(link.startupTimer);
+  if (isModelMismatch(connected.value as BeginMessage, minted.model)) {
+    // Another model answered. The begin event has already put the error on screen;
+    // stop before any audio goes to a model nobody asked for.
+    await shutDown();
+    return null;
+  }
   try {
     for (const chunk of early.splice(0)) session.sendAudio(chunk);
   } catch {
