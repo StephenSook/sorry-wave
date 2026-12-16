@@ -146,6 +146,51 @@ it.each(["attached", "pending"])("disposes the %s scan exactly once", async (sta
   }
 });
 
+const volumeRows: Glyph[] = [1, 2, 3].map((z) => ({
+  id: String(z),
+  kind: "dot",
+  x: 0,
+  y: 0,
+  z,
+  occurredAt: Date.UTC(2020, 0, z),
+}));
+
+it.each(["attached", "pending", "removed"])("releases the %s volume exactly once", (state) => {
+  stubCanvas();
+  const fetchScan = vi.fn();
+  vi.stubGlobal("fetch", fetchScan);
+  const view = buildScene(chicago.slug, volumeRows, {
+    start: Date.UTC(2020, 0),
+    end: Date.UTC(2022, 0),
+  });
+  const mesh = view.prepareVolume()!;
+  expect(fetchScan).not.toHaveBeenCalled();
+  expect(mesh.parent).toBeNull();
+  expect(mesh.geometry.parameters.width).toBe(2 * chicago.radius_m);
+  expect(mesh.material.uniforms.uCut).toBe(view.u.uCut);
+  const texture = vi.spyOn(mesh.material.uniforms.uDensity.value, "dispose");
+  const geometry = vi.spyOn(mesh.geometry, "dispose");
+  const material = vi.spyOn(mesh.material, "dispose");
+  if (state !== "pending") {
+    expect(view.addVolume(mesh)).toBe(true);
+    expect(mesh.parent).toBe(view.group);
+    expect(view.addVolume(mesh)).toBe(false);
+  }
+  if (state === "removed") {
+    view.removeVolume();
+    expect(mesh.parent).toBeNull();
+    expect(texture).toHaveBeenCalledOnce();
+    expect(view.addVolume(mesh)).toBe(false);
+  }
+  view.dispose();
+  expect(view.addVolume(mesh)).toBe(false);
+  expect(view.prepareVolume()).toBeUndefined();
+  expect(mesh.parent).toBeNull();
+  expect(texture).toHaveBeenCalledOnce();
+  expect(geometry).toHaveBeenCalledOnce();
+  expect(material).toHaveBeenCalledOnce();
+});
+
 function idleScan() {
   const callbacks = new Map<number, () => void>();
   let id = 0;

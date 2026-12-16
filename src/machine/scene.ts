@@ -28,6 +28,7 @@ import nycScan from "../../data/lidar/nyc-atlantic-flatbush.bin?url&no-inline";
 import gaScan from "../../data/lidar/ga-chastain-frey.bin?url&no-inline";
 import skipScan from "../../data/lidar/ga-frey-skipspann.bin?url&no-inline";
 import { lidarLayer } from "./lidarLayer";
+import { volumeLayer } from "./volumeLayer";
 import { TURN, type SorryKernel } from "../kernel/api";
 import { ARC_LANE_OFFSET_M, ARC_POINTS } from "../kernel/place";
 import { HEIGHT, type Glyph, type Axis } from "./glyphs";
@@ -341,14 +342,18 @@ export function buildScene(slug: string, rows: Glyph[], axis: Axis) {
     }
   }
 
-  function addLidar(points: Points) {
-    if (controller.signal.aborted || points !== layer || points.parent) return false;
+  function attach(object: Points | Mesh, prepared: Points | Mesh | undefined) {
+    if (controller.signal.aborted || object !== prepared || object.parent) return false;
     try {
-      group.add(points);
+      group.add(object);
       return true;
     } catch {
       return false;
     }
+  }
+
+  function addLidar(points: Points) {
+    return attach(points, layer);
   }
 
   function removeLidar() {
@@ -359,9 +364,28 @@ export function buildScene(slug: string, rows: Glyph[], axis: Axis) {
     layer = undefined;
   }
 
+  let volume: ReturnType<typeof volumeLayer>;
+  function prepareVolume() {
+    if (controller.signal.aborted) return;
+    return (volume ??= volumeLayer(rows, radius_m, u.uCut, gold));
+  }
+
+  function addVolume(mesh: Mesh) {
+    return attach(mesh, volume);
+  }
+
+  function removeVolume() {
+    if (!volume) return;
+    volume.removeFromParent();
+    volume.geometry.dispose();
+    volume.material.dispose();
+    volume = undefined;
+  }
+
   function dispose() {
     controller.abort();
     removeLidar();
+    removeVolume();
     group.traverse((obj) => {
       if (obj instanceof Mesh || obj instanceof Line || obj instanceof Points) {
         obj.geometry.dispose();
@@ -386,5 +410,8 @@ export function buildScene(slug: string, rows: Glyph[], axis: Axis) {
     prepareLidar,
     addLidar,
     removeLidar,
+    prepareVolume,
+    addVolume,
+    removeVolume,
   };
 }
