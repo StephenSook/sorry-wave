@@ -186,6 +186,36 @@ test("drag follows the pointer and snaps to a month, then jump keeps the record 
   const x = rect.x + rect.width / 2,
     y = rect.y + rect.height / 2;
   await page.mouse.move(x, y);
+  // Diagnostics only: when the snap is slow, the run says what held the main thread.
+  await page.evaluate(() => {
+    type Drag = { upAt?: number; snappedAt?: number; loaf: unknown[] };
+    const drag: Drag = { loaf: [] };
+    (window as unknown as { __drag: Drag }).__drag = drag;
+    if (PerformanceObserver.supportedEntryTypes.includes("long-animation-frame")) {
+      new PerformanceObserver((list) => {
+        for (const e of list.getEntries() as (PerformanceEntry & {
+          scripts?: { sourceURL: string; sourceFunctionName: string; duration: number }[];
+        })[])
+          drag.loaf.push({
+            start: Math.round(e.startTime),
+            duration: Math.round(e.duration),
+            scripts: e.scripts?.map(
+              (s) =>
+                `${s.sourceURL.split("/").pop()}:${s.sourceFunctionName}:${Math.round(s.duration)}`,
+            ),
+          });
+      }).observe({ type: "long-animation-frame" });
+    }
+    window.addEventListener("pointerup", () => (drag.upAt = performance.now()), {
+      capture: true,
+      once: true,
+    });
+    const knob = document.querySelector('[data-testid="date-handle"]')!;
+    new MutationObserver(() => {
+      if (drag.snappedAt === undefined && knob.getAttribute("data-snapped") === "true")
+        drag.snappedAt = performance.now();
+    }).observe(knob, { attributes: true, attributeFilter: ["data-snapped"] });
+  });
   await page.mouse.down();
   let previous = Infinity;
   for (const offset of [25, 50, 75]) {
@@ -196,7 +226,26 @@ test("drag follows the pointer and snaps to a month, then jump keeps the record 
     expect(Math.abs((await handle.boundingBox())!.y - rect.y - offset)).toBeLessThan(2);
   }
   await page.mouse.up();
-  await expect(handle).toHaveAttribute("data-snapped", "true", { timeout: 250 });
+  try {
+    await expect(handle).toHaveAttribute("data-snapped", "true", { timeout: 250 });
+  } finally {
+    const drag = await page.evaluate(
+      () =>
+        (window as unknown as { __drag: { upAt?: number; snappedAt?: number; loaf: unknown[] } })
+          .__drag,
+    );
+    const description = JSON.stringify({
+      upToSnapMs:
+        drag.upAt !== undefined && drag.snappedAt !== undefined
+          ? Math.round(drag.snappedAt - drag.upAt)
+          : null,
+      longFrames: drag.loaf,
+      lidar: await canvas(page).getAttribute("data-lidar"),
+    });
+    test.info().annotations.push({ type: "snap", description });
+    // Printed so the CI log carries it without opening the HTML report.
+    console.log("drag snap", description);
+  }
   expect(new Date(Number(await handle.getAttribute("data-time"))).getUTCDate()).toBe(1);
   await page.getByRole("button", { name: "Records", exact: true }).click();
   await page.getByRole("table").getByRole("button").first().click();

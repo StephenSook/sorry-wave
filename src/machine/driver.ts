@@ -1,10 +1,11 @@
 import { gsap } from "gsap";
-import { OrthographicCamera, Vector3 } from "three";
+import { OrthographicCamera, type Points, Vector3 } from "three";
 import type { RootState } from "@react-three/fiber";
 import { loadKernel } from "../kernel/load";
 import { motionMode, onMotionChange } from "../prefs/motion";
 import { fit } from "./camera";
 import { dateZ, HEIGHT, monthSnap, type Glyph, type Axis } from "./glyphs";
+import { isSoftwareRenderer } from "./lidar";
 import { animate, mark, motion } from "./motion";
 import { buildScene, STACK_LIMIT } from "./scene";
 /** Half the date handle's height plus a small gap, in CSS pixels. */
@@ -26,6 +27,8 @@ export type Controls = {
   rail: HTMLDivElement;
   labels: HTMLDivElement;
   readout: HTMLSpanElement | null;
+  onLidarLoaded: () => void;
+  onLidarRemoved: () => void;
 };
 
 export function driver(
@@ -68,11 +71,91 @@ export function driver(
   gl.compile(scene, camera);
   canvas.style.opacity = "0";
   canvas.dataset.phase = "warming";
+  canvas.dataset.lidar = "off";
   let glyphCalls = 0;
   for (const mesh of view.batches)
     mesh.onBeforeRender = () => {
       glyphCalls++;
     };
+
+  const tweenTargets = [canvas, story, clock, pose, u.uBlend, u.uPulse];
+  const pointers = new Set<number>();
+  let lidar: Points | undefined;
+  let lidarDrawTimes: number[] | undefined;
+  let cancelIdle: (() => void) | undefined;
+  function press(event: PointerEvent) {
+    pointers.add(event.pointerId);
+  }
+  function release(event: PointerEvent) {
+    pointers.delete(event.pointerId);
+    scheduleLidar();
+  }
+  window.addEventListener("pointerdown", press, true);
+  window.addEventListener("pointerup", release, true);
+  window.addEventListener("pointercancel", release, true);
+  function stopTracking() {
+    window.removeEventListener("pointerdown", press, true);
+    window.removeEventListener("pointerup", release, true);
+    window.removeEventListener("pointercancel", release, true);
+  }
+
+  function ready() {
+    // Include delayed tweens and a snap that has not reached its first tick yet.
+    return (
+      !disposed &&
+      canvas.dataset.phase === "settled" &&
+      pointers.size === 0 &&
+      !gsap.getTweensOf(tweenTargets).some((tween) => tween.progress() < 1)
+    );
+  }
+  function scheduleLidar() {
+    if (!lidar || cancelIdle || !ready()) return;
+    if (typeof window.requestIdleCallback === "function") {
+      const id = window.requestIdleCallback(attachLidar, { timeout: 2000 });
+      cancelIdle = () => window.cancelIdleCallback(id);
+    } else {
+      const id = window.setTimeout(attachLidar, 0);
+      cancelIdle = () => window.clearTimeout(id);
+    }
+  }
+  function failLidar() {
+    canvas.dataset.lidar = "failed";
+    stopTracking();
+    view.removeLidar();
+  }
+  function attachLidar() {
+    cancelIdle = undefined;
+    // A press or tween can start after the request, even when the timeout fires.
+    if (!lidar || !ready()) return;
+    const points = lidar;
+    lidar = undefined;
+    try {
+      gl.compile(points, camera, scene);
+    } catch {
+      // Keep the road texture if the optional shader cannot compile.
+      return failLidar();
+    }
+    if (!view.addLidar(points)) return failLidar();
+    stopTracking();
+    canvas.dataset.lidar = "drawn";
+    lidarDrawTimes = [];
+    repaint();
+    controls.onLidarLoaded();
+  }
+
+  function recordLidarDraw(times: number[], elapsed: number) {
+    times.push(elapsed);
+    // This view renders on demand. Finish sampling before the next interaction.
+    if (times.length < 4) return repaint();
+    lidarDrawTimes = undefined;
+    times.sort((a, b) => a - b);
+    if ((times[1] + times[2]) / 2 > 24) {
+      view.removeLidar();
+      canvas.dataset.lidar = "dropped";
+      repaint();
+      controls.onLidarRemoved();
+    }
+  }
 
   let skipped = false;
   window.addEventListener("pointerdown", stopIntro, true);
@@ -93,6 +176,7 @@ export function driver(
     window.removeEventListener("pointerdown", stopIntro, true);
     window.removeEventListener("keydown", stopIntro, true);
     repaint();
+    scheduleLidar();
   }
   function start() {
     select(pendingKey);
@@ -102,7 +186,7 @@ export function driver(
     }
     if (reduced()) {
       settle();
-      gsap.to(canvas, { opacity: 1, duration: 0.2 });
+      gsap.to(canvas, { opacity: 1, duration: 0.2, onComplete: scheduleLidar });
       return;
     }
     canvas.style.opacity = "1";
@@ -149,6 +233,7 @@ export function driver(
         duration: 0.35,
         ease: (t: number) => 1 - Math.exp(-5 * t) * (1 - t ** 8),
         onUpdate: repaint,
+        onComplete: scheduleLidar,
       });
     repaint();
   }
@@ -156,6 +241,7 @@ export function driver(
   async function arrive(key: string | undefined, own: boolean, initial: boolean) {
     const ticket = ++generation;
     gsap.killTweensOf(story);
+    scheduleLidar();
     story.lift = story.opacity = 0;
     repaint();
     if (!key) return;
@@ -173,7 +259,11 @@ export function driver(
       repaint();
       return;
     }
-    const end = motion("trace.rise");
+    const endRise = motion("trace.rise");
+    const end = () => {
+      endRise();
+      scheduleLidar();
+    };
     gsap.to(story, {
       lift: 1,
       duration: 0.7,
@@ -192,7 +282,12 @@ export function driver(
         onInterrupt: end,
       });
     } else {
-      animate("neighbour.arrive", story, { opacity: 1, duration: 0.3, onUpdate: repaint });
+      animate("neighbour.arrive", story, {
+        opacity: 1,
+        duration: 0.3,
+        onUpdate: repaint,
+        onComplete: scheduleLidar,
+      });
     }
   }
 
@@ -244,9 +339,11 @@ export function driver(
     const done = () => {
       handle.dataset.snapped = "true";
       showDate();
+      scheduleLidar();
     };
     if (!snap) {
       showDate();
+      scheduleLidar();
       return;
     }
     const time = monthSnap(axis, clock.time);
@@ -289,7 +386,12 @@ export function driver(
       onComplete: () => {
         clock.time = g.occurredAt;
         showDate();
-        gsap.to(u.uPulse, { value: 0, duration: 0.3, onUpdate: repaint });
+        gsap.to(u.uPulse, {
+          value: 0,
+          duration: 0.3,
+          onUpdate: repaint,
+          onComplete: scheduleLidar,
+        });
       },
     });
   }
@@ -307,7 +409,7 @@ export function driver(
   });
 
   function frame(width: number, height: number) {
-    if (!(camera instanceof OrthographicCamera)) return;
+    if (disposed || !(camera instanceof OrthographicCamera)) return;
     const span = fit(camera, width, height, pose.tilt, target, pose.pan);
     u.uZoom.value = camera.zoom;
     u.uPixelRatio.value = gl.getPixelRatio();
@@ -354,13 +456,29 @@ export function driver(
     stem.material.opacity = story.lift;
     tip.material.opacity = arrow.material.opacity = story.opacity;
     glyphCalls = 0;
+    const startDraw = lidarDrawTimes ? performance.now() : 0;
     gl.render(scene, camera);
+    if (lidarDrawTimes) recordLidarDraw(lidarDrawTimes, performance.now() - startDraw);
     canvas.dataset.frames = String(++frames);
     canvas.dataset.calls = String(gl.info.render.calls);
     canvas.dataset.glyphCalls = String(glyphCalls);
     if (frames === 1) {
       mark("machine.warm");
       repaint();
+      const context = gl.getContext();
+      const debug = context.getExtension("WEBGL_debug_renderer_info");
+      const renderer = context.getParameter(debug?.UNMASKED_RENDERER_WEBGL ?? context.RENDERER);
+      if (isSoftwareRenderer(renderer)) {
+        canvas.dataset.lidar = "skipped";
+        return stopTracking();
+      }
+      canvas.dataset.lidar = "loading";
+      void view.prepareLidar().then((points) => {
+        if (disposed) return;
+        if (!points) return failLidar();
+        lidar = points;
+        scheduleLidar();
+      });
     } else if (!warm) {
       warm = true;
       start();
@@ -369,11 +487,16 @@ export function driver(
 
   function dispose() {
     disposed = true;
+    canvas.dataset.lidar = "off";
+    cancelIdle?.();
+    lidar = undefined;
+    lidarDrawTimes = undefined;
+    stopTracking();
     stop();
     window.removeEventListener("pointerdown", stopIntro, true);
     window.removeEventListener("keydown", stopIntro, true);
     intro?.kill();
-    gsap.killTweensOf([canvas, story, clock, pose, u.uBlend, u.uPulse]);
+    gsap.killTweensOf(tweenTargets);
     scene.remove(group);
     controls.labels.replaceChildren();
     view.dispose();

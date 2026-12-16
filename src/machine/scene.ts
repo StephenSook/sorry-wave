@@ -13,6 +13,7 @@ import {
   Mesh,
   MeshBasicMaterial,
   PlaneGeometry,
+  Points,
   RingGeometry,
   ShaderMaterial,
   Vector3,
@@ -22,6 +23,11 @@ import chi from "../../data/corners/chi-halsted-roosevelt.json";
 import nyc from "../../data/corners/nyc-atlantic-flatbush.json";
 import ga from "../../data/corners/ga-chastain-frey.json";
 import skip from "../../data/corners/ga-frey-skipspann.json";
+import chiScan from "../../data/lidar/chi-halsted-roosevelt.bin?url&no-inline";
+import nycScan from "../../data/lidar/nyc-atlantic-flatbush.bin?url&no-inline";
+import gaScan from "../../data/lidar/ga-chastain-frey.bin?url&no-inline";
+import skipScan from "../../data/lidar/ga-frey-skipspann.bin?url&no-inline";
+import { lidarLayer } from "./lidarLayer";
 import { TURN, type SorryKernel } from "../kernel/api";
 import { ARC_LANE_OFFSET_M, ARC_POINTS } from "../kernel/place";
 import { HEIGHT, type Glyph, type Axis } from "./glyphs";
@@ -31,7 +37,12 @@ import glyphFragment from "./shaders/glyph.frag.glsl?raw";
 import floorVertex from "./shaders/floor.vert.glsl?raw";
 import floorFragment from "./shaders/floor.frag.glsl?raw";
 
-const maps = [chi, nyc, ga, skip];
+const maps = [
+  { ...chi, scan: chiScan },
+  { ...nyc, scan: nycScan },
+  { ...ga, scan: gaScan },
+  { ...skip, scan: skipScan },
+];
 const gold = 0xffd21f;
 export const STACK_LIMIT = 40;
 /** The 2D drawing's spot merge distance on a phone (its coarsest), in metres. */
@@ -144,11 +155,11 @@ function floorTexture(map: (typeof maps)[number]) {
 export function buildScene(slug: string, rows: Glyph[], axis: Axis) {
   const map = maps.find((m) => m.slug === slug);
   if (!map) throw Error("Unknown corner");
-  const { legs } = map;
+  const { legs, scan, radius_m } = map;
   const group = new Group();
   const texture = floorTexture(map);
   const floor = new Mesh(
-    new PlaneGeometry(80, 80),
+    new PlaneGeometry(2 * radius_m, 2 * radius_m),
     new ShaderMaterial({
       vertexShader: floorVertex,
       fragmentShader: floorFragment,
@@ -312,9 +323,47 @@ export function buildScene(slug: string, rows: Glyph[], axis: Axis) {
     return true;
   }
 
+  const controller = new AbortController();
+  // Own the scan from preparation through attachment so it can be released early.
+  let layer: ReturnType<typeof lidarLayer>;
+  async function prepareLidar(): Promise<Points | undefined> {
+    const { signal } = controller;
+    try {
+      const response = await fetch(scan, { signal });
+      if (!response.ok || signal.aborted) return;
+      const buf = await response.arrayBuffer();
+      if (signal.aborted) return;
+      layer = lidarLayer(buf, radius_m, u);
+      return layer;
+    } catch {
+      // Decoration only. The road texture is already visible.
+      return;
+    }
+  }
+
+  function addLidar(points: Points) {
+    if (controller.signal.aborted || points !== layer || points.parent) return false;
+    try {
+      group.add(points);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function removeLidar() {
+    if (!layer) return;
+    layer.removeFromParent();
+    layer.geometry.dispose();
+    layer.material.dispose();
+    layer = undefined;
+  }
+
   function dispose() {
+    controller.abort();
+    removeLidar();
     group.traverse((obj) => {
-      if (obj instanceof Mesh || obj instanceof Line) {
+      if (obj instanceof Mesh || obj instanceof Line || obj instanceof Points) {
         obj.geometry.dispose();
         obj.material.dispose();
       }
@@ -322,5 +371,20 @@ export function buildScene(slug: string, rows: Glyph[], axis: Axis) {
     for (const mesh of batches) mesh.dispose();
     texture.dispose();
   }
-  return { group, u, slab, stem, arrow, tip, select, trace, dispose, batches, stacks };
+  return {
+    group,
+    u,
+    slab,
+    stem,
+    arrow,
+    tip,
+    select,
+    trace,
+    dispose,
+    batches,
+    stacks,
+    prepareLidar,
+    addLidar,
+    removeLidar,
+  };
 }

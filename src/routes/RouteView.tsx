@@ -32,7 +32,7 @@ export function RouteView({ route, health }: { route: Route; health: Health }) {
         <ConnectedProofPage />
       );
     case "about":
-      return <AboutPage />;
+      return <AboutPage connected={health.kind !== "not-configured"} />;
     case "not-found":
       return <NotFoundPage />;
   }
