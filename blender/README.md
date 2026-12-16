@@ -41,6 +41,18 @@ npx -y --package=gltf-validator@2.0.0-dev.3.10 --package=meshoptimizer@1.3.0 nod
 
 A missing corner stops the export before any output. Only a validated file of at most 1,500,000 bytes replaces the model. The exporter never writes stills. Run the file safety tests without Blender with `python3 -B -m unittest discover -s blender`.
 
+### Export for phone viewers
+
+Add `--ar` after the slug to export only the phone files. Keep `usdchecker` on the path.
+
+```sh
+"$B" -b --python-exit-code 1 -P blender/export_gltf.py -- --slug chi-halsted-roosevelt --ar
+npx -y --package=gltf-validator@2.0.0-dev.3.10 node blender/validate.cjs public/models/chi-halsted-roosevelt-ar.glb 384 --plain
+usdchecker public/models/chi-halsted-roosevelt.usdz
+```
+
+Scene Viewer uses `<slug>-ar.glb` without extensions. Quick Look uses `<slug>.usdz`. Both use the same 1:200 geometry and a single mesh for all markers where present. The exporter checks both files and the 3,000,000 byte limit per file before replacing either.
+
 ## The images
 
 - `docs/images/render-chi-halsted-roosevelt.png` (2400x1350): Halsted St x Roosevelt Rd, Chicago. 384 records at 27 spots, record window 2015-08-29 to 2026-11-18. The painted crosswalks show as bright ladder stripes across all four legs (lidar return intensity).

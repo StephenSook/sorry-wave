@@ -4,7 +4,6 @@ const fs = require("node:fs");
 const path = require("node:path");
 const search = { paths: process.env.PATH.split(path.delimiter) };
 const validator = require(require.resolve("gltf-validator", search));
-const { MeshoptDecoder } = require(require.resolve("meshoptimizer/decoder", search));
 
 async function validate(file, expected) {
   const bytes = fs.readFileSync(file);
@@ -15,6 +14,21 @@ async function validate(file, expected) {
   // Khronos does not inspect EXT_meshopt_compression or EXT_mesh_gpu_instancing.
   const end = 20 + bytes.readUInt32LE(12);
   const model = JSON.parse(bytes.toString("utf8", 20, end));
+  if (process.argv[4] === "--plain") {
+    assert.deepEqual(model.extensionsUsed ?? [], []);
+    assert.deepEqual(model.extensionsRequired ?? [], []);
+    const markers = model.nodes.filter((node) => node.name === "Crashes");
+    assert.equal(markers.length, expected ? 1 : 0);
+    for (const node of markers) {
+      const { primitives } = model.meshes[node.mesh];
+      assert.equal(primitives.length, 1);
+      // Each subdivision-2 icosphere has 80 triangles.
+      assert.equal(model.accessors[primitives[0].indices].count, expected * 80 * 3);
+    }
+    console.log(`Checked plain GLB with ${expected} markers`);
+    return;
+  }
+  const { MeshoptDecoder } = require(require.resolve("meshoptimizer/decoder", search));
   const bin = bytes.subarray(end + 8);
   assert(model.extensionsRequired.includes("KHR_mesh_quantization"));
   await MeshoptDecoder.ready;
