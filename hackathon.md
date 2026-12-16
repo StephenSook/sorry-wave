@@ -13,7 +13,7 @@
 - **Auth:** none for visitors; the corner clerk holds a WorkOS organization API key on the server and checks its permission on every call
 - **AI models:** AssemblyAI streaming speech-to-text, `assemblyai-stt-3-7-realtime`; `gemini-2.5-flash-lite` through AssemblyAI's LLM Gateway to suggest the street a voice telling came along, on the live site since 2026-12-16 (`SW_GATEWAY=1`)
 - **Started:** 2026-12-15T19:27:23Z
-- **Last updated:** 2026-12-16T17:01:57Z
+- **Last updated:** 2026-12-16T17:13:48Z
 
 ## Partner evidence
 
@@ -24,6 +24,9 @@
 - **Entire:** coding sessions are recorded as checkpoints in a separate private repository; public commits carry an `Entire-Checkpoint` id (`.entire/settings.json`)
 
 ## Log
+
+### 2026-12-16 - /proof links the crash report
+The R crash report was already served at /stats/report.html but nothing linked to it. /proof now links it under the crash records, and the live smoke suite checks that the link's target is the real report and carries the Georgia count from the snapshot manifest.
 
 ### 2026-12-16 - the model street check is on
 The check went live on the production deployment after the review fixes merged and main passed every check. A smoke run straight after the switch sent four real sentences through the live action: three recorded spoken tellings that never say which street the car came along were refused, and "A car coming down on Frey was turning right" came back as Frey and right. The day's spend counter rose by 1,225 micro-dollars for the four reservations, about 306 each. /about showed the model paragraph in a fresh tab, so the page reads the switch live. /proof now reads the same switch instead of saying the check is off.

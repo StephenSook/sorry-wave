@@ -49,4 +49,12 @@ test("the deployed proof and counts agree with the seeded Georgia manifest", asy
   await expect(page.getByText("Counts match")).toBeVisible();
   await expect(page.getByRole("table", { name: "What is real" })).toContainText("WorkOS clerk");
   await expect(page.getByText(`curl ${new URL(path, baseURL)}`)).toBeVisible();
+  // The crash report link points at a real report, not the app shell.
+  const report = page.getByRole("link", { name: "The crash report" });
+  await expect(report).toHaveAttribute("href", "/stats/report.html");
+  const served = await request.get("/stats/report.html");
+  expect(served.status()).toBe(200);
+  const body = await served.text();
+  expect(body).toContain("<title>Crash records by movement | Sorry Wave</title>");
+  expect(body).toContain(`>${ga.row_count}<`);
 });

@@ -205,6 +205,13 @@ export function ProofPage({
             </li>
           ))}
         </ul>
+        <p className="mt-2 text-sm text-ink-dim">
+          <a className="underline" href="/stats/report.html">
+            The crash report
+          </a>{" "}
+          splits the Chicago and New York records by movement and year, with intervals, built in R
+          from the public snapshots. Georgia shows totals only: its rows are private.
+        </p>
       </section>
       <section>
         <h2 className={heading}>Kernel parity</h2>

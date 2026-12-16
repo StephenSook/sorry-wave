@@ -151,6 +151,15 @@ it("shows the pinned set B score, interval, label status and missing set A", () 
   );
 });
 
+it("links the crash records to the R crash report", () => {
+  render(<ProofPage summary={summary} />);
+  const link = screen.getByRole("link", { name: "The crash report" });
+  expect(link).toHaveAttribute("href", "/stats/report.html");
+  expect(link.closest("p")).toHaveTextContent(
+    "The crash report splits the Chicago and New York records by movement and year, with intervals, built in R from the public snapshots. Georgia shows totals only: its rows are private.",
+  );
+});
+
 it.each([
   [true, ", on the live site, where it only marks streets for the person to tap"],
   [false, ", off on the live site"],
