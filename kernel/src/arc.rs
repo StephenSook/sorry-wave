@@ -48,7 +48,7 @@ fn cross(a: V, b: V) -> f64 {
 /// an out-of-range leg, a non-finite or too large lane offset, fewer than 2 points, or
 /// more points than `out` can hold.
 pub fn arc_path(
-    legs: &[f32],
+    legs: &[f64],
     from: i32,
     to: i32,
     lane_offset_m: f32,
@@ -65,7 +65,7 @@ pub fn arc_path(
     if !lane_ok || n_pts < ARC_MIN_POINTS || !fits {
         return 0;
     }
-    let (b_from, b_to, lane) = (b_from as f64, b_to as f64, lane_offset_m as f64);
+    let lane = lane_offset_m as f64;
 
     let heading_in = b_from + 180.0;
     let heading_out = b_to;

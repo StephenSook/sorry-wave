@@ -8,11 +8,13 @@ import { beforeAll, describe, expect, it } from "vitest";
 import {
   EXPORT_NAMES,
   KEY_INVALID,
+  MAX_LEGS,
   SorryKernel,
   TURN,
   TURN_INVALID,
   UNPLACED,
   sha256Hex,
+  type KernelRecord,
 } from "../src/kernel/api";
 import { KERNEL_BYTES, KERNEL_SHA256 } from "../src/kernel/artifact";
 import {
@@ -69,6 +71,17 @@ describe("known answers", () => {
     expect(Math.abs(y - 110_540) / 110_540).toBeLessThanOrEqual(1e-6);
   });
 
+  it("projects to NaN, x and y alike, for a non-finite origin or point", async () => {
+    const k = await freshKernel();
+    k.setOrigin(0, Infinity);
+    expect(k.toLocal(1, 1)).toEqual({ x: Number.NaN, y: Number.NaN });
+    k.setOrigin(33.9, -84.5);
+    expect(k.toLocal(Number.NaN, -84.4)).toEqual({ x: Number.NaN, y: Number.NaN });
+    expect(k.toLocal(34, -Infinity)).toEqual({ x: Number.NaN, y: Number.NaN });
+    const ok = k.toLocal(34, -84.4);
+    expect(Number.isFinite(ok.x) && Number.isFinite(ok.y)).toBe(true);
+  });
+
   it("measures compass bearings, 0 north and clockwise", async () => {
     const k = await freshKernel();
     expect(k.bearing(0, 0, 0, 1)).toBe(0);
@@ -76,6 +89,9 @@ describe("known answers", () => {
     expect(k.bearing(0, 0, 0, -1)).toBe(180);
     expect(k.bearing(0, 0, -1, 0)).toBe(270);
     expect(k.bearing(Number.NaN, 0, 0, 1)).toBeNaN();
+    // Equal points are 0 (toBe is Object.is, so -0 or 180 would fail), even with -0.
+    expect(k.bearing(0, 0, 0, -0)).toBe(0);
+    expect(k.bearing(3, 4, 3, 4)).toBe(0);
   });
 
   // Legs 118, 295, 149, 334 (indices 0 to 3). The approach leg is the leg whose outward
@@ -94,6 +110,20 @@ describe("known answers", () => {
     expect(k.legForHeading(134.5)).toBe(UNPLACED);
   });
 
+  it("reduces a huge heading first and compares angles in exact tenths", async () => {
+    const k = await freshKernel();
+    // 2^32 mod 360 = 256, so the target is 76. In f32, 2^32 + 180 lost the 180.
+    k.loadLegs([76, 256]);
+    expect(k.legForHeading(4_294_967_296)).toBe(0);
+    // Exactly 45.0 off the 135 leg is allowed and 45.1 is not.
+    k.loadLegs([135]);
+    expect(k.legForHeading(0)).toBe(0);
+    expect(k.legForHeading(0.1)).toBe(UNPLACED);
+    // The review's margin case: 16.3 - 1.3 is exactly 15.0 in tenths, so leg 0.
+    k.loadLegs([1.3, 16.3]);
+    expect(k.legForHeading(180)).toBe(0);
+  });
+
   it("classifies turns on a four-way corner, with U_TURN on the same leg", async () => {
     const k = await freshKernel();
     k.loadLegs([0, 90, 180, 270]);
@@ -102,6 +132,19 @@ describe("known answers", () => {
     expect(k.classifyTurn(2, 3)).toBe(TURN.LEFT);
     for (let i = 0; i < 4; i++) expect(k.classifyTurn(i, i)).toBe(TURN.U_TURN);
     expect(k.classifyTurn(0, 9)).toBe(TURN_INVALID);
+  });
+
+  it("finds LEFT, STRAIGHT and RIGHT on a skewed corner", async () => {
+    const k = await freshKernel();
+    // nyc-atlantic-flatbush: atlantic-se, flatbush-se, atlantic-nw, flatbush-nw.
+    k.loadLegs([117.0, 151.2, 296.8, 332.8]);
+    expect([3, 0, 1].map((to) => k.classifyTurn(2, to))).toEqual([
+      TURN.LEFT,
+      TURN.STRAIGHT,
+      TURN.RIGHT,
+    ]);
+    expect(k.snapMovement(2, TURN.LEFT)).toBe(3);
+    expect(k.snapMovement(2, TURN.RIGHT)).toBe(1);
   });
 
   it("mirrors LEFT and RIGHT when the legs swap", async () => {
@@ -122,6 +165,76 @@ describe("known answers", () => {
     expect(k.snapMovement(2, TURN.RIGHT)).toBe(1);
     expect(k.snapMovement(2, TURN.LEFT)).toBe(UNPLACED);
     expect(k.snapMovement(2, TURN.U_TURN)).toBe(2);
+  });
+
+  it("refuses records whose fields would wrap, and stores every non-turn as 255", async () => {
+    const k = await freshKernel();
+    const straightFrom2 = k.movementKey(2, TURN.STRAIGHT);
+    const base: KernelRecord = { x: 0, y: 0, fromLeg: 2, turn: TURN.STRAIGHT, flags: 0 };
+    // Turn 256 is not a turn. Written as a byte it wrapped to 0 and counted as STRAIGHT.
+    expect(k.loadRecords([{ ...base, turn: 256 }])).toBe(1);
+    expect(k.countSameMovement(straightFrom2)).toBe(0);
+    expect(k.loadRecords([{ ...base, turn: 7 }])).toBe(1);
+    expect(k.countSameMovement(straightFrom2)).toBe(0);
+    expect(k.loadRecords([base])).toBe(1);
+    expect(k.countSameMovement(straightFrom2)).toBe(1);
+    const bad: Partial<KernelRecord>[] = [
+      { fromLeg: 258 }, // wrapped to 2 in an i8
+      { fromLeg: -2 },
+      { fromLeg: MAX_LEGS },
+      { fromLeg: 1.5 },
+      { fromLeg: Number.NaN },
+      { turn: Number.NaN },
+      { turn: -1 },
+      { turn: 0.5 },
+      { turn: Infinity },
+      { flags: 65_536 },
+      { flags: -1 },
+      { flags: 0.5 },
+    ];
+    for (const fields of bad) {
+      expect(k.loadRecords([base, { ...base, ...fields }]), JSON.stringify(fields)).toBe(-1);
+    }
+    // A refused load keeps the records loaded before it.
+    expect(k.countSameMovement(straightFrom2)).toBe(1);
+    expect(
+      k.loadRecords([
+        { ...base, fromLeg: -1 },
+        { ...base, fromLeg: MAX_LEGS - 1 },
+      ]),
+    ).toBe(2);
+  });
+
+  it("refuses integer arguments that would wrap when passed to the kernel", async () => {
+    const k = await freshKernel();
+    runFixture(k); // loads records for the key checks, then legs are replaced below
+    k.loadLegs([0, 90, 180, 270]);
+    // JS-to-wasm conversion turns NaN into 0 and wraps 2^32 + 3 to 3, so each of these
+    // used to reach a real leg, turn or key.
+    expect(k.classifyTurn(Number.NaN, 0)).toBe(TURN_INVALID);
+    expect(k.classifyTurn(0, 2 ** 32)).toBe(TURN_INVALID);
+    expect(k.classifyTurn(0.5, 1)).toBe(TURN_INVALID);
+    expect(k.snapMovement(Number.NaN, TURN.U_TURN)).toBe(UNPLACED);
+    expect(k.snapMovement(2, 2 ** 32 + TURN.STRAIGHT)).toBe(UNPLACED);
+    expect(k.snapMovement(2, 0.5)).toBe(UNPLACED);
+    expect(k.movementKey(2, Number.NaN)).toBe(KEY_INVALID);
+    expect(k.movementKey(2 ** 32 + 2, TURN.LEFT)).toBe(KEY_INVALID);
+    expect(k.movementKey(2.5, TURN.LEFT)).toBe(KEY_INVALID);
+    expect(k.arcPath(2, 1, 2, 4_294_967_299)).toHaveLength(0);
+    expect(k.arcPath(2, 1, 2, 3.5)).toHaveLength(0);
+    expect(k.arcPath(Number.NaN, 1, 2, 3)).toHaveLength(0);
+    const key = k.movementKey(0, TURN.STRAIGHT);
+    expect(k.countSameMovement(key)).toBeGreaterThan(0);
+    for (const wraps of [key + 2 ** 32, key + 0.5, Number.NaN, -1, 0x1_0000]) {
+      expect(k.countSameMovement(wraps), String(wraps)).toBe(0);
+      expect(k.matchSameMovement(wraps), String(wraps)).toHaveLength(0);
+      expect(k.pileLayout(wraps, 1.5), String(wraps)).toHaveLength(0);
+    }
+    // The same calls with in-range integers still answer.
+    expect(k.classifyTurn(2, 0)).toBe(TURN.STRAIGHT);
+    expect(k.snapMovement(2, TURN.STRAIGHT)).toBe(0);
+    expect(k.arcPath(2, 1, 2, 3)).toHaveLength(6);
+    expect(k.matchSameMovement(key).length).toBe(k.countSameMovement(key));
   });
 
   it("packs movement keys as fromLeg << 8 | turn", async () => {
@@ -155,7 +268,12 @@ describe("the synthetic fixture", () => {
     );
     expect(run.records).toBe(records.length);
     expect(run.countsByKey).toEqual(bruteForce);
-    // Not vacuous: the fixture has records on every key.
+    // Not vacuous: 4 legs times 4 turns, all distinct (Math.min of an empty list is
+    // Infinity, which would pass the check below), and records on every key.
+    const keys = fixtureKeys();
+    expect(keys).toHaveLength(16);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(bruteForce).toHaveLength(16);
     expect(Math.min(...bruteForce)).toBeGreaterThan(0);
   });
 
@@ -193,6 +311,7 @@ describe("no export traps", () => {
     const num = () =>
       rand() < 0.3 ? specials[Math.floor(rand() * specials.length)] : (rand() - 0.5) * 2000;
     const int = () => Math.floor((rand() - 0.5) * 2 ** 33);
+    let loadedFits = 0;
     for (let i = 0; i < 5000; i++) {
       k.setOrigin(num(), num());
       k.toLocal(num(), num());
@@ -205,15 +324,18 @@ describe("no export traps", () => {
       k.snapMovement(int() & 7, int() & 3);
       const key = k.movementKey(int() & 7, int() & 3);
       k.arcPath(int() & 7, int() & 7, num(), int() & 0x3fff);
-      k.loadRecords(
-        Array.from({ length: Math.floor(rand() * 20) }, () => ({
-          x: num(),
-          y: num(),
-          fromLeg: int(),
-          turn: int(),
-          flags: int(),
-        })),
-      );
+      // Half the loads are arbitrary (mostly refused), half fit the record layout, so the
+      // kernel's record loader still sees real loads.
+      const fits = rand() < 0.5;
+      const records = Array.from({ length: Math.floor(rand() * 20) }, () => ({
+        x: num(),
+        y: num(),
+        fromLeg: fits ? Math.floor(rand() * (MAX_LEGS + 1)) - 1 : int(),
+        turn: fits ? Math.floor(rand() * 300) : int(),
+        flags: fits ? Math.floor(rand() * 65_536) : int(),
+      }));
+      const loaded = k.loadRecords(records);
+      if (fits) loadedFits += loaded === records.length ? 1 : 0;
       k.withinRadius(num(), num(), num());
       k.countSameMovement(key);
       k.countSameMovement(int());
@@ -222,6 +344,8 @@ describe("no export traps", () => {
       k.pileLayout(int(), num());
     }
     expect(k.abiVersion).toBe(1);
+    // Not vacuous: well over a thousand loads of fitting records reached the kernel.
+    expect(loadedFits).toBeGreaterThan(2000);
   });
 });
 

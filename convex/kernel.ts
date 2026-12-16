@@ -18,21 +18,23 @@ export async function instantiateKernel(): Promise<SorryKernel> {
 }
 
 /**
- * Proves the kernel runs here: its ABI version, the SHA-256 of the committed .wasm file this
- * deployment was bundled from (recorded by kernel/build.sh, checked against the file by
- * kernel/kernel.test.ts), and its answers on the synthetic fixture.
+ * Proves the kernel runs here: its ABI version, its answers on the synthetic fixture, and
+ * `buildSha256`, the SHA-256 that kernel/build.sh RECORDED for the committed .wasm file
+ * (src/kernel/artifact.ts). It is not measured from the module this deployment loaded: the
+ * Convex bundler hands over a compiled WebAssembly.Module, not its bytes. kernel/kernel.test.ts
+ * checks the recorded hash against the file, and the browser loader measures its own copy.
  */
 export const selfTest = query({
   args: {},
   returns: v.object({
     abiVersion: v.number(),
-    sha256: v.string(),
+    buildSha256: v.string(),
     records: v.number(),
     countsByKey: v.array(v.number()),
     withinRadius40: v.number(),
   }),
   handler: async () => {
     const kernel = await instantiateKernel();
-    return { abiVersion: kernel.abiVersion, sha256: KERNEL_SHA256, ...runFixture(kernel) };
+    return { abiVersion: kernel.abiVersion, buildSha256: KERNEL_SHA256, ...runFixture(kernel) };
   },
 });

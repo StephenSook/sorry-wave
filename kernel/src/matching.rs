@@ -4,7 +4,9 @@
 //! `x f32 | y f32 | from_leg i8 | turn u8 | flags u16`, with x and y in local metres.
 //! `from_leg` -1 means the record was not placed on a leg. `turn` above 3 means it is not
 //! one of the four turn classes (stopped, backing and so on). Either way it never matches
-//! a movement key. `flags` is carried for the caller and not read by this version.
+//! a movement key. `flags` is carried for the caller and not read by this version. The host
+//! (`loadRecords` in src/kernel/api.ts) refuses a `from_leg` outside -1 to 31 or a value that
+//! would wrap in its byte, and writes every non-turn as the one byte 255.
 
 use core::f64::consts::PI;
 
@@ -117,7 +119,7 @@ fn pile_band(turn: u32) -> f64 {
 /// Returns 0 for an invalid key, a leg that is not loaded, or a spacing that is not in
 /// (0, `PILE_MAX_SPACING_M`].
 pub fn pile_layout(
-    legs: &[f32],
+    legs: &[f64],
     records: &[Record],
     key: u32,
     spacing_m: f32,
@@ -134,7 +136,7 @@ pub fn pile_layout(
         return 0;
     }
     let spacing = spacing_m as f64;
-    let rad = bearing as f64 * (PI / 180.0);
+    let rad = bearing * (PI / 180.0);
     let (sin_b, cos_b) = (libm::sin(rad), libm::cos(rad));
     // Outward along the leg, and to the right of someone travelling inward on it.
     let outward = (sin_b, cos_b);

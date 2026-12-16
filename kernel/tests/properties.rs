@@ -48,12 +48,31 @@ proptest! {
     }
 
     #[test]
-    fn norm360_is_in_range_for_finite_angles(x in any::<f32>()) {
+    fn wrapped_longitude_difference_is_in_range(d in -1.0e6f64..1.0e6) {
+        let w = project::wrap_lon_diff(d);
+        prop_assert!((-180.0..180.0).contains(&w), "wrap_lon_diff({}) = {}", d, w);
+    }
+
+    #[test]
+    fn norm360_is_in_range_for_finite_angles(x in any::<f64>()) {
         let n = legs::norm360(x);
         if x.is_finite() {
             prop_assert!((0.0..360.0).contains(&n), "norm360({}) = {}", x, n);
         } else {
             prop_assert!(n.is_nan());
+        }
+    }
+
+    #[test]
+    fn tenths_are_in_range_and_match_the_formula(x in any::<f64>()) {
+        match legs::to_tenths(x) {
+            Some(t) => {
+                prop_assert!(x.is_finite());
+                prop_assert!((0..legs::TENTHS_PER_TURN).contains(&t), "to_tenths({}) = {}", x, t);
+                let raw = (legs::norm360(x) * 10.0 + 0.5).floor() as i32;
+                prop_assert_eq!(t, raw % legs::TENTHS_PER_TURN);
+            }
+            None => prop_assert!(!x.is_finite()),
         }
     }
 
@@ -66,6 +85,9 @@ proptest! {
             prop_assert_eq!(r, raw.len() as i32);
             for &b in k.legs() {
                 prop_assert!((0.0..360.0).contains(&b), "leg {}", b);
+            }
+            for &t in k.legs_tenths() {
+                prop_assert!((0..legs::TENTHS_PER_TURN).contains(&t), "leg tenths {}", t);
             }
         } else {
             prop_assert_eq!(r, -1);
@@ -139,14 +161,45 @@ proptest! {
         }
     }
 
+    /// STRAIGHT is symmetric, each leg has at most one STRAIGHT partner, and a different leg
+    /// is never a U_TURN. The last two hold for distinct bearings (in tenths); duplicate
+    /// bearings are covered by the `duplicate_bearings` known answer.
+    #[test]
+    fn straight_is_one_mutual_pair_per_leg(bearings in leg_set()) {
+        let k = load(&bearings);
+        let t = k.legs_tenths();
+        let mut sorted = t.to_vec();
+        sorted.sort_unstable();
+        sorted.dedup();
+        prop_assume!(sorted.len() == t.len());
+        let n = t.len() as i32;
+        for i in 0..n {
+            let mut partners = 0;
+            for j in 0..n {
+                if i == j {
+                    continue;
+                }
+                let c = k.classify_turn(i, j);
+                prop_assert_ne!(c, movement::U_TURN, "legs {:?}: {} to {}", t, i, j);
+                if c == movement::STRAIGHT {
+                    partners += 1;
+                    prop_assert_eq!(k.classify_turn(j, i), movement::STRAIGHT);
+                }
+            }
+            prop_assert!(partners <= 1, "legs {:?}: leg {} has {} straight partners", t, i, partners);
+        }
+    }
+
     #[test]
     fn leg_for_heading_is_a_loaded_leg_within_45(bearings in leg_set(), h in -1000.0f32..1000.0) {
         let k = load(&bearings);
         let leg = k.leg_for_heading(h);
         if leg >= 0 {
-            let b = k.legs()[leg as usize];
-            let off = legs::ang_diff(b, legs::norm360(h + 180.0));
-            prop_assert!(off <= 45.0, "leg {} bearing {} off {}", leg, b, off);
+            let b = k.legs_tenths()[leg as usize];
+            let h = legs::to_tenths(h as f64).unwrap();
+            let target = (h + legs::HALF_TURN_TENTHS) % legs::TENTHS_PER_TURN;
+            let off = legs::ang_diff(b, target);
+            prop_assert!(off <= legs::MAX_OFF_TENTHS, "leg {} tenths {} off {}", leg, b, off);
         } else {
             prop_assert_eq!(leg, -1);
         }

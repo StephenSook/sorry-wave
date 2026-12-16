@@ -18,7 +18,7 @@ describe("kernel", () => {
     );
     expect(result).toEqual({
       abiVersion: 1,
-      sha256: KERNEL_SHA256,
+      buildSha256: KERNEL_SHA256,
       records: records.length,
       countsByKey: bruteForce,
       withinRadius40: records.length,
