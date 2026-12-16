@@ -133,7 +133,7 @@
   },
   {
     "name": "Convex files",
-    "value": 19,
+    "value": 20,
     "tag": "MEASURED",
     "source": "npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)",
     "files": [
@@ -155,7 +155,8 @@
       "src/App.tsx",
       "src/components/CornerStage.tsx",
       "src/main.tsx",
-      "src/routes/pages/CornerPage.tsx"
+      "src/routes/pages/CornerPage.tsx",
+      "src/routes/pages/ProofPage.tsx"
     ]
   },
   {

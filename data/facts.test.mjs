@@ -120,3 +120,12 @@ describe("numbers in public copy", () => {
     );
   });
 });
+
+it("scans counts beside snapshot hashes and dataset IDs on /proof", () => {
+  const snapshot = JSON.parse(read("data/snapshots/chi-halsted-roosevelt/manifest.json"));
+  const text = `sha256 ${snapshot.sha256} Crashes ${snapshot.dataset_ids[0]} Vehicles ${snapshot.dataset_ids[1]}`;
+  expect(scan("/proof", text, []).errors).toEqual([]);
+  const planted = scan("/proof", text + " 987654 crashes. sha256 123456", []);
+  expect(planted.errors).toHaveLength(2);
+  expect(planted.errors.join(" ")).toMatch(/987654.*123456/);
+});

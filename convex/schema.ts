@@ -85,6 +85,8 @@ export const cornerFields = {
   eraNotes: v.optional(v.string()),
   /** The sha256 in the snapshot manifest the records were seeded from. */
   snapshotSha256: v.string(),
+  /** Older seeds kept this only while the snapshot was pending. */
+  retrievedAt: v.optional(v.string()),
   windowStart: v.string(),
   windowEnd: v.string(),
   attribution: v.array(v.string()),
