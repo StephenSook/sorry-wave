@@ -1,6 +1,7 @@
 attribute float aDate;
 attribute float aKey;
 attribute float aLit;
+attribute float aOpacity;
 attribute float aDelay;
 attribute float aIndex;
 uniform float uRise;
@@ -17,7 +18,7 @@ void main(){
   float t=clamp((uRise*900.0-aDelay)/500.0,0.0,1.0);
   float lift=1.0-pow(1.0-t,3.0);
   float matchKey=float(aKey==uLitKey);
-  float opacity=uLitKey==-1.0?0.74:mix(0.08,1.0,matchKey);
+  float opacity=uLitKey==-1.0?aOpacity:mix(0.08,1.0,matchKey);
   float focus=float(aIndex==uFocus);
   vOpacity=mix(aLit,opacity,uBlend);
   vGlow=0.18*matchKey*uBlend+focus*uPulse;

@@ -51,6 +51,7 @@ function Scene({
     const api = driver(get(), corner, rows, axis, {
       handle: container.querySelector("[data-testid=date-handle]")!,
       rail: container.querySelector("[data-rail]")!,
+      labels: container.querySelector("[data-stacks]")!,
       range: container.querySelector("input")!,
     });
     controllerRef.current = api;
@@ -199,6 +200,10 @@ function History({ pile, live, ...props }: Props & { pile: HistoryPile; live: Li
                 selection={selected}
               />
             </Canvas>
+            <div
+              data-stacks=""
+              className="pointer-events-none absolute inset-y-0 right-0 left-20 overflow-hidden sm:left-24"
+            />
           </div>
           <div
             data-rail=""

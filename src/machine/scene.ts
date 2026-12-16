@@ -31,6 +31,7 @@ import floorFragment from "./shaders/floor.frag.glsl?raw";
 
 const maps = [chi, nyc, ga, skip];
 const gold = 0xffd21f;
+export const STACK_LIMIT = 40;
 
 // The road points are metres east and north of this map's centre. Stroke widths
 // distinguish carriageways in the drawing and do not represent measured widths.
@@ -96,6 +97,17 @@ export function buildScene(slug: string, rows: Glyph[], axis: Axis) {
   group.add(floor);
 
   const keys = [...new Set(rows.flatMap((r) => (r.key ? [r.key] : [])))];
+  // Group before splitting into draw calls so a dot and an arrow can share a spot.
+  const spots = new Map<string, Glyph[]>();
+  const spotKey = (g: Glyph) => g.x + "," + g.y;
+  for (const row of rows) {
+    const key = spotKey(row);
+    const spot = spots.get(key);
+    if (spot) spot.push(row);
+    else spots.set(key, [row]);
+  }
+  const stacks = [...spots.values()].filter((spot) => spot.length > STACK_LIMIT);
+  for (const stack of stacks) stack.sort((a, b) => a.z - b.z);
   const u = {
     uRise: { value: 0 },
     uSweep: { value: 0 },
@@ -123,10 +135,11 @@ export function buildScene(slug: string, rows: Glyph[], axis: Axis) {
       "aKey",
       items.map(({ g }) => (g.key ? keys.indexOf(g.key) : -2)),
     );
-    attribute(
-      "aLit",
-      items.map(() => 0.74),
+    const opacity = items.map(({ g }) =>
+      spots.get(spotKey(g))!.length > STACK_LIMIT ? 0.2 : 0.74,
     );
+    attribute("aOpacity", opacity);
+    attribute("aLit", opacity);
     attribute(
       "aIndex",
       items.map(({ i }) => i),
@@ -166,9 +179,11 @@ export function buildScene(slug: string, rows: Glyph[], axis: Axis) {
     if (next === u.uLitKey.value) return false;
     for (const { geometry } of batches) {
       const lit = geometry.getAttribute("aLit"),
+        opacity = geometry.getAttribute("aOpacity"),
         keyIds = geometry.getAttribute("aKey");
       for (let i = 0; i < lit.count; i++) {
-        const to = u.uLitKey.value === -1 ? 0.74 : keyIds.getX(i) === u.uLitKey.value ? 1 : 0.08;
+        const to =
+          u.uLitKey.value === -1 ? opacity.getX(i) : keyIds.getX(i) === u.uLitKey.value ? 1 : 0.08;
         lit.setX(i, lit.getX(i) + (to - lit.getX(i)) * u.uBlend.value);
       }
       lit.needsUpdate = true;
@@ -242,5 +257,5 @@ export function buildScene(slug: string, rows: Glyph[], axis: Axis) {
     for (const mesh of batches) mesh.dispose();
     texture.dispose();
   }
-  return { group, u, slab, stem, arrow, tip, select, trace, dispose, batches };
+  return { group, u, slab, stem, arrow, tip, select, trace, dispose, batches, stacks };
 }

@@ -1,9 +1,9 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { Group, Mesh, OrthographicCamera, Scene } from "three";
+import { Group, InstancedMesh, Mesh, OrthographicCamera, Scene } from "three";
 import type { RootState } from "@react-three/fiber";
 import { driver } from "./driver";
 import { setMotion } from "../prefs/motion";
-import { HEIGHT } from "./glyphs";
+import { HEIGHT, type Glyph } from "./glyphs";
 
 // Test-only renderer and kernel path. No WebGL or network in the unit suite.
 vi.mock("../kernel/load", () => ({
@@ -20,7 +20,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function setup() {
+function setup(rows: Glyph[] = []) {
   const ctx = new Proxy({}, { get: () => () => {} });
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
     ctx as CanvasRenderingContext2D,
@@ -41,17 +41,48 @@ function setup() {
     handle: document.createElement("div"),
     rail: document.createElement("div"),
     range: document.createElement("input"),
+    labels: document.createElement("div"),
   };
   const api = driver(
     { scene, camera, gl, invalidate: vi.fn() } as unknown as RootState,
     "chi-halsted-roosevelt",
-    [],
+    rows,
     axis,
     controls,
   );
   const frame = () => api.frame(360, 460);
   return { api, frame, gl, marks, canvas, scene, camera, controls };
 }
+
+it("labels and dims only stacks over 40 at the same coordinates", () => {
+  setMotion("reduce");
+  const rows = Array.from({ length: 81 }, (_, i): Glyph => ({
+    id: String(i),
+    x: i < 41 ? 2 : 2.1,
+    y: 1,
+    kind: "dot",
+    occurredAt: Date.UTC(2021, 0),
+    z: HEIGHT / 2,
+  }));
+  const { api, frame, controls, scene } = setup(rows);
+  try {
+    frame();
+    frame();
+    frame();
+    expect(controls.labels).toHaveTextContent("41 AT ONE SPOT");
+    expect(controls.labels).not.toHaveTextContent("40 AT ONE SPOT");
+    const mesh = scene.children[0].children.find((c) => c instanceof InstancedMesh)!;
+    const opacity = mesh.geometry.getAttribute("aOpacity");
+    expect(opacity.getX(0)).toBeCloseTo(0.2);
+    expect(opacity.getX(41)).toBeCloseTo(0.74);
+    api.scrub(Date.UTC(2020, 1), true);
+    frame();
+    expect(controls.labels.firstElementChild).toHaveAttribute("hidden");
+  } finally {
+    api.dispose();
+  }
+  expect(controls.labels).toBeEmptyDOMElement();
+});
 
 it("starts the sweep after upload, accepts a key skip and releases its scene", () => {
   const { api, frame, gl, marks, canvas, scene } = setup();

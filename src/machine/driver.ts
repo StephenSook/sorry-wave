@@ -6,14 +6,19 @@ import { motionMode, onMotionChange } from "../prefs/motion";
 import { fit } from "./camera";
 import { dateZ, HEIGHT, monthSnap, type Glyph, type Axis } from "./glyphs";
 import { animate, mark, motion } from "./motion";
-import { buildScene } from "./scene";
+import { buildScene, STACK_LIMIT } from "./scene";
 
 const dateText = new Intl.DateTimeFormat("en-US", {
   month: "long",
   year: "numeric",
   timeZone: "UTC",
 });
-export type Controls = { handle: HTMLDivElement; range: HTMLInputElement; rail: HTMLDivElement };
+export type Controls = {
+  handle: HTMLDivElement;
+  range: HTMLInputElement;
+  rail: HTMLDivElement;
+  labels: HTMLDivElement;
+};
 
 export function driver(
   { scene, gl, camera, invalidate }: RootState,
@@ -27,6 +32,14 @@ export function driver(
   const view = buildScene(slug, rows, axis);
   const { u, group, slab, stem, arrow, tip } = view;
   const { handle, rail, range } = controls;
+  const labels = view.stacks.map((stack) => {
+    const label = document.createElement("span");
+    label.className =
+      "absolute -translate-x-1/2 rounded bg-panel px-2 font-display text-label whitespace-nowrap text-ink-body uppercase tabular-nums";
+    label.hidden = true;
+    controls.labels.append(label);
+    return { label, stack, point: new Vector3() };
+  });
   const canvas = gl.domElement;
   const reduced = () => motionMode() === "reduce";
   const pose = { tilt: reduced() ? 1 : 0, pan: 0 };
@@ -252,6 +265,29 @@ export function driver(
     const span = fit(camera, width, height, pose.tilt, target, pose.pan);
     rail.style.height = span + "px";
     rail.style.visibility = span > 1 ? "visible" : "hidden";
+    // Project the last visible mark again after a scrub, resize or record jump.
+    const placed: { x: number; y: number }[] = [];
+    for (const { label, stack, point } of labels) {
+      const next = stack.findIndex((g) => g.z > u.uCut.value);
+      const count = next < 0 ? stack.length : next;
+      label.hidden = u.uRise.value < 1 || count <= STACK_LIMIT;
+      if (label.hidden) continue;
+      const top = stack[count - 1];
+      point.set(top.x, top.y, top.z).project(camera);
+      const x = Math.max(76, Math.min(width - 76, ((1 + point.x) * width) / 2));
+      const anchor = ((1 - point.y) * height) / 2;
+      let y = Math.max(0, anchor - 32);
+      // Nearby stacks can project onto the same few pixels.
+      const nearby = placed.filter((p) => Math.abs(x - p.x) < 152).sort((a, b) => b.y - a.y);
+      for (const p of nearby) {
+        if (Math.abs(y - p.y) < 21) y = p.y - 22;
+      }
+      if (y < 0) y = nearby[0].y + 22;
+      placed.push({ x, y });
+      label.style.left = x + "px";
+      label.style.top = y + "px";
+      label.textContent = count + " AT ONE SPOT";
+    }
     if (target && pose.pan === 1) {
       const p = target.clone().project(camera);
       canvas.dataset.target = [p.x, p.y].join(",");
@@ -284,6 +320,7 @@ export function driver(
     intro?.kill();
     gsap.killTweensOf([canvas, story, clock, pose, u.uBlend, u.uPulse]);
     scene.remove(group);
+    controls.labels.replaceChildren();
     view.dispose();
   }
   return { frame, focus, scrub, select, arrive, dispose };
