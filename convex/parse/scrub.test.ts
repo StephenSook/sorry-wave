@@ -168,20 +168,12 @@ const negativeCases: [RemovedKind, string][] = [
   ["name", "I saw Jordan"],
   ["name", "I saw Frey Road"],
   ["name", "I was on Martin Luther King Boulevard"],
-  // Ordinary first words of a sentence, and street or landmark words of any corner.
+  // Ordinary first words of a sentence.
   ["name", "Literally almost hit me."],
   ["name", "Yeah, I was walking"],
   ["name", "Okay Halsted was packed."],
   ["name", "Traffic was bad. Somebody honked."],
-  ["name", "Halsted was packed."],
-  ["name", "at Chastain and Frey Lighter ran the red"],
-  ["name", "Barclays Center was packed."],
-  ["name", "By Barclays Center at Atlantic and Flatbush"],
-  ["name", "I crossed Chastain Frey near Barrett Lakes"],
-  ["name", "Kennesaw State traffic was bad"],
   ["name", "UIC kids were crossing"],
-  ["name", "Skip Spann was backed up at Frey"],
-  ["name", "I crossed Skip Spann near KSU"],
   ["name", "Walking was scary"],
   ["name", "Camry was speeding"],
   ["fault", "speeding"],
@@ -195,6 +187,43 @@ const negativeCases: [RemovedKind, string][] = [
   ["vehicle_model", "a Civic"],
   ["vehicle_model", "F-150"],
   ["vehicle_model", "a Tesla"],
+];
+
+function lexiconOf(slug: string) {
+  const lexicon = cornerLexicon(slug);
+  if (!lexicon) throw new Error(`no lexicon for ${slug}`);
+  return lexicon;
+}
+
+// Street and landmark words of the corner the account is about, used as places there.
+const placeCases: [slug: string, input: string][] = [
+  ["chi-halsted-roosevelt", "Halsted was packed."],
+  ["chi-halsted-roosevelt", "We crossed Halsted Roosevelt at night"],
+  ["ga-chastain-frey", "at Chastain and Frey Lighter ran the red"],
+  ["ga-chastain-frey", "I was on Frey Road"],
+  ["ga-chastain-frey", "I crossed Chastain Frey near Barrett Lakes"],
+  ["ga-chastain-frey", "Kennesaw State traffic was bad"],
+  ["ga-chastain-frey", "Barrett Lakes was backed up"],
+  ["nyc-atlantic-flatbush", "Barclays Center was packed."],
+  ["nyc-atlantic-flatbush", "By Barclays Center at Atlantic and Flatbush"],
+  ["nyc-atlantic-flatbush", "Atlantic Flatbush was a mess"],
+  ["ga-frey-skipspann", "Skip Spann was backed up at Frey"],
+  ["ga-frey-skipspann", "I crossed Skip Spann near KSU"],
+];
+
+// A person's name that shares a word with a street: only the corner's own words used as a
+// place are kept, so the name goes everywhere else.
+const nameWithPlaceWordCases: [slug: string | undefined, input: string, expected: string][] = [
+  ["chi-halsted-roosevelt", "Mike Frey crossed the street.", "[name] crossed the street."],
+  ["ga-chastain-frey", "Mike Frey crossed Frey Road", "[name] crossed Frey Road"],
+  ["ga-chastain-frey", "Mike Frey crossed the street.", "[name] crossed the street."],
+  ["chi-halsted-roosevelt", "I saw Jordan Roosevelt crossing", "I saw [name] crossing"],
+  ["nyc-atlantic-flatbush", "Lee Atlantic was there", "[name] was there"],
+  ["nyc-atlantic-flatbush", "I yelled at Mike Frey", "I yelled at [name]"],
+  // "near" marks a place, but Frey is not a street at Chicago, so this is a person.
+  ["chi-halsted-roosevelt", "I waited near Frey Smith", "I waited near [name]"],
+  [undefined, "I saw Mike Frey", "I saw [name]"],
+  [undefined, "Barclays Center was packed.", "[name] was packed."],
 ];
 
 describe("scrub", () => {
@@ -235,26 +264,64 @@ describe("scrub", () => {
     expect(scrub(input)).toEqual({ kept: input, removed: [] });
   });
 
-  it.each([
-    "Halsted",
-    "Roosevelt",
-    "Frey",
-    "Chastain",
-    "Atlantic",
-    "Flatbush",
-    "Barclays",
-    "UIC",
-    "KSU",
-    "So",
-    "Crossing",
-    "This",
-    "Um",
-    "Bro",
-    "I",
-  ])("never removes %s at the start of a sentence or before a street", (word) => {
-    const input = `${word} was right there. We crossed at ${word} Roosevelt. ${word} Frey Maria.`;
+  it.each(placeCases)("keeps the %s street or landmark in %s", (slug, input) => {
+    expect(scrub(input, { corner: lexiconOf(slug) })).toEqual({ kept: input, removed: [] });
+  });
 
-    expect(scrub(input)).toEqual({ kept: input, removed: [] });
+  it.each(nameWithPlaceWordCases)("at %s removes the name in %s", (slug, input, expected) => {
+    const corner = slug === undefined ? undefined : lexiconOf(slug);
+
+    expect(scrub(input, { corner }).kept).toBe(expected);
+  });
+
+  // The coordinator's review examples, word for word.
+  it("removes a name that shares a word with another corner's street", () => {
+    const input = "Mike Frey crossed the street.";
+
+    expect(scrub(input, { corner: lexiconOf("chi-halsted-roosevelt") })).toEqual({
+      kept: "[name] crossed the street.",
+      removed: [{ kind: "name", span: [0, 9] }],
+    });
+  });
+
+  it("keeps the corner's own street used as a place", () => {
+    const input = "I was on Frey Road";
+
+    expect(scrub(input, { corner: lexiconOf("ga-chastain-frey") })).toEqual({
+      kept: input,
+      removed: [],
+    });
+  });
+
+  it("removes a name and keeps the same word used as the corner's street", () => {
+    const input = "Mike Frey crossed Frey Road";
+
+    expect(scrub(input, { corner: lexiconOf("ga-chastain-frey") })).toEqual({
+      kept: "[name] crossed Frey Road",
+      removed: [{ kind: "name", span: [0, 9] }],
+    });
+  });
+
+  it.each([
+    ["Halsted", "chi-halsted-roosevelt"],
+    ["Roosevelt", "chi-halsted-roosevelt"],
+    ["UIC", "chi-halsted-roosevelt"],
+    ["Frey", "ga-chastain-frey"],
+    ["Chastain", "ga-chastain-frey"],
+    ["KSU", "ga-chastain-frey"],
+    ["Atlantic", "nyc-atlantic-flatbush"],
+    ["Flatbush", "nyc-atlantic-flatbush"],
+    ["Barclays", "nyc-atlantic-flatbush"],
+    ["So", "chi-halsted-roosevelt"],
+    ["Crossing", "chi-halsted-roosevelt"],
+    ["This", "chi-halsted-roosevelt"],
+    ["Um", "chi-halsted-roosevelt"],
+    ["Bro", "chi-halsted-roosevelt"],
+    ["I", "chi-halsted-roosevelt"],
+  ])("never removes %s at %s at the start of a sentence or as a place", (word, slug) => {
+    const input = `${word} was right there. We crossed at ${word} today. By ${word} Maria waved.`;
+
+    expect(scrub(input, { corner: lexiconOf(slug) })).toEqual({ kept: input, removed: [] });
   });
 
   // The three examples from the second-model review, word for word.
@@ -283,9 +350,9 @@ describe("scrub", () => {
     ]);
   });
 
-  // False-positive guard: every speech fixture sentence (said and heard) keeps every street
-  // and landmark word of its own corner, with and without keepWords. The fixtures are
-  // generated speech that names no person, plate, phone or time.
+  // False-positive guard: every speech fixture sentence (said and heard), scrubbed at its own
+  // corner, keeps every street and landmark word of that corner, with and without keepWords.
+  // The fixtures are generated speech that names no person, plate, phone or time.
   it("removes no street or landmark word from any speech fixture sentence", () => {
     type FixtureRow = { corner: string; said: string; heard: string };
     const files = import.meta.glob<{ about: string; rows: FixtureRow[] }>(
@@ -314,7 +381,7 @@ describe("scrub", () => {
           for (const pattern of patterns) {
             if (pattern.test(sentence)) streetWordsSeen++;
           }
-          for (const opts of [undefined, { keepWords: phrases }]) {
+          for (const opts of [{ corner: lexicon }, { corner: lexicon, keepWords: phrases }]) {
             for (const { kind, span } of scrub(sentence, opts).removed) {
               const text = sentence.slice(...span);
               if (patterns.some((p) => p.test(text))) {

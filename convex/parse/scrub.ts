@@ -1,4 +1,4 @@
-import { CORNER_LEXICONS } from "./corners";
+import type { CornerLexicon } from "./lexicon";
 
 export type RemovedKind = "name" | "plate" | "phone" | "time" | "fault" | "vehicle_model";
 
@@ -91,19 +91,17 @@ const contextWords = new Set(
 
 const introductions = ["my name is", "my friend", "i'm", "i am"] as const;
 
-// Every word of every corner's street names, spellings and landmarks. None of them is
-// ever read as a person's name, at any corner, so "Barclays Center" or "Frey" stays.
-const placeWords = new Set(
-  Object.values(CORNER_LEXICONS).flatMap((lexicon) =>
-    [...lexicon.streets.flatMap((street) => street.variants), ...lexicon.landmarks].flatMap(
-      (phrase) => phrase.toLowerCase().split(/\s+/u),
-    ),
-  ),
+// Words before a street that mark it as a place: "on Frey", "at Halsted", "and Flatbush".
+const placeCues = new Set(
+  `on onto at down up along crossing crossed cross from by near toward towards and past off
+   into between via`
+    .trim()
+    .split(/\s+/u),
 );
 
 // Words a speaker often puts first in a sentence, where they are capitalized only
-// because they start it. They do not begin a name there.
-const ordinaryStarts = new Set(
+// because they start it. Capitalized or not, they are never part of a name.
+const ordinaryWords = new Set(
   `um uh uhh umm er hmm bro bruh dude man yeah yep yes no nope okay ok well like oh hey
    hi wow anyway anyways also plus because cause literally honestly basically seriously
    apparently suddenly luckily somehow maybe please thanks sorry look listen wait there
@@ -227,12 +225,65 @@ function isCuedPlate(value: string): boolean {
   return compact.length >= 5 && compact.length <= 8 && /\d/u.test(compact);
 }
 
+/**
+ * Which words are the corner's own street or landmark words used as a place: before a street
+ * suffix ("Frey Road"), after a place cue ("on Frey", "Chastain and Frey"), inside a
+ * multi-word street or landmark ("Barrett Lakes", "Barclays Center"), or beside another of
+ * the corner's words ("Chastain Frey"). Without a corner, no word is a place.
+ */
+function placesIn(
+  words: Word[],
+  corner: CornerLexicon | undefined,
+): { placeAt: boolean[]; cornerWords: Set<string> } {
+  const placeAt = words.map(() => false);
+  if (corner === undefined) return { placeAt, cornerWords: new Set() };
+
+  const phrases = [...corner.streets.flatMap((street) => street.variants), ...corner.landmarks].map(
+    (phrase) => phrase.toLowerCase().split(/\s+/u).join(" "),
+  );
+  const cornerWords = new Set(phrases.flatMap((phrase) => phrase.split(" ")));
+  const multiWord = phrases.filter((phrase) => phrase.includes(" "));
+
+  for (let i = 0; i < words.length; i++) {
+    const last = phraseEnd(words, i, multiWord);
+    for (let j = i; j <= last; j++) placeAt[j] = true;
+  }
+
+  for (let i = 0; i < words.length; i++) {
+    if (!cornerWords.has(words[i].key)) continue;
+
+    const previous = words[i - 1];
+    const next = words[i + 1];
+    const afterPrevious = previous !== undefined && words[i].spaced;
+    const beforeNext = next !== undefined && next.spaced;
+
+    if (
+      (beforeNext && streetSuffixes.has(next.key)) ||
+      (afterPrevious && placeCues.has(previous.key)) ||
+      (afterPrevious && cornerWords.has(previous.key)) ||
+      (beforeNext && cornerWords.has(next.key))
+    ) {
+      placeAt[i] = true;
+    }
+  }
+
+  return { placeAt, cornerWords };
+}
+
 export function scrub(
   text: string,
-  opts?: { keepWords?: string[] },
+  opts?: {
+    keepWords?: string[];
+    /**
+     * The corner the words are about. Only its street and landmark words, used as a place,
+     * are kept out of names; with no corner, every capitalized pair can be a name.
+     */
+    corner?: CornerLexicon;
+  },
 ): { kept: string; removed: Removed[] } {
   const words = tokenize(text);
   const removed: Removed[] = [];
+  const { placeAt, cornerWords } = placesIn(words, opts?.corner);
 
   // Each position refers to a UTF-16 offset in the original input.
   const occupied = new Uint8Array(text.length);
@@ -397,7 +448,7 @@ export function scrub(
     if (!/^\p{L}[\p{L}\p{M}'’-]*$/u.test(word.raw)) return false;
     if (introduced) return true;
 
-    return isCapitalized(word) && !placeWords.has(word.key);
+    return isCapitalized(word) && !placeAt[i] && !ordinaryWords.has(word.key);
   }
 
   function removeName(i: number, introduced: boolean): void {
@@ -427,18 +478,15 @@ export function scrub(
     return i === 0 || /[.!?]/u.test(text.slice(words[i - 1].end, words[i].start));
   }
 
-  // A capitalized word that only starts a sentence ("So", "Um", "Bro") is ordinary.
-  function startsName(i: number): boolean {
-    return nameCandidate(i, false) && !ordinaryStarts.has(words[i].key);
-  }
-
-  // One word alone at the start of a sentence: "Jordan crossed the street."
+  // One word alone at the start of a sentence: "Jordan crossed the street." The corner's own
+  // street and landmark words are left alone here ("Halsted was packed.").
   function singleStartName(i: number): boolean {
     const word = words[i];
     const next = words[i + 1];
 
     return (
-      startsName(i) &&
+      nameCandidate(i, false) &&
+      !cornerWords.has(word.key) &&
       word.raw.length > 1 &&
       word.raw !== word.raw.toUpperCase() &&
       !/ing$/iu.test(word.key) &&
@@ -467,11 +515,11 @@ export function scrub(
   }
 
   // An unintroduced name needs two capitalized words, or one at the start of a sentence
-  // with a person's verb after it. Street, landmark and ordinary starting words never count.
+  // with a person's verb after it. The corner's places and ordinary words never count.
   for (let i = 0; i < words.length; i++) {
     if (!sentenceStart(i)) {
       removeName(i, false);
-    } else if (startsName(i)) {
+    } else if (nameCandidate(i, false)) {
       if (words[i + 1]?.spaced && nameCandidate(i + 1, false)) {
         removeName(i, false);
       } else if (singleStartName(i)) {
