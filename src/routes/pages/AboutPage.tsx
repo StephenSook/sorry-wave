@@ -84,6 +84,14 @@ export function AboutPage({ connected }: { connected: boolean }) {
           See the evidence on Proof
         </Link>
       </Section>
+      <Section id="your-words" title="Where your words go">
+        <p>Spoken words go to AssemblyAI to become text. We don't store your audio.</p>
+        <p>
+          When the words leave more than one street, a model reached through AssemblyAI may suggest
+          one. It sees only that turn&apos;s words. You still tap the street.
+        </p>
+        <p>Typed words are not sent to AssemblyAI or the model.</p>
+      </Section>
       <Section id="judges" title="For judges">
         <ol className="max-w-2xl list-decimal space-y-5 pl-6 text-ink marker:font-display marker:text-accent *:border-t *:border-line *:pt-3 *:pl-2 [&>li>p]:text-ink-body">
           <li>

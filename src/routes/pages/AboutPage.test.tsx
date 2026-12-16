@@ -19,6 +19,19 @@ it("replaces both placeholders with the crash and speech sources and a link to P
   expect(screen.queryByText("Not built yet")).toBeNull();
 });
 
+it("says where spoken and typed words go before the judge steps", () => {
+  render(<AboutPage connected />);
+  const words = screen.getByRole("region", { name: "Where your words go" });
+  expect(words).toHaveAttribute("id", "your-words");
+  expect(words).toHaveTextContent("Spoken words go to AssemblyAI to become text.");
+  expect(words).toHaveTextContent("We don't store your audio.");
+  expect(words).toHaveTextContent("a model reached through AssemblyAI may suggest one");
+  expect(words).toHaveTextContent("You still tap the street.");
+  expect(words).toHaveTextContent("Typed words are not sent to AssemblyAI or the model.");
+  const judges = screen.getByRole("region", { name: "For judges" });
+  expect(words.compareDocumentPosition(judges) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
 it("numbers the six judge steps in order with working destinations", () => {
   vi.stubEnv("VITE_CONVEX_URL", "http://127.0.0.1:3210");
   render(<AboutPage connected />);
