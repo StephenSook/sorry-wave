@@ -60,6 +60,12 @@ jobs:
     # deployment) and the Vite dev server, then runs e2e/*.spec.ts.
     name: End-to-end (local Convex backend)
     runs-on: ubuntu-24.04
+    container:
+      # The official image has this exact Playwright's browsers and their system
+      # packages baked in, so no apt step runs here. scripts/check-workflows.mjs
+      # keeps the tag equal to the locked @playwright/test version.
+      image: mcr.microsoft.com/playwright:v1.66.0-noble
+      options: --user 1001
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -67,7 +73,6 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
       - run: npm run e2e
       - uses: actions/upload-artifact@v7
         if: failure()

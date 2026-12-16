@@ -28,6 +28,12 @@ jobs:
       github.event.workflow_run.head_branch == 'main' &&
       github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-24.04
+    container:
+      # The official image has this exact Playwright's browsers and their system
+      # packages baked in, so no apt step runs here. scripts/check-workflows.mjs
+      # keeps the tag equal to the locked @playwright/test version.
+      image: mcr.microsoft.com/playwright:v1.66.0-noble
+      options: --user 1001
     environment:
       name: production
       url: https://moonlit-salmon-276.convex.site
@@ -57,8 +63,6 @@ jobs:
           cache: npm
       - if: steps.fresh.outputs.deploy == 'true'
         run: npm ci
-      - if: steps.fresh.outputs.deploy == 'true'
-        run: npx playwright install --with-deps chromium
       - name: Deploy backend and site, then run the live smoke suite
         if: steps.fresh.outputs.deploy == 'true'
         env:
