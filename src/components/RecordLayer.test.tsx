@@ -2,6 +2,8 @@ import { act, render, screen } from "@testing-library/react";
 import { createRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Pt } from "../corner/geometry";
+import { ARROW_LAND_MARK, markLand, PILE_LIT_MARK } from "../motion/probe";
+import { lightAt, pileLightMs } from "../motion/timeline";
 import { RecordLayer, type RecordLayerHandle } from "./RecordLayer";
 
 // TEST DATA: made-up positions, not real crashes.
@@ -121,5 +123,85 @@ describe("RecordLayer screen density", () => {
     ratio = 2;
     for (const listener of [...listeners]) listener();
     expect(canvas.width).toBe(200);
+  });
+});
+
+describe("RecordLayer pile light", () => {
+  // TEST DATA: made-up positions, not real crashes. The first two moved the same way.
+  const PILE: Pt[] = [
+    [1, 2],
+    [-20, 4],
+    [25, -30],
+  ];
+  const SAME = [true, true, false];
+  let strokes: { alpha: number; op: string }[] = [];
+
+  beforeEach(() => {
+    strokes = [];
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function () {
+      const g = {
+        globalAlpha: 1,
+        globalCompositeOperation: "source-over",
+        setTransform() {},
+        clearRect() {},
+        beginPath() {},
+        arc() {},
+        stroke() {
+          strokes.push({ alpha: g.globalAlpha, op: g.globalCompositeOperation });
+        },
+      };
+      return g as unknown as CanvasRenderingContext2D;
+    });
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(400);
+  });
+
+  afterEach(() => {
+    performance.clearMarks(ARROW_LAND_MARK);
+    performance.clearMarks(PILE_LIT_MARK);
+  });
+
+  it("lights the records that moved the same way and dims the rest, with an added glow", () => {
+    const painter = createRef<RecordLayerHandle>();
+    render(<RecordLayer ref={painter} points={PILE} matching={SAME} />);
+    act(() => painter.current!.settle());
+    strokes = [];
+    act(() => painter.current!.light(lightAt(pileLightMs("full"), "full")));
+    expect(screen.getByTestId("record-layer")).toHaveAttribute("data-lit", "2");
+    const plain = strokes.filter((s) => s.op === "source-over").map((s) => s.alpha);
+    expect(plain.sort()).toEqual([0.08, 1, 1]);
+    expect(strokes.filter((s) => s.op === "lighter").map((s) => s.alpha)).toEqual([0.18, 0.18]);
+  });
+
+  it("marks the first frame after a land in which the pile looks different", () => {
+    const painter = createRef<RecordLayerHandle>();
+    render(<RecordLayer ref={painter} points={PILE} matching={SAME} />);
+    markLand();
+    act(() => painter.current!.light(lightAt(0, "full")));
+    expect(performance.getEntriesByName(PILE_LIT_MARK, "mark")).toHaveLength(0);
+    act(() => painter.current!.light(lightAt(16, "full")));
+    expect(performance.getEntriesByName(PILE_LIT_MARK, "mark")).toHaveLength(1);
+  });
+
+  it("shows counts only beside lit spots while the pile is lit", () => {
+    const painter = createRef<RecordLayerHandle>();
+    const stacked: Pt[] = [
+      [1, 2],
+      [1, 2],
+      [-20, 4],
+      [-20, 4],
+      [-20, 4],
+    ];
+    render(
+      <RecordLayer ref={painter} points={stacked} matching={[true, true, false, false, false]} />,
+    );
+    act(() => painter.current!.settle());
+    expect([...document.querySelectorAll("[data-spot-count]")].map((l) => l.textContent)).toEqual([
+      "3",
+      "2",
+    ]);
+    act(() => painter.current!.light(lightAt(pileLightMs("full"), "full")));
+    expect([...document.querySelectorAll("[data-spot-count]")].map((l) => l.textContent)).toEqual([
+      "2",
+    ]);
   });
 });
