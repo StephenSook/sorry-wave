@@ -1,0 +1,317 @@
+//! Known-answer tests on the host, against the same code the wasm file is built from.
+
+use sorry_kernel::{
+    BUF_CAP, KEY_INVALID, Kernel, LEFT, MAX_LEGS, MAX_RECORDS, RIGHT, Record, STRAIGHT,
+    TURN_INVALID, U_TURN, arc::ARC_ARM_M, legs, movement, project,
+};
+
+fn kernel_with_legs(bearings: &[f32]) -> Box<Kernel> {
+    let mut k = Box::new(Kernel::new());
+    let mut input = vec![0u8; bearings.len() * 4];
+    for (i, b) in bearings.iter().enumerate() {
+        input[i * 4..i * 4 + 4].copy_from_slice(&b.to_le_bytes());
+    }
+    assert_eq!(k.legs_load(&input, bearings.len() as u32), bearings.len() as i32);
+    k
+}
+
+fn read_pairs(out: &[u8], n: u32) -> Vec<(f32, f32)> {
+    (0..n as usize)
+        .map(|i| {
+            let o = i * 8;
+            let x = f32::from_le_bytes(out[o..o + 4].try_into().unwrap());
+            let y = f32::from_le_bytes(out[o + 4..o + 8].try_into().unwrap());
+            (x, y)
+        })
+        .collect()
+}
+
+fn read_u32s(out: &[u8], n: u32) -> Vec<u32> {
+    (0..n as usize).map(|i| u32::from_le_bytes(out[i * 4..i * 4 + 4].try_into().unwrap())).collect()
+}
+
+fn encode(records: &[Record]) -> Vec<u8> {
+    let mut b = Vec::with_capacity(records.len() * 12);
+    for r in records {
+        b.extend_from_slice(&r.x.to_le_bytes());
+        b.extend_from_slice(&r.y.to_le_bytes());
+        b.push(r.from_leg as u8);
+        b.push(r.turn);
+        b.extend_from_slice(&r.flags.to_le_bytes());
+    }
+    b
+}
+
+fn rel_close(a: f64, b: f64, tol: f64) -> bool {
+    ((a - b) / b).abs() <= tol
+}
+
+#[test]
+fn projection_one_degree_matches_the_constants() {
+    let mut k = Kernel::new();
+    k.set_origin(0.0, 0.0);
+    assert!(rel_close(k.to_local_x(1.0), 111_320.0, 1e-6), "x {}", k.to_local_x(1.0));
+    assert!(rel_close(k.to_local_y(1.0), 110_540.0, 1e-6), "y {}", k.to_local_y(1.0));
+    // Unset origin behaves as (0, 0).
+    let fresh = Kernel::new();
+    assert_eq!(fresh.to_local_x(1.0), 111_320.0);
+    // At latitude 60, a degree of longitude is half as long.
+    k.set_origin(60.0, -84.0);
+    assert!(rel_close(k.to_local_x(-83.0), 55_660.0, 1e-9), "x60 {}", k.to_local_x(-83.0));
+    assert_eq!(k.to_local_y(60.0), 0.0);
+}
+
+#[test]
+fn bearing_is_compass_degrees() {
+    assert_eq!(project::bearing(0.0, 0.0, 0.0, 1.0), 0.0);
+    assert_eq!(project::bearing(0.0, 0.0, 1.0, 0.0), 90.0);
+    assert_eq!(project::bearing(0.0, 0.0, 0.0, -1.0), 180.0);
+    assert_eq!(project::bearing(0.0, 0.0, -1.0, 0.0), 270.0);
+    assert!((project::bearing(0.0, 0.0, 1.0, 1.0) - 45.0).abs() < 1e-12);
+    assert_eq!(project::bearing(3.0, 4.0, 3.0, 4.0), 0.0);
+    assert!(project::bearing(f64::NAN, 0.0, 0.0, 1.0).is_nan());
+}
+
+/// The plan's four known answers on legs 118, 295, 149, 334 (indices 0, 1, 2, 3).
+/// Convention: the approach leg is the leg whose outward bearing is nearest heading + 180.
+#[test]
+fn leg_for_heading_known_answers() {
+    let k = kernel_with_legs(&[118.0, 295.0, 149.0, 334.0]);
+
+    // 298 + 180 = 478, mod 360 = 118. Offsets: 118 -> 0, 149 -> 31, 295 -> 177, 334 -> 144.
+    // Best 0 <= 45; margin 31 - 0 = 31 >= 15. So the 118 leg, index 0.
+    assert_eq!(k.leg_for_heading(298.0), 0);
+
+    // 329 + 180 = 509, mod 360 = 149. Offsets: 149 -> 0, 118 -> 31. Margin 31. Index 2.
+    assert_eq!(k.leg_for_heading(329.0), 2);
+
+    // 40 + 180 = 220. Offsets: 118 -> 102, 295 -> 75, 149 -> 71, 334 -> 114.
+    // Best 71 > 45, so unplaced.
+    assert_eq!(k.leg_for_heading(40.0), -1);
+
+    // 134.5 + 180 = 314.5. Offsets: 295 -> 19.5, 334 -> 19.5. A tie: margin 0 < 15.
+    assert_eq!(k.leg_for_heading(134.5), -1);
+
+    // The other convention (nearest to the heading itself) gives the wrong first answer:
+    // 298 is 3 off the 295 leg (index 1), not the 118 leg.
+    assert_eq!(legs::nearest_leg(k.legs(), 298.0), 1);
+}
+
+#[test]
+fn leg_for_heading_edges() {
+    let empty = Kernel::new();
+    assert_eq!(empty.leg_for_heading(0.0), -1);
+    let one = kernel_with_legs(&[90.0]);
+    // One leg, no runner-up: only the 45 degree rule applies. 270 + 180 = 90.
+    assert_eq!(one.leg_for_heading(270.0), 0);
+    assert_eq!(one.leg_for_heading(225.0), 0); // 45 off: allowed
+    assert_eq!(one.leg_for_heading(224.0), -1); // 46 off
+    assert_eq!(one.leg_for_heading(f32::NAN), -1);
+    assert_eq!(one.leg_for_heading(f32::INFINITY), -1);
+    // Wrap at 0/360: legs 350 and 100, heading 175 -> target 355, 5 off the 350 leg.
+    let wrap = kernel_with_legs(&[350.0, 100.0]);
+    assert_eq!(wrap.leg_for_heading(175.0), 0);
+    // -10 and 710 are the same bearing as 350.
+    let wrapped = kernel_with_legs(&[-10.0, 710.0]);
+    assert_eq!(wrapped.legs(), &[350.0, 350.0]);
+}
+
+#[test]
+fn legs_load_rejects_bad_input_and_keeps_old_legs() {
+    let mut k = kernel_with_legs(&[0.0, 90.0]);
+    let nan = f32::NAN.to_le_bytes();
+    assert_eq!(k.legs_load(&nan, 1), -1);
+    assert_eq!(k.legs(), &[0.0, 90.0]);
+    assert_eq!(k.legs_load(&[0u8; 4 * (MAX_LEGS + 1)], MAX_LEGS as u32 + 1), -1);
+    assert_eq!(k.legs(), &[0.0, 90.0]);
+    assert_eq!(k.legs_load(&[], 0), 0);
+    assert!(k.legs().is_empty());
+}
+
+#[test]
+fn classify_turn_on_a_cardinal_corner() {
+    // Indices: 0 north, 1 east, 2 south, 3 west.
+    let k = kernel_with_legs(&[0.0, 90.0, 180.0, 270.0]);
+    // In from the south leg (travelling north).
+    assert_eq!(k.classify_turn(2, 0), STRAIGHT);
+    assert_eq!(k.classify_turn(2, 1), RIGHT);
+    assert_eq!(k.classify_turn(2, 3), LEFT);
+    assert_eq!(k.classify_turn(2, 2), U_TURN);
+    for i in 0..4 {
+        assert_eq!(k.classify_turn(i, i), U_TURN, "leg {i}");
+        for j in 0..4 {
+            if i != j {
+                assert_eq!(
+                    k.classify_turn(j, i),
+                    movement::mirror(k.classify_turn(i, j)),
+                    "mirror {i} {j}"
+                );
+            }
+        }
+    }
+    assert_eq!(k.classify_turn(-1, 0), TURN_INVALID);
+    assert_eq!(k.classify_turn(0, 4), TURN_INVALID);
+}
+
+#[test]
+fn snap_movement_on_a_cardinal_corner_and_a_tee() {
+    let k = kernel_with_legs(&[0.0, 90.0, 180.0, 270.0]);
+    assert_eq!(k.snap_movement(2, STRAIGHT), 0);
+    assert_eq!(k.snap_movement(2, RIGHT), 1);
+    assert_eq!(k.snap_movement(2, LEFT), 3);
+    assert_eq!(k.snap_movement(2, U_TURN), 2);
+    assert_eq!(k.snap_movement(2, 4), -1);
+    assert_eq!(k.snap_movement(4, STRAIGHT), -1);
+
+    // A tee with no west leg: a left turn from the south has no exit.
+    let tee = kernel_with_legs(&[0.0, 90.0, 180.0]);
+    assert_eq!(tee.snap_movement(2, LEFT), -1);
+    assert_eq!(tee.snap_movement(2, RIGHT), 1);
+}
+
+#[test]
+fn skewed_corner_turns() {
+    // Legs 118, 295, 149, 334: the two streets cross only 31 degrees apart.
+    let k = kernel_with_legs(&[118.0, 295.0, 149.0, 334.0]);
+    // From the 118 leg the heading is 298. 295 is 3 off straight ahead.
+    assert_eq!(k.classify_turn(0, 1), STRAIGHT);
+    assert_eq!(k.snap_movement(0, STRAIGHT), 1);
+    // 334 is 36 right of 298: still inside the 45 degree straight band.
+    assert_eq!(k.classify_turn(0, 3), STRAIGHT);
+    // 149 points back within 45 degrees of the 118 leg itself: U_TURN by class.
+    assert_eq!(k.classify_turn(0, 2), U_TURN);
+    // RIGHT target 28: nearest 334 is 54 off. LEFT target 208: nearest 149 is 59 off.
+    assert_eq!(k.snap_movement(0, RIGHT), -1);
+    assert_eq!(k.snap_movement(0, LEFT), -1);
+}
+
+#[test]
+fn movement_key_packs_leg_and_turn() {
+    assert_eq!(movement::movement_key(2, LEFT), (2 << 8) | 1);
+    assert_eq!(movement::movement_key(255, U_TURN), (255 << 8) | 3);
+    assert_eq!(movement::movement_key(-1, STRAIGHT), KEY_INVALID);
+    assert_eq!(movement::movement_key(256, STRAIGHT), KEY_INVALID);
+    assert_eq!(movement::movement_key(0, 4), KEY_INVALID);
+}
+
+#[test]
+fn arc_path_straight_and_right_turn() {
+    let k = kernel_with_legs(&[0.0, 90.0, 180.0, 270.0]);
+    let mut out = vec![0u8; BUF_CAP];
+
+    // South to north, 2 m right of travel: the line x = 2 from y = -30 to y = 30.
+    let n = k.arc_path(2, 0, 2.0, 5, &mut out);
+    assert_eq!(n, 5);
+    let pts = read_pairs(&out, n);
+    let arm = ARC_ARM_M as f32;
+    for (i, (x, y)) in pts.iter().enumerate() {
+        assert!((x - 2.0).abs() < 1e-4, "x {x}");
+        let want = -arm + i as f32 * (2.0 * arm / 4.0);
+        assert!((y - want).abs() < 1e-3, "y {y} want {want}");
+    }
+
+    // South to east: starts (2, -30), ends (30, -2), control point (2, -2), so the
+    // midpoint is (0.25 * 2 + 0.5 * 2 + 0.25 * 30, 0.25 * -30 + 0.5 * -2 + 0.25 * -2).
+    let n = k.arc_path(2, 1, 2.0, 3, &mut out);
+    let pts = read_pairs(&out, n);
+    let close = |p: (f32, f32), q: (f32, f32)| (p.0 - q.0).abs() < 1e-3 && (p.1 - q.1).abs() < 1e-3;
+    assert!(close(pts[0], (2.0, -30.0)), "{:?}", pts[0]);
+    assert!(close(pts[1], (9.0, -9.0)), "{:?}", pts[1]);
+    assert!(close(pts[2], (30.0, -2.0)), "{:?}", pts[2]);
+
+    // U-turn on the south leg: starts and ends on opposite sides of it.
+    let n = k.arc_path(2, 2, 2.0, 3, &mut out);
+    let pts = read_pairs(&out, n);
+    assert!(close(pts[0], (2.0, -30.0)), "{:?}", pts[0]);
+    assert!(close(pts[2], (-2.0, -30.0)), "{:?}", pts[2]);
+    assert!(pts[1].1 > -30.0);
+
+    // Refusals write nothing and return 0.
+    assert_eq!(k.arc_path(2, 9, 2.0, 5, &mut out), 0);
+    assert_eq!(k.arc_path(2, 0, f32::NAN, 5, &mut out), 0);
+    assert_eq!(k.arc_path(2, 0, 51.0, 5, &mut out), 0);
+    assert_eq!(k.arc_path(2, 0, 2.0, 1, &mut out), 0);
+    assert_eq!(k.arc_path(2, 0, 2.0, (BUF_CAP / 8) as u32, &mut out), (BUF_CAP / 8) as u32);
+    assert_eq!(k.arc_path(2, 0, 2.0, (BUF_CAP / 8) as u32 + 1, &mut out), 0);
+}
+
+fn sample_records() -> Vec<Record> {
+    let r = |x: f32, y: f32, from_leg: i8, turn: u8| Record { x, y, from_leg, turn, flags: 7 };
+    vec![
+        r(1.0, 2.0, 2, RIGHT as u8),
+        r(-3.0, 4.0, 2, RIGHT as u8),
+        r(0.0, 39.9, 2, LEFT as u8),
+        r(40.0, 0.0, -1, RIGHT as u8),  // unplaced
+        r(5.0, 5.0, 2, 9),              // not a turn class
+        r(30.0, 30.0, 2, RIGHT as u8),  // 42.4 m out
+        r(0.0, -10.0, 0, STRAIGHT as u8),
+    ]
+}
+
+#[test]
+fn records_count_match_and_radius() {
+    let mut k = kernel_with_legs(&[0.0, 90.0, 180.0, 270.0]);
+    let recs = sample_records();
+    assert_eq!(k.records_load(&encode(&recs), recs.len() as u32), recs.len() as i32);
+    assert_eq!(k.records(), recs.as_slice());
+
+    let south_right = movement::movement_key(2, RIGHT);
+    assert_eq!(k.count_same_movement(south_right), 3);
+    assert_eq!(k.count_same_movement(movement::movement_key(2, LEFT)), 1);
+    assert_eq!(k.count_same_movement(KEY_INVALID), 0);
+
+    let mut out = vec![0u8; BUF_CAP];
+    let n = k.match_same_movement(south_right, &mut out);
+    assert_eq!(read_u32s(&out, n), vec![0, 1, 5]);
+
+    // Radius 40 around the centre: boundary included, 42.4 m excluded.
+    let n = k.within_radius(0.0, 0.0, 40.0, &mut out);
+    assert_eq!(read_u32s(&out, n), vec![0, 1, 2, 3, 4, 6]);
+    assert_eq!(k.within_radius(0.0, 0.0, -1.0, &mut out), 0);
+    assert_eq!(k.within_radius(0.0, 0.0, f32::NAN, &mut out), 0);
+
+    assert_eq!(k.records_load(&[], MAX_RECORDS as u32 + 1), -1);
+    assert_eq!(k.records().len(), recs.len());
+}
+
+#[test]
+fn pile_layout_is_a_grid_on_the_approach_leg() {
+    let mut k = kernel_with_legs(&[0.0, 90.0, 180.0, 270.0]);
+    let recs: Vec<Record> = (0..12)
+        .map(|i| Record { x: 0.0, y: 0.0, from_leg: 2, turn: (i % 2) as u8, flags: 0 })
+        .collect();
+    k.records_load(&encode(&recs), recs.len() as u32);
+    let mut out = vec![0u8; BUF_CAP];
+
+    let straight = movement::movement_key(2, STRAIGHT);
+    let n = k.pile_layout(straight, 1.5, &mut out);
+    assert_eq!(n, k.count_same_movement(straight));
+    let pts = read_pairs(&out, n);
+    // South leg: outward is -y. First row 2 spacings out, centred on x = 0.
+    assert!((pts[0].1 + 3.0).abs() < 1e-5 && (pts[0].0 + 3.0).abs() < 1e-5, "{:?}", pts[0]);
+    assert!((pts[5].1 + 4.5).abs() < 1e-5, "second row {:?}", pts[5]);
+    for (a, p) in pts.iter().enumerate() {
+        assert!(p.1 < 0.0, "on the south side {p:?}");
+        for q in &pts[a + 1..] {
+            let d = ((p.0 - q.0).powi(2) + (p.1 - q.1).powi(2)).sqrt();
+            assert!(d >= 1.5 - 1e-4, "{p:?} {q:?} {d}");
+        }
+    }
+
+    // The LEFT pile on the same leg uses its own band: no point within one spacing of the
+    // STRAIGHT pile.
+    let left = movement::movement_key(2, LEFT);
+    let n_left = k.pile_layout(left, 1.5, &mut out);
+    let left_pts = read_pairs(&out, n_left);
+    for p in &left_pts {
+        for q in &pts {
+            let d = ((p.0 - q.0).powi(2) + (p.1 - q.1).powi(2)).sqrt();
+            assert!(d >= 1.5, "{p:?} {q:?}");
+        }
+    }
+
+    assert_eq!(k.pile_layout(KEY_INVALID, 1.5, &mut out), 0);
+    assert_eq!(k.pile_layout(movement::movement_key(9, STRAIGHT), 1.5, &mut out), 0);
+    assert_eq!(k.pile_layout(straight, 0.0, &mut out), 0);
+    assert_eq!(k.pile_layout(straight, f32::INFINITY, &mut out), 0);
+}
