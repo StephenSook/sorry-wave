@@ -7,6 +7,7 @@ import {
   PcmChunker,
   STARTUP_TIMEOUT_MS,
   TERMINATION_TIMEOUT_MS,
+  openBrowserMic,
   startSpeech,
   type MicCapture,
   type SpeechSdk,
@@ -627,5 +628,99 @@ describe("startSpeech when Begin reports another model", () => {
     const state = f.events.reduce(speechReducer, initialSpeech(OK_MINT.ok ? OK_MINT.model : ""));
     expect(state.status).toBe("error");
     expect(state.modelCheck).toBe("mismatch");
+  });
+});
+
+describe("openBrowserMic", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    Reflect.deleteProperty(navigator, "mediaDevices");
+  });
+
+  /** Stands in for the browser's microphone and Web Audio objects. */
+  function browserAudio(
+    options: {
+      construct?: () => void;
+      addModule?: () => Promise<void>;
+      closeContext?: () => Promise<void>;
+      disconnectNode?: () => void;
+    } = {},
+  ) {
+    const track = { stop: vi.fn() };
+    const source = { connect: vi.fn(), disconnect: vi.fn() };
+    const contexts: FakeContext[] = [];
+    class FakeContext {
+      sampleRate = MIC_RATE;
+      state = "running";
+      audioWorklet = { addModule: vi.fn(options.addModule ?? (async () => {})) };
+      close = vi.fn(
+        options.closeContext ??
+          (async () => {
+            this.state = "closed";
+          }),
+      );
+      createMediaStreamSource = () => source;
+      constructor() {
+        options.construct?.();
+        contexts.push(this);
+      }
+    }
+    class FakeNode {
+      port: { onmessage: unknown } = { onmessage: null };
+      disconnect = vi.fn(options.disconnectNode ?? (() => {}));
+    }
+    vi.stubGlobal("AudioContext", FakeContext);
+    vi.stubGlobal("AudioWorkletNode", FakeNode);
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: { getUserMedia: async () => ({ getTracks: () => [track] }) },
+    });
+    return { track, contexts };
+  }
+
+  it("stops the tracks when the AudioContext cannot be made", async () => {
+    const audio = browserAudio({
+      construct: () => {
+        throw new Error("no audio output");
+      },
+    });
+    await expect(openBrowserMic(() => {})).rejects.toThrow("no audio output");
+    expect(audio.track.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops the tracks and closes the context when the worklet cannot load", async () => {
+    const audio = browserAudio({ addModule: () => Promise.reject(new Error("worklet failed")) });
+    await expect(openBrowserMic(() => {})).rejects.toThrow("worklet failed");
+    expect(audio.track.stop).toHaveBeenCalledTimes(1);
+    expect(audio.contexts[0]?.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports the worklet failure, not the close failure, when both fail", async () => {
+    const audio = browserAudio({
+      addModule: () => Promise.reject(new Error("worklet failed")),
+      closeContext: () => Promise.reject(new Error("close failed")),
+    });
+    await expect(openBrowserMic(() => {})).rejects.toThrow("worklet failed");
+    expect(audio.track.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("still stops the tracks and closes the context when a disconnect throws", async () => {
+    const audio = browserAudio({
+      disconnectNode: () => {
+        throw new Error("already disconnected");
+      },
+    });
+    const capture = await openBrowserMic(() => {});
+    await expect(capture.close()).resolves.toBeUndefined();
+    expect(audio.track.stop).toHaveBeenCalledTimes(1);
+    expect(audio.contexts[0]?.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("releases everything once when closed twice", async () => {
+    const audio = browserAudio();
+    const capture = await openBrowserMic(() => {});
+    await Promise.all([capture.close(), capture.close()]);
+    expect(audio.track.stop).toHaveBeenCalledTimes(1);
+    expect(audio.contexts[0]?.close).toHaveBeenCalledTimes(1);
   });
 });

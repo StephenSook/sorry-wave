@@ -140,29 +140,39 @@ export const openBrowserMic: OpenMic = async (onBlock) => {
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
   });
-  const context = new AudioContext();
+  // What has been made so far. close() reads these before setup assigns them.
+  const held: { context?: AudioContext; source?: AudioNode; node?: AudioWorkletNode } = {};
+  let closing: Promise<void> | undefined;
+  /**
+   * Releases the microphone, once. The tracks stop first, so the browser's recording
+   * light goes off even if a later step throws, and every step runs on its own.
+   */
+  const close = (): Promise<void> =>
+    (closing ??= (async () => {
+      for (const track of stream.getTracks()) await settle(() => track.stop());
+      const { context, source, node } = held;
+      if (node) {
+        await settle(() => {
+          node.port.onmessage = null;
+        });
+        await settle(() => node.disconnect());
+      }
+      if (source) await settle(() => source.disconnect());
+      if (context && context.state !== "closed") await settle(() => context.close());
+    })());
   try {
+    const context = (held.context = new AudioContext());
     await context.audioWorklet.addModule(new URL("./capture.worklet.js", import.meta.url));
-    const source = context.createMediaStreamSource(stream);
-    const node = new AudioWorkletNode(context, "sorry-wave-capture", {
+    const source = (held.source = context.createMediaStreamSource(stream));
+    const node = (held.node = new AudioWorkletNode(context, "sorry-wave-capture", {
       numberOfInputs: 1,
       numberOfOutputs: 0,
-    });
+    }));
     node.port.onmessage = (event: MessageEvent<Float32Array>) => onBlock(event.data);
     source.connect(node);
-    return {
-      sampleRate: context.sampleRate,
-      close: async () => {
-        node.port.onmessage = null;
-        source.disconnect();
-        node.disconnect();
-        for (const track of stream.getTracks()) track.stop();
-        await context.close();
-      },
-    };
+    return { sampleRate: context.sampleRate, close };
   } catch (error) {
-    for (const track of stream.getTracks()) track.stop();
-    await context.close();
+    await close();
     throw error;
   }
 };
