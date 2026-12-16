@@ -474,7 +474,8 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
       )}
       {(step.kind === "confirm" || step.kind === "saving") && lexicon && (
         <ConsentSheet
-          key={`${step.told.heard}#${step.attempt}`}
+          key={step.told.heard}
+          attempt={step.attempt}
           heard={step.told.heard}
           corner={lexicon}
           onConfirm={(kept, consent) => void onConfirm(kept, consent)}

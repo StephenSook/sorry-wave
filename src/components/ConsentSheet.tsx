@@ -10,6 +10,8 @@ export interface ConsentSheetProps {
   /** The exact text the account was parsed from. */
   heard: string;
   corner: CornerLexicon;
+  /** Advances only when the server refuses a save of this draft. */
+  attempt?: number;
   /**
    * The person pressed Save. `kept` is the exact text to save: the scrub's result less any
    * word they removed. This is the only way anything leaves the sheet.
@@ -20,6 +22,7 @@ export interface ConsentSheetProps {
 }
 
 interface Draft {
+  attempt: number;
   heard: string;
   /** Indexes of removed words, in the order they were removed. */
   gone: number[];
@@ -27,8 +30,8 @@ interface Draft {
   saved: boolean;
 }
 
-function fresh(heard: string): Draft {
-  return { heard, gone: [], publicCorner: false, saved: false };
+function fresh(heard: string, attempt: number): Draft {
+  return { heard, attempt, gone: [], publicCorner: false, saved: false };
 }
 
 /**
@@ -36,8 +39,14 @@ function fresh(heard: string): Draft {
  * and lets the person tap any word to remove it before they save. Nothing is stored here:
  * the sheet calls onConfirm once, when Save is pressed, and nothing else.
  */
-export function ConsentSheet({ heard, corner, onConfirm, onCancel }: ConsentSheetProps) {
-  const [draft, setDraft] = useState(() => fresh(heard));
+export function ConsentSheet({
+  heard,
+  corner,
+  attempt = 0,
+  onConfirm,
+  onCancel,
+}: ConsentSheetProps) {
+  const [draft, setDraft] = useState(() => fresh(heard, attempt));
   // The draft already confirmed, so a second press before the re-render cannot save twice.
   const confirmed = useRef<Draft | null>(null);
   const wordList = useRef<HTMLDivElement>(null);
@@ -45,7 +54,8 @@ export function ConsentSheet({ heard, corner, onConfirm, onCancel }: ConsentShee
   const titleId = useId();
 
   // New words to check: start over, with nothing removed and nothing saved.
-  if (draft.heard !== heard) setDraft(fresh(heard));
+  if (draft.heard !== heard) setDraft(fresh(heard, attempt));
+  else if (draft.attempt !== attempt) setDraft({ ...draft, attempt, saved: false });
 
   const { kept: scrubbed, removed } = scrub(heard, { corner });
   const tokens = scrubbed === "" ? [] : scrubbed.split(" ");

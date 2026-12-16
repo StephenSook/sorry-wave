@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { getFunctionName } from "convex/server";
+import { ConvexError } from "convex/values";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import chicagoFile from "../../data/corners/chi-halsted-roosevelt.json";
 import { CORNER_LEXICONS } from "../../convex/parse/corners";
@@ -160,6 +161,26 @@ async function save(publicCorner: boolean) {
 }
 
 describe("CornerLoop: typed", () => {
+  it("keeps removed words and public consent across a refused save", async () => {
+    handlers["accounts:add"].mockRejectedValueOnce(new ConvexError({ code: "SLOW_DOWN" }));
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    await typeIt(SENTENCE);
+    fireEvent.click(screen.getByRole("button", { name: "From the west on Roosevelt Rd" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove almost" }));
+    await save(true);
+    await screen.findByText("Too many in a row. Try again in a few minutes.");
+    expect(screen.queryByRole("button", { name: "Remove almost" })).toBeNull();
+    expect(screen.getByRole("checkbox")).toBeChecked();
+    await save(false);
+    await screen.findByText("Same way as 2 on file");
+    const calls = handlers["accounts:add"].mock.calls;
+    expect(calls).toHaveLength(2);
+    expect(calls[1][0]).toEqual(calls[0][0]);
+    expect(calls[1][0].words).not.toContain("almost");
+    expect(calls[1][0].consent.publicCorner).toBe(true);
+  });
+
   it("locks every way in until the pending save lands", async () => {
     let finish!: () => void;
     const pending = new Promise<void>((resolve) => {
