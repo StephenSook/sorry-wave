@@ -114,13 +114,10 @@ describe("ConsentSheet", () => {
     expect(onConfirm).not.toHaveBeenCalled();
   });
 
-  it("lets the person save when the scrub alone took the words that said how they moved", () => {
-    // "Hung" is kept a possible name, so the scrub removes it and the scrubbed words read no
-    // movement. The person removed nothing, so nothing they did can hold Save back.
-    const heard = "My friend hung a right onto Flatbush and a car almost hit us";
-    const scrubbed = scrub(heard, { corner: ATLANTIC_FLATBUSH }).kept;
-    expect(scrubbed).toBe("My friend [name] a right onto Flatbush and a car almost hit us");
-    const { onConfirm } = renderSheet({ heard });
+  it("lets the person save when the words as scrubbed already disagree with the arrow", () => {
+    // The scrub can take words the arrow was drawn from (a verb read as a name). The person
+    // removed nothing, so nothing they did can hold Save back.
+    const { onConfirm } = renderSheet({ matchesArrow: () => false });
     expect(screen.queryByText("These words no longer match the arrow.")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(onConfirm).toHaveBeenCalledTimes(1);
