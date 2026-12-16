@@ -52,6 +52,7 @@ function Scene({
       handle: container.querySelector("[data-testid=date-handle]")!,
       rail: container.querySelector("[data-rail]")!,
       labels: container.querySelector("[data-stacks]")!,
+      readout: container.querySelector("[data-readout]"),
       range: container.querySelector("input")!,
     });
     controllerRef.current = api;
@@ -153,12 +154,11 @@ function History({ pile, live, ...props }: Props & { pile: HistoryPile; live: Li
   return (
     <div ref={root} className="reticle mt-3 border border-line bg-bg">
       <div className="flex flex-wrap items-center gap-x-5 border-b border-line bg-panel p-4">
-        <div className="mr-auto">
-          <p className="font-display text-lg text-ink">
-            {count} <span className="text-ink-dim"> / </span>{" "}
-            <Neighbours count={live.neighboursPublic} />
+        <div className="mr-auto flex flex-wrap items-center gap-x-5">
+          <p className="font-display text-sm text-ink tabular-nums sm:text-lg">
+            {pile.rowsHidden ? count : <span data-readout="" aria-live="polite" />}
           </p>
-          <p className="text-sm text-ink-dim">{scope}</p>
+          {live.neighboursPublic > 0 && <Neighbours count={live.neighboursPublic} />}
         </div>
         {selected && !pile.rowsHidden && (
           <button

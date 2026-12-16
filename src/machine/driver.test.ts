@@ -43,6 +43,7 @@ function setup(rows: Glyph[] = []) {
     rail: document.createElement("div"),
     range: document.createElement("input"),
     labels: document.createElement("div"),
+    readout: document.createElement("span"),
   };
   const api = driver(
     { scene, camera, gl, invalidate: vi.fn() } as unknown as RootState,
@@ -54,6 +55,22 @@ function setup(rows: Glyph[] = []) {
   const frame = () => api.frame(360, 460);
   return { api, frame, gl, marks, canvas, scene, camera, controls };
 }
+
+it("counts the entire selected month and excludes the first day of the next month", () => {
+  const rows = [Date.UTC(2021, 0), Date.UTC(2020, 11, 31), Date.UTC(2020, 11, 1)].map(
+    (occurredAt, i): Glyph => ({ id: String(i), kind: "dot", x: 0, y: 0, z: 0, occurredAt }),
+  );
+  const { api, controls } = setup(rows);
+  try {
+    expect(controls.readout).toHaveTextContent("THROUGH JAN 2022 · 3 OF 3");
+    api.scrub(Date.UTC(2020, 11), false);
+    expect(controls.readout).toHaveTextContent("THROUGH DEC 2020 · 2 OF 3");
+    api.scrub(Date.UTC(2020, 10), false);
+    expect(controls.readout).toHaveTextContent("THROUGH NOV 2020 · 0 OF 3");
+  } finally {
+    api.dispose();
+  }
+});
 
 it("keeps the date short on the handle and reads the whole month on the slider", () => {
   const { api, controls } = setup();

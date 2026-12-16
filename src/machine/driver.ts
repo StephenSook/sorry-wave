@@ -23,6 +23,7 @@ export type Controls = {
   range: HTMLInputElement;
   rail: HTMLDivElement;
   labels: HTMLDivElement;
+  readout: HTMLSpanElement | null;
 };
 
 export function driver(
@@ -183,16 +184,27 @@ export function driver(
     }
   }
 
+  let displayedMonth = "";
   function showDate() {
     const z = dateZ(axis, clock.time);
-    u.uCut.value = z;
-    slab.position.z = z;
     const month = dateText.format(clock.time);
-    handle.textContent = shortDate.format(clock.time).toUpperCase();
+    if (month !== displayedMonth) {
+      displayedMonth = month;
+      const short = shortDate.format(clock.time).toUpperCase();
+      handle.textContent = short;
+      range.setAttribute("aria-valuetext", month);
+      // The handle moves continuously. The count and marks include the entire named month.
+      const d = new Date(clock.time);
+      const lastDay = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0);
+      u.uCut.value = dateZ(axis, lastDay);
+      if (controls.readout) {
+        const count = rows.reduce((n, row) => n + Number(row.occurredAt <= lastDay), 0);
+        controls.readout.textContent = `THROUGH ${short} · ${count} OF ${rows.length}`;
+      }
+    }
     handle.dataset.time = String(Math.round(clock.time));
     handle.style.top = 100 - (100 * z) / HEIGHT + "%";
     range.value = String(Math.round(clock.time));
-    range.setAttribute("aria-valuetext", month);
     repaint();
   }
   function scrub(ms: number, snap: boolean) {
@@ -302,7 +314,7 @@ export function driver(
       const p = target.clone().project(camera);
       canvas.dataset.target = [p.x, p.y].join(",");
     } else delete canvas.dataset.target;
-    slab.position.z = Math.min(u.uCut.value, u.uSweep.value) * u.uRise.value;
+    slab.position.z = Math.min(dateZ(axis, clock.time), u.uSweep.value) * u.uRise.value;
     stem.visible = arrow.visible = tip.visible = clock.time >= axis.end;
     stem.scale.y = HEIGHT * story.lift;
     stem.position.z = stem.scale.y / 2;
