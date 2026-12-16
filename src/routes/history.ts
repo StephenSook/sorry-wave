@@ -170,13 +170,26 @@ function focusWithoutScroll(target: Element | null): boolean {
   return document.activeElement === target;
 }
 
+/** Whether any part of an element is inside the window. */
+function onScreen(element: Element): boolean {
+  const box = element.getBoundingClientRect();
+  return (
+    box.bottom > 0 && box.top < window.innerHeight && box.right > 0 && box.left < window.innerWidth
+  );
+}
+
 /**
  * Applies the scroll and focus the last move asked for. Does nothing when there
  * was no move, so it is safe to call after every render.
  *
- * A new move puts focus on the page heading. Back and Forward put it on the
- * control the reader left from, which sits at the scroll position they return
- * to. If that control is gone, the heading takes focus.
+ * A new move goes to the top and puts focus on the page heading.
+ *
+ * Back and Forward put the page where the reader left it, so focus may only
+ * go to something on screen: a focus the reader cannot see makes the next Tab
+ * jump the page. The first of these that is on screen takes it: the control
+ * the reader left from, the page heading, the main region. The main region is
+ * the content the reader is looking at, and it takes focus off whatever page
+ * they came from. If none is on screen, focus stays where it is.
  */
 export function settle() {
   const pending = intent;
@@ -197,8 +210,15 @@ export function settle() {
   }
   window.scrollTo(0, pending.kind === "restore" ? pending.y : 0);
   if (!focus) return;
-  if (mark && focusWithoutScroll(markedControl(mark))) return;
-  focusWithoutScroll(document.querySelector("[data-page-title]"));
+  const heading = document.querySelector("[data-page-title]");
+  if (pending.kind !== "restore") {
+    focusWithoutScroll(heading);
+    return;
+  }
+  const choices = [mark ? markedControl(mark) : null, heading, document.querySelector("main")];
+  for (const choice of choices) {
+    if (choice && onScreen(choice) && focusWithoutScroll(choice)) return;
+  }
 }
 
 function onPopState(event: PopStateEvent) {

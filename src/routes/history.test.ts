@@ -50,6 +50,11 @@ function heading(): HTMLHeadingElement {
   return h1;
 }
 
+/** Gives an element a place in the window. jsdom has no layout of its own. */
+function place(element: HTMLElement, top: number, height = 20) {
+  element.getBoundingClientRect = () => new DOMRect(0, top, 100, height);
+}
+
 beforeEach(() => {
   prevented = null;
   stop = startRouter();
@@ -256,5 +261,85 @@ describe("focus", () => {
     document.body.append(redrawn);
     await go("forward");
     expect(redrawn).toHaveFocus();
+  });
+
+  describe("after Back, when the reader had scrolled away from the control", () => {
+    function mainRegion(): HTMLElement {
+      const main = document.createElement("main");
+      main.tabIndex = -1;
+      document.body.append(main);
+      // The region runs from above the window to below it.
+      place(main, -300, 2000);
+      return main;
+    }
+
+    it("uses the page heading when that is on screen", async () => {
+      const h1 = heading();
+      const a = link("/proof");
+      click(a);
+      settle();
+      place(a, -500);
+      place(h1, 40);
+      await go("back");
+      expect(h1).toHaveFocus();
+    });
+
+    it("does not put focus on a control below the window either", async () => {
+      const h1 = heading();
+      const a = link("/proof");
+      click(a);
+      settle();
+      place(a, window.innerHeight + 10);
+      place(h1, 40);
+      await go("back");
+      expect(h1).toHaveFocus();
+    });
+
+    it("counts a control that is partly in the window as on screen", async () => {
+      heading();
+      const a = link("/proof");
+      click(a);
+      settle();
+      place(a, -10);
+      await go("back");
+      expect(a).toHaveFocus();
+    });
+
+    it("moves to the main region when the heading is off screen as well", async () => {
+      const h1 = heading();
+      const main = mainRegion();
+      const a = link("/proof");
+      click(a);
+      settle();
+      place(a, -100);
+      place(h1, -280);
+      await go("back");
+      expect(main).toHaveFocus();
+      expect(a).not.toHaveFocus();
+      expect(h1).not.toHaveFocus();
+    });
+
+    it("leaves focus where it is when nothing it may focus is on screen", async () => {
+      const h1 = heading();
+      const a = link("/proof");
+      click(a);
+      settle();
+      place(a, -100);
+      place(h1, -280);
+      const elsewhere = document.createElement("button");
+      document.body.append(elsewhere);
+      elsewhere.focus();
+      await go("back");
+      expect(elsewhere).toHaveFocus();
+    });
+  });
+
+  it("puts a new move on the heading without asking where the heading is", () => {
+    // A new move scrolls to the top first, so the heading is there.
+    const h1 = heading();
+    place(h1, -280);
+    click(link("/proof"));
+    settle();
+    expect(h1).toHaveFocus();
   });
 });

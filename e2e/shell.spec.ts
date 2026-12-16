@@ -128,6 +128,35 @@ test.describe("on a short screen", () => {
     await page.goBack();
     await expect(page.getByRole("link", { name: "Proof" })).toBeFocused();
   });
+
+  test("Forward does not put focus on a heading the reader had scrolled away from", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await page.getByRole("link", { name: "About" }).click();
+    const heading = page.getByRole("heading", { level: 1, name: "About" });
+    await expect(heading).toBeFocused();
+
+    // Scroll with the wheel: the page moves and focus stays on the heading.
+    await page.mouse.move(195, 200);
+    await page.mouse.wheel(0, 250);
+    await expect.poll(() => scrollY(page)).toBe(250);
+    await expect(heading).toBeFocused();
+    await expect(heading).not.toBeInViewport();
+
+    await page.goBack();
+    await expect(page.getByRole("heading", { level: 1, name: "Sorry Wave" })).toBeVisible();
+    await page.goForward();
+    await expect(page).toHaveURL(/\/about$/);
+    await expect.poll(() => scrollY(page)).toBe(250);
+
+    // The heading is above the window, so it must not take focus. Focus goes
+    // to the main region, which is on screen, and the page stays where it is.
+    await expect(heading).not.toBeInViewport();
+    await expect(heading).not.toBeFocused();
+    await expect(page.getByRole("main")).toBeFocused();
+    expect(await scrollY(page)).toBe(250);
+  });
 });
 
 test("sound is off at first, and the choice survives a reload", async ({ page }) => {
