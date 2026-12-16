@@ -105,6 +105,10 @@ const ENTIRE_REASON =
   "Entire is the dev tool that records coding sessions; it ships no product code, and" +
   " the partner rule checks it through .entire/settings.json";
 const NOT_USED_REASON = 'listed under "Considered and not used": says the vendor is not used';
+const TEST_VOICES_REASON =
+  "names the text-to-speech services that generated the labelled test recordings in" +
+  " fixtures/speech/ (generated speech, not human); the product never calls them";
+const TEST_VOICES_PHRASE = "19 stock voices (macOS, ElevenLabs, Cartesia and Deepgram";
 
 /**
  * Surface mentions of a vendor that are not product claims. Each one covers only
@@ -176,6 +180,12 @@ const VENDOR_EXCEPTIONS = [
     phrase: "- Hedra: nothing in the product is generated media.",
     reason: NOT_USED_REASON,
   },
+  ...["ElevenLabs", "Cartesia", "Deepgram"].map((name) => ({
+    file: "hackathon.md",
+    name,
+    phrase: TEST_VOICES_PHRASE,
+    reason: TEST_VOICES_REASON,
+  })),
 ];
 
 /** Names read by tools, not by this code, with the reason. */
