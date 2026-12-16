@@ -98,10 +98,10 @@ function Words({ model, texting = false }: { model: boolean; texting?: boolean }
           If you text it instead, the chat goes through Photon, which keeps its own copy. We keep
           your words up to a day to read them, removing the names, plates, phone numbers and emails
           we can spot. Voice notes go to AssemblyAI to become text, only after the chat has told you
-          so, and only their first two minutes. We ask AssemblyAI to delete the text and the audio
-          as soon as we have read it, and we don&apos;t store voice notes. A YES saves what
-          happened, never your words. For your number we keep only a coded copy. Reply STOP to end
-          and release the line.
+          so, and only their first two minutes become text. We ask AssemblyAI to delete the text and
+          the audio as soon as we have read it, and we don&apos;t store voice notes. A YES saves
+          what happened, never your words. For your number we keep only a coded copy. Reply STOP to
+          end and release the line.
         </p>
       )}
     </>

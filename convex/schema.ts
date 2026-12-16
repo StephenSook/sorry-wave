@@ -333,6 +333,13 @@ export default defineSchema({
     wordsExpireAt: v.optional(v.number()),
     voiceAttachmentId: v.optional(v.string()),
     /**
+     * When Photon received the voice note (its createdAt, never later than our receipt). The
+     * consent check uses it, so a webhook that reached us late cannot make an early note count.
+     */
+    voiceSentAt: v.optional(v.number()),
+    /** Heard after a newer message came in: its YES was said before that message and counts for nothing. */
+    voiceLate: v.optional(v.boolean()),
+    /**
      * A voice note's hearing (convex/photonVoice.ts). waiting and working hold the message back
      * from its turn; every other state has been queued for one.
      */
@@ -385,12 +392,11 @@ export default defineSchema({
     room: roomKind,
     consentSent: v.boolean(),
     /**
-     * The outbox key of the consent line now in use, and when it was queued. Unset until that
-     * line goes out, so a thread sent an older line is sent this one. A voice note is heard
-     * only after Photon delivered it, and only if the note came in later.
+     * The outbox key of the consent line now in use. Unset until that line goes out, so a
+     * thread sent an older line is sent this one. A voice note is heard only after Photon
+     * delivered it, and only if the note came in later.
      */
     consentKey: v.optional(v.string()),
-    consentAt: v.optional(v.number()),
     /** Rises with every message received and every STOP: a turn that read an older value stops. */
     rev: v.number(),
     /** Set by STOP: later texts are not read until the person texts START. */

@@ -101,9 +101,12 @@ See [AssemblyAI documentation](https://www.assemblyai.com/docs).
    for a failed send, Photon's error text.
 6. A voice note is held back from its turn and heard first (`convex/photonVoice.ts`).
    Nothing is sent to AssemblyAI until Photon has delivered the consent line now in
-   use, which names it, and only a note that came in after that delivery is heard; a
+   use, which names it, and only a note Photon got after that delivery is heard; a
    note sent earlier is answered with a line asking to send it again. A thread sent
-   an older line, or whose line Photon refused, is sent this one first. Typed STOP beside a note stops the thread at once, and the note is not
+   an older line, or with no proof its line was delivered, is sent this one first,
+   and YES saves nothing until it is delivered. A spoken YES heard after a newer
+   message confirms nothing. STOP, or texting switched off, part way through hearing
+   stops the note before its audio is downloaded or uploaded. Typed STOP beside a note stops the thread at once, and the note is not
    downloaded. Otherwise the note takes a per-thread and a daily slot and its worst
    case against the same daily cap as streaming voice (`SW_DAILY_USD_CAP`), all in one
    transaction; past any of them, or while `SW_PAUSE=1`, it is answered as busy. The

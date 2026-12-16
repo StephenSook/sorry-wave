@@ -12,6 +12,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalAction, type ActionCtx } from "./_generated/server";
 import { dailySpendCapMicroUsd, paused, PHOTON_VOICE_MAX_MS } from "./limits";
+import { photonOn } from "./photon";
 import { failure, photonApi } from "./photonSeats";
 import { scrubThread, voiceKeyterms } from "./photonText";
 
@@ -134,7 +135,7 @@ export const hear = internalAction({
     const apiKey = process.env.ASSEMBLYAI_API_KEY;
     const photon = photonApi();
     const cap = dailySpendCapMicroUsd();
-    const open = !paused() && cap !== null && !!apiKey && photon !== null;
+    const open = photonOn() && !paused() && cap !== null && !!apiKey && photon !== null;
     const claim = await ctx.runMutation(internal.photonData.claimVoice, {
       messageId,
       costMicroUsd: voiceWorstCaseMicroUsd(),
@@ -142,6 +143,8 @@ export const hear = internalAction({
     });
     if (!claim.go || !apiKey || photon === null) return null;
 
+    // STOP can land part way: check before each step that moves the audio.
+    const stillWanted = () => ctx.runQuery(internal.photonData.voiceWorking, { messageId });
     let transcriptId: string;
     try {
       const path = { id: photon.projectId, attachmentId: claim.attachmentId };
@@ -149,8 +152,10 @@ export const hear = internalAction({
       if (!meta.contentType.startsWith("audio/") || meta.sizeBytes > VOICE_MAX_BYTES) {
         throw new VoiceStepError("attachment");
       }
+      if (!(await stillWanted())) return null;
       const audio = await photon.client.projects.downloadAttachment({ path });
       if (audio.size === 0 || audio.size > VOICE_MAX_BYTES) throw new VoiceStepError("download");
+      if (!(await stillWanted())) return null;
       transcriptId = await startTranscript(apiKey, audio);
     } catch (error) {
       const step = error instanceof VoiceStepError ? error.message : failure(error);

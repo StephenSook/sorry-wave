@@ -41,23 +41,29 @@ const CONSENT_LOOKBACK = 100;
 
 /**
  * When Photon delivered the thread's consent line: "waiting" while it is still being sent,
- * "failed" when Photon refused it, null when none went out. A line older than the newest
- * CONSENT_LOOKBACK sends went out long ago; its queue time stands in for its delivery.
+ * "failed" when Photon refused it, its send was cancelled, or it can no longer be found among
+ * the newest CONSENT_LOOKBACK; null when none went out. Without proof of delivery the line is
+ * sent again.
  */
 async function consentDelivered(
   ctx: MutationCtx,
   thread: Doc<"photonThreads">,
 ): Promise<number | "waiting" | "failed" | null> {
-  if (thread.consentKey === undefined || thread.consentAt === undefined) return null;
+  if (thread.consentKey === undefined) return null;
   const sends = await ctx.runQuery(components.photon.outbox.list, {
     spaceId: thread.spaceId,
     limit: CONSENT_LOOKBACK,
   });
   const line = sends.find((s) => s.idempotencyKey === thread.consentKey);
-  if (line === undefined) return thread.consentAt;
-  if (line.status === "sent") return line.sentAt ?? thread.consentAt;
-  if (line.status === "failed") return "failed";
-  return "waiting";
+  if (line === undefined) return "failed";
+  if (line.status === "sent" && line.sentAt !== undefined) return line.sentAt;
+  if (line.status === "pending" || line.status === "sending") return "waiting";
+  return "failed";
+}
+
+/** Forgets a consent line the person may not have got, so the next turn sends it again. */
+async function clearConsent(ctx: MutationCtx, thread: Doc<"photonThreads">) {
+  await ctx.db.patch("photonThreads", thread._id, { consentSent: false, consentKey: undefined });
 }
 
 /** The seat a sender holds that Photon still serves: not released, not being released. */
@@ -147,6 +153,8 @@ export const receive = internalMutation({
     kind: messageKind,
     words: v.optional(v.string()),
     voiceAttachmentId: v.optional(v.string()),
+    /** When Photon received the message (its createdAt). */
+    sentAt: v.optional(v.number()),
     senderKey: v.string(),
     agentSenderId: v.string(),
     spaceKind: v.optional(v.string()),
@@ -187,6 +195,7 @@ export const receive = internalMutation({
       ...(voice
         ? {
             voiceAttachmentId: args.voiceAttachmentId,
+            voiceSentAt: Math.min(args.sentAt ?? now, now),
             voiceState: hold ? ("waiting" as const) : ("stopped" as const),
           }
         : {}),
@@ -217,7 +226,6 @@ export const receive = internalMutation({
               stopped: undefined,
               consentSent: false,
               consentKey: undefined,
-              consentAt: undefined,
               draft: undefined,
             }
           : {}),
@@ -259,15 +267,10 @@ export const claimVoice = internalMutation({
       return { go: false as const };
     const thread = await threadOf(ctx, row.spaceId);
     const delivered = thread === null ? null : await consentDelivered(ctx, thread);
-    if (delivered === "failed" && thread !== null) {
-      // The person never got the line: the next turn sends it again.
-      await ctx.db.patch("photonThreads", thread._id, {
-        consentSent: false,
-        consentKey: undefined,
-        consentAt: undefined,
-      });
-    }
-    if (typeof delivered !== "number" || row.receivedAt <= delivered) {
+    if (delivered === "failed" && thread !== null) await clearConsent(ctx, thread);
+    // Photon's own time for the note, so a webhook that reached us late does not count.
+    const sentAt = row.voiceSentAt ?? row.receivedAt;
+    if (typeof delivered !== "number" || sentAt <= delivered) {
       await settleVoice(ctx, row, "early");
       return { go: false as const };
     }
@@ -350,10 +353,18 @@ async function settleVoice(
   const expireAt = row.receivedAt + PHOTON_HOLD_MS;
   const words = [row.words ?? "", heard].join(" ").trim();
   const rev = thread.rev + 1;
+  // A message that came in after the note: the note joins as newest, but was said before it.
+  const later = await ctx.db
+    .query("photonMessages")
+    .withIndex("by_space_receivedAt", (q) =>
+      q.eq("spaceId", row.spaceId).gt("receivedAt", row.receivedAt),
+    )
+    .first();
   await ctx.db.patch("photonMessages", row._id, {
     voiceState: state,
     held: undefined,
     rev,
+    ...(later !== null ? { voiceLate: true } : {}),
     ...(words !== "" && expireAt > Date.now()
       ? { words, wordsExpireAt: expireAt }
       : { words: undefined, wordsExpireAt: undefined }),
@@ -361,6 +372,16 @@ async function settleVoice(
   await ctx.db.patch("photonThreads", thread._id, { rev });
   if (row.held) await enqueue(ctx, row.spaceId, row.messageId, row.held);
 }
+
+/** Whether a voice note is still being heard: STOP turns it off part way. */
+export const voiceWorking = internalQuery({
+  args: { messageId: v.string() },
+  returns: v.boolean(),
+  handler: async (ctx, { messageId }) => {
+    const row = await messageOf(ctx, messageId);
+    return row?.voiceState === "working";
+  },
+});
 
 /** Records an AssemblyAI transcript to delete; photonVoice.erase removes the row once it is. */
 export const addVoiceJob = internalMutation({
@@ -463,6 +484,7 @@ export const turnState = internalQuery({
           kind: row.kind,
           words: live ? (row.words ?? "") : "",
           ...(row.voiceState !== undefined ? { voice: row.voiceState } : {}),
+          ...(row.voiceLate ? { late: true } : {}),
         });
         rev = Math.max(rev, row.rev ?? 0);
         receivedAt = Math.min(receivedAt, row.receivedAt);
@@ -523,7 +545,7 @@ export const takeDraft = internalMutation({
     v.object({ status: v.literal("taken"), draft }),
     v.object({ status: v.literal("superseded") }),
     v.object({ status: v.literal("nothing") }),
-    v.object({ status: v.literal("no_consent") }),
+    v.object({ status: v.literal("no_consent"), resend: v.boolean() }),
   ),
   handler: async (ctx, { spaceId, rev, messageIds }) => {
     const thread = await threadOf(ctx, spaceId);
@@ -532,7 +554,12 @@ export const takeDraft = internalMutation({
     const held = liveDraft(thread, Date.now());
     if (held === null || held.step !== "yes" || held.cornerSlug === undefined)
       return { status: "nothing" as const };
-    if (!consentGiven(thread)) return { status: "no_consent" as const };
+    // Publishing needs the consent line delivered, not only queued.
+    const delivered = await consentDelivered(ctx, thread);
+    if (typeof delivered !== "number") {
+      if (delivered !== "waiting") await clearConsent(ctx, thread);
+      return { status: "no_consent" as const, resend: delivered !== "waiting" };
+    }
     await ctx.db.patch("photonThreads", thread._id, { draft: undefined });
     await dropWords(ctx, spaceId, messageIds);
     return { status: "taken" as const, draft: held };
@@ -578,7 +605,6 @@ export const markConsent = internalMutation({
       await ctx.db.patch("photonThreads", thread._id, {
         consentSent: true,
         consentKey: key,
-        consentAt: Date.now(),
       });
     }
     return null;

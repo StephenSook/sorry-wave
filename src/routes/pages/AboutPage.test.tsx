@@ -151,7 +151,7 @@ it("says where texted words go only while texting is on", () => {
   expect(words).toHaveTextContent("A YES saves what happened, never your words.");
   expect(words).toHaveTextContent("For your number we keep only a coded copy.");
   expect(words).toHaveTextContent(
-    "Voice notes go to AssemblyAI to become text, only after the chat has told you so, and only their first two minutes. We ask AssemblyAI to delete the text and the audio as soon as we have read it, and we don't store voice notes.",
+    "Voice notes go to AssemblyAI to become text, only after the chat has told you so, and only their first two minutes become text. We ask AssemblyAI to delete the text and the audio as soon as we have read it, and we don't store voice notes.",
   );
   unmount();
   for (const status of [{ on: false }, undefined]) {

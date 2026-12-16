@@ -63,6 +63,8 @@ export interface Sanitized {
   text: string;
   /** The voice note's attachment id, to download it once. */
   voiceAttachmentId?: string;
+  /** When Photon received the message, from its createdAt. */
+  sentAt?: number;
   /** The copy safe to store: ids and content types, no handle, no words. */
   stored: Json;
 }
@@ -126,7 +128,14 @@ export function sanitizeMessage(message: Json): Sanitized {
       parts: parts.map((p) => ({ type: str(p.type), attachmentId: str(p.attachmentId) })),
     },
   };
-  return { kind, text, ...(voiceAttachmentId ? { voiceAttachmentId } : {}), stored };
+  const sentAt = Date.parse(str(message.createdAt) ?? "");
+  return {
+    kind,
+    text,
+    ...(voiceAttachmentId ? { voiceAttachmentId } : {}),
+    ...(Number.isFinite(sentAt) ? { sentAt } : {}),
+    stored,
+  };
 }
 
 /** Content types that answer nothing: read receipts, typing, reactions and the like. */
@@ -274,6 +283,7 @@ export const LINES = {
     "That voice note came before you saw this, so I did not play it. Send it again, or type what happened.",
   voiceBusy: "I can't listen to voice notes right now. Type what happened.",
   voiceFailed: "I could not hear that voice note. Type what happened, or send it again.",
+  voiceLate: "That voice note came before your newer messages, so its YES did not count.",
   restart: "You stopped this thread. Reply START to begin again.",
 } as const;
 
@@ -316,6 +326,8 @@ export interface TurnMessage {
   kind: "text" | "voice" | "attachment";
   words: string;
   voice?: VoiceState;
+  /** A voice note heard after a newer message came in. */
+  late?: boolean;
 }
 
 /** The reply for a voice note that was not heard; none for one that was. */
@@ -346,16 +358,26 @@ export async function decide(input: {
 }): Promise<Decision> {
   const { draft, messages, now, place, legLabel } = input;
   if (messages.length === 0) return { replies: [] };
+  // A YES heard late was said before newer messages, so it confirms nothing.
+  const lateYes = (m: TurnMessage) => m.late === true && intentOf(m.words).kind === "yes";
   // Typed words count whatever the message kind: a voice note sent with typed STOP is a STOP.
-  const texts = messages.filter((m) => m.words.trim() !== "");
+  const texts = messages.filter((m) => m.words.trim() !== "" && !lateYes(m));
   const intents = texts.map((m) => intentOf(m.words));
   // STOP anywhere in the turn wins over everything else in it.
   if (intents.some((i) => i.kind === "stop")) {
     return { replies: [LINES.stopped], draft: null, act: "stop" };
   }
   // A voice note that was heard carries its words; one that was not says why, once per reason.
-  const extra = [...new Set(messages.map(unheardLine).filter((l): l is string => l !== null))];
-  if (texts.length === 0) return { replies: extra.length > 0 ? extra : [LINES.typeIt] };
+  const extra = [
+    ...new Set(messages.map(unheardLine).filter((l): l is string => l !== null)),
+    ...(messages.some(lateYes) ? [LINES.voiceLate] : []),
+  ];
+  if (texts.length === 0) {
+    if (extra.length === 0) return { replies: [LINES.typeIt] };
+    // A reading still waiting for YES is asked again: a newer message may have cancelled its prompt.
+    const ask = draft?.step === "yes" && draft.cornerSlug ? [yesPrompt(draft.cornerSlug)] : [];
+    return { replies: [...extra, ...ask] };
+  }
   // YES counts only when it is all the turn says: words beside it are a correction, and a
   // correction is read and confirmed again.
   if (intents.every((i) => i.kind === "yes")) {
