@@ -227,6 +227,12 @@ describe("decide", () => {
     const busy = { kind: "voice" as const, voice: "busy" as const, words: "" };
     const failed = { kind: "voice" as const, voice: "failed" as const, words: "" };
     expect((await turn(null, early)).replies).toEqual([LINES.voiceEarly]);
+    // "early" also covers a consent line whose send is pending, failed or missing, so the
+    // reply says only what was not confirmed, never that the note came first.
+    expect(LINES.voiceEarly).toBe(
+      "I couldn't confirm our message about voice notes went out before that note, so I did not play it. Send it again, or type what happened.",
+    );
+    expect(LINES.voiceEarly).not.toMatch(/came before/);
     expect((await turn(null, busy, busy)).replies).toEqual([LINES.voiceBusy]);
     expect((await turn(null, failed)).replies).toEqual([LINES.voiceFailed]);
     const beside = await turn(null, busy, text("a car on Frey turned right"));

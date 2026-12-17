@@ -321,7 +321,7 @@ export function ProofPage({
                 </th>
                 <td>
                   <a className="underline" href="#clerk">
-                    WorkOS clerk
+                    WorkOS clerk (staging)
                   </a>
                 </td>
               </tr>
@@ -337,8 +337,7 @@ export function ProofPage({
         <p className="mb-4 text-ink-dim">
           Timed in the browsers of people using the site, our own test tellings included, the most
           recent tries per step. The first two count from when the speech service connects; a whole
-          voice session runs until the microphone closes, talking included. The same timings go to
-          Sentry.
+          voice session covers setup, speaking and shutdown. The same timings go to Sentry.
         </p>
         {timings ? <Speed timings={timings} /> : <p role="status">Loading...</p>}
       </section>
@@ -374,6 +373,8 @@ function ConnectedTexting() {
 export function Texting({ counts }: { counts: Texted | undefined }) {
   if (!counts?.on) return null;
   const n = (x: number) => (x >= counts.cap ? `${counts.cap}+` : String(x));
+  // Voice notes are counted among the messages read, so past the cap the count is a floor.
+  const heard = counts.messages >= counts.cap ? `${counts.voiceHeard}+` : n(counts.voiceHeard);
   return (
     <section className="max-w-3xl" aria-labelledby="proof-texting">
       <h2 id="proof-texting" className={heading}>
@@ -388,8 +389,8 @@ export function Texting({ counts }: { counts: Texted | undefined }) {
           texts and voice notes
         </li>
         <li className="border-t border-line pt-2">
-          <strong className="font-display text-accent">{n(counts.voiceHeard)}</strong> voice notes
-          heard by AssemblyAI
+          <strong className="font-display text-accent">{heard}</strong> voice notes heard by
+          AssemblyAI
         </li>
         <li className="border-t border-line pt-2">
           <strong className="font-display text-accent">{n(counts.threads)}</strong> threads

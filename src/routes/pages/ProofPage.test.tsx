@@ -390,4 +390,13 @@ it("shows Text it instead counts only while it is on", () => {
     "2 threads",
     "10000+ saved after a YES and not taken down",
   ]);
+  // Past the message cap, the heard count comes from the messages read, so it is a floor.
+  view.rerender(
+    <Texting
+      counts={{ on: true, messages: 10_000, voiceHeard: 7, threads: 2, saved: 1, cap: 10_000 }}
+    />,
+  );
+  expect(within(screen.getByRole("list")).getAllByRole("listitem")[1]).toHaveTextContent(
+    "7+ voice notes heard by AssemblyAI",
+  );
 });

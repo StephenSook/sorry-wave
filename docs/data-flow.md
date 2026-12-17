@@ -93,8 +93,8 @@ See [AssemblyAI documentation](https://www.assemblyai.com/docs).
 4. YES opens a room keyed by an HMAC of the space id and saves through `accounts.add`
    with engine `thread` and no words: the account keeps the movement and approach,
    and the held copy is deleted. It shows on the corner once the clerk checks it.
-   STOP deletes the held words and marks the seat "releasing" at once, and the line is
-   released at Photon 20 seconds later; a release Photon fails is retried every sweep. After STOP nothing is read until the person, holding
+   STOP deletes the held words and marks the seat "releasing" at once, and we schedule the
+   line's release at Photon about 20 seconds later; a release that fails is retried every sweep. After STOP nothing is read until the person, holding
    a seat again, texts START; any other text gets one line saying how to restart. A cron every 10 minutes deletes held words and
    drafts 23 hours after the first of them arrived, releases seats no one texted
    from after 30 minutes and every seat after 30 days, and adopts or releases any
@@ -112,13 +112,14 @@ See [AssemblyAI documentation](https://www.assemblyai.com/docs).
    no report that its line was sent, is sent this one first, and YES saves nothing until
    Photon reports it sent. A spoken YES heard after a newer
    message confirms nothing. STOP, or texting switched off, part way through hearing
-   stops the note at its next step: a download or upload already under way finishes, and
-   the note's words are never read. Typed STOP beside a note stops the thread at once, and the note is not
+   stops the note at its next step. A step already under way can still finish, a
+   transcription included; its words are then thrown away, and nothing is kept, queued or
+   answered. Typed STOP beside a note stops the thread at once, and the note is not
    downloaded. Otherwise the note takes a per-thread and a daily slot and its worst
    case against the same daily cap as streaming voice (`SW_DAILY_USD_CAP`), all in one
    transaction; past any of them, or while `SW_PAUSE=1`, it is answered as busy. The
-   audio is downloaded from Photon into memory, refused unless it is audio under
-   10 MB, uploaded to AssemblyAI's pre-recorded API with the corners' street names as
+   audio is downloaded from Photon into memory, refused unless it is audio of at
+   most 10 MiB, uploaded to AssemblyAI's pre-recorded API with the corners' street names as
    keyterms, and transcribed only up to two minutes (`audio_end_at`, on every note
    whatever length it reports), which is all AssemblyAI bills. The transcript is checked every 2 seconds in scheduled steps.
    Its words are scrubbed like a text, and Sorry Wave then asks AssemblyAI to delete
@@ -127,7 +128,7 @@ See [AssemblyAI documentation](https://www.assemblyai.com/docs).
    in `photonVoiceJobs`, and the voice sweep asks again after 10 minutes; SECURITY.md lists
    the cases where nothing is left to delete it with; a note whose
    hearing stopped part way is answered as failed. STOP marks every note still
-   being heard as stopped, so none is read, even after START. No row holds audio.
+   being heard as stopped, so none of their words are kept, even after START. No row holds audio.
 
 ## Convex rows
 
@@ -146,8 +147,11 @@ See [AssemblyAI documentation](https://www.assemblyai.com/docs).
   reads the same movement. A text thread shows the reading, not the words, and saves no
   words.
 - A room holds a device key hash and, only while a Big screen tab is open, the scrubbed
-  live words, before the person confirms anything. They clear 15 seconds after the last
-  partial, at once on stop or cancel, and on save. On confirmation,
+  live words, before the person confirms anything. Stop, cancel and closing the Big screen
+  ask the server to clear them; if that request fails, the server clears them 15 seconds
+  after the last partial. Saving clears them too. Without a Big screen the room holds no live
+  words, but words still leave the browser: speech goes to AssemblyAI, an unclear spoken
+  telling goes to the model street check, and Save sends them to be scrubbed. On confirmation,
   `accounts.add` clears the live words and saves the movement, month and consent.
   It keeps scrubbed words only with permission. Private and held stories stay out
   of the public count.
@@ -201,21 +205,26 @@ See [Sentry documentation](https://docs.sentry.io/).
 ## Corner clerk
 
 A public save in either pile starts as pending. The clerk runs in the WorkOS
-staging (test) environment. The server checks the clerk's organization API key
-with WorkOS. The clerk needs `story:scrub` for a second
+staging (test) environment as a WorkOS Agent Auth agent (`SW_CLERK_MODE=agent`). Each run
+mints its own autonomous agent token from the clerk's blueprint, WorkOS validates that token
+and returns the permissions it carries, and the run then asks WorkOS to revoke its session.
+In the fallback mode (`SW_CLERK_MODE=workos`) the server checks an organization API key with
+WorkOS instead. The clerk needs `story:scrub` for a second
 rule-based scrub and `story:publish` to publish. Counts and lists use only
 published stories. If WorkOS is unavailable, the story stays pending. The
 clerk retries after 5 seconds, 30 seconds, 2 minutes and 10 minutes. After
 that, a cron every 10 minutes tries up to 20 stale pending stories again, least retried
 first.
 
-WorkOS receives the key for validation. Audit events contain the action, time,
+WorkOS receives the agent token (or, in the fallback mode, the key) for validation. Audit
+events contain the action, time,
 clerk and story IDs, location and an event reference. Metadata contains only
 the story ID, corner slug, pile and parser version. WorkOS never receives the
 story words, audio or device hash. Convex stores the reference, action, story
 ID, time and outcome in `clerkEvents`. The /proof feed shows the last five
-actions and outcomes, without times. A caller without a key WorkOS accepts for
-this organization writes no event. Local end-to-end tests use bypass mode and
+actions and outcomes, without times. A caller without a credential WorkOS accepts
+for this organization writes no event; a refused agent token gets WorkOS's code, such as
+`session_revoked`, in a 403. Local end-to-end tests use bypass mode and
 label their events `bypass`.
 
 ## Limits of this review

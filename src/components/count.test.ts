@@ -128,7 +128,7 @@ describe("bins", () => {
 
 describe("fixed lines", () => {
   it("keeps one legend for every corner, a no-turns note about the file only, and the report line", () => {
-    expect(MARK_LEGEND).toBe("Each mark is a spot. The number is crashes on file there.");
+    expect(MARK_LEGEND).toBe("Each mark groups nearby crashes. The number is how many.");
     expect(NO_TURNS_NOTE).toBe("This file has no turn data.");
     expect(HIDDEN_ROWS_LINE).toBe("Counted, not drawn on this map.");
     expect(NO_TURNS_NOTE).not.toMatch(/Georgia/);
