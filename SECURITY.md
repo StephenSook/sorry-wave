@@ -78,6 +78,8 @@ The release check for source maps runs separately against the deployed site.
   before they confirm anything, so the second screen can show them. They clear 15 seconds after
   the last partial, at once on stop or cancel, and when the story saves. Without a Big screen
   the words stay in the browser.
+- The clerk's organization, its permissions and its audit log are in the WorkOS staging (test)
+  environment.
 - The clerk's HTTP routes share one window of 60 calls a minute and its demo 10 a minute,
   across all callers. A flood blocks them for that minute. Saves use the scheduled clerk, not
   these routes.

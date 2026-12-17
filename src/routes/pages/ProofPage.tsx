@@ -465,7 +465,7 @@ function CornerClerk() {
       <p>
         <strong className="text-ink">API key, not Agent Auth.</strong> The clerk holds a WorkOS
         organization API key and checks <code>story:scrub</code>, <code>story:publish</code> or{" "}
-        <code>story:takedown</code> on every call.
+        <code>story:takedown</code> on every call. It runs in the WorkOS staging (test) environment.
       </p>
       <button
         type="button"

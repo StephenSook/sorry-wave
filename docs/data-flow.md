@@ -200,8 +200,9 @@ See [Sentry documentation](https://docs.sentry.io/).
 
 ## Corner clerk
 
-A public save in either pile starts as pending. The server checks the clerk's
-organization API key with WorkOS. The clerk needs `story:scrub` for a second
+A public save in either pile starts as pending. The clerk runs in the WorkOS
+staging (test) environment. The server checks the clerk's organization API key
+with WorkOS. The clerk needs `story:scrub` for a second
 rule-based scrub and `story:publish` to publish. Counts and lists use only
 published stories. If WorkOS is unavailable, the story stays pending. The
 clerk retries after 5 seconds, 30 seconds, 2 minutes and 10 minutes. After

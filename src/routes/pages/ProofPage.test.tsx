@@ -234,6 +234,7 @@ it("shows live clerk events and requests fresh answers on each click", async () 
   const section = screen.getByRole("region", { name: "Corner clerk" });
   expect(section).toHaveAttribute("data-live");
   expect(section).toHaveTextContent("API key, not Agent Auth");
+  expect(section).toHaveTextContent("It runs in the WorkOS staging (test) environment.");
   expect(section).toHaveTextContent("Clerk: pending");
   expect(section).toHaveTextContent("story.scrubbed");
   expect(section).toHaveTextContent("sent");
