@@ -88,7 +88,11 @@ See [AssemblyAI documentation](https://www.assemblyai.com/docs).
    counts once); STOP anywhere in the turn wins, typed with a voice note too, and words
    beside a YES are read again. Each message records the revision it raised, and a
    turn that a newer message overtook before it took the draft writes nothing; a message
-   that arrives after YES took the draft does not undo that save. A draft's day runs from when its
+   that arrives after YES took the draft does not undo that save. The line saying the story
+   saved is kept on the thread until Photon has sent it: if a newer message cancels it, the
+   next turn that is not STOP sends it, for up to 15 minutes and within the thread's reply
+   limit. STOP deletes it, and a save whose messages came before a STOP keeps no line. It can
+   rarely arrive twice, if Photon's answer to a send is lost. A draft's day runs from when its
    first words arrived (`convex/photonTurn.ts`, `convex/photonData.ts`).
 4. YES opens a room keyed by an HMAC of the space id and saves through `accounts.add`
    with engine `thread` and no words: the account keeps the movement and approach,
