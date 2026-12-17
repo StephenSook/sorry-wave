@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { parseFinal, type Movement } from "../../convex/parse/grammar";
 import type { CornerLexicon } from "../../convex/parse/lexicon";
@@ -63,7 +63,14 @@ export function ConsentSheet({
   const confirmed = useRef<Draft | null>(null);
   const wordList = useRef<HTMLDivElement>(null);
   const undo = useRef<HTMLButtonElement>(null);
+  const card = useRef<HTMLElement>(null);
   const titleId = useId();
+
+  // Bring the card's top into view when it opens and when new words arrive, so Save and
+  // Don't save sit above a phone browser's bottom bar instead of under it.
+  useEffect(() => {
+    card.current?.scrollIntoView?.({ block: "start" });
+  }, [heard]);
 
   // New words to check: start over, with nothing removed and nothing saved.
   if (draft.heard !== heard) setDraft(fresh(heard, attempt));
@@ -114,8 +121,9 @@ export function ConsentSheet({
 
   return (
     <section
+      ref={card}
       aria-labelledby={titleId}
-      className="flex flex-col gap-3 border border-line bg-panel p-4"
+      className="flex scroll-mt-4 flex-col gap-3 border border-line bg-panel p-4"
     >
       <h2 id={titleId} className="font-display text-title text-ink">
         Check your words
