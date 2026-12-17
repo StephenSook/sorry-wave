@@ -1018,6 +1018,37 @@ describe("accounts.removeMine", () => {
     });
   });
 
+  it("takes the landed story off its room, so a big screen stops showing it", async () => {
+    const t = setup();
+    await seedChicago(t);
+    const roomId = await openRoom(t);
+    await claim(t, roomId, "roosevelt-w", "LEFT");
+    const { accountId } = await add(t, roomId, LEFT_TEXT);
+    const before = await t.run(async (ctx) => await ctx.db.get("rooms", roomId));
+    expect(before?.live?.landed?.accountId).toBe(accountId);
+
+    await t.mutation(api.accounts.removeMine, { accountId, keyHash: KEY });
+    const after = await t.run(async (ctx) => await ctx.db.get("rooms", roomId));
+    expect(after?.live?.landed).toBeUndefined();
+    expect(after?.live?.ended).toBe("CANCELLED");
+    expect(after?.live?.words).toBe("");
+    expect(after?.live?.movement).toBeUndefined();
+  });
+
+  it("leaves a newer landed story on the room when an older one is taken back", async () => {
+    const t = setup();
+    await seedChicago(t);
+    const roomId = await openRoom(t);
+    await claim(t, roomId, "roosevelt-w", "LEFT");
+    const older = await add(t, roomId, LEFT_TEXT);
+    await claim(t, roomId, "roosevelt-w", "LEFT");
+    const newer = await add(t, roomId, LEFT_TEXT);
+
+    await t.mutation(api.accounts.removeMine, { accountId: older.accountId, keyHash: KEY });
+    const room = await t.run(async (ctx) => await ctx.db.get("rooms", roomId));
+    expect(room?.live?.landed?.accountId).toBe(newer.accountId);
+  });
+
   it("still works after the room has expired", async () => {
     const t = setup();
     await seedChicago(t);

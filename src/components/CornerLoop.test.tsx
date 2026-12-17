@@ -118,6 +118,7 @@ beforeEach(() => {
   handlers["rooms:pushPartial"] = vi.fn(async () => ({ written: true }));
   handlers["rooms:stop"] = vi.fn(async () => null);
   handlers["accounts:add"] = vi.fn(async () => ADDED);
+  handlers["accounts:removeMine"] = vi.fn(async () => ({ removed: true }));
   handlers["speech:mintToken"] = vi.fn();
   handlers["gateway:check"] = vi.fn(async () => ({ ok: false, reason: "OFF" }));
   vi.stubGlobal(
@@ -219,6 +220,44 @@ describe("CornerLoop: typed", () => {
     expect(calls[1][0]).toEqual(calls[0][0]);
     expect(calls[1][0].words).not.toContain("almost");
     expect(calls[1][0].consent.publicCorner).toBe(true);
+  });
+
+  it("takes back the story I just saved, with this browser's room key", async () => {
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    await typeIt(SENTENCE);
+    fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
+    await save(true);
+    await screen.findByText("Same way as 2 on file");
+    expect(screen.getByTestId("loop")).toHaveAttribute("data-account", "acc1");
+
+    fireEvent.click(screen.getByRole("button", { name: "Take it back" }));
+    expect(
+      await screen.findByText("Taken back. It no longer counts, and its words are deleted."),
+    ).toBeVisible();
+    const [args] = handlers["accounts:removeMine"].mock.calls[0];
+    expect(args.accountId).toBe("acc1");
+    expect(args.keyHash).toBe(handlers["accounts:add"].mock.calls[0][0].keyHash);
+    expect(screen.queryByText("Same way as 2 on file")).toBeNull();
+    expect(screen.getByTestId("loop")).not.toHaveAttribute("data-account");
+    expect(screen.queryByRole("button", { name: "Take it back" })).toBeNull();
+  });
+
+  it("keeps the story and says so when taking it back fails", async () => {
+    handlers["accounts:removeMine"].mockRejectedValueOnce(new Error("offline"));
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="judge" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    await typeIt(SENTENCE);
+    fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
+    await save(false);
+    await screen.findByText("Same way as 2 on file");
+
+    fireEvent.click(screen.getByRole("button", { name: "Take it back" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Could not take it back. Try again.",
+    );
+    expect(screen.getByText("Same way as 2 on file")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Take it back" })).toBeEnabled();
   });
 
   it("shows the clerk's progress on my public landing", async () => {

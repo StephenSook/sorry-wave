@@ -8,7 +8,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { useAction, useQuery } from "convex/react";
+import { useAction, useMutation, useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { createPortal } from "react-dom";
@@ -133,6 +133,8 @@ const LOOP_LINES = {
   replayFailed: "The recorded example did not load.",
   screen: "Spoken and drawn words appear on the big screen.",
   screenFailed: "The big screen did not open.",
+  takenBack: "Taken back. It no longer counts, and its words are deleted.",
+  takeBackFailed: "Could not take it back. Try again.",
 } as const;
 
 /** The pick prompt when a model's reading of the words points at one street. */
@@ -797,6 +799,24 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
       {step.kind === "landed" && step.showClerk && step.accountId && client.room && (
         <ClerkBadge accountId={step.accountId} keyHash={client.room.keyHash} />
       )}
+      {step.kind === "landed" && step.accountId && client.room && (
+        <TakeBack
+          key={step.accountId}
+          accountId={step.accountId}
+          keyHash={client.room.keyHash}
+          onTaken={(accountId) => {
+            // The link no longer names the movement, so the page does not read it as shared.
+            replaceMovement(cornerPath(corner, legs ?? [], null));
+            // Only the landing this button belongs to goes back to the start.
+            setStep((current) =>
+              current.kind === "landed" && current.accountId === accountId
+                ? { kind: "idle" }
+                : current,
+            );
+            setLine(LOOP_LINES.takenBack);
+          }}
+        />
+      )}
     </div>
   );
 
@@ -805,6 +825,43 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
       {host && createPortal(overlay, host)}
       {aside}
     </>
+  );
+}
+
+/**
+ * Takes back the story this page just saved (accounts.removeMine with this browser's room
+ * key): it stops counting, its kept words are deleted, and its arrow leaves the room.
+ */
+function TakeBack(props: {
+  accountId: Id<"accounts">;
+  keyHash: string;
+  onTaken: (accountId: Id<"accounts">) => void;
+}) {
+  const remove = useMutation(api.accounts.removeMine);
+  const [state, setState] = useState<"ready" | "working" | "failed">("ready");
+  const { accountId, keyHash, onTaken } = props;
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <button
+        type="button"
+        disabled={state === "working"}
+        onClick={() => {
+          setState("working");
+          remove({ accountId, keyHash }).then(
+            () => onTaken(accountId),
+            () => setState("failed"),
+          );
+        }}
+        className={TEXT_BUTTON}
+      >
+        Take it back
+      </button>
+      {state === "failed" && (
+        <p role="alert" className="text-body text-ink">
+          {LOOP_LINES.takeBackFailed}
+        </p>
+      )}
+    </div>
   );
 }
 
