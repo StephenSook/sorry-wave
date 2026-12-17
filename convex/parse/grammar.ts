@@ -250,12 +250,20 @@ function partyKind(text: string): PartyKind {
   return "vehicle";
 }
 
-type StreetRole = "from" | "to" | "on" | "along" | "crossed" | "at";
+type StreetRole = "from" | "off" | "to" | "on" | "along" | "crossed" | "at";
+
+/** Leaving a street, right before it: "coming off", "pulling out of", "came off of". */
+const LEAVING_VERB =
+  /\b(?:coming|came|pulling|pulled|backing|backed|turning|driving|drove|riding|rode|going|getting|got)\s+(?:off(?:\s+of)?|out\s+of)\s+(?:the\s+)?$/;
+/** The same, directly after the party it belongs to: "a car coming off Chastain". */
+const PARTY_LEAVING =
+  /^\s+(?:that\s+was\s+|was\s+)?(?:coming|pulling|backing|turning|driving|riding|going|getting)\s+(?:off(?:\s+of)?|out\s+of)\s+(?:the\s+)?$/;
 
 function streetRole(lower: string, hit: StreetHit): StreetRole {
   const before = lower.slice(Math.max(0, hit.start - 32), hit.start);
   if (/\b(?:crossing|across|cross|crossed)\s+(?:the\s+)?$/.test(before)) return "crossed";
   if (/\bfrom\s+(?:the\s+)?$/.test(before)) return "from";
+  if (/\b(?:off(?:\s+of)?|out\s+of)\s+(?:the\s+)?$/.test(before)) return "off";
   if (/\b(?:onto|into|on\s+to)\s+(?:the\s+)?$/.test(before)) return "to";
   if (/\b(?:down|up|along)\s+(?:the\s+)?$/.test(before)) return "along";
   if (/\bon\s+(?:the\s+)?$/.test(before)) return "on";
@@ -382,7 +390,20 @@ export function parseFinal(text: string, corner: CornerLexicon): ParseResult {
     if (role === "from") fromStreet ??= s.streetId;
     else if (role === "to") toStreet ??= s.streetId;
     else if (role === "crossed") crossedStreet ??= s.streetId;
-    else if (role === "on" || role === "along") {
+    else if (role === "off") {
+      // A street left behind. After the maneuver it is where the turn came from: "turned
+      // right off Chastain". Before it, only when the mover's own words say they were
+      // leaving it: "a car coming off Chastain", "I was pulling out of Chastain". Not "a lot
+      // just off Chastain", and not the speaker leaving one while someone else turned.
+      const lead = lower.slice(Math.max(0, s.start - 40), s.start);
+      if (
+        s.start >= chosen.hit.end ||
+        (chosen.mover === "self" && LEAVING_VERB.test(lead)) ||
+        (party !== undefined && PARTY_LEAVING.test(lower.slice(party.end, s.start)))
+      ) {
+        fromStreet ??= s.streetId;
+      }
+    } else if (role === "on" || role === "along") {
       if (s.start >= chosen.hit.end) {
         // After the maneuver: "turning left on Frey" means onto Frey, and "going straight
         // on Flatbush" means along it.

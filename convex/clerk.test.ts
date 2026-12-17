@@ -3,6 +3,7 @@ import rateLimiter from "@convex-dev/rate-limiter/test";
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api, internal } from "./_generated/api";
+import { PARSE_VERSION } from "./accounts";
 import schema from "./schema";
 import crons from "./crons";
 import { modules } from "./test.setup";
@@ -124,7 +125,7 @@ it.each(["public", "judge"] as const)(
           context: { location: expect.any(String) },
           action: e.action,
           occurredAt: expect.any(Date),
-          metadata: { accountId, slug, pile: kind, parseVersion: 1 },
+          metadata: { accountId, slug, pile: kind, parseVersion: PARSE_VERSION },
         },
         { idempotencyKey: e.idempotencyKey },
       );
