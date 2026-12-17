@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { parseFinal, parsePartial, type Movement, type ParseResult } from "./grammar";
+import {
+  approachStreetsFor,
+  parseFinal,
+  parsePartial,
+  type Movement,
+  type ParseResult,
+} from "./grammar";
 import { CORNER_LEXICONS } from "./corners";
 import type { CornerLexicon, Word } from "./lexicon";
 
@@ -225,6 +231,63 @@ describe("street roles: words only, no legs", () => {
   it("takes the party's street before the turn as the approach", () => {
     const m = movement(parseFinal("a car on Frey turned left onto Chastain", CHASTAIN_FREY));
     expect([m.fromStreet, m.toStreet]).toEqual(["frey", "chastain"]);
+  });
+
+  it.each([
+    "a car coming off Chastain turned right onto Frey and almost hit me",
+    "a car coming out of Chastain turned right onto Frey and almost hit me",
+    "a truck pulling out of Chastain turned right onto Frey and almost hit me",
+    "a car coming off of Chastain turned right onto Frey and almost hit me",
+    "a car turned right off Chastain onto Frey and almost hit me",
+    "a truck pulled out of Chastain and turned right onto Frey",
+    "a car came off of Chastain and turned right onto Frey",
+    "I saw a car pull out of Chastain and turn right onto Frey",
+    "A car that came off Chastain turned right onto Frey",
+    "I was pulling out of Chastain and turned right onto Frey",
+    "I was walking to class at Chastain and Frey, and a car coming off Chastain turned right onto Frey and almost hit me.",
+  ])("reads 'off' and 'out of' a street as where the mover came from: %s", (text) => {
+    const m = movement(parseFinal(text, CHASTAIN_FREY));
+    expect(m.movement).toBe("RIGHT");
+    expect([m.fromStreet, m.toStreet]).toEqual(["chastain", "frey"]);
+  });
+
+  it("does not give the speaker's 'pulling out of' street to the party that turned", () => {
+    const m = movement(
+      parseFinal(
+        "I was pulling out of Frey when a truck turned right from Chastain onto Frey",
+        CHASTAIN_FREY,
+      ),
+    );
+    expect([m.fromStreet, m.toStreet]).toEqual(["chastain", "frey"]);
+  });
+
+  it.each([
+    "I was pulling out of Frey when a truck I hadn't seen turned right off Chastain onto Frey.",
+    "A truck pulled out of Frey as I turned right off Chastain onto Frey.",
+  ])("takes the street left right after the turn over another leaving: %s", (text) => {
+    const m = movement(parseFinal(text, CHASTAIN_FREY));
+    expect([m.fromStreet, m.toStreet]).toEqual(["chastain", "frey"]);
+  });
+
+  it("does not give the speaker's leaving street, said after the turn, to the party", () => {
+    const m = movement(
+      parseFinal("A car turned right onto Frey while I was pulling out of Chastain", CHASTAIN_FREY),
+    );
+    expect([m.fromStreet, m.toStreet]).toEqual([undefined, "frey"]);
+  });
+
+  it("does not read a place 'just off' a street as where the mover came from", () => {
+    const text = "A car in a parking lot just off Chastain turned right onto Frey";
+    const m = movement(parseFinal(text, CHASTAIN_FREY));
+    expect([m.fromStreet, m.toStreet]).toEqual([undefined, "frey"]);
+    expect(approachStreetsFor(text, CHASTAIN_FREY, "RIGHT")).toEqual([]);
+  });
+
+  it("does not read 'out of nowhere' as a street", () => {
+    const m = movement(
+      parseFinal("a car came out of nowhere and turned right onto Frey", CHASTAIN_FREY),
+    );
+    expect([m.fromStreet, m.toStreet]).toEqual([undefined, "frey"]);
   });
 
   it("does not give the speaker's street to the other party", () => {

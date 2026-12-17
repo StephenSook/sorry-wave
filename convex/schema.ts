@@ -281,6 +281,8 @@ export default defineSchema({
     ])
     .index("by_status", ["status"])
     .index("by_status_sweeps", ["status", "clerkSweeps"])
+    /** The text line's saves, counted on /proof (convex/photon.ts proof). */
+    .index("by_engine_status", ["engine", "status"])
     .index("by_room", ["roomId"])
     .index("by_corner_room", ["cornerId", "roomId"]),
 

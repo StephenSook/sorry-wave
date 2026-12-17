@@ -551,6 +551,18 @@ describe("photon thread", () => {
     expectNoneOf(await everything(t));
   });
 
+  it("stops counting a saved story on /proof once it is taken down", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await deliver(t, delivery(text(SAID)));
+    await deliver(t, delivery(text("YES")));
+    expect((await t.query(api.photon.proof, {})).saved).toBe(1);
+
+    const [saved] = await accounts(t);
+    await t.run((ctx) => ctx.db.patch("accounts", saved!._id, { status: "removed" }));
+    expect((await t.query(api.photon.proof, {})).saved).toBe(0);
+  });
+
   it("yeah is not consent, only YES is", async () => {
     const t = setup();
     await seedGeorgia(t);

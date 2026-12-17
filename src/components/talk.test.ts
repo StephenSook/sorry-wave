@@ -1,9 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CORNER_LEXICONS } from "../../convex/parse/corners";
 import { SPEECH_MODEL as SERVER_MODEL } from "../../convex/speech";
 import { initialSpeech, speechReducer, type SpeechEvent } from "../speech/turns";
 import { turnOf } from "../test/speechFakes";
-import { autoStopDue, initialTalk, noticeOf, SPEECH_MODEL, talkReducer } from "./talk";
+import { setTimingWriter } from "../speech/trace";
+import { autoStopDue, initialTalk, noticeOf, outcomeOf, SPEECH_MODEL, talkReducer } from "./talk";
 
 const ATLANTIC_FLATBUSH = CORNER_LEXICONS["nyc-atlantic-flatbush"];
 const CHASTAIN_FREY = CORNER_LEXICONS["ga-chastain-frey"];
@@ -86,5 +87,18 @@ describe("talk", () => {
       "Say Chastain Rd, Frey Rd or Barrett Lakes Blvd.",
     );
     expect(noticeOf(state, ATLANTIC_FLATBUSH)?.line).toBe("Say Atlantic Ave or Flatbush Ave.");
+  });
+});
+
+describe("outcomeOf timing", () => {
+  afterEach(() => setTimingWriter(() => {}));
+
+  it("writes one parse.movement sample per finished telling, and none for no words", () => {
+    const write = vi.fn();
+    setTimingWriter(write);
+    const outcome = outcomeOf("a car coming from Chastain turned right onto Frey", CHASTAIN_FREY);
+    expect(outcome.kind).toBe("movement");
+    expect(outcomeOf("   ", CHASTAIN_FREY).kind).toBe("missed");
+    expect(write.mock.calls).toEqual([[{ name: "parse.movement", ms: expect.any(Number) }]]);
   });
 });

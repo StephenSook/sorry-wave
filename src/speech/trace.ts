@@ -11,6 +11,40 @@ export function setTimingWriter(write: Writer) {
 }
 
 /**
+ * Times one step of a telling outside any voice session (reading the movement, saving the
+ * account), as a Sentry span and a sample for /proof. The sample is written whether the
+ * step returns or throws. Nothing from its result or error becomes an attribute.
+ */
+export function timeStep<T>(
+  name: "parse.movement" | "convex.save_account",
+  work: () => T,
+  write = writer,
+): T {
+  const start = performance.now();
+  const span = Sentry.startInactiveSpan({ name });
+  const done = () => {
+    const ms = performance.now() - start;
+    span.setAttribute("duration_ms", ms);
+    span.end();
+    try {
+      write?.({ name, ms });
+    } catch {
+      // Telemetry never changes what the step returned or threw.
+    }
+  };
+  let result: T;
+  try {
+    result = work();
+  } catch (error) {
+    done();
+    throw error;
+  }
+  if (result instanceof Promise) return result.finally(done) as T;
+  done();
+  return result;
+}
+
+/**
  * One trace per attempt. An owner that also parses or confirms an account can
  * pass this to startSpeech and finish it after the last step, even after stop.
  * No callback arguments, results or thrown messages become attributes.
