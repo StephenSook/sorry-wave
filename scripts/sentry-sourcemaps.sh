@@ -31,11 +31,15 @@ if [ -n "${SENTRY_RELEASE:-}" ]; then
 fi
 
 npx sentry-cli sourcemaps inject "$dist_dir"
+# --no-wait: in CI, Sentry CLI v4 otherwise waits up to five minutes for Sentry to finish
+# processing the upload, longer than the deploy job's 4-minute limit. Sentry still
+# processes the files after the command exits; a rejected upload still fails here.
 npx sentry-cli sourcemaps upload \
   --org "$SENTRY_ORG" \
   --project "$SENTRY_PROJECT" \
+  --no-wait \
   ${release_args[@]+"${release_args[@]}"} \
   "$dist_dir"
 
 find "$dist_dir" -type f -name '*.map' -delete
-echo "Uploaded $map_count source map file(s) to Sentry and removed them from $dist_dir."
+echo "Uploaded $map_count source map file(s) to Sentry (processing continues there) and removed them from $dist_dir."
