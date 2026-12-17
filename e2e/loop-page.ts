@@ -13,11 +13,11 @@ export const TEXT =
   "A car on Roosevelt turning left onto Halsted almost hit me while I was walking.";
 export const WEST_ON_ROOSEVELT = "From the west on Roosevelt Rd";
 
-/** The neighbor count in the count line ("7 neighbours saw ..." or "0 neighbours yet."). */
+/** The report count in the count line ("7 near-miss reports from people." or "0 ... yet."). */
 export async function neighbors(page: Page): Promise<number> {
   const text = (await page.getByTestId("count-line").textContent()) ?? "";
-  const match = /(\d+) neighbou?rs?\b/.exec(text);
-  if (match === null) throw new Error(`no neighbor count in "${text}"`);
+  const match = /(\d+) near-miss reports?\b/.exec(text);
+  if (match === null) throw new Error(`no report count in "${text}"`);
   return Number(match[1]);
 }
 

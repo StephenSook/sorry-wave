@@ -32,7 +32,7 @@ export function HomePage({ health }: { health: Health }) {
             <span className="block">Sorry</span> <span className="block">Wave</span>
           </PageHeading>
           <p className="max-w-[34ch] text-body text-balance text-ink-body">
-            Tell how you almost got hit, and watch it land on the real corner, beside every crash on
+            Tell how you almost got hit, and watch it land on the real corner, beside the crashes on
             record there.
           </p>
         </div>

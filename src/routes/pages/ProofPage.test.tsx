@@ -73,7 +73,7 @@ it("renders the live proof query and copyable API commands at /proof", () => {
     KERNEL_SHA256,
     "Kernel parity",
     "Counts match",
-    "First words on screen",
+    "First words back",
     "412 ms",
     "median of 37",
   ]) {
@@ -97,17 +97,17 @@ it("distinguishes a failed parity check from no check and no snapshots", () => {
   expect(screen.getByText("Not checked")).toBeVisible();
 });
 
-it("lists only steps with samples, each with its median from visitors' browsers", () => {
+it("lists only steps with samples, each with its median from the browsers that ran them", () => {
   const view = render(<ProofPage summary={summary} timings={timings} />);
   const speed = screen.getByRole("list", { name: "Speed" });
   // Live readings: the proof spec's documented-numbers check leaves this list out.
   expect(speed).toHaveAttribute("data-live");
   expect(within(speed).getAllByRole("listitem")).toHaveLength(1);
-  expect(within(speed).getByText("First words on screen").closest("li")).toHaveTextContent(
-    "First words on screen412 msmedian of 37",
+  expect(within(speed).getByText("First words back").closest("li")).toHaveTextContent(
+    "First words back412 msmedian of 37",
   );
   expect(screen.queryByText("No tellings measured yet.")).toBeNull();
-  expect(screen.getByText(/measured in visitors' own browsers/i)).toHaveTextContent(/Sentry/);
+  expect(screen.getByText(/our own test tellings included/i)).toHaveTextContent(/Sentry/);
   // While the query loads, nothing claims there are no samples.
   view.rerender(<ProofPage summary={summary} timings={undefined} />);
   expect(screen.queryByText("No tellings measured yet.")).toBeNull();
@@ -127,8 +127,8 @@ it("shows a step with one sample as one try, never as a median", () => {
   );
   render(<ProofPage summary={summary} timings={one} />);
   const speed = screen.getByRole("list", { name: "Speed" });
-  const row = within(speed).getByText("Whole telling").closest("li");
-  expect(row).toHaveTextContent("Whole telling2480 msfrom 1 try");
+  const row = within(speed).getByText("Whole voice session").closest("li");
+  expect(row).toHaveTextContent("Whole voice session2480 msfrom 1 try");
   expect(speed).not.toHaveTextContent(/median of 1\b/);
 });
 
@@ -234,6 +234,7 @@ it("shows live clerk events and requests fresh answers on each click", async () 
   const section = screen.getByRole("region", { name: "Corner clerk" });
   expect(section).toHaveAttribute("data-live");
   expect(section).toHaveTextContent("API key, not Agent Auth");
+  expect(section).toHaveTextContent("It runs in the WorkOS staging (test) environment.");
   expect(section).toHaveTextContent("Clerk: pending");
   expect(section).toHaveTextContent("story.scrubbed");
   expect(section).toHaveTextContent("sent");
@@ -270,9 +271,10 @@ it("shows voice sessions and their worst-case charge against the daily cap", () 
     within(list)
       .getAllByRole("listitem")
       .map((li) => li.textContent),
-  ).toEqual(["3 of 300 voice sessions", "$0.13 of the $20.00 daily cap"]);
+  ).toEqual(["3 of 300 voice sessions", "$0.13 reserved of the $20.00 daily cap"]);
   expect(section).toHaveTextContent("voice notes texted to the line");
-  expect(section).toHaveTextContent("charged when it starts, at the most it can cost");
+  expect(section).toHaveTextContent("Each reserves the most it can cost when it starts.");
+  expect(section).toHaveTextContent("the model street check");
 });
 
 it("says paid voice is off when no daily cap is set", () => {
@@ -310,9 +312,9 @@ it("shows Text it instead counts only while it is on", () => {
       .getAllByRole("listitem")
       .map((li) => li.textContent),
   ).toEqual([
-    "4 texts in",
+    "4 messages in, texts and voice notes",
     "1 voice notes heard by AssemblyAI",
     "2 threads",
-    "10000+ saved after a YES, shown once the clerk checks them",
+    "10000+ saved after a YES and not taken down",
   ]);
 });

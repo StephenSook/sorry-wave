@@ -371,10 +371,17 @@
   },
   {
     "name": "AssemblyAI files",
-    "value": 3,
+    "value": 6,
     "tag": "MEASURED",
     "source": "npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)",
-    "files": ["convex/speech.ts", "src/speech/stream.ts", "src/speech/turns.ts"]
+    "files": [
+      "convex/gateway.ts",
+      "convex/photonVoice.ts",
+      "convex/speech.ts",
+      "scripts/evals/run_gateway.ts",
+      "src/speech/stream.ts",
+      "src/speech/turns.ts"
+    ]
   },
   {
     "name": "Sentry files",
@@ -399,6 +406,18 @@
     "tag": "MEASURED",
     "source": "npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)",
     "files": ["convex/clerk.ts"]
+  },
+  {
+    "name": "Photon files",
+    "value": 4,
+    "tag": "MEASURED",
+    "source": "npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)",
+    "files": [
+      "convex/convex.config.ts",
+      "convex/photon.ts",
+      "convex/photonSeats.ts",
+      "convex/photonWebhook.ts"
+    ]
   },
   {
     "name": "Documented guards with selftests",
@@ -477,6 +496,30 @@
     "value": 1360,
     "tag": "SOURCED",
     "source": "e2e-live/smoke.spec.ts width loop"
+  },
+  {
+    "name": "Registered Convex components",
+    "value": 3,
+    "tag": "MEASURED",
+    "source": "convex/convex.config.ts app.use calls"
+  },
+  {
+    "name": "GitHub workflows",
+    "value": 5,
+    "tag": "MEASURED",
+    "source": ".github/workflows/*.yml and *.yaml file count"
+  },
+  {
+    "name": "Workflow jobs",
+    "value": 15,
+    "tag": "MEASURED",
+    "source": ".github/workflows top-level jobs"
+  },
+  {
+    "name": "Pinned workflow steps",
+    "value": 27,
+    "tag": "MEASURED",
+    "source": ".github/workflows uses: steps, each pinned to a digest"
   },
   {
     "name": "No saved mutation run",

@@ -154,8 +154,11 @@ Partner counts include each shipped file once per partner, including type import
   - `src/routes/pages/AboutPage.tsx`
   - `src/routes/pages/ProofPage.tsx`
 
-- **AssemblyAI files**: 3 (MEASURED). `npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)`
+- **AssemblyAI files**: 6 (MEASURED). `npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)`
+  - `convex/gateway.ts`
+  - `convex/photonVoice.ts`
   - `convex/speech.ts`
+  - `scripts/evals/run_gateway.ts`
   - `src/speech/stream.ts`
   - `src/speech/turns.ts`
 
@@ -172,6 +175,12 @@ Partner counts include each shipped file once per partner, including type import
 
 - **WorkOS files**: 1 (MEASURED). `npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)`
   - `convex/clerk.ts`
+
+- **Photon files**: 4 (MEASURED). `npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)`
+  - `convex/convex.config.ts`
+  - `convex/photon.ts`
+  - `convex/photonSeats.ts`
+  - `convex/photonWebhook.ts`
 
 - **Documented guards with selftests**: 5 (MEASURED). `README.md check commands matched to package.json scripts and .github/workflows/ci.yml --selftest steps`
 
@@ -198,6 +207,14 @@ Partner counts include each shipped file once per partner, including type import
 - **Live smoke width (px), case 1**: 390 (SOURCED). `e2e-live/smoke.spec.ts width loop`
 
 - **Live smoke width (px), case 2**: 1360 (SOURCED). `e2e-live/smoke.spec.ts width loop`
+
+- **Registered Convex components**: 3 (MEASURED). `convex/convex.config.ts app.use calls`
+
+- **GitHub workflows**: 5 (MEASURED). `.github/workflows/*.yml and *.yaml file count`
+
+- **Workflow jobs**: 15 (MEASURED). `.github/workflows top-level jobs`
+
+- **Pinned workflow steps**: 27 (MEASURED). `.github/workflows uses: steps, each pinned to a digest`
 
 - **No saved mutation run**: 2 planted in the real files (NOT VERIFIED). `hackathon.md`
 

@@ -83,9 +83,9 @@ function Words({ model, texting = false }: { model: boolean; texting?: boolean }
       </p>
       {model && (
         <p>
-          When the words leave more than one street, a model reached through AssemblyAI may suggest
-          one. It sees what you said since you tapped Tell what happened, and the corner&apos;s
-          street names, nothing else. You still tap the street.
+          When spoken words could mean more than one street, a model reached through AssemblyAI may
+          mark one. It gets up to 600 characters of what you said since you tapped Tell what
+          happened, and the corner&apos;s street names. You still tap the street.
         </p>
       )}
       <p>
@@ -95,13 +95,13 @@ function Words({ model, texting = false }: { model: boolean; texting?: boolean }
       </p>
       {texting && (
         <p>
-          If you text it instead, the chat goes through Photon, which keeps its own copy. We keep
-          your words up to a day to read them, removing the names, plates, phone numbers and emails
-          we can spot. Voice notes go to AssemblyAI to become text, only after the chat has told you
-          so, and only their first two minutes become text. We ask AssemblyAI to delete the text and
-          the audio as soon as we have read it, and we don&apos;t store voice notes. A YES saves
-          what happened, never your words. For your number we keep only a coded copy. Reply STOP to
-          end and release the line.
+          If you text it instead, the chat goes through Photon, which keeps its own copy. We remove
+          the names, plates, phone numbers and emails we can spot, read the rest for up to 23 hours,
+          and a cleanup every 10 minutes then deletes it. Voice notes go to AssemblyAI to become
+          text, only after we have sent the message that says so, and only their first two minutes
+          become text. We ask AssemblyAI to delete the text and the audio as soon as we have read
+          it, and we don&apos;t store voice notes. A YES saves what happened, never your words. For
+          your number we keep only a coded copy. Reply STOP to end and release the line.
         </p>
       )}
     </>

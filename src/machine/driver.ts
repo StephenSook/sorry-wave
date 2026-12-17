@@ -52,6 +52,14 @@ export function driver(
     return { label, stack, point: new Vector3() };
   }
   let labels = view.stacks().map(stackLabel);
+  const lastRecord = rows.length
+    ? rows.reduce((m, row) => Math.max(m, row.occurredAt), -Infinity)
+    : undefined;
+  /** The first moment of the month after `ms`, in UTC. */
+  const nextMonth = (ms: number) => {
+    const d = new Date(ms);
+    return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1);
+  };
   const canvas = gl.domElement;
   const reduced = () => motionMode() === "reduce";
   const pose = { tilt: reduced() ? 1 : 0, pan: 0 };
@@ -306,7 +314,11 @@ export function driver(
       u.uCut.value = dateZ(axis, lastDay);
       if (controls.readout) {
         const count = rows.reduce((n, row) => n + Number(row.occurredAt <= lastDay), 0);
-        controls.readout.textContent = `THROUGH ${short} · ${count} OF ${rows.length}`;
+        // Past the newest record the slider reaches today: say where the records stop.
+        const after = lastRecord !== undefined && lastDay >= nextMonth(lastRecord);
+        controls.readout.textContent =
+          `THROUGH ${short} · ${count} OF ${rows.length}` +
+          (after ? ` · LAST RECORD ${shortDate.format(lastRecord).toUpperCase()}` : "");
       }
     }
     handle.dataset.time = String(Math.round(clock.time));
@@ -443,7 +455,8 @@ export function driver(
       placed.push({ x, y });
       label.style.left = x + "px";
       label.style.top = y + "px";
-      label.textContent = count + " AT ONE SPOT";
+      // A stack is a display group: glyphs close enough to share a mark in the phone-width 2D drawing.
+      label.textContent = count + " STACKED HERE";
     }
     if (target && pose.pan === 1) {
       const p = target.clone().project(camera);

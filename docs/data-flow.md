@@ -63,13 +63,16 @@ See [AssemblyAI documentation](https://www.assemblyai.com/docs).
    with the device key hash, to `photonSeats.optIn`, which normalizes it, turns it
    into an HMAC with a server secret (`SW_PHOTON_HMAC_KEY`), and sends the number to
    Photon to create a shared-line assignment. The seat row keeps the HMAC and the
-   assignment id. The browser gets back only the line to text, the same answer for a
-   new or an existing seat, so it shows no one whether a number has texted. No ask
+   assignment id. On success the browser gets back only the line to text, the same answer
+   for a new or an existing seat, so it shows no one whether a number has texted. A refusal
+   can say more: only a number with no seat is told the seats are full, and one that just sent
+   STOP is told to try later. No ask
    from the site changes an existing seat or its thread; a thread keeps the room of
    its first text. If Photon's answer to the create
    is lost, the seat stays "creating", and the next ask renews it and resends the same
-   idempotency key. Each ask takes one of the room's daily slots, given back if
-   Photon refuses the create (`convex/photonSeats.ts`).
+   idempotency key. Each new seat takes one of the room's daily slots, given back if
+   Photon refuses the create; an ask for a seat the number already holds takes none
+   (`convex/photonSeats.ts`).
 2. Photon delivers each text to `POST /api/photon/webhook`. The route checks the
    Standard Webhooks signature before it reads any field, skips our own line's
    messages, read receipts, reactions and any message without the receiving line, and
@@ -80,16 +83,18 @@ See [AssemblyAI documentation](https://www.assemblyai.com/docs).
    `convex/photonText.ts`).
 3. Each turn reads the scrubbed words with the site's grammar, picks the corner from
    the streets heard (or asks), and texts back what it read and "Reply YES". The
-   reply states the movement and street, never the person's words. Only YES alone
-   counts; STOP anywhere in the turn wins, typed with a voice note too, and words
+   reply states the movement and street, never the person's words. Only a turn whose words
+   are YES and nothing else once names and numbers are removed counts (YES sent twice
+   counts once); STOP anywhere in the turn wins, typed with a voice note too, and words
    beside a YES are read again. Each message records the revision it raised, and a
-   turn that a newer message overtook writes nothing. A draft's day runs from when its
+   turn that a newer message overtook before it took the draft writes nothing; a message
+   that arrives after YES took the draft does not undo that save. A draft's day runs from when its
    first words arrived (`convex/photonTurn.ts`, `convex/photonData.ts`).
 4. YES opens a room keyed by an HMAC of the space id and saves through `accounts.add`
    with engine `thread` and no words: the account keeps the movement and approach,
    and the held copy is deleted. It shows on the corner once the clerk checks it.
-   STOP deletes the held words and marks the seat "releasing"; a release Photon
-   fails is retried every sweep. After STOP nothing is read until the person, holding
+   STOP deletes the held words and marks the seat "releasing" at once, and the line is
+   released at Photon 20 seconds later; a release Photon fails is retried every sweep. After STOP nothing is read until the person, holding
    a seat again, texts START; any other text gets one line saying how to restart. A cron every 10 minutes deletes held words and
    drafts 23 hours after the first of them arrived, releases seats no one texted
    from after 30 minutes and every seat after 30 days, and adopts or releases any
@@ -100,13 +105,15 @@ See [AssemblyAI documentation](https://www.assemblyai.com/docs).
    the project API key in its config table, and its outbox holds the reply texts and,
    for a failed send, Photon's error text.
 6. A voice note is held back from its turn and heard first (`convex/photonVoice.ts`).
-   Nothing is sent to AssemblyAI until Photon has delivered the consent line now in
-   use, which names it, and only a note Photon got after that delivery is heard; a
-   note sent earlier is answered with a line asking to send it again. A thread sent
-   an older line, or with no proof its line was delivered, is sent this one first,
-   and YES saves nothing until it is delivered. A spoken YES heard after a newer
+   Nothing is sent to AssemblyAI until Photon reports the consent line now in use as
+   sent, which names it, and only a note sent after that is heard, by the send time
+   Photon reports (or the time it reached us, if Photon gives none); a note sent earlier
+   is answered with a line asking to send it again. A thread sent an older line, or with
+   no report that its line was sent, is sent this one first, and YES saves nothing until
+   Photon reports it sent. A spoken YES heard after a newer
    message confirms nothing. STOP, or texting switched off, part way through hearing
-   stops the note before its audio is downloaded or uploaded. Typed STOP beside a note stops the thread at once, and the note is not
+   stops the note at its next step: a download or upload already under way finishes, and
+   the note's words are never read. Typed STOP beside a note stops the thread at once, and the note is not
    downloaded. Otherwise the note takes a per-thread and a daily slot and its worst
    case against the same daily cap as streaming voice (`SW_DAILY_USD_CAP`), all in one
    transaction; past any of them, or while `SW_PAUSE=1`, it is answered as busy. The
@@ -114,10 +121,11 @@ See [AssemblyAI documentation](https://www.assemblyai.com/docs).
    10 MB, uploaded to AssemblyAI's pre-recorded API with the corners' street names as
    keyterms, and transcribed only up to two minutes (`audio_end_at`, on every note
    whatever length it reports), which is all AssemblyAI bills. The transcript is checked every 2 seconds in scheduled steps.
-   Its words are scrubbed like a text, and the transcript is then deleted at
-   AssemblyAI, which deletes the uploaded audio with it. The note then joins its
-   thread as the newest message. A transcript not yet deleted is kept as an id in
-   `photonVoiceJobs`, and the voice sweep deletes it after 10 minutes; a note whose
+   Its words are scrubbed like a text, and Sorry Wave then asks AssemblyAI to delete
+   the transcript, which deletes the uploaded audio with it. The note then joins its
+   thread as the newest message. A transcript whose delete has not gone through is kept as an id
+   in `photonVoiceJobs`, and the voice sweep asks again after 10 minutes; SECURITY.md lists
+   the cases where nothing is left to delete it with; a note whose
    hearing stopped part way is answered as failed. STOP marks every note still
    being heard as stopped, so none is read, even after START. No row holds audio.
 
@@ -133,8 +141,13 @@ See [AssemblyAI documentation](https://www.assemblyai.com/docs).
 - Seed operations write street corners and crash records
   (`convex/seed.ts:254,364,440-457`, `convex/schema.ts:63-124`).
   These are separate from a visitor's report.
-- The scrub removes names as best it can. The person always sees the exact text and can remove any word before saving.
-- A room holds a device key hash and short-lived scrubbed words. On confirmation,
+- The scrub removes the names it can spot by pattern, not every one. On the web the person
+  sees the scrubbed words before saving and can remove words, as long as what is left still
+  reads the same movement. A text thread shows the reading, not the words, and saves no
+  words.
+- A room holds a device key hash and, only while a Big screen tab is open, the scrubbed
+  live words, before the person confirms anything. They clear 15 seconds after the last
+  partial, at once on stop or cancel, and on save. On confirmation,
   `accounts.add` clears the live words and saves the movement, month and consent.
   It keeps scrubbed words only with permission. Private and held stories stay out
   of the public count.
@@ -187,12 +200,14 @@ See [Sentry documentation](https://docs.sentry.io/).
 
 ## Corner clerk
 
-A public save in either pile starts as pending. The server checks the clerk's
-organization API key with WorkOS. The clerk needs `story:scrub` for a second
+A public save in either pile starts as pending. The clerk runs in the WorkOS
+staging (test) environment. The server checks the clerk's organization API key
+with WorkOS. The clerk needs `story:scrub` for a second
 rule-based scrub and `story:publish` to publish. Counts and lists use only
 published stories. If WorkOS is unavailable, the story stays pending. The
 clerk retries after 5 seconds, 30 seconds, 2 minutes and 10 minutes. After
-that, a cron tries the oldest stale pending stories again every 10 minutes.
+that, a cron every 10 minutes tries up to 20 stale pending stories again, least retried
+first.
 
 WorkOS receives the key for validation. Audit events contain the action, time,
 clerk and story IDs, location and an event reference. Metadata contains only
@@ -211,9 +226,11 @@ training, network logs, account settings or the deployed build.
 
 ## AR models
 
-"See it on your table" shows only on phones that can open AR. An iPhone opens
-`/api/models/<corner>.usdz` in AR Quick Look; an Android phone hands
-`/api/models/<corner>-ar.glb` to Google's Scene Viewer app, which downloads it. The route
+"See it on your table" shows on an iPhone or iPad that supports AR Quick Look, and on
+any Android phone. An iPhone opens `/api/models/<corner>.usdz` in AR Quick Look; an Android
+phone gets a link that hands `/api/models/<corner>-ar.glb` to Google's Scene Viewer app,
+which downloads it if the phone can show it. The route
 reads the same file from the static site and returns it with a model content type
-(`convex/models.ts`). The models hold roads, the lidar ground and the crash records on file;
-no story, account or device data goes into them or into the request.
+(`convex/models.ts`). The Chicago and Brooklyn models hold roads, the lidar ground and one marker per crash
+record; the two Kennesaw models hold roads and ground only, because the Georgia rows are
+outside this repo. No story, account or device data goes into them or into the request.

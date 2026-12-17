@@ -31,11 +31,11 @@ export function ConnectedProofPage() {
 
 /** Each measured step, in the order a telling goes through them. */
 const STEP_LABELS: Record<TimingName, string> = {
-  "stt.first_partial": "First words on screen",
-  "stt.end_of_turn": "Sentence finished",
+  "stt.first_partial": "First words back",
+  "stt.end_of_turn": "First sentence finished",
   "parse.movement": "Movement read",
   "convex.save_account": "Story saved",
-  "corner.voice": "Whole telling",
+  "corner.voice": "Whole voice session",
 };
 
 function Speed({ timings }: { timings: Timings }) {
@@ -335,7 +335,9 @@ export function ProofPage({
           Speed
         </h2>
         <p className="mb-4 text-ink-dim">
-          Measured in visitors' own browsers, the most recent tries per step. The same timings go to
+          Timed in the browsers of people using the site, our own test tellings included, the most
+          recent tries per step. The first two count from when the speech service connects; a whole
+          voice session runs until the microphone closes, talking included. The same timings go to
           Sentry.
         </p>
         {timings ? <Speed timings={timings} /> : <p role="status">Loading...</p>}
@@ -382,7 +384,8 @@ export function Texting({ counts }: { counts: Texted | undefined }) {
       </p>
       <ul data-live className="space-y-2 tabular-nums">
         <li className="border-t border-line pt-2">
-          <strong className="font-display text-accent">{n(counts.messages)}</strong> texts in
+          <strong className="font-display text-accent">{n(counts.messages)}</strong> messages in,
+          texts and voice notes
         </li>
         <li className="border-t border-line pt-2">
           <strong className="font-display text-accent">{n(counts.voiceHeard)}</strong> voice notes
@@ -392,8 +395,8 @@ export function Texting({ counts }: { counts: Texted | undefined }) {
           <strong className="font-display text-accent">{n(counts.threads)}</strong> threads
         </li>
         <li className="border-t border-line pt-2">
-          <strong className="font-display text-accent">{n(counts.saved)}</strong> saved after a YES,
-          shown once the clerk checks them
+          <strong className="font-display text-accent">{n(counts.saved)}</strong> saved after a YES
+          and not taken down
         </li>
       </ul>
     </section>
@@ -419,8 +422,8 @@ export function VoiceSpend({ usage }: { usage: Usage | undefined }) {
         Voice spend
       </h2>
       <p className="mb-4 text-ink-dim">
-        AssemblyAI streaming, and voice notes texted to the line, in the current one-day window.
-        Each is charged when it starts, at the most it can cost.
+        AssemblyAI streaming, voice notes texted to the line and the model street check, in the
+        current one-day window. Each reserves the most it can cost when it starts.
       </p>
       {!usage ? (
         <p role="status">Loading...</p>
@@ -434,7 +437,7 @@ export function VoiceSpend({ usage }: { usage: Usage | undefined }) {
           </li>
           <li className="border-t border-line pt-2">
             <strong className="font-display text-accent">{dollars(usage.chargedMicroUsd)}</strong>{" "}
-            of the {dollars(usage.capMicroUsd)} daily cap
+            reserved of the {dollars(usage.capMicroUsd)} daily cap
           </li>
         </ul>
       )}
@@ -462,7 +465,7 @@ function CornerClerk() {
       <p>
         <strong className="text-ink">API key, not Agent Auth.</strong> The clerk holds a WorkOS
         organization API key and checks <code>story:scrub</code>, <code>story:publish</code> or{" "}
-        <code>story:takedown</code> on every call.
+        <code>story:takedown</code> on every call. It runs in the WorkOS staging (test) environment.
       </p>
       <button
         type="button"

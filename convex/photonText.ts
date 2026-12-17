@@ -280,7 +280,7 @@ export const LINES = {
   noExit: "That turn has no way out at this corner. Text it again?",
   couldNotSave: "That did not save. Reply YES again in a few minutes.",
   voiceEarly:
-    "That voice note came before you saw this, so I did not play it. Send it again, or type what happened.",
+    "That voice note came before our message about voice notes went out, so I did not play it. Send it again, or type what happened.",
   voiceBusy: "I can't listen to voice notes right now. Type what happened.",
   voiceFailed: "I could not hear that voice note. Type what happened, or send it again.",
   voiceLate: "That voice note came before your newer messages, so its YES did not count.",

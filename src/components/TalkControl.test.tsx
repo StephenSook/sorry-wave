@@ -299,9 +299,11 @@ describe("TalkControl: stamps from the server", () => {
 });
 
 describe("TalkControl: loop pieces", () => {
-  it("says MATCH against neighbors where the corner's records carry no movement", () => {
+  it("says MATCH against near-miss reports where the corner's records carry no movement", () => {
     renderTalk(fakeVoice(), { stamp: { kind: "MATCH", count: 3, basis: "neighbours" } });
-    expect(within(screen.getByRole("status")).getByText("Same way as 3 neighbors")).toBeVisible();
+    expect(
+      within(screen.getByRole("status")).getByText("Same way as 3 near-miss reports"),
+    ).toBeVisible();
   });
 
   it("marks each lit word with the part of the arrow it moved", async () => {

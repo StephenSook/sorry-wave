@@ -1,6 +1,12 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { countWithin, speechResults, partnerUses, staleFiles } from "../scripts/facts.mjs";
+import {
+  countWithin,
+  exportedStrings,
+  speechResults,
+  partnerUses,
+  staleFiles,
+} from "../scripts/facts.mjs";
 import { scan } from "../scripts/check-facts.mjs";
 
 const read = (path) => readFileSync(path, "utf8");
@@ -66,6 +72,47 @@ describe("fact sheet", () => {
     const declaration = 'const url = "https://token.assemblyai.com/v1/token";';
     expect(partnerUses("src/file.ts", declaration)).toEqual([]);
     expect(partnerUses("src/file.ts", declaration + " fetch(url);")).toEqual(["AssemblyAI"]);
+  });
+
+  it("counts a Photon import and a URL held in a template or another file's constant", () => {
+    expect(partnerUses("convex/p.ts", 'import { Photon } from "@photon-ai/convex";')).toEqual([
+      "Photon",
+    ]);
+    const api = 'const API = "https://api.assemblyai.com";';
+    expect(partnerUses("convex/v.ts", api + " fetch(`${API}${path}`);")).toEqual(["AssemblyAI"]);
+    expect(partnerUses("convex/v.ts", "fetch(`${path}`);")).toEqual([]);
+    const exported = new Map([
+      [
+        "convex/parse/check.ts",
+        exportedStrings(
+          "convex/parse/check.ts",
+          'export const URL_A = "https://llm-gateway.assemblyai.com/v1";',
+        ),
+      ],
+    ]);
+    const caller = 'import { URL_A } from "./parse/check"; fetch(URL_A);';
+    expect(partnerUses("convex/g.ts", caller, exported)).toEqual(["AssemblyAI"]);
+    expect(partnerUses("convex/g.ts", caller)).toEqual([]);
+    // Declaring the constant is not a call.
+    expect(
+      partnerUses(
+        "convex/parse/check.ts",
+        'export const URL_A = "https://llm-gateway.assemblyai.com/v1";',
+        exported,
+      ),
+    ).toEqual([]);
+  });
+
+  it("reads no host past a template's literal start, and maps an import of .js to its .ts", () => {
+    expect(partnerUses("src/a.ts", "fetch(`https://api.workos.com${suffix}/v1`);")).toEqual([]);
+    expect(partnerUses("src/a.ts", "fetch(`https://api.workos.com/${path}`);")).toEqual(["WorkOS"]);
+    const api = 'const API = "https://api.assemblyai.com";';
+    expect(partnerUses("convex/v.ts", api + " fetch(`${API}.example.org${path}`);")).toEqual([]);
+    const exported = new Map([
+      ["src/api.ts", exportedStrings("src/api.ts", 'export const U = "https://api.workos.com/";')],
+    ]);
+    const caller = 'import { U } from "./api.js"; fetch(U);';
+    expect(partnerUses("src/b.ts", caller, exported)).toEqual(["WorkOS"]);
   });
 
   it("reports drift in either output without writing it", () => {

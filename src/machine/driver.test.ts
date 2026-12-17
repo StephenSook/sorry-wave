@@ -557,9 +557,12 @@ it("counts the entire selected month and excludes the first day of the next mont
   );
   const { api, controls } = setup(rows);
   try {
-    expect(controls.readout).toHaveTextContent("THROUGH JAN 2022 · 3 OF 3");
+    // The axis runs to a year after the newest record: the readout says where records stop.
+    expect(controls.readout).toHaveTextContent("THROUGH JAN 2022 · 3 OF 3 · LAST RECORD JAN 2021");
+    api.scrub(Date.UTC(2021, 0), false);
+    expect(controls.readout.textContent).toBe("THROUGH JAN 2021 · 3 OF 3");
     api.scrub(Date.UTC(2020, 11), false);
-    expect(controls.readout).toHaveTextContent("THROUGH DEC 2020 · 2 OF 3");
+    expect(controls.readout.textContent).toBe("THROUGH DEC 2020 · 2 OF 3");
     api.scrub(Date.UTC(2020, 10), false);
     expect(controls.readout).toHaveTextContent("THROUGH NOV 2020 · 0 OF 3");
   } finally {
@@ -620,7 +623,7 @@ it("regroups lit records before counting stacks and restores all spots on clear"
     );
     const labels = controls.labels.querySelectorAll("span:not([hidden])");
     expect(Array.from(labels, (label) => label.textContent)).toEqual(
-      spots.map((spot) => spot.count + " AT ONE SPOT"),
+      spots.map((spot) => spot.count + " STACKED HERE"),
     );
   }
   try {
@@ -654,8 +657,8 @@ it("labels and dims only spots over 40, grouped like the 2D drawing", () => {
     frame();
     frame();
     frame();
-    expect(controls.labels).toHaveTextContent("41 AT ONE SPOT");
-    expect(controls.labels).not.toHaveTextContent("40 AT ONE SPOT");
+    expect(controls.labels).toHaveTextContent("41 STACKED HERE");
+    expect(controls.labels).not.toHaveTextContent("40 STACKED HERE");
     const mesh = scene.children[0].children.find((c) => c instanceof InstancedMesh)!;
     const opacity = mesh.geometry.getAttribute("aOpacity");
     expect(opacity.getX(0)).toBeCloseTo(0.2);

@@ -246,6 +246,36 @@ const STANDARD = new Set([
 /** Fewest judge-facing surface files a real run may scan before it counts as vacuous. */
 const MIN_SURFACES = 4;
 
+/** The surfaces that describe the clerk, each of which must name its WorkOS environment. */
+export const WORKOS_ENV_PHRASE = "WorkOS staging (test) environment";
+const WORKOS_ENV_FILES = [
+  "README.md",
+  "SECURITY.md",
+  "hackathon.md",
+  "docs/data-flow.md",
+  "src/routes/pages/ProofPage.tsx",
+];
+const WORKOS_PRODUCTION = /\bWorkOS(?:'s)?\s+prod(?:uction)?\b|\bprod(?:uction)?\s+WorkOS\b/i;
+
+/**
+ * The clerk runs on WorkOS's staging (test) environment: every surface that describes it says
+ * so, and no surface calls it production WorkOS. Words split by a line break still count.
+ */
+export function workosEnvProblems(surfaces) {
+  const problems = [];
+  const texts = new Map(surfaces.map(([f, t]) => [f, t.replace(/\s+/g, " ")]));
+  for (const f of WORKOS_ENV_FILES) {
+    if (!texts.has(f)) problems.push(`${f} was not scanned for the WorkOS environment`);
+    else if (!texts.get(f).includes(WORKOS_ENV_PHRASE))
+      problems.push(`${f} does not say the clerk runs in the ${WORKOS_ENV_PHRASE}`);
+  }
+  for (const [f, t] of texts) {
+    const m = WORKOS_PRODUCTION.exec(t);
+    if (m) problems.push(`${f} says "${m[0]}"; the clerk runs in the ${WORKOS_ENV_PHRASE}`);
+  }
+  return problems;
+}
+
 /** Judge-facing surfaces: the docs, the page shell and the app's user-visible copy. */
 export function isSurface(f) {
   return (
@@ -598,6 +628,12 @@ function check() {
     console.error(`FAIL: ${p}`);
     bad++;
   }
+  // SECURITY.md is not a vendor surface, but it describes the clerk too.
+  const envSurfaces = [...surfaces, ["SECURITY.md", readFileSync("SECURITY.md", "utf8")]];
+  for (const p of workosEnvProblems(envSurfaces)) {
+    console.error(`FAIL: ${p}`);
+    bad++;
+  }
 
   if (bad > 0) {
     console.error(`check-claims: ${bad} problem(s).`);
@@ -632,6 +668,25 @@ function selftest() {
     "bracket env reads found",
     jsEnvReads(`process.env["APP_REGION"]; import.meta.env['VITE_Y']; process.env.Z`),
     ["APP_REGION", "VITE_Y", "Z"],
+  );
+  const envOk = [
+    "README.md",
+    "SECURITY.md",
+    "hackathon.md",
+    "docs/data-flow.md",
+    "src/routes/pages/ProofPage.tsx",
+  ].map((f) => [f, "It runs in the WorkOS staging\n(test) environment."]);
+  expect("every clerk surface names the WorkOS environment", workosEnvProblems(envOk), []);
+  expect(
+    "a clerk surface that does not name it fails",
+    workosEnvProblems(envOk.map(([f, t]) => [f, f === "README.md" ? "WorkOS" : t])).length,
+    1,
+  );
+  expect(
+    "production WorkOS fails, in either order",
+    workosEnvProblems([...envOk, ["docs/x.md", "on production\nWorkOS and WorkOS's prod keys"]])
+      .length,
+    1,
   );
   expect("a test file is not shipped", isShipped("src/example.test.ts"), false);
   expect("test setup is not shipped", isShipped("convex/test.setup.ts"), false);

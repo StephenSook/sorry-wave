@@ -216,7 +216,7 @@ test("the page: both screens count a published story and only the owner sees the
       () => (window as unknown as { __frames: ScreenFrame[] }).__frames,
     );
     const counted = (f: ScreenFrame) =>
-      new RegExp(`\\b${before + 1} neighbou?rs?\\b`).test(f.count);
+      new RegExp(`\\b${before + 1} near-miss reports?\\b`).test(f.count);
     const first = frames.findIndex((f) => f.look === "landed");
     expect(first).toBeGreaterThan(0);
     expect(frames.findIndex(counted)).toBeGreaterThanOrEqual(first);
