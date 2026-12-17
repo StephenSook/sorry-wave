@@ -336,7 +336,9 @@ export const matches = query({
 
 /**
  * Removes one of the device's own accounts: it stops counting and its kept words are
- * deleted. Works after the room has expired. False when it was already removed.
+ * deleted. When the room still shows this account as landed, the room drops it too, so a big
+ * screen stops showing a story that was taken back, even one the clerk already took down.
+ * Works after the room has expired. False when it was already removed.
  */
 export const removeMine = mutation({
   args: { accountId: v.id("accounts"), keyHash: v.string() },
@@ -344,9 +346,23 @@ export const removeMine = mutation({
   handler: async (ctx, { accountId, keyHash }) => {
     const account = await ctx.db.get("accounts", accountId);
     if (account === null) refuse("NOT_FOUND");
-    await ownedRoom(ctx, account.roomId, keyHash);
-    if (account.status === "removed") return { removed: false };
-    await ctx.db.patch("accounts", accountId, { status: "removed", wordsKept: undefined });
-    return { removed: true };
+    const room = await ownedRoom(ctx, account.roomId, keyHash);
+    const removed = account.status !== "removed";
+    if (removed)
+      await ctx.db.patch("accounts", accountId, { status: "removed", wordsKept: undefined });
+    const live = room.live;
+    if (live?.landed?.accountId === accountId) {
+      await ctx.db.patch("rooms", room._id, {
+        live: {
+          words: "",
+          progress: live.progress,
+          engine: live.engine,
+          updatedAt: Date.now(),
+          ...(live.clearGen === undefined ? {} : { clearGen: live.clearGen }),
+          ended: "CANCELLED",
+        },
+      });
+    }
+    return { removed };
   },
 });

@@ -8,8 +8,8 @@ details. I will reply and move the conversation somewhere private.
 ## Threats and how each is handled
 
 Set `SW_PAUSE=1` in Convex to stop new rooms, account adds, live updates and paid speech
-mints. Reads stay open. People can still clear their words and remove their accounts.
-Scheduled cleanup continues.
+mints. Reads stay open. People can still clear their words and take back a story they
+saved. Scheduled cleanup continues.
 
 Run `npm run check:threats` to check the file and exact title of each proof. Run `npm test`
 for the unit tests. The shell and bundle cases run with `--selftest` in CI.
@@ -70,7 +70,10 @@ The release check for source maps runs separately against the deployed site.
   devices. A busy window can still delay other visitors. Counts are self-reports.
 - The server stores a SHA-256 hash of the device key. Keep the hash private. Anyone with
   the room ID can see the scrubbed live view. Rooms with saved accounts retain the hash
-  after expiry so owners can remove their accounts.
+  after expiry so the browser that saved an account can still remove it.
+- A story saved on the web can be taken back from the page right after the save ("Take it
+  back"), and only from the browser that saved it. A story saved by text has no take-back
+  yet: STOP ends the thread but leaves a saved story in place.
 - The clerk's HTTP routes share one window of 60 calls a minute and its demo 10 a minute,
   across all callers. A flood blocks them for that minute. Saves use the scheduled clerk, not
   these routes.

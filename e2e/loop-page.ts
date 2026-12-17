@@ -55,9 +55,18 @@ export async function save(page: Page, publicCorner: boolean): Promise<void> {
 /** Removes the account this page saved, through accounts.removeMine with the page's own key. */
 export async function removeSaved(page: Page): Promise<void> {
   const accountId = await page.getByTestId("loop").getAttribute("data-account");
+  if (accountId === null) throw new Error("nothing saved on this page");
+  await removeAccount(page, accountId);
+}
+
+/** accounts.removeMine for one account, with this page's own key: false if already removed. */
+export async function removeAccount(page: Page, accountId: string): Promise<boolean> {
   const key = await page.evaluate(() => window.localStorage.getItem("sw:device"));
-  if (accountId === null || key === null) throw new Error("nothing saved on this page");
+  if (key === null) throw new Error("this page has no device key");
   const keyHash = createHash("sha256").update(key).digest("hex");
   const client = new ConvexHttpClient(process.env.E2E_CONVEX_URL ?? CONVEX_URL);
-  await client.mutation(anyApi.accounts!.removeMine!, { accountId, keyHash });
+  const result = (await client.mutation(anyApi.accounts!.removeMine!, { accountId, keyHash })) as {
+    removed: boolean;
+  };
+  return result.removed;
 }

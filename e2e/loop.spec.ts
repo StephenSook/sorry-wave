@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { openCorner, save, TEXT, typeAndDraw, WEST_ON_ROOSEVELT } from "./loop-page";
+import { openCorner, removeAccount, save, TEXT, typeAndDraw, WEST_ON_ROOSEVELT } from "./loop-page";
 
 // The loop on the corner page: a refused microphone, and the timing of a land. These save in
 // a public room off the public corner, or in a judge room, so they never move the public
@@ -130,6 +130,24 @@ test("mic denied: MIC BLOCKED shows, the typed path still lands, nothing goes to
   await expect(page.getByText("Mic blocked")).toHaveCount(0);
   await expect(page.getByText(/^Same way as \d+ on file$/)).toBeVisible();
   expect(partner).toEqual([]);
+});
+
+test("Take it back removes the story this page just saved", async ({ page }) => {
+  await openCorner(page, "&judge");
+  await typeAndDraw(page, TEXT);
+  await page.getByRole("button", { name: WEST_ON_ROOSEVELT }).click();
+  await save(page, false);
+  await expect(page.getByTestId("voice-arrow")).toHaveAttribute("data-look", "landed");
+  const accountId = await page.getByTestId("loop").getAttribute("data-account");
+  expect(accountId).not.toBeNull();
+
+  await page.getByRole("button", { name: "Take it back" }).click();
+  await expect(
+    page.getByText("Taken back. It no longer counts, and its words are deleted."),
+  ).toBeVisible();
+  await expect(page.getByTestId("loop")).not.toHaveAttribute("data-account");
+  // The server already removed it: a second removal changes nothing.
+  expect(await removeAccount(page, accountId!)).toBe(false);
 });
 
 test("the pile lights within 100 ms of the land, with no long frame during the loop motions", async ({
