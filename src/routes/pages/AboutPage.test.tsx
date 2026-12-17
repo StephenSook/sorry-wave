@@ -29,7 +29,7 @@ it("replaces both placeholders with the crash and speech sources and a link to P
   expect(screen.queryByText("Not built yet")).toBeNull();
 });
 
-const MODEL = "a model reached through AssemblyAI may suggest one";
+const MODEL = "a model reached through AssemblyAI may mark one";
 
 it("says where spoken and typed words go, before the judge steps", () => {
   render(<AboutPage connected />);
@@ -48,7 +48,7 @@ it("names the model only while this deployment runs the check", () => {
   let words = screen.getByRole("region", { name: "Where your words go" });
   expect(words).toHaveTextContent(MODEL);
   expect(words).toHaveTextContent(
-    "It sees what you said since you tapped Tell what happened, and the corner's street names, nothing else.",
+    "It gets up to 600 characters of what you said since you tapped Tell what happened, and the corner's street names.",
   );
   expect(words).toHaveTextContent("You still tap the street.");
   expect(words).toHaveTextContent("Typed words are not sent to AssemblyAI or the model.");
@@ -146,12 +146,12 @@ it("says where texted words go only while texting is on", () => {
   const words = screen.getByRole("region", { name: "Where your words go" });
   expect(words).toHaveTextContent("the chat goes through Photon, which keeps its own copy");
   expect(words).toHaveTextContent(
-    "We keep your words up to a day to read them, removing the names, plates, phone numbers and emails we can spot.",
+    "We remove the names, plates, phone numbers and emails we can spot, read the rest for up to 23 hours, and a cleanup every 10 minutes then deletes it.",
   );
   expect(words).toHaveTextContent("A YES saves what happened, never your words.");
   expect(words).toHaveTextContent("For your number we keep only a coded copy.");
   expect(words).toHaveTextContent(
-    "Voice notes go to AssemblyAI to become text, only after the chat has told you so, and only their first two minutes become text. We ask AssemblyAI to delete the text and the audio as soon as we have read it, and we don't store voice notes.",
+    "Voice notes go to AssemblyAI to become text, only after we have sent the message that says so, and only their first two minutes become text. We ask AssemblyAI to delete the text and the audio as soon as we have read it, and we don't store voice notes.",
   );
   unmount();
   for (const status of [{ on: false }, undefined]) {

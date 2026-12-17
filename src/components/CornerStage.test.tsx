@@ -126,7 +126,7 @@ describe("CornerStage", () => {
       />,
     );
     expect(screen.getByTestId("count-line")).toHaveTextContent(
-      "1 crash on file within 40 m, Jan 2024 to Nov 2026. 0 neighbors yet.",
+      "1 crash on file within 40 m, Jan 2024 to Nov 2026. 0 near-miss reports from people yet.",
     );
     const credits = screen.getByTestId("credits");
     expect(screen.getByTestId("stage")).toContainElement(credits);
@@ -203,7 +203,7 @@ describe("CornerStage", () => {
     );
     expect(screen.getByTestId("record-layer")).toHaveAttribute("data-records", "0");
     expect(screen.getByTestId("count-line")).toHaveTextContent(
-      /^113 crashes on file within 40 m, Jan 2024 to Nov 2026\. 0 neighbors yet\.$/,
+      /^113 crashes on file within 40 m, Jan 2024 to Nov 2026\. 0 near-miss reports from people yet\.$/,
     );
     expect(screen.queryByText(MARK_LEGEND)).toBeNull();
     expect(screen.getByText(HIDDEN_ROWS_LINE)).toBeInTheDocument();

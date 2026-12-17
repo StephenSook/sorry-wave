@@ -157,10 +157,36 @@ const partners = {
   AssemblyAI: /^assemblyai(?:\/|$)/,
   Sentry: /^@sentry\//,
   WorkOS: /^@workos-inc\//,
+  Photon: /^@photon-ai\//,
 };
 
+/** The string constants each file exports, by name: "convex/a.ts" -> Map(name -> value). */
+export function exportedStrings(file, source) {
+  const found = new Map();
+  for (const st of ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true).statements) {
+    if (!ts.isVariableStatement(st)) continue;
+    if (!st.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)) continue;
+    for (const d of st.declarationList.declarations)
+      if (ts.isIdentifier(d.name) && d.initializer && ts.isStringLiteralLike(d.initializer))
+        found.set(d.name.text, d.initializer.text);
+  }
+  return found;
+}
+
+/** A relative import's file, among the shipped files given: "./parse/x" -> "convex/parse/x.ts". */
+function resolveImport(file, spec, exported) {
+  if (!spec.startsWith(".")) return undefined;
+  const parts = file.split("/").slice(0, -1);
+  for (const seg of spec.split("/")) {
+    if (seg === "..") parts.pop();
+    else if (seg !== ".") parts.push(seg);
+  }
+  const base = parts.join("/");
+  return [base, `${base}.ts`, `${base}.tsx`, `${base}/index.ts`].find((c) => exported.has(c));
+}
+
 // Use syntax nodes so a comment, example or prose reference is not an import.
-export function partnerUses(file, source) {
+export function partnerUses(file, source, exported = new Map()) {
   const hits = new Set();
   if (file.endsWith(".sh")) {
     if (/^\s*(?:npx\s+)?(?:convex|@convex-dev\/static-hosting)\s/m.test(source)) hits.add("Convex");
@@ -180,6 +206,14 @@ export function partnerUses(file, source) {
       if (spec && ts.isStringLiteralLike(spec)) {
         for (const [partner, pattern] of Object.entries(partners))
           if (pattern.test(spec.text)) hits.add(partner);
+        // A URL constant imported from another shipped file counts where it is called.
+        const from = resolveImport(file, spec.text, exported);
+        const named = node.importClause?.namedBindings;
+        if (from && named && ts.isNamedImports(named))
+          for (const el of named.elements) {
+            const value = exported.get(from).get((el.propertyName ?? el.name).text);
+            if (value !== undefined) urls.set(el.name.text, value);
+          }
       }
     }
     if (
@@ -194,12 +228,11 @@ export function partnerUses(file, source) {
       ["fetch", "WebSocket"].includes(node.expression.getText()) &&
       node.arguments?.length
     ) {
-      const arg = node.arguments[0];
-      const url = ts.isIdentifier(arg) ? urls.get(arg.text) : (arg.head?.text ?? arg.text);
-      if (/^(?:https|wss):\/\/[\w.-]+\.assemblyai\.com\//.test(url)) hits.add("AssemblyAI");
-      if (/^https:\/\/api\.workos\.com\//.test(url)) hits.add("WorkOS");
-      if (/^https:\/\/[\w.-]+\.convex\.(cloud|site)\//.test(url)) hits.add("Convex");
-      if (/^https:\/\/[\w.-]+\.sentry\.io\//.test(url)) hits.add("Sentry");
+      const url = urlOf(node.arguments[0], urls);
+      if (/^(?:https|wss):\/\/[\w.-]+\.assemblyai\.com(?:\/|$)/.test(url)) hits.add("AssemblyAI");
+      if (/^https:\/\/api\.workos\.com(?:\/|$)/.test(url)) hits.add("WorkOS");
+      if (/^https:\/\/[\w.-]+\.convex\.(cloud|site)(?:\/|$)/.test(url)) hits.add("Convex");
+      if (/^https:\/\/[\w.-]+\.sentry\.io(?:\/|$)/.test(url)) hits.add("Sentry");
     }
     if (
       ts.isCallExpression(node) &&
@@ -212,6 +245,22 @@ export function partnerUses(file, source) {
   }
   visit(ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true));
   return [...hits];
+}
+
+/**
+ * The start of a fetch or WebSocket URL: a string, a known constant, or a template whose
+ * text starts literally or with a known constant (`${API}${path}` starts with API).
+ */
+function urlOf(arg, urls) {
+  if (ts.isIdentifier(arg)) return urls.get(arg.text);
+  if (ts.isTemplateExpression(arg)) {
+    if (arg.head.text !== "") return arg.head.text;
+    const first = arg.templateSpans[0];
+    if (!ts.isIdentifier(first.expression)) return undefined;
+    const value = urls.get(first.expression.text);
+    return value === undefined ? undefined : value + first.literal.text;
+  }
+  return arg.text;
 }
 
 function gatewayFacts() {
@@ -271,7 +320,8 @@ function partnerFacts() {
   if (!files.some((f) => f.startsWith("src/")) || !files.some((f) => f.startsWith("convex/"))) {
     throw Error("Missing app or backend source");
   }
-  const uses = files.map((f) => [f, partnerUses(f, read(f))]);
+  const exported = new Map(files.map((f) => [f, exportedStrings(f, read(f))]));
+  const uses = files.map((f) => [f, partnerUses(f, read(f), exported)]);
   console.log(`facts: scanned ${files.length} shipped files`);
   return Object.keys(partners).map((partner) => {
     const paths = uses.filter(([, hits]) => hits.includes(partner)).map(([path]) => path);
@@ -362,6 +412,35 @@ function otherFacts() {
     ...widths.map((w, i) =>
       sourced(`Live smoke width (px), case ${i + 1}`, w, `${smoke} width loop`),
     ),
+    measured(
+      "Registered Convex components",
+      read("convex/convex.config.ts").match(/^app\.use\(/gm).length,
+      "convex/convex.config.ts app.use calls",
+    ),
+    ...workflowFacts(),
+  ];
+}
+
+/** The GitHub workflows, their jobs and their pinned steps, read from the workflow files. */
+function workflowFacts() {
+  const dir = ".github/workflows";
+  const files = readdirSync(dir).filter((f) => f.endsWith(".yml"));
+  let jobs = 0;
+  let uses = 0;
+  for (const f of files) {
+    const text = read(`${dir}/${f}`);
+    const body = text.split(/^jobs:\n/m)[1];
+    if (body === undefined) throw Error(`${dir}/${f} has no jobs`);
+    jobs += body.match(/^  [\w-]+:\s*$/gm)?.length ?? 0;
+    const steps = text.match(/^\s*(?:-\s+)?uses:.*$/gm) ?? [];
+    const loose = steps.filter((l) => !/@[0-9a-f]{40}\b|@sha256:[0-9a-f]{64}/.test(l));
+    if (loose.length) throw Error(`${dir}/${f} has a step not pinned to a digest: ${loose[0]}`);
+    uses += steps.length;
+  }
+  return [
+    measured("GitHub workflows", files.length, `${dir}/*.yml file count`),
+    measured("Workflow jobs", jobs, `${dir}/*.yml top-level jobs`),
+    measured("Pinned workflow steps", uses, `${dir}/*.yml uses: lines, each pinned to a digest`),
   ];
 }
 

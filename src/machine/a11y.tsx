@@ -59,7 +59,8 @@ export function Neighbours({ count }: { count: number }) {
   return (
     <span aria-live="polite" aria-atomic="true">
       <span aria-hidden="true" ref={number} />
-      <span className="sr-only">{count}</span> {count === 1 ? "neighbor" : "neighbors"}
+      <span className="sr-only">{count}</span>{" "}
+      {count === 1 ? "near-miss report" : "near-miss reports"}
     </span>
   );
 }

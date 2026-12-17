@@ -14,7 +14,7 @@ import {
 } from "./count";
 
 describe("countLine", () => {
-  it("states the crashes, the radius, the window and the neighbors", () => {
+  it("states the crashes, the radius, the window and the near-miss reports", () => {
     expect(
       countLine({
         recordsTotal: 384,
@@ -24,11 +24,11 @@ describe("countLine", () => {
         neighboursPublic: 7,
       }),
     ).toBe(
-      "384 crashes on file within 40 m, Sep 2017 to Dec 2026. 7 neighbors saw what never became a record.",
+      "384 crashes on file within 40 m, Sep 2017 to Dec 2026. 7 near-miss reports from people.",
     );
   });
 
-  it("uses the zero state when no neighbor has spoken", () => {
+  it("uses the zero state when no one has reported yet", () => {
     const line = countLine({
       recordsTotal: 113,
       radiusM: 40,
@@ -36,11 +36,13 @@ describe("countLine", () => {
       windowEnd: "2026-11-17",
       neighboursPublic: 0,
     });
-    expect(line).toBe("113 crashes on file within 40 m, Dec 2023 to Nov 2026. 0 neighbors yet.");
+    expect(line).toBe(
+      "113 crashes on file within 40 m, Dec 2023 to Nov 2026. 0 near-miss reports from people yet.",
+    );
     expect(line).toContain("40 m");
   });
 
-  it("uses the singular for one crash and one neighbor", () => {
+  it("uses the singular for one crash and one report", () => {
     expect(
       countLine({
         recordsTotal: 1,
@@ -49,9 +51,7 @@ describe("countLine", () => {
         windowEnd: "2025-01-31",
         neighboursPublic: 1,
       }),
-    ).toBe(
-      "1 crash on file within 40 m, Jan 2025 to Jan 2025. 1 neighbor saw what never became a record.",
-    );
+    ).toBe("1 crash on file within 40 m, Jan 2025 to Jan 2025. 1 near-miss report from people.");
   });
 
   it("refuses a count that is not a whole number of zero or more", () => {
@@ -139,15 +139,15 @@ describe("fixed lines", () => {
 });
 
 describe("spotsLabel", () => {
-  it("names the total, the spots and the largest spot, from the data", () => {
+  it("names the total, the marks and the largest mark, from the data", () => {
     expect(spotsLabel(674, [655, 10, 9])).toBe(
-      "674 crashes on file at 3 spots, where each record places it. The largest holds 655.",
+      "674 crashes on file, drawn as 3 marks; nearby crashes share a mark. The largest mark holds 655.",
     );
     expect(spotsLabel(2, [1, 1])).toBe(
-      "2 crashes on file at 2 spots, where each record places it. The largest holds 1.",
+      "2 crashes on file, drawn as 2 marks; nearby crashes share a mark. The largest mark holds 1.",
     );
-    expect(spotsLabel(5, [5])).toBe("5 crashes on file at one spot, where each record places it.");
-    expect(spotsLabel(1, [1])).toBe("1 crash on file at one spot, where the record places it.");
+    expect(spotsLabel(5, [5])).toBe("5 crashes on file, drawn as one mark.");
+    expect(spotsLabel(1, [1])).toBe("1 crash on file, drawn as one mark.");
   });
 });
 

@@ -1,7 +1,8 @@
 # Sorry Wave
 
 A student who nearly got hit crossing to class says what happened out loud. The story lands on
-the real corner, beside every crash already on record there and every neighbor's story.
+the real corner, beside the crash records within 40 m of it and the count of other people's
+reports there.
 
 Status: working build. At a seeded corner you can type or say what happened, draw the arrow
 and save it; the story lands beside the crashes on record. The neighbors' stories page is still
@@ -12,9 +13,9 @@ a frame.
 https://moonlit-salmon-276.convex.site (health check: `/api/health`; the commit it serves:
 `/status.json`)
 
-![The 3D time view at Halsted St and Roosevelt Rd in Chicago: every crash on file rises above a lidar scan of the street to the height of its date, with arrows for each vehicle's approach](docs/images/live-timeview-chi-halsted-roosevelt.webp)
+![The 3D time view at Halsted St and Roosevelt Rd in Chicago: each crash in the snapshot rises above a lidar scan of the street to the height of its date, with an arrow for the first recorded vehicle's approach where the record gives one](docs/images/live-timeview-chi-halsted-roosevelt.webp)
 
-_Halsted St x Roosevelt Rd, Chicago: every crash on file, stacked by date over a lidar scan of the street. Arrows show each vehicle's approach._
+_Halsted St x Roosevelt Rd, Chicago: the crashes within 40 m in our snapshot, stacked by date over a lidar scan of the street. An arrow shows the first recorded vehicle's approach; a dot is a crash whose record gives no approach._
 
 | The corner                                                                                                                                                                                                                         | The proof                                                                                                                                                                                          |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -24,7 +25,8 @@ Real captures of the deployed site.
 
 ## Quick tour
 
-No login. Saving in the judge room adds 0 to the public count.
+No login. Saving in the judge room adds 0 to the public count. A text thread stays in the room
+of its first text.
 
 | Open                                                                                       | What you see                                                                                                                                             |
 | ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -32,7 +34,7 @@ No login. Saving in the judge room adds 0 to the public count.
 | [Chicago judge room](https://moonlit-salmon-276.convex.site/c/chi-halsted-roosevelt?judge) | Type it, Draw it, pick the street, Save: the arrow lands and Match shows how many crashes on file went the same way                                      |
 | Tell what happened                                                                         | The same by voice; your words appear as you speak (uses your microphone)                                                                                 |
 | Big screen                                                                                 | Opens this room in a second tab; its words, arrow and count update live                                                                                  |
-| See the years                                                                              | The 3D view of every crash on file, by date                                                                                                              |
+| See the years                                                                              | The 3D view of the crashes in the snapshot, by date                                                                                                      |
 | [Proof](https://moonlit-salmon-276.convex.site/proof)                                      | Crash counts and sha256 per corner, kernel parity, the movement score on real comments, the corner clerk's two refusals on demand, and the read-only API |
 
 Deploy with `npm run deploy` (needs `CONVEX_DEPLOY_KEY` and `SENTRY_AUTH_TOKEN` in the
@@ -106,8 +108,8 @@ carries an AI co-author line, and five guards that each prove they can fail befo
 ```sh
 npm run check:public   # nothing private, no real env file, no credential-shaped string
 npm run check:text     # no em or en dashes in user-facing text and docs
-npm run check:claims   # every claimed partner, every vendor a page names, and every env
-                       # name is used by shipped code
+npm run check:claims   # every claimed partner (a build tool: its settings file), every vendor a
+                       # page names, and every env name is used by shipped code
 npm run check:banned   # call paths this project has ruled out
 npm run check:bundle   # after a build: core JS at most 185 KB gzip, no 3D code in it,
                        # both fonts present, whole woff2 files and at most 63,964 bytes
@@ -132,11 +134,12 @@ What exists today:
 - `src/styles/`: the design tokens (`tokens.css`, with the measured contrast of every text
   color), and the two typefaces, Saira and Nunito Sans. The fonts are self-hosted from
   exact-pinned Fontsource packages: weight axis only, latin subset only.
-- `src/components/`: the header, with a sound switch (off until the reader turns it on) and a
-  motion switch (starts from the system's reduced-motion setting). No sound plays yet. Also the
-  corner drawing: the corner's streets from its road file in `data/corners/`, and every crash
-  on file from `corners.pile` as marks on a 2D canvas, one mark per spot with its count, plus
-  the count line and the data credits.
+- `src/components/`: the header, with a sound switch (off until the reader turns it on; then
+  short cues play when a story lands, a match shows or something fails) and a motion switch
+  (starts from the system's reduced-motion setting). Also the corner drawing: the corner's
+  streets from its road file in `data/corners/`, and the crash records in the snapshot from
+  `corners.pile` as marks on a 2D canvas, one mark per spot with its count, plus the count line
+  and the data credits.
 - `convex/`: the schema and the backend functions. `health.ts` holds the `health.status` query,
   plus an internal mutation and an internal action that record a health check. `kernel.ts`
   holds the `kernel.selfTest` query. `speech.ts` holds the `speech.mintToken` action and the
@@ -158,30 +161,31 @@ What exists today:
 
 ## Partners used
 
-| Partner    | Call                                                                    | Where                              | What it does for you                                                                                              |
-| ---------- | ----------------------------------------------------------------------- | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| Convex     | `useQuery(api.corners.live, { slug: corner })`                          | `src/components/CornerLoop.tsx:18` | Every open screen's count moves the moment a story is saved                                                       |
-| Convex     | `app.use(staticHosting, { httpPrefix: "/" })`                           | `convex/convex.config.ts:10`       | Serves this site                                                                                                  |
-| AssemblyAI | `new sdk.StreamingTranscriber(params)`                                  | `src/speech/stream.ts:153`         | Turns what you say into words as you speak                                                                        |
-| AssemblyAI | `fetch(TOKEN_URL, {`                                                    | `convex/speech.ts:148`             | Mints a short-lived token, so the browser never holds the API key                                                 |
-| AssemblyAI | `call(apiKey, "POST", "/v2/upload", audio, "application/octet-stream")` | `convex/photonVoice.ts:96`         | Hears a voice note you text to the line, up to two minutes                                                        |
-| AssemblyAI | `await call(apiKey, "DELETE"`                                           | `convex/photonVoice.ts:119`        | Deletes that transcript, and the audio with it, once it is read                                                   |
-| WorkOS     | `workos.apiKeys.createValidation({ value })`                            | `convex/clerk.ts:33`               | The corner clerk checks its organization API key and permission before it scrubs, publishes or takes down a story |
-| WorkOS     | `clerk.workos.auditLogs.createEvent(`                                   | `convex/clerk.ts:53`               | Records each clerk step as an audit event                                                                         |
-| Sentry     | `Sentry.init({`                                                         | `src/sentry.ts:25`                 | Reports errors from visitors' browsers                                                                            |
-| Sentry     | `npx sentry-cli sourcemaps upload`                                      | `scripts/sentry-sourcemaps.sh:34`  | Maps those errors to source lines                                                                                 |
-| Sentry     | `sendCheckIn(url, checkInId, "in_progress")`                            | `convex/sentryCron.ts:84`          | Flags it in Sentry if the clerk sweep misses a run or fails                                                       |
-| Photon     | `verifyWebhook(body, Object.fromEntries(request.headers), { secret })`  | `convex/photonWebhook.ts:50`       | Checks each text really came from Photon before any of it is read                                                 |
-| Photon     | `const seat = await assignments.create({`                               | `convex/photonSeats.ts:124`        | Gives you an iMessage line to text what happened to                                                               |
-| Photon     | `await ctx.runMutation(components.photon.inbound.enqueue, {`            | `convex/photonData.ts:117`         | Queues your texts as one turn, so a burst gets one answer                                                         |
-| Photon     | `const sent = await photon.sendMessage(ctx, {`                          | `convex/photonTurn.ts:124`         | Texts back what it read and, after YES, the corner link                                                           |
-| Photon     | `photon.client.projects.downloadAttachment({ path })`                   | `convex/photonVoice.ts:162`        | Fetches a voice note you texted into memory, never into storage                                                   |
+| Partner    | Call                                                                    | Where                              | What it does for you                                                                                                 |
+| ---------- | ----------------------------------------------------------------------- | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Convex     | `useQuery(api.corners.live, { slug: corner })`                          | `src/components/CornerLoop.tsx:18` | Every open screen's count moves when the clerk publishes a public story                                              |
+| Convex     | `app.use(staticHosting, { httpPrefix: "/" })`                           | `convex/convex.config.ts:10`       | Serves this site                                                                                                     |
+| AssemblyAI | `new sdk.StreamingTranscriber(params)`                                  | `src/speech/stream.ts:153`         | Turns what you say into words as you speak                                                                           |
+| AssemblyAI | `fetch(TOKEN_URL, {`                                                    | `convex/speech.ts:148`             | Mints a short-lived token, so the browser never holds the API key                                                    |
+| AssemblyAI | `call(apiKey, "POST", "/v2/upload", audio, "application/octet-stream")` | `convex/photonVoice.ts:96`         | Hears a voice note you text to the line, up to two minutes                                                           |
+| AssemblyAI | `await call(apiKey, "DELETE"`                                           | `convex/photonVoice.ts:119`        | Asks AssemblyAI to delete that transcript, and the audio with it, once it is read; the sweep retries a failed delete |
+| WorkOS     | `workos.apiKeys.createValidation({ value })`                            | `convex/clerk.ts:33`               | The corner clerk checks its organization API key and permission before it scrubs, publishes or takes down a story    |
+| WorkOS     | `clerk.workos.auditLogs.createEvent(`                                   | `convex/clerk.ts:53`               | Records each clerk step as an audit event                                                                            |
+| Sentry     | `Sentry.init({`                                                         | `src/sentry.ts:25`                 | Reports errors from visitors' browsers                                                                               |
+| Sentry     | `npx sentry-cli sourcemaps upload`                                      | `scripts/sentry-sourcemaps.sh:34`  | Maps those errors to source lines                                                                                    |
+| Sentry     | `sendCheckIn(url, checkInId, "in_progress")`                            | `convex/sentryCron.ts:84`          | Flags it in Sentry if the clerk sweep misses a run or fails                                                          |
+| Photon     | `verifyWebhook(body, Object.fromEntries(request.headers), { secret })`  | `convex/photonWebhook.ts:50`       | Checks each text really came from Photon before any of it is read                                                    |
+| Photon     | `const seat = await assignments.create({`                               | `convex/photonSeats.ts:124`        | Gives you an iMessage line to text what happened to                                                                  |
+| Photon     | `await ctx.runMutation(components.photon.inbound.enqueue, {`            | `convex/photonData.ts:117`         | Queues your texts as one turn, so a burst gets one answer                                                            |
+| Photon     | `const sent = await photon.sendMessage(ctx, {`                          | `convex/photonTurn.ts:124`         | Texts back what it read and, after YES, the corner link                                                              |
+| Photon     | `photon.client.projects.downloadAttachment({ path })`                   | `convex/photonVoice.ts:162`        | Fetches a voice note you texted into memory, never into storage                                                      |
 
 Also used while building: Entire (session checkpoints), sent to a separate private repository.
 
 `scripts/check-claims.mjs` fails CI in both directions. A partner listed in `hackathon.md` must
-have a call in the shipped code; a partner the shipped code calls must be listed there and have
-a row above, and each row's call must be on the line it cites. It also fails when this README,
+have a call in the shipped code (a build tool needs its enabled settings file instead);
+a partner the shipped code calls must be listed there and have a row above, and each row's call
+must be on the line it cites. It also fails when this README,
 `hackathon.md`, `docs/`, `index.html`, the app's own copy, the `package.json` description or
 the repository's GitHub About text names a vendor that no shipped code calls, unless a written
 exception says why the mention is not a product claim.

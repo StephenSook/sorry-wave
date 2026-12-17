@@ -667,7 +667,7 @@ describe("CornerLoop: judge room", () => {
     await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
     expect(screen.getByText("Judge room. Saving here adds 0 to the public count.")).toBeVisible();
     const before = screen.getByTestId("count-line").textContent;
-    expect(before).toMatch(/0 neighbou?rs yet\./);
+    expect(before).toMatch(/0 near-miss reports from people yet\./);
     await typeIt(SENTENCE);
     fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
     await save(true);
@@ -698,7 +698,7 @@ describe("CornerLoop: judge room", () => {
       expect(queries["corners:live"]).toMatchObject({ neighboursPublic: 1 });
     });
     main.rerender(<CornerLoop corner={slug} kind="public" />);
-    expect(screen.getByTestId("count-line")).toHaveTextContent(/1 neighbou?r saw/);
+    expect(screen.getByTestId("count-line")).toHaveTextContent(/1 near-miss report from people/);
   });
 });
 

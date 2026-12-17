@@ -49,8 +49,9 @@ function plural(n: number, one: string, many: string): string {
 }
 
 /**
- * "384 crashes on file within 40 m, Sep 2017 to Dec 2026. 7 neighbors saw what never
- * became a record." With no neighbors yet, the second sentence is "0 neighbors yet."
+ * "384 crashes on file within 40 m, Sep 2017 to Dec 2026. 7 near-miss reports from people."
+ * With none yet, the second sentence is "0 near-miss reports from people yet." The number
+ * counts published reports, not distinct people.
  */
 export function countLine(input: CountInput): string {
   const records = wholeAtLeast(input.recordsTotal, 0, "recordsTotal");
@@ -60,8 +61,8 @@ export function countLine(input: CountInput): string {
   const first = `${plural(records, "crash", "crashes")} on file within ${radius} m, ${window}.`;
   const second =
     neighbours === 0
-      ? "0 neighbors yet."
-      : `${plural(neighbours, "neighbor", "neighbors")} saw what never became a record.`;
+      ? "0 near-miss reports from people yet."
+      : `${plural(neighbours, "near-miss report", "near-miss reports")} from people.`;
   return `${first} ${second}`;
 }
 
@@ -95,15 +96,15 @@ export function binOf(n: number): Bin | null {
 }
 
 /**
- * The record drawing's text alternative: the total, the spots and the largest spot, each from
- * the data. `spotCounts` holds one count per spot.
+ * The record drawing's text alternative: the total, the marks it is drawn as and the largest
+ * mark, each from the data. `spotCounts` holds one count per mark. Crashes close enough to
+ * overlap on this screen share a mark, so the number of marks depends on the drawing's width.
  */
 export function spotsLabel(total: number, spotCounts: readonly number[]): string {
   const crashes = `${total} ${total === 1 ? "crash" : "crashes"} on file`;
-  const where = total === 1 ? "where the record places it" : "where each record places it";
-  if (spotCounts.length === 1) return `${crashes} at one spot, ${where}.`;
+  if (spotCounts.length === 1) return `${crashes}, drawn as one mark.`;
   const largest = Math.max(...spotCounts);
-  return `${crashes} at ${spotCounts.length} spots, ${where}. The largest holds ${largest}.`;
+  return `${crashes}, drawn as ${spotCounts.length} marks; nearby crashes share a mark. The largest mark holds ${largest}.`;
 }
 
 /**

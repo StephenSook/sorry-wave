@@ -83,7 +83,7 @@ describe("RecordLayer spots", () => {
     expect(canvas).toHaveAttribute("data-spots", "2");
     expect(canvas).toHaveAttribute(
       "aria-label",
-      "3 crashes on file at 2 spots, where each record places it. The largest holds 2.",
+      "3 crashes on file, drawn as 2 marks; nearby crashes share a mark. The largest mark holds 2.",
     );
     expect(document.querySelectorAll("[data-spot-count]")).toHaveLength(0);
     act(() => painter.current!.settle());
@@ -138,7 +138,7 @@ describe("RecordLayer spots", () => {
     expect(labels[0].hidden).toBe(true);
     expect(screen.getByTestId("record-layer")).toHaveAttribute(
       "aria-label",
-      "82 crashes on file at 81 spots, where each record places it. The largest holds 2.",
+      "82 crashes on file, drawn as 81 marks; nearby crashes share a mark. The largest mark holds 2.",
     );
   });
 });

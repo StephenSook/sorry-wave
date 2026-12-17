@@ -191,7 +191,7 @@ describe("RoomScreen", () => {
     await waitFor(() =>
       expect(screen.getByTestId("record-layer")).toHaveAttribute("data-lit", "1"),
     );
-    expect(screen.getByTestId("count-line")).toHaveTextContent(/5 neighbou?rs/);
+    expect(screen.getByTestId("count-line")).toHaveTextContent(/5 near-miss reports from people/);
     expect(lands.map((e) => e.detail)).toEqual([
       { slug: "chi-halsted-roosevelt", movementKey: "roosevelt-w:LEFT" },
     ]);
