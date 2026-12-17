@@ -11,6 +11,7 @@ import {
 import type { CornerLexicon, Word } from "../../convex/parse/lexicon";
 import type { MintResult } from "../../convex/speech";
 import type { SpeechSession, StartSpeech } from "../speech/stream";
+import { timeStep } from "../speech/trace";
 import {
   initialSpeech,
   speechReducer,
@@ -111,7 +112,7 @@ export type Outcome = { kind: "movement"; movement: Movement } | { kind: "missed
 /** What one finished account comes to, through the same parseFinal for voice and typing. */
 export function outcomeOf(heard: string, corner: CornerLexicon): Outcome {
   if (heard.trim() === "") return { kind: "missed", missed: { kind: "NOTHING" } };
-  const result = parseFinal(heard, corner);
+  const result = timeStep("parse.movement", () => parseFinal(heard, corner));
   if (result.kind === "movement") return { kind: "movement", movement: result };
   return { kind: "missed", missed: { kind: result.reason } };
 }

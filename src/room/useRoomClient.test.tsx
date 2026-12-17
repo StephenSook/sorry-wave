@@ -4,6 +4,7 @@ import { ConvexError } from "convex/values";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { savedRoom } from "./device";
 import { PUSH_EVERY_MS } from "./pusher";
+import { setTimingWriter } from "../speech/trace";
 import { useRoomClient } from "./useRoomClient";
 
 // TEST DATA: room ids and words below are made up for this test. No backend is called.
@@ -57,6 +58,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  setTimingWriter(() => {});
 });
 
 describe("useRoomClient", () => {
@@ -125,6 +127,28 @@ describe("useRoomClient", () => {
     // The save itself writes nothing to the room, and the waiting push never lands after it.
     await act(() => new Promise((resolve) => setTimeout(resolve, PUSH_EVERY_MS + 100)));
     expect(handlers["rooms:pushPartial"]).toHaveBeenCalledTimes(1);
+  });
+
+  it("writes one convex.save_account sample per save", async () => {
+    const write = vi.fn();
+    setTimingWriter(write);
+    const { result } = renderHook(() => useRoomClient(SLUG, "public"));
+    await act(() => result.current.save(ARGS));
+    expect(write.mock.calls).toEqual([[{ name: "convex.save_account", ms: expect.any(Number) }]]);
+  });
+
+  it("writes one save sample when a stale room is replaced, and keeps a save the writer throws on", async () => {
+    const write = vi.fn(() => {
+      throw new Error("test writer failure");
+    });
+    setTimingWriter(write);
+    handlers["accounts:add"]
+      .mockRejectedValueOnce(new ConvexError({ code: "EXPIRED" }))
+      .mockResolvedValueOnce(ADDED);
+    const { result } = renderHook(() => useRoomClient(SLUG, "public"));
+    expect(await act(() => result.current.save(ARGS))).toEqual(ADDED);
+    expect(handlers["accounts:add"]).toHaveBeenCalledTimes(2);
+    expect(write).toHaveBeenCalledTimes(1);
   });
 
   it("stop writes nothing when nothing was pushed, and takes a push off the room once", async () => {

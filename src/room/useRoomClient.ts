@@ -8,6 +8,7 @@ import type { Maneuver } from "../../convex/parse/grammar";
 import type { MintResult } from "../../convex/speech";
 import { deviceKeyHash, forgetRoom, rememberRoom, savedRoom, type RoomKind } from "./device";
 import { createPusher, type PartialPush, type Pusher } from "./pusher";
+import { timeStep } from "../speech/trace";
 
 export interface RoomRef {
   roomId: Id<"rooms">;
@@ -117,7 +118,7 @@ function createRoomClient(
    * account and replace it on a second screen. A saved room that is gone or expired is
    * replaced once, then retried.
    */
-  const save = async (args: AddArgs): Promise<AddResult> => {
+  const saveOnce = async (args: AddArgs): Promise<AddResult> => {
     for (let attempt = 0; ; attempt++) {
       const ref = await ensure();
       try {
@@ -137,6 +138,10 @@ function createRoomClient(
       }
     }
   };
+
+  /** One "Story saved" time per save, from the tap to the answer, retry included. */
+  const save = (args: AddArgs): Promise<AddResult> =>
+    timeStep("convex.save_account", () => saveOnce(args));
 
   const mint = async (): Promise<MintResult> => {
     const ref = await ensure();
