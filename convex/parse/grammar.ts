@@ -252,12 +252,15 @@ function partyKind(text: string): PartyKind {
 
 type StreetRole = "from" | "off" | "to" | "on" | "along" | "crossed" | "at";
 
-/** Leaving a street, right before it: "coming off", "pulling out of", "came off of". */
-const LEAVING_VERB =
-  /\b(?:coming|came|pulling|pulled|backing|backed|turning|driving|drove|riding|rode|going|getting|got)\s+(?:off(?:\s+of)?|out\s+of)\s+(?:the\s+)?$/;
-/** The same, directly after the party it belongs to: "a car coming off Chastain". */
-const PARTY_LEAVING =
-  /^\s+(?:that\s+was\s+|was\s+)?(?:coming|pulling|backing|turning|driving|riding|going|getting)\s+(?:off(?:\s+of)?|out\s+of)\s+(?:the\s+)?$/;
+/** A verb for leaving a street, then the word: "coming off", "pulled out of", "came off of". */
+const LEAVING =
+  "(?:coming|came|pulling|pulled|backing|backed|turning|driving|drove|riding|rode|going|getting|got)\\s+(?:off(?:\\s+of)?|out\\s+of)\\s+(?:the\\s+)?";
+/** Right before the street: "I was pulling out of Chastain". */
+const LEAVING_VERB = new RegExp(`\\b${LEAVING}$`);
+/** Directly after the party it belongs to: "a car coming off", "a truck pulled out of". */
+const PARTY_LEAVING = new RegExp(`^\\s+(?:that\\s+was\\s+|was\\s+)?${LEAVING}$`);
+/** Directly after the turn's own words: "turned right off Chastain". */
+const TURNED_OFF = /^\s+(?:off(?:\s+of)?|out\s+of)\s+(?:the\s+)?$/;
 
 function streetRole(lower: string, hit: StreetHit): StreetRole {
   const before = lower.slice(Math.max(0, hit.start - 32), hit.start);
@@ -391,13 +394,13 @@ export function parseFinal(text: string, corner: CornerLexicon): ParseResult {
     else if (role === "to") toStreet ??= s.streetId;
     else if (role === "crossed") crossedStreet ??= s.streetId;
     else if (role === "off") {
-      // A street left behind. After the maneuver it is where the turn came from: "turned
-      // right off Chastain". Before it, only when the mover's own words say they were
-      // leaving it: "a car coming off Chastain", "I was pulling out of Chastain". Not "a lot
-      // just off Chastain", and not the speaker leaving one while someone else turned.
+      // A street left behind, only when the mover's own words say so: right after the turn
+      // ("turned right off Chastain"), or before it ("a car coming off Chastain", "I was
+      // pulling out of Chastain"). Not "a lot just off Chastain", and not the speaker leaving
+      // one while someone else turned ("a car turned right while I pulled out of Frey").
       const lead = lower.slice(Math.max(0, s.start - 40), s.start);
       if (
-        s.start >= chosen.hit.end ||
+        (s.start >= chosen.hit.end && TURNED_OFF.test(lower.slice(chosen.hit.end, s.start))) ||
         (chosen.mover === "self" && LEAVING_VERB.test(lead)) ||
         (party !== undefined && PARTY_LEAVING.test(lower.slice(party.end, s.start)))
       ) {
