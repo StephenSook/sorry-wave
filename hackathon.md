@@ -2,7 +2,7 @@
 
 - **Project:** Sorry Wave
 - **Event:** Build Break
-- **What it does:** a person says what happened at a corner where they nearly got hit; the story lands on the real corner beside the crash records within 40 m in our snapshot and the near-miss reports other people published there
+- **What it does:** a person says what happened at a corner where they nearly got hit; the story lands on the real corner beside the crash records within 40 m in our snapshot and the count of near-miss reports people published there
 - **Live app:** https://moonlit-salmon-276.convex.site
 - **Repo:** https://github.com/StephenSook/sorry-wave (public)
 - **Frontend:** Convex static hosting (@convex-dev/static-hosting), production deployment
@@ -10,16 +10,16 @@
 - **Components:** @convex-dev/static-hosting, @convex-dev/rate-limiter, @photon-ai/convex
 - **Partner stack:** convex, sentry, assemblyai, workos, entire, photon
 - **Convex features:** schema, indexes, queries, mutations, actions, HTTP actions, a cron (the clerk sweep), scheduled functions, realtime queries, three registered components, a second cron (the Photon sweep), a third cron (the voice-note sweep)
-- **Auth:** none for visitors; the corner clerk holds a WorkOS organization API key on the server and checks its permission on every call
+- **Auth:** none for visitors; the corner clerk is a WorkOS Agent Auth agent in the WorkOS staging (test) environment: each run mints its own agent token, WorkOS checks its permission, and an organization API key is the fallback mode
 - **AI models:** AssemblyAI streaming speech-to-text, `assemblyai-stt-3-7-realtime`; AssemblyAI pre-recorded speech-to-text for voice notes texted to the line, `assemblyai-stt-3-7`; `gemini-2.5-flash-lite` through AssemblyAI's LLM Gateway to suggest the street a voice telling came along, on the live site since 2026-12-16 (`SW_GATEWAY=1`)
 - **Started:** 2026-12-15T19:27:23Z
-- **Last updated:** 2026-12-17T22:15:49Z
+- **Last updated:** 2026-12-17T22:31:40Z
 
 ## Partner evidence
 
 - **Convex:** schema with indexes; public queries for the corner, its live count, the proof page and the clerk feed; mutations and actions for rooms, accounts, speech tokens and the clerk; HTTP actions under `/api` (health, proof, stats, corners, clerk); a cron for the clerk sweep and scheduled functions for room expiry, word clearing and clerk retries; realtime queries keep every open screen's count and the second screen live; the native iOS (SwiftUI) and Android (Compose) apps subscribe to the same queries and call the same mutations and token action through the Convex mobile clients; the static-hosting component serves the site and the rate-limiter component bounds every write (`convex/schema.ts`, `convex/corners.ts`, `convex/rooms.ts`, `convex/accounts.ts`, `convex/clerk.ts`, `convex/http.ts`, `convex/crons.ts`, `convex/limits.ts`, `convex/convex.config.ts`, `src/components/CornerLoop.tsx`, `ios/SorryWave/ConvexStore.swift`, `android/app/src/main/java/com/stephensookra/sorrywave/ConvexRepository.kt`, `scripts/deploy.sh`)
 - **AssemblyAI:** streaming speech-to-text in the browser through the `assemblyai/streaming` SDK; a Convex action mints a short-lived token so the API key stays on the server, and paid sessions are capped per minute, per day and by `SW_DAILY_USD_CAP` dollars a day; /proof shows the day's sessions and their worst-case charge against that cap; a second read of the street through the LLM Gateway, kept only when every word it quotes was said, is scored item by item on set B on /proof, and in the voice loop it only marks the streets on the picker while the person taps one; voice notes texted to the line go to the pre-recorded API with the corners' street names as keyterms, are billed only up to their end point, are charged against the same daily cap, and Sorry Wave asks AssemblyAI to delete each transcript, and the audio with it, once read (`convex/photonVoice.ts`, `convex/speech.ts`, `convex/limits.ts`, `src/speech/stream.ts`, `src/speech/turns.ts`, `convex/gateway.ts`, `convex/parse/gatewayCheck.ts`, `scripts/evals/run_gateway.ts`, `src/routes/pages/ProofPage.tsx`, `src/components/LoopPanel.tsx`)
-- **WorkOS:** the corner clerk validates its organization API key with `workos.apiKeys.createValidation`, checks `story:scrub`, `story:publish` or `story:takedown`, and records each step with `auditLogs.createEvent`, all in the WorkOS staging (test) environment; /proof shows the feed and both refusals on demand (`convex/clerk.ts`, `convex/clerkData.ts`, `src/routes/pages/ProofPage.tsx`)
+- **WorkOS:** the corner clerk is a WorkOS Agent Auth agent. Each scheduled run mints its own autonomous token with `agents.mintToken`, WorkOS validates it at the blueprint's `tokens/validate` endpoint and returns its permissions (`story:scrub`, `story:publish`, `story:takedown`), the run records each step with `auditLogs.createEvent` under the agent's id, and then asks WorkOS to revoke its session with `agents.revokeInstanceSession`, all in the WorkOS staging (test) environment. The HTTP routes validate a presented agent token the same way. In the fallback mode the clerk checks an organization API key with `apiKeys.createValidation`. /proof shows the feed, and on demand a live revoke and a scrub-only agent refused (`convex/clerk.ts`, `convex/clerkData.ts`, `src/routes/pages/ProofPage.tsx`)
 - **Sentry:** browser SDK with an error boundary and React 19 error hooks, on in production builds (`src/sentry.ts`, `src/main.tsx`, `.env.production`); release set to the commit SHA, hidden source maps uploaded and then removed before upload to hosting (`scripts/deploy.sh`, `scripts/sentry-sourcemaps.sh`); an uptime monitor checks `/api/health`; the clerk sweep cron reports each run to a `clerk-sweep` cron monitor through HTTP check-ins, and the monitor's schedule is set from code (`convex/sentryCron.ts`, `convex/crons.ts`)
 - **Photon:** Text it instead. The corner page asks for a number or iMessage email and `assignments.create` gives a shared iMessage line (`convex/photonSeats.ts`). Our own webhook route checks Photon's signature with `verifyWebhook`, keeps only ids and scrubbed words, and hands the cleaned message to the `@photon-ai/convex` component's queue (`convex/photonWebhook.ts`, `convex/photonData.ts`). Each turn reads the words with the same grammar as the site, texts back what it read and asks for YES; YES saves through `rooms.open` and `accounts.add` with engine `thread` and no words (`convex/photonTurn.ts`). Seats are stored as an HMAC of the number; STOP and a regular sweep release them. A voice note's audio is fetched from Photon with `downloadAttachment` into memory only, after the thread has been sent the consent line, and heard by AssemblyAI (`convex/photonVoice.ts`). Off unless `SW_PHOTON=1`.
 - **Entire:** coding sessions are recorded as checkpoints in a separate private repository; public commits carry an `Entire-Checkpoint` id (`.entire/settings.json`)
@@ -32,10 +32,31 @@ The log below is history, newest first; an older entry can describe something th
 - The street check through AssemblyAI's LLM Gateway is on in production. It reserves its cost against the same daily cap as speech.
 - `npm run seed:prod` loads the corner snapshots into production.
 - A saved story can be taken back from the page right after it saves. A story saved by text cannot be taken back yet.
-- In production the corner clerk still holds an organization API key (`SW_CLERK_MODE=workos`). Agent Auth mode is built and stays off until a live call and a live refusal pass.
+- In production the corner clerk runs as a WorkOS Agent Auth agent (`SW_CLERK_MODE=agent`) in the WorkOS staging (test) environment, since 2026-12-17. `SW_CLERK_MODE=workos` falls back to the organization API key.
 - The partner counts in `docs/FACTS.md` come from `npm run facts`, which reads the shipped code: imports, and calls to each partner's hosts.
 
 ## Log
+
+### 2026-12-17 - Agent Auth live, and the second claims audit
+The corner clerk runs as a WorkOS Agent Auth agent in production. After #81 deployed, production got `SW_CLERK_BLUEPRINT_ID`, `SW_CLERK_BLUEPRINT_SCOPED` and `SW_CLERK_MODE=agent`, and these checks ran against it, all in the WorkOS staging (test) environment:
+- A token minted from the clerk's blueprint, sent to `/api/clerk/scrub` for an unknown story, answered 404 `story_not_found`: WorkOS validated it and the route reached the story check.
+- `not-a-key` at `/api/clerk/publish` answered 403 `invalid_agent_access_token`. The same session, revoked, then answered 403 `session_revoked`.
+- The /proof refusal demo answered the live revoke and the scrub-only agent's `missing story:publish`.
+- A judge-room story, words not kept, was published by the scheduled clerk in 2 seconds and then taken back. Its WorkOS session reads revoked, and WorkOS's own audit log names the agent instance as the actor of both steps, where earlier runs name the API key.
+README, SECURITY.md, docs/data-flow.md and this file now describe the agent, with the API key as the fallback mode.
+
+A second claims audit of the judge-facing pages, by a different model, found 22 of the first 40 rows fixed, 3 accepted and 15 open, plus 12 new problems. This change fixes the wording ones:
+- SECURITY.md had said that without a Big screen the words stay in the browser. They do not: speech goes to AssemblyAI, an unclear spoken telling goes to the model street check, and Save sends the words. It now lists the three. Clearing the Big screen's words is a request; if it fails, the 15-second clearing covers it.
+- STOP while a voice note is heard: a step already under way, a transcription included, can still finish, and its words are thrown away with nothing kept or answered. The docs had said the words are never read.
+- After STOP, the release of the line at Photon is scheduled for about 20 seconds later, and a failed one is retried by the sweep.
+- The reply to a voice note that may have come before the consent line now says the line could not be confirmed, because the same reply also covers a send that is pending, failed or missing. A test pins the words.
+- /proof labels the clerk link "WorkOS clerk (staging)". The other clerk labels name no partner. A whole voice session is timed through setup, speaking and shutdown. The count of voice notes heard shows a plus once the message count reaches its cap, since it is read from those messages.
+- The corner legend reads "Each mark groups nearby crashes. The number is how many." It had said each mark is a spot.
+- The Chicago caption says an arrow is the first vehicle in a record we could place on a street going straight, turning or making a U-turn.
+- README's three captures are new, from the deployed site. The README describes `check:claims` by what it can see (imports and partner hosts), not as finding every partner.
+- An unrecorded transcript is a request to AssemblyAI to delete it, the voice-note size limit is at most 10 MiB, and the T302 entry below names which document gives each detail.
+
+Row 15 is accepted with this reason: the restart line ("You stopped this thread. Reply START to begin again.") is sent only to a stopped thread that holds a seat again, so START works whenever someone reads it. A stopped thread without a seat gets no reply.
 
 ### 2026-12-17 - the corner clerk as a WorkOS agent (code only)
 WorkOS turned on Agent Auth for the team. `SW_CLERK_MODE=agent` makes the corner clerk a WorkOS agent:
@@ -54,8 +75,8 @@ A second-model audit of every claim on the judge-facing pages listed 40 rows. Th
 - Past the newest crash record, the time view's readout names the month of the last record, because the slider runs on to today.
 - /proof names each speed step by what it times, and says that our own test tellings are included. The text counts say messages (texts and voice notes). The voice spend says it reserves the most each call can cost.
 - The About page gives the model check's real input limit (600 characters) and the real hold time for texted words (up to 23 hours, then a cleanup every 10 minutes).
-- README, SECURITY.md, docs/data-flow.md and this file say Sorry Wave asks AssemblyAI to delete transcripts, not that they are deleted. They also give STOP's 20-second release, the daily seat limit, and when a refusal can tell a number something.
-- The clerk's WorkOS organization, its permissions and its audit log are in the WorkOS staging (test) environment, and /proof, README, SECURITY.md, docs/data-flow.md and this file now say so. `npm run check:claims` fails if any of them stops saying it, or if any surface pairs the WorkOS name with production.
+- README, SECURITY.md, docs/data-flow.md and this file say Sorry Wave asks AssemblyAI to delete transcripts, not that they are deleted. SECURITY.md and docs/data-flow.md also give STOP's release timing and when a refusal can tell a number something, and SECURITY.md gives the daily seat limit.
+- The clerk's WorkOS organization, its permissions and its audit log are in the WorkOS staging (test) environment, and /proof, README, SECURITY.md, docs/data-flow.md and this file now say so. `npm run check:claims` fails if any of these five files stops saying that phrase, or if a surface it scans pairs the WorkOS name with production. It does not check every WorkOS mention.
 - `npm run facts` now counts Photon, the gateway call and the voice-note calls as partner use. It also measures the components, workflows, jobs and pinned steps, so those numbers above the log are checked.
 
 A review by a different model of the code in this change found eight problems:
@@ -63,7 +84,7 @@ A review by a different model of the code in this change found eight problems:
 - The partner scan no longer reads a host from a template whose literal start can run on into more host.
 - An import ending in `.js` now resolves to its `.ts` file.
 - The workflow count reads `.yaml` files and jobs with a comment, and each step's own reference must name a digest.
-- Known limits, left as they are: a parameter that shadows a constant's name, a host built inside a template expression, and the Sentry check-in, whose URL comes from the DSN at run time. Each can only undercount.
+- Known limits, left as they are: a parameter that shadows a constant's name, which can overcount or undercount, and two that can only undercount: a host built inside a template expression, and the Sentry check-in, whose URL comes from the DSN at run time.
 
 ### 2026-12-17 - Take it back
 A test telling from a phone showed that nothing on the page let a person remove a story they had just saved: `accounts.removeMine` existed, but only the end-to-end tests called it. The page now shows "Take it back" under a story right after it saves. It calls `removeMine` with this browser's room key, so the story stops counting and its kept words are deleted. The room also drops the landed arrow, so a big screen stops showing it, and the page clears the movement from its link. A failed take-back says so and keeps the story. A story saved by text still has no take-back, and SECURITY.md says so. Tests: two for the server, two for the page and one end to end against a local backend.

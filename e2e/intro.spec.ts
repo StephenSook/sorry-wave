@@ -182,7 +182,7 @@ test("NYC: stacked records show as spots whose counts add up to the count line",
   const line = await page.getByTestId("count-line").textContent();
   expect(Number(line?.match(/^(\d+) crash/)?.[1])).toBe(total);
   await expect(
-    page.getByText("Each mark is a spot. The number is crashes on file there."),
+    page.getByText("Each mark groups nearby crashes. The number is how many."),
   ).toBeVisible();
 });
 

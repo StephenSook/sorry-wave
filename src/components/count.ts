@@ -3,7 +3,7 @@
 // the components only lay them out.
 
 /** The legend under the drawing, the same on every corner. */
-export const MARK_LEGEND = "Each mark is a spot. The number is crashes on file there.";
+export const MARK_LEGEND = "Each mark groups nearby crashes. The number is how many.";
 /** In the legend's place when a corner's rows are counted but hidden from the map. */
 export const HIDDEN_ROWS_LINE = "Counted, not drawn on this map.";
 /**
