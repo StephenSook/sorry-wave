@@ -252,11 +252,15 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
   /** Bumped to start the talk control over, so a taken-back story's words leave the page. */
   const [talkGen, setTalkGen] = useState(0);
   const removeMine = useMutation(api.accounts.removeMine);
-  /** A take-back this page started; it outlives the landing, so a failure is always shown. */
-  const [takeBack, setTakeBack] = useState<{
-    accountId: Id<"accounts">;
-    state: "working" | "failed" | "done";
-  } | null>(null);
+  /**
+   * A take-back this page started; it outlives the landing, so a failure is always shown. Done
+   * holds the start step it returned the page to: its line shows only until the page moves on.
+   */
+  const [takeBack, setTakeBack] = useState<
+    | { accountId: Id<"accounts">; state: "working" | "failed" }
+    | { accountId: Id<"accounts">; state: "done"; at: Step }
+    | null
+  >(null);
   const stepNow = useRef(step);
   useLayoutEffect(() => {
     stepNow.current = step;
@@ -649,11 +653,16 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
         if (now.kind === "landed" && now.accountId === accountId) {
           // The link no longer names the movement, so the page does not read it as shared.
           replaceMovement(cornerPath(corner, legs ?? [], null));
-          setStep({ kind: "idle" });
+          const start: Step = { kind: "idle" };
+          setStep(start);
           setLine(null);
           setTalkGen((n) => n + 1);
+          setTakeBack({ accountId, state: "done", at: start });
+        } else {
+          // The page moved on before the answer came: it is gone from the server, and the page
+          // says nothing, since what is on it now is a newer telling.
+          setTakeBack(null);
         }
-        setTakeBack({ accountId, state: "done" });
       },
       () => {
         if (mounted.current) setTakeBack({ accountId, state: "failed" });
@@ -862,7 +871,7 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
           onTake={() => takeBackStory(takeBackFor, client.room!.keyHash)}
         />
       )}
-      {shownTakeBack?.state === "done" && step.kind === "idle" && (
+      {shownTakeBack?.state === "done" && step === shownTakeBack.at && (
         <p role="status" className="text-body text-ink-body">
           {LOOP_LINES.takenBack}
         </p>

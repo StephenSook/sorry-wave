@@ -297,6 +297,38 @@ describe("CornerLoop: typed", () => {
     ).toBeNull();
     expect(window.location.href).toBe(link);
     expect(screen.queryByRole("button", { name: "Take it back" })).toBeNull();
+    // Back at the start later, the page still does not claim words it shows were deleted.
+    fireEvent.click(screen.getByRole("button", { name: "From the west on Roosevelt Rd" }));
+    const sheet = await screen.findByRole("region", { name: "Check your words" });
+    fireEvent.click(within(sheet).getByRole("button", { name: "Don't save" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: "Check your words" })).toBeNull(),
+    );
+    expect(
+      screen.queryByText("Taken back. It no longer counts, and its words are deleted."),
+    ).toBeNull();
+  });
+
+  it("drops the taken-back line once the page moves on", async () => {
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="judge" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    await typeIt(SENTENCE);
+    fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
+    await save(false);
+    await screen.findByText("Same way as 2 on file");
+    fireEvent.click(screen.getByRole("button", { name: "Take it back" }));
+    await screen.findByText("Taken back. It no longer counts, and its words are deleted.");
+
+    await typeIt(SENTENCE);
+    fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
+    const sheet = await screen.findByRole("region", { name: "Check your words" });
+    fireEvent.click(within(sheet).getByRole("button", { name: "Don't save" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: "Check your words" })).toBeNull(),
+    );
+    expect(
+      screen.queryByText("Taken back. It no longer counts, and its words are deleted."),
+    ).toBeNull();
   });
 
   it("keeps the story and says so when taking it back fails", async () => {
