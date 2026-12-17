@@ -1035,6 +1035,24 @@ describe("accounts.removeMine", () => {
     expect(after?.live?.movement).toBeUndefined();
   });
 
+  it("takes a story the clerk already took down off its room", async () => {
+    const t = setup();
+    await seedChicago(t);
+    const roomId = await openRoom(t);
+    await claim(t, roomId, "roosevelt-w", "LEFT");
+    const { accountId } = await add(t, roomId, LEFT_TEXT);
+    await t.run(async (ctx) => {
+      await ctx.db.patch("accounts", accountId, { status: "removed", wordsKept: undefined });
+    });
+
+    expect(await t.mutation(api.accounts.removeMine, { accountId, keyHash: KEY })).toEqual({
+      removed: false,
+    });
+    const room = await t.run(async (ctx) => await ctx.db.get("rooms", roomId));
+    expect(room?.live?.landed).toBeUndefined();
+    expect(room?.live?.ended).toBe("CANCELLED");
+  });
+
   it("leaves a newer landed story on the room when an older one is taken back", async () => {
     const t = setup();
     await seedChicago(t);

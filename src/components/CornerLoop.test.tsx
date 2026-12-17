@@ -241,6 +241,62 @@ describe("CornerLoop: typed", () => {
     expect(screen.queryByText("Same way as 2 on file")).toBeNull();
     expect(screen.getByTestId("loop")).not.toHaveAttribute("data-account");
     expect(screen.queryByRole("button", { name: "Take it back" })).toBeNull();
+    // The words leave the page too, not only the server.
+    expect(screen.queryByDisplayValue(SENTENCE)).toBeNull();
+  });
+
+  it("still shows a failed take-back after a new telling starts", async () => {
+    let fail!: (error: Error) => void;
+    handlers["accounts:removeMine"].mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          fail = reject;
+        }),
+    );
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="judge" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    await typeIt(SENTENCE);
+    fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
+    await save(false);
+    await screen.findByText("Same way as 2 on file");
+
+    fireEvent.click(screen.getByRole("button", { name: "Take it back" }));
+    expect(screen.getByRole("button", { name: "Take it back" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Draw it" }));
+    await screen.findByRole("button", { name: "From the west on Roosevelt Rd" });
+    await act(async () => fail(new Error("offline")));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Could not take it back. Try again.",
+    );
+    expect(screen.getByRole("button", { name: "Take it back" })).toBeEnabled();
+  });
+
+  it("leaves a new telling and the link alone when an older take-back finishes late", async () => {
+    let finish!: (value: { removed: boolean }) => void;
+    handlers["accounts:removeMine"].mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="judge" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    await typeIt(SENTENCE);
+    fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
+    await save(false);
+    await screen.findByText("Same way as 2 on file");
+
+    fireEvent.click(screen.getByRole("button", { name: "Take it back" }));
+    fireEvent.click(screen.getByRole("button", { name: "Draw it" }));
+    await screen.findByRole("button", { name: "From the west on Roosevelt Rd" });
+    const link = window.location.href;
+    await act(async () => finish({ removed: true }));
+    expect(screen.getByRole("button", { name: "From the west on Roosevelt Rd" })).toBeVisible();
+    expect(
+      screen.queryByText("Taken back. It no longer counts, and its words are deleted."),
+    ).toBeNull();
+    expect(window.location.href).toBe(link);
+    expect(screen.queryByRole("button", { name: "Take it back" })).toBeNull();
   });
 
   it("keeps the story and says so when taking it back fails", async () => {

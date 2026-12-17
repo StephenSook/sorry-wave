@@ -249,6 +249,25 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
   const sheetStep = useDeferredValue(step);
   const [line, setLine] = useState<string | null>(null);
   const talk = useRef<TalkHandle>(null);
+  /** Bumped to start the talk control over, so a taken-back story's words leave the page. */
+  const [talkGen, setTalkGen] = useState(0);
+  const removeMine = useMutation(api.accounts.removeMine);
+  /** A take-back this page started; it outlives the landing, so a failure is always shown. */
+  const [takeBack, setTakeBack] = useState<{
+    accountId: Id<"accounts">;
+    state: "working" | "failed" | "done";
+  } | null>(null);
+  const stepNow = useRef(step);
+  useLayoutEffect(() => {
+    stepNow.current = step;
+  }, [step]);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   /** The person opened a second screen on this room, from this page. */
   const openingTab = useRef<Window | null>(null);
   const [opened, setScreen] = useState<RoomScreen | null>(null);
@@ -616,6 +635,43 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
     onLight(lightKey ? { id: landedId ?? lightKey, movementKey: lightKey } : null);
   }, [landedId, lightKey, onLight]);
 
+  /**
+   * Takes back a story this page saved (accounts.removeMine with this browser's room key): it
+   * stops counting, its kept words are deleted, and its arrow leaves the room. The page goes
+   * back to the start only if that story is still the one on it.
+   */
+  const takeBackStory = (accountId: Id<"accounts">, keyHash: string) => {
+    setTakeBack({ accountId, state: "working" });
+    removeMine({ accountId, keyHash }).then(
+      () => {
+        if (!mounted.current) return;
+        const now = stepNow.current;
+        if (now.kind === "landed" && now.accountId === accountId) {
+          // The link no longer names the movement, so the page does not read it as shared.
+          replaceMovement(cornerPath(corner, legs ?? [], null));
+          setStep({ kind: "idle" });
+          setLine(null);
+          setTalkGen((n) => n + 1);
+        }
+        setTakeBack({ accountId, state: "done" });
+      },
+      () => {
+        if (mounted.current) setTakeBack({ accountId, state: "failed" });
+      },
+    );
+  };
+  // A newer saved story replaces an older take-back's state; until then a failure stays shown.
+  const shownTakeBack =
+    takeBack && !(step.kind === "landed" && step.accountId && step.accountId !== takeBack.accountId)
+      ? takeBack
+      : null;
+  const takeBackFor =
+    shownTakeBack && shownTakeBack.state !== "done"
+      ? shownTakeBack.accountId
+      : step.kind === "landed" && step.accountId
+        ? step.accountId
+        : undefined;
+
   const arrow = arrowOf(step);
   const tappable =
     step.kind === "tap-leg" && kernel && legs
@@ -725,6 +781,7 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
         )}
       {lexicon && (
         <TalkControl
+          key={talkGen}
           ref={talk}
           checking={step.kind === "confirm" || saving}
           disabled={saving}
@@ -799,23 +856,16 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
       {step.kind === "landed" && step.showClerk && step.accountId && client.room && (
         <ClerkBadge accountId={step.accountId} keyHash={client.room.keyHash} />
       )}
-      {step.kind === "landed" && step.accountId && client.room && (
+      {takeBackFor && client.room && (
         <TakeBack
-          key={step.accountId}
-          accountId={step.accountId}
-          keyHash={client.room.keyHash}
-          onTaken={(accountId) => {
-            // The link no longer names the movement, so the page does not read it as shared.
-            replaceMovement(cornerPath(corner, legs ?? [], null));
-            // Only the landing this button belongs to goes back to the start.
-            setStep((current) =>
-              current.kind === "landed" && current.accountId === accountId
-                ? { kind: "idle" }
-                : current,
-            );
-            setLine(LOOP_LINES.takenBack);
-          }}
+          state={shownTakeBack?.accountId === takeBackFor ? shownTakeBack.state : "ready"}
+          onTake={() => takeBackStory(takeBackFor, client.room!.keyHash)}
         />
+      )}
+      {shownTakeBack?.state === "done" && step.kind === "idle" && (
+        <p role="status" className="text-body text-ink-body">
+          {LOOP_LINES.takenBack}
+        </p>
       )}
     </div>
   );
@@ -828,32 +878,12 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
   );
 }
 
-/**
- * Takes back the story this page just saved (accounts.removeMine with this browser's room
- * key): it stops counting, its kept words are deleted, and its arrow leaves the room.
- */
-function TakeBack(props: {
-  accountId: Id<"accounts">;
-  keyHash: string;
-  onTaken: (accountId: Id<"accounts">) => void;
-}) {
-  const remove = useMutation(api.accounts.removeMine);
-  const [state, setState] = useState<"ready" | "working" | "failed">("ready");
-  const { accountId, keyHash, onTaken } = props;
+/** The button that takes back a saved story, and the line when that failed. */
+function TakeBack(props: { state: "ready" | "working" | "failed" | "done"; onTake: () => void }) {
+  const { state, onTake } = props;
   return (
     <div className="flex flex-wrap items-center gap-3">
-      <button
-        type="button"
-        disabled={state === "working"}
-        onClick={() => {
-          setState("working");
-          remove({ accountId, keyHash }).then(
-            () => onTaken(accountId),
-            () => setState("failed"),
-          );
-        }}
-        className={TEXT_BUTTON}
-      >
+      <button type="button" disabled={state === "working"} onClick={onTake} className={TEXT_BUTTON}>
         Take it back
       </button>
       {state === "failed" && (
