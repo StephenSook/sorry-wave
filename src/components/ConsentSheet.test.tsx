@@ -28,6 +28,36 @@ function keptRegion() {
   return screen.getByRole("group", { name: "Kept" });
 }
 
+describe("ConsentSheet scroll", () => {
+  it("scrolls its top into view when it opens and when new words arrive, not on a removal", () => {
+    const scrolled = vi.fn();
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrolled;
+    try {
+      const props = {
+        matchesArrow: (reading: { movement: string }) => reading.movement === "RIGHT",
+        corner: ATLANTIC_FLATBUSH,
+        onConfirm: vi.fn(),
+        onCancel: vi.fn(),
+      };
+      const { rerender } = render(<ConsentSheet heard={HEARD} {...props} />);
+      expect(scrolled).toHaveBeenCalledTimes(1);
+      expect(scrolled).toHaveBeenLastCalledWith({ block: "start" });
+      expect(scrolled.mock.contexts[0]).toBe(
+        screen.getByRole("region", { name: "Check your words" }),
+      );
+
+      fireEvent.click(within(keptRegion()).getAllByRole("button")[1]);
+      expect(scrolled).toHaveBeenCalledTimes(1);
+
+      rerender(<ConsentSheet heard="a car turning right almost hit me" {...props} />);
+      expect(scrolled).toHaveBeenCalledTimes(2);
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+});
+
 describe("ConsentSheet", () => {
   it("shows the exact text that will be saved, after the scrub", () => {
     renderSheet();
