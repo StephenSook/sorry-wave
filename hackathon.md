@@ -13,7 +13,7 @@
 - **Auth:** none for visitors; the corner clerk is a WorkOS Agent Auth agent in the WorkOS staging (test) environment: each run mints its own agent token, WorkOS checks its permission, and an organization API key is the fallback mode
 - **AI models:** AssemblyAI streaming speech-to-text, `assemblyai-stt-3-7-realtime`; AssemblyAI pre-recorded speech-to-text for voice notes texted to the line, `assemblyai-stt-3-7`; `gemini-2.5-flash-lite` through AssemblyAI's LLM Gateway to suggest the street a voice telling came along, on the live site since 2026-12-16 (`SW_GATEWAY=1`)
 - **Started:** 2026-12-15T19:27:23Z
-- **Last updated:** 2026-12-17T22:31:40Z
+- **Last updated:** 2026-12-17T23:24:54Z
 
 ## Partner evidence
 
@@ -36,6 +36,13 @@ The log below is history, newest first; an older entry can describe something th
 - The partner counts in `docs/FACTS.md` come from `npm run facts`, which reads the shipped code: imports, and calls to each partner's hosts.
 
 ## Log
+
+### 2026-12-17 - a texted story's "saved" line survives a newer message, and the deploy no longer waits on Sentry
+Texting YES saves the story, then the turn texts back that it saved. In the thread's collapse mode a newer message cancels a turn's unsent replies, so a person who texted again while that turn ran was never told the story saved. Now the line is kept on the thread until Photon has sent it, the way the consent line already was. Each turn that is not STOP sends any such line still owed, as one of its own replies; one mutation queues the line and records the send's outbox key, so no other turn can see it unsent once it is queued. A later turn drops a line Photon sent, waits on one still being sent, and sends again one that was cancelled or refused. STOP deletes the lines, a save whose messages came before a STOP keeps no line even after START, and a line is not sent more than 15 minutes after its save (`noteSaved`, `savedOwed` and `sendSaved` in `convex/photonData.ts`, `convex/photonTurn.ts`). Two limits are accepted: if Photon's answer to a send is lost, the line can arrive twice, as the consent line can; and a turn that began before the line was recorded leaves it to the next turn.
+
+Two rounds of second-model review shaped this. The first version sent the line outside any turn when a newer message overtook the turn. That was unsafe: STOP takes effect only when STOP's own turn runs, so in the gap the line could go out after the person texted STOP, and a send outside a turn is not cancelled or held back by the switch like every other reply. That version never shipped. The second round found a send and its key recorded in two steps (so two turns could send the same line), a cap of 3 lines where a thread may save 5 stories in 10 minutes, and a slow save that crossed a STOP and a START. All three are fixed. A third round found no product defect, only two tests weaker than their titles; both now run the real path (a send still pending at Photon, a real START). Tests in `convex/photon.test.ts`: the line goes out once, from the next turn; STOP that overtakes the save sends only the stop line; a cancelled or refused line goes out again; a line past 15 minutes is dropped; a save from before a STOP keeps no line after START; a line whose send is still pending is not sent again; YES sends its line once and later turns never repeat it. Four of them fail on main and on the first version, and each new guard's test fails with that guard removed. docs/data-flow.md says it.
+
+The deploy of #82 was cancelled twice at its 4-minute limit, both times inside the Sentry source-map upload, after the backend push and before the site upload. Sentry CLI v4 waits in CI for up to five minutes until Sentry has processed the upload, and that processing had slowed. `scripts/sentry-sourcemaps.sh` now passes `--no-wait`: the step returns once Sentry accepts the files, Sentry still processes them, and a rejected upload still fails the deploy. The next deploy uploaded in about 5 seconds and passed the live smoke suite.
 
 ### 2026-12-17 - Agent Auth live, and the second claims audit
 The corner clerk runs as a WorkOS Agent Auth agent in production. After #81 deployed, production got `SW_CLERK_BLUEPRINT_ID`, `SW_CLERK_BLUEPRINT_SCOPED` and `SW_CLERK_MODE=agent`, and these checks ran against it, all in the WorkOS staging (test) environment:

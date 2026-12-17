@@ -86,6 +86,8 @@ export const respond = internalAction({
     });
 
     const replies: string[] = state.consentSent ? [] : [CONSENT_LINE];
+    /** When this turn recorded the line saying its story saved (photonData.noteSaved). */
+    let savedAt: number | null = null;
     if (decision.act === "stop") {
       // Not gated on the revision: STOP always wins.
       await stopAndRelease(ctx, args.spaceId, RELEASE_AFTER_STOP_MS);
@@ -105,7 +107,16 @@ export const respond = internalAction({
         // The consent line goes out first (above); then the same reading asks again.
         replies.push(yesPrompt(state.draft.cornerSlug));
       } else if (taken.status === "taken") {
-        replies.push(await save(ctx, args.spaceId, state.rev, state.room, taken.draft));
+        const result = await save(ctx, args.spaceId, state.rev, state.room, taken.draft);
+        // A saved story's line is recorded on the thread, so a newer turn sends it if this one
+        // cannot; noteSaved records nothing if a STOP came after these messages.
+        if (result.saved) {
+          savedAt = await ctx.runMutation(internal.photonData.noteSaved, {
+            spaceId: args.spaceId,
+            text: result.text,
+            since: state.receivedAt,
+          });
+        } else replies.push(result.text);
       }
     } else {
       const kept = await ctx.runMutation(internal.photonData.commit, {
@@ -119,14 +130,39 @@ export const respond = internalAction({
     }
 
     if (await photon.isCancelled(ctx, { turnId: args.turnId })) return await done();
-    for (const text of replies) {
+    // Lines saying a story saved that have not gone out, whichever turn saved it: a newer
+    // message can overtake a turn or cancel its unsent replies, so the turn that answers it
+    // sends them, as replies of its own. Never on STOP. This turn's own line goes last.
+    const owed =
+      decision.act === "stop"
+        ? []
+        : await ctx.runMutation(internal.photonData.savedOwed, { spaceId: args.spaceId });
+    const lead = replies[0] === CONSENT_LINE ? 1 : 0;
+    const outgoing: { text: string; savedAt?: number }[] = [
+      ...replies.slice(0, lead).map((text) => ({ text })),
+      ...owed.filter((l) => l.at !== savedAt).map((l) => ({ text: l.text, savedAt: l.at })),
+      ...replies.slice(lead).map((text) => ({ text })),
+      ...owed.filter((l) => l.at === savedAt).map((l) => ({ text: l.text, savedAt: l.at })),
+    ];
+    // A turn that began before the line was recorded may miss it; the next turn, within
+    // SAVED_LINE_MS, sends it then.
+    for (const out of outgoing) {
+      if (out.savedAt !== undefined) {
+        // Queued and recorded in one transaction (photonData.sendSaved).
+        const result = await ctx.runMutation(internal.photonData.sendSaved, {
+          ...turn,
+          at: out.savedAt,
+        });
+        if (result === "stop") break;
+        continue;
+      }
       if (!(await ctx.runMutation(internal.photonData.takeReply, { spaceId: args.spaceId }))) break;
       const sent = await photon.sendMessage(ctx, {
         ...turn,
-        content: { type: "text", format: "plain", text },
+        content: { type: "text", format: "plain", text: out.text },
       });
       if (!sent.queued) break;
-      if (text === CONSENT_LINE && sent.idempotencyKey !== undefined) {
+      if (out.text === CONSENT_LINE && sent.idempotencyKey !== undefined) {
         await ctx.runMutation(internal.photonData.markConsent, {
           spaceId: args.spaceId,
           key: sent.idempotencyKey,
@@ -138,9 +174,9 @@ export const respond = internalAction({
 });
 
 /**
- * Saves a taken draft on its corner and returns the reply that says how it went. A refused
- * save puts the draft back for another YES; once the account exists, nothing puts it back, so
- * a later failure cannot lead to a second account.
+ * Saves a taken draft on its corner and returns the reply that says how it went, and whether
+ * the account was saved. A refused save puts the draft back for another YES; once the account
+ * exists, nothing puts it back, so a later failure cannot lead to a second account.
  */
 async function save(
   ctx: ActionCtx,
@@ -148,13 +184,13 @@ async function save(
   rev: number,
   room: "public" | "judge",
   draft: Draft,
-): Promise<string> {
+): Promise<{ text: string; saved: boolean }> {
   const slug = draft.cornerSlug;
   const secret = process.env.SW_PHOTON_HMAC_KEY;
   if (!secret || !slug) {
     console.error("photon save: not configured");
     await ctx.runMutation(internal.photonData.restoreDraft, { spaceId, rev, draft });
-    return LINES.couldNotSave;
+    return { text: LINES.couldNotSave, saved: false };
   }
   // The space stands in for a device key: stable per thread, and not the person's number.
   const keyHash = await handleKey(`space:${spaceId}`, secret);
@@ -178,7 +214,7 @@ async function save(
     // A refusal (rate limit, pause) or a failure: nothing was saved, so another YES may try.
     console.error(`photon save: ${error instanceof ConvexError ? "refused" : "failed"}`);
     await ctx.runMutation(internal.photonData.restoreDraft, { spaceId, rev, draft });
-    return LINES.couldNotSave;
+    return { text: LINES.couldNotSave, saved: false };
   }
   try {
     await ctx.runMutation(internal.photonData.markSaved, { spaceId });
@@ -187,7 +223,8 @@ async function save(
     console.error("photon save: count failed");
   }
   const site = process.env.CONVEX_SITE_URL ?? "";
-  return savedLine(slug, `${site}/c/${slug}${room === "judge" ? "?judge" : ""}`, held);
+  const text = savedLine(slug, `${site}/c/${slug}${room === "judge" ? "?judge" : ""}`, held);
+  return { text, saved: true };
 }
 
 /** STOP: stops the thread now and releases its seat after `delayMs`. */
