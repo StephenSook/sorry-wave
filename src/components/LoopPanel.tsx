@@ -605,6 +605,11 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
       };
       // Only the telling that started this request can receive its result.
       setStep((current) => (current === pending ? resultStep : current));
+      // A newer saved story ends an older take-back's state, so its failure and button do not
+      // come back once this story's page moves on.
+      setTakeBack((current) =>
+        current && current.accountId !== result.accountId ? null : current,
+      );
     } catch (error) {
       const code = refusalCode(error);
       const message = (code !== null ? REFUSAL_LINES[code] : undefined) ?? LOOP_LINES.saveFailed;
@@ -669,6 +674,9 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
       },
     );
   };
+  /** New words end the "Taken back" line: what it says is about the words that were there. */
+  const endTakenBackLine = () =>
+    setTakeBack((current) => (current?.state === "done" ? null : current));
   // A newer saved story replaces an older take-back's state; until then a failure stays shown.
   const shownTakeBack =
     takeBack && !(step.kind === "landed" && step.accountId && step.accountId !== takeBack.accountId)
@@ -793,13 +801,16 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
           key={talkGen}
           ref={talk}
           checking={step.kind === "confirm" || saving}
-          disabled={saving}
+          // While a take-back is answered, nothing new is typed or said that its reset could wipe.
+          disabled={saving || takeBack?.state === "working"}
           corner={lexicon}
           keyterms={keyterms}
           mint={client.mint}
           onMovement={onMovement}
           onPartial={(partial, words) => follow("voice", partial, words)}
+          onTyping={endTakenBackLine}
           onStart={() => {
+            endTakenBackLine();
             sessions.current += 1;
             waiting.current = null;
             if (!kernel) void retry();

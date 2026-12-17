@@ -262,7 +262,8 @@ describe("CornerLoop: typed", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Take it back" }));
     expect(screen.getByRole("button", { name: "Take it back" })).toBeDisabled();
-    fireEvent.click(screen.getByRole("button", { name: "Draw it" }));
+    // Tapping a new arrow stays open while the take-back is answered.
+    fireEvent.click(screen.getByRole("button", { name: "Tap it" }));
     await screen.findByRole("button", { name: "From the west on Roosevelt Rd" });
     await act(async () => fail(new Error("offline")));
     expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -287,7 +288,7 @@ describe("CornerLoop: typed", () => {
     await screen.findByText("Same way as 2 on file");
 
     fireEvent.click(screen.getByRole("button", { name: "Take it back" }));
-    fireEvent.click(screen.getByRole("button", { name: "Draw it" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tap it" }));
     await screen.findByRole("button", { name: "From the west on Roosevelt Rd" });
     const link = window.location.href;
     await act(async () => finish({ removed: true }));
@@ -298,7 +299,8 @@ describe("CornerLoop: typed", () => {
     expect(window.location.href).toBe(link);
     expect(screen.queryByRole("button", { name: "Take it back" })).toBeNull();
     // Back at the start later, the page still does not claim words it shows were deleted.
-    fireEvent.click(screen.getByRole("button", { name: "From the west on Roosevelt Rd" }));
+    fireEvent.click(screen.getByRole("button", { name: "Draw it" }));
+    fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
     const sheet = await screen.findByRole("region", { name: "Check your words" });
     fireEvent.click(within(sheet).getByRole("button", { name: "Don't save" }));
     await waitFor(() =>
@@ -307,6 +309,69 @@ describe("CornerLoop: typed", () => {
     expect(
       screen.queryByText("Taken back. It no longer counts, and its words are deleted."),
     ).toBeNull();
+  });
+
+  it("locks the typing box while a take-back is answered, so its reset wipes no new words", async () => {
+    let finish!: (value: { removed: boolean }) => void;
+    handlers["accounts:removeMine"].mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="judge" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    await typeIt(SENTENCE);
+    fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
+    await save(false);
+    await screen.findByText("Same way as 2 on file");
+    fireEvent.click(screen.getByRole("button", { name: "Take it back" }));
+    expect(screen.getByRole("textbox", { name: "Type what happened" })).toBeDisabled();
+    await act(async () => finish({ removed: true }));
+    expect(
+      await screen.findByText("Taken back. It no longer counts, and its words are deleted."),
+    ).toBeVisible();
+  });
+
+  it("ends the taken-back line when new words are typed", async () => {
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="judge" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    await typeIt(SENTENCE);
+    fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
+    await save(false);
+    await screen.findByText("Same way as 2 on file");
+    fireEvent.click(screen.getByRole("button", { name: "Take it back" }));
+    await screen.findByText("Taken back. It no longer counts, and its words are deleted.");
+    fireEvent.click(await screen.findByRole("button", { name: "Type it" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Type what happened" }), {
+      target: { value: "it was scary" },
+    });
+    expect(
+      screen.queryByText("Taken back. It no longer counts, and its words are deleted."),
+    ).toBeNull();
+  });
+
+  it("does not bring back an older failed take-back after a newer story saves", async () => {
+    handlers["accounts:removeMine"].mockRejectedValueOnce(new Error("offline"));
+    handlers["accounts:add"]
+      .mockResolvedValueOnce(ADDED)
+      .mockResolvedValueOnce({ ...ADDED, accountId: "acc2" });
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="judge" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    await typeIt(SENTENCE);
+    fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
+    await save(false);
+    await screen.findByText("Same way as 2 on file");
+    fireEvent.click(screen.getByRole("button", { name: "Take it back" }));
+    await screen.findByRole("alert");
+
+    fireEvent.click(screen.getByRole("button", { name: "Draw it" }));
+    fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
+    await save(false);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-account", "acc2"));
+    fireEvent.click(screen.getByRole("button", { name: "Tap it" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Take it back" })).toBeNull();
   });
 
   it("drops the taken-back line once the page moves on", async () => {

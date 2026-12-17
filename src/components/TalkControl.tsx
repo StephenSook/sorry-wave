@@ -47,6 +47,8 @@ export interface TalkControlProps {
   onPartial?: TalkHandlers["onPartial"];
   onStart?: TalkHandlers["onStart"];
   onStop?: TalkHandlers["onStop"];
+  /** Called when the person changes the typed words. */
+  onTyping?: () => void;
   /** MATCH or FIRST HERE for the last account, once the server has answered. */
   stamp?: ServerStamp;
   /** Starts a voice session. Tests pass a fake; the app uses startSpeech. */
@@ -92,6 +94,7 @@ export function TalkControl({
   onPartial,
   onStart,
   onStop,
+  onTyping,
   stamp,
   start = startSpeech,
   segments,
@@ -206,7 +209,10 @@ export function TalkControl({
             aria-describedby={describedBy}
             disabled={disabled}
             value={text}
-            onChange={(event) => setText(event.target.value)}
+            onChange={(event) => {
+              setText(event.target.value);
+              onTyping?.();
+            }}
             // Focus moves here only when the person asked for the box, never on a fallback.
             autoFocus={state.typed === "asked"}
             rows={3}
