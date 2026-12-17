@@ -206,6 +206,7 @@ it("shows live clerk events and requests fresh answers on each click", async () 
   window.history.replaceState(null, "", "/proof");
   // Test data for the proof view only.
   const recent = {
+    mode: "workos",
     pending: true,
     events: [{ action: "story.scrubbed", outcome: "sent" }],
   };
@@ -253,6 +254,78 @@ it("shows live clerk events and requests fresh answers on each click", async () 
   await within(section).findByRole("alert");
   expect(demo).toHaveBeenCalledTimes(2);
   expect(section).not.toHaveTextContent("clerk_key_revoked");
+});
+
+it.each([
+  ["workos", "API key, not Agent Auth."],
+  ["agent", "WorkOS Agent Auth."],
+  ["bypass", "Test backend: the clerk skips WorkOS and its answers are simulated."],
+  ["off", "The clerk is off, so saved stories stay pending."],
+])("describes the clerk's %s mode and no other", (mode, line) => {
+  vi.stubEnv("VITE_CONVEX_URL", "http://127.0.0.1:3210");
+  window.history.replaceState(null, "", "/proof");
+  // Test data for the proof view only.
+  const recent = { mode, pending: false, events: [] };
+  useQuery.mockImplementation((ref) => {
+    const name = getFunctionName(ref);
+    return name === "proof:summary"
+      ? summary
+      : name === "clerkData:recent"
+        ? recent
+        : name === "timings:p50"
+          ? timings
+          : { ok: true };
+  });
+  render(<ConnectedApp />);
+  const section = screen.getByRole("region", { name: "Corner clerk" });
+  const lines = [
+    "API key, not Agent Auth.",
+    "WorkOS Agent Auth.",
+    "Test backend: the clerk skips WorkOS",
+    "The clerk is off",
+  ];
+  for (const other of lines)
+    if (!line.startsWith(other)) expect(section).not.toHaveTextContent(other);
+  expect(section).toHaveTextContent(line);
+});
+
+it("names Agent Auth only when the server runs the clerk as an agent", async () => {
+  vi.stubEnv("VITE_CONVEX_URL", "http://127.0.0.1:3210");
+  window.history.replaceState(null, "", "/proof");
+  // Test data for the proof view only.
+  const recent = { mode: "agent", pending: false, events: [] };
+  useQuery.mockImplementation((ref) => {
+    const name = getFunctionName(ref);
+    return name === "proof:summary"
+      ? summary
+      : name === "clerkData:recent"
+        ? recent
+        : name === "timings:p50"
+          ? timings
+          : { ok: true };
+  });
+  demo.mockResolvedValueOnce({
+    testBackend: false,
+    revoked: {
+      status: 403,
+      body: { error: "session_revoked" },
+      validation: "valid until revoked, then invalid, session_revoked",
+    },
+    scoped: {
+      status: 403,
+      body: { error: "missing story:publish" },
+      validation: "valid, missing story:publish",
+    },
+  });
+  render(<ConnectedApp />);
+  const section = screen.getByRole("region", { name: "Corner clerk" });
+  expect(section).toHaveTextContent("WorkOS Agent Auth.");
+  expect(section).not.toHaveTextContent("API key");
+  expect(section).toHaveTextContent("It runs in the WorkOS staging (test) environment.");
+  fireEvent.click(within(section).getByRole("button", { name: "Try a revoked agent" }));
+  await within(section).findByText("valid until revoked, then invalid, session_revoked");
+  expect(section).toHaveTextContent(/403.*session_revoked.*valid until revoked/);
+  expect(section).not.toHaveTextContent(/test backend/);
 });
 
 it("shows voice sessions and their worst-case charge against the daily cap", () => {

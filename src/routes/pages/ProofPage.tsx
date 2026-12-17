@@ -449,6 +449,7 @@ function CornerClerk() {
   const recent = useQuery(api.clerkData.recent);
   const demo = useAction(api.clerk.demoRefusal);
   const [result, setResult] = useState<Answers | "loading" | "error" | null>(null);
+  const agent = recent?.mode === "agent";
   async function check() {
     setResult("loading");
     try {
@@ -462,18 +463,32 @@ function CornerClerk() {
       <h2 id="proof-clerk" className={heading}>
         Corner clerk
       </h2>
-      <p>
-        <strong className="text-ink">API key, not Agent Auth.</strong> The clerk holds a WorkOS
-        organization API key and checks <code>story:scrub</code>, <code>story:publish</code> or{" "}
-        <code>story:takedown</code> on every call. It runs in the WorkOS staging (test) environment.
-      </p>
+      {recent?.mode === "agent" ? (
+        <p>
+          <strong className="text-ink">WorkOS Agent Auth.</strong> The clerk is a WorkOS agent. Each
+          run gets its own short-lived agent token, WorkOS checks it for <code>story:scrub</code>,{" "}
+          <code>story:publish</code> or <code>story:takedown</code>, and the run then asks WorkOS to
+          revoke its session. It runs in the WorkOS staging (test) environment.
+        </p>
+      ) : recent?.mode === "workos" ? (
+        <p>
+          <strong className="text-ink">API key, not Agent Auth.</strong> The clerk holds a WorkOS
+          organization API key and checks <code>story:scrub</code>, <code>story:publish</code> or{" "}
+          <code>story:takedown</code> on every call. It runs in the WorkOS staging (test)
+          environment.
+        </p>
+      ) : recent?.mode === "bypass" ? (
+        <p>Test backend: the clerk skips WorkOS and its answers are simulated.</p>
+      ) : recent?.mode === "off" ? (
+        <p>The clerk is off, so saved stories stay pending.</p>
+      ) : null}
       <button
         type="button"
         className="min-h-11 cursor-pointer rounded-full border border-accent px-5 font-semibold text-accent disabled:opacity-60"
         onClick={() => void check()}
         disabled={result === "loading"}
       >
-        {result === "loading" ? "Checking..." : "Try a revoked key"}
+        {result === "loading" ? "Checking..." : agent ? "Try a revoked agent" : "Try a revoked key"}
       </button>
       {result === "error" && <p role="alert">Could not check the keys. Try again in a minute.</p>}
       {result && typeof result === "object" && (

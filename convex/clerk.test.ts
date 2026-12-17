@@ -8,14 +8,35 @@ import schema from "./schema";
 import crons from "./crons";
 import { modules } from "./test.setup";
 
-const { validate, send } = vi.hoisted(() => ({ validate: vi.fn(), send: vi.fn() }));
+const { validate, send, mint, revokeSession, agentPost } = vi.hoisted(() => ({
+  validate: vi.fn(),
+  send: vi.fn(),
+  mint: vi.fn(),
+  revokeSession: vi.fn(),
+  agentPost: vi.fn(),
+}));
 vi.mock("@workos-inc/node", () => ({
   WorkOS: class {
     apiKeys = { createValidation: validate };
     auditLogs = { createEvent: send };
+    agents = { mintToken: mint, revokeInstanceSession: revokeSession };
+    post = agentPost;
   },
 }));
 const keyHash = "a".repeat(64);
+const ALL = ["story:scrub", "story:publish", "story:takedown"];
+const agentGrant = (permissions = ALL, org = "test-org") => ({
+  data: { valid: true, organization_id: org, agent_instance_id: "test-agent", permissions },
+});
+// WorkOS refuses a token with HTTP 400 and a stable code; the SDK throws it.
+const refusal = (status: number, code: string) =>
+  Object.assign(new Error("test refusal"), { status, code });
+function agentMode() {
+  vi.stubEnv("SW_CLERK_MODE", "agent");
+  vi.stubEnv("SW_CLERK_BLUEPRINT_ID", "test-blueprint");
+  vi.stubEnv("SW_CLERK_BLUEPRINT_SCOPED", "test-scoped");
+}
+const validatePath = (blueprint: string) => `/agents/blueprints/${blueprint}/tokens/validate`;
 const slug = "chi-halsted-roosevelt";
 const valid = (
   permissions = ["story:scrub", "story:publish", "story:takedown"],
@@ -32,6 +53,12 @@ beforeEach(() => {
   vi.stubEnv("SW_CLERK_KEY", "test-clerk-value");
   validate.mockReset().mockResolvedValue(valid());
   send.mockReset().mockResolvedValue(undefined);
+  mint.mockReset().mockImplementation(async ({ agentBlueprintId }) => ({
+    accessToken: "test-token-" + agentBlueprintId,
+    agentInstanceSessionId: "test-session-" + agentBlueprintId,
+  }));
+  revokeSession.mockReset().mockResolvedValue({ status: "revoked" });
+  agentPost.mockReset().mockResolvedValue(agentGrant());
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -436,6 +463,172 @@ it("labels the local test backend and limits the demo to ten per minute", async 
   expect(await s.events()).toEqual([]);
 });
 
+it("runs a save as an agent: its own token, checked by WorkOS, revoked after", async () => {
+  agentMode();
+  const { row, events, tick } = await save();
+  await tick();
+  expect(mint).toHaveBeenCalledExactlyOnceWith({
+    agentBlueprintId: "test-blueprint",
+    type: "autonomous",
+    organizationId: "test-org",
+    intent: "corner clerk run",
+  });
+  expect(agentPost).toHaveBeenCalledExactlyOnceWith(validatePath("test-blueprint"), {
+    agent_access_token: "test-token-test-blueprint",
+  });
+  expect(validate).not.toHaveBeenCalled();
+  expect((await row())?.status).toBe("published");
+  expect((await events()).map((e) => e.action)).toEqual(["story.scrubbed", "story.published"]);
+  for (const call of send.mock.calls)
+    expect(call[1].actor).toEqual({ id: "test-agent", type: "clerk" });
+  expect(revokeSession).toHaveBeenCalledExactlyOnceWith("test-session-test-blueprint");
+  expect(JSON.stringify(send.mock.calls)).not.toMatch(/test-token/);
+});
+it.each([
+  [
+    "a revoked session",
+    () => agentPost.mockRejectedValue(refusal(400, "session_revoked")),
+    "unverified",
+  ],
+  [
+    "another organization",
+    () => agentPost.mockResolvedValue(agentGrant(ALL, "elsewhere")),
+    "unverified",
+  ],
+  [
+    "no scrub permission",
+    () => agentPost.mockResolvedValue(agentGrant(["story:publish"])),
+    "test-agent",
+  ],
+])("as an agent, refuses %s and still revokes the session", async (_, arrange, actor) => {
+  agentMode();
+  arrange();
+  const { row, events, tick } = await save();
+  await tick();
+  expect((await row())?.status).toBe("pending");
+  expect((await events()).map((e) => e.action)).toEqual(["story.publish_refused"]);
+  expect(send.mock.calls[0][1].actor.id).toBe(actor);
+  expect(revokeSession).toHaveBeenCalledExactlyOnceWith("test-session-test-blueprint");
+});
+it.each([
+  ["mint fails", () => mint.mockRejectedValue(new Error("test outage"))],
+  ["the blueprint is gone", () => agentPost.mockRejectedValue(refusal(404, "entity_not_found"))],
+  ["validation times out", () => agentPost.mockRejectedValue(new Error("test timeout"))],
+  ["a 400 with a malformed code", () => agentPost.mockRejectedValue(refusal(400, "Not A Code!"))],
+  [
+    "a 400 with no code",
+    () => agentPost.mockRejectedValue(Object.assign(new Error("test refusal"), { status: 400 })),
+  ],
+])("as an agent, retries when %s and records nothing", async (_, arrange) => {
+  agentMode();
+  arrange();
+  const { row, events, tick } = await save();
+  await tick();
+  await tick(5000);
+  expect(mint).toHaveBeenCalledTimes(2);
+  expect((await row())?.status).toBe("pending");
+  expect(await events()).toEqual([]);
+  expect(send).not.toHaveBeenCalled();
+});
+it("as an agent, keeps a story pending when no blueprint is set", async () => {
+  agentMode();
+  vi.stubEnv("SW_CLERK_BLUEPRINT_ID", "");
+  const { row, tick } = await save();
+  await tick();
+  expect((await row())?.status).toBe("pending");
+  expect(mint).not.toHaveBeenCalled();
+  expect(revokeSession).not.toHaveBeenCalled();
+});
+it("as an agent, checks a presented agent token on the HTTP routes", async () => {
+  agentMode();
+  const s = await save();
+  agentPost.mockRejectedValueOnce(refusal(400, "session_revoked"));
+  expect(await post(s, "publish", "test-agent-token")).toEqual({
+    status: 403,
+    body: { error: "session_revoked" },
+  });
+  agentPost.mockRejectedValueOnce(refusal(400, "invalid_agent_access_token"));
+  expect(await post(s, "scrub", "not-a-key")).toEqual({
+    status: 403,
+    body: { error: "invalid_agent_access_token" },
+  });
+  agentPost.mockResolvedValueOnce(agentGrant(ALL, "elsewhere"));
+  expect(await post(s, "scrub", "test-agent-token")).toEqual({
+    status: 403,
+    body: { error: "wrong_organization" },
+  });
+  agentPost.mockRejectedValueOnce(refusal(404, "entity_not_found"));
+  expect(await post(s, "scrub", "test-agent-token")).toEqual({
+    status: 503,
+    body: { error: "clerk_unreachable" },
+  });
+  // A refused token writes nothing, so it cannot fill the audit log.
+  expect(await s.events()).toEqual([]);
+  expect(send).not.toHaveBeenCalled();
+  agentPost.mockResolvedValueOnce(agentGrant(["story:scrub"]));
+  expect(await post(s, "scrub", "test-agent-token")).toMatchObject({ status: 200 });
+  expect(agentPost).toHaveBeenLastCalledWith(validatePath("test-blueprint"), {
+    agent_access_token: "test-agent-token",
+  });
+  expect(send.mock.calls.at(-1)?.[1].actor).toEqual({ id: "test-agent", type: "clerk" });
+  expect(mint).not.toHaveBeenCalled();
+  expect(JSON.stringify(send.mock.calls)).not.toMatch(/test-agent-token|not-a-key/);
+});
+it("as an agent, shows a live revoke and a scrub-only agent without touching stories", async () => {
+  agentMode();
+  const s = await save();
+  const before = await s.row();
+  const revoked = new Set<string>();
+  revokeSession.mockImplementation(async (session: string) => {
+    revoked.add(session);
+    return { status: "revoked" };
+  });
+  agentPost.mockImplementation(async (path: string, { agent_access_token: token }) => {
+    if (token === "test-token-test-scoped") return agentGrant(["story:scrub"]);
+    if (revoked.has("test-session-test-blueprint")) throw refusal(400, "session_revoked");
+    return agentGrant();
+  });
+  expect(await s.t.action(api.clerk.demoRefusal, {})).toEqual({
+    revoked: {
+      status: 403,
+      body: { error: "session_revoked" },
+      validation: "valid until revoked, then invalid, session_revoked",
+    },
+    scoped: {
+      status: 403,
+      body: { error: "missing story:publish" },
+      validation: "valid, missing story:publish",
+    },
+    testBackend: false,
+  });
+  expect(agentPost.mock.calls.map(([path]) => path).sort()).toEqual(
+    [
+      validatePath("test-blueprint"),
+      validatePath("test-blueprint"),
+      validatePath("test-scoped"),
+    ].sort(),
+  );
+  expect(revokeSession.mock.calls.map(([id]) => id).sort()).toEqual([
+    "test-session-test-blueprint",
+    "test-session-test-scoped",
+  ]);
+  expect(await s.row()).toEqual(before);
+  expect(await s.events()).toEqual([]);
+  expect(send).not.toHaveBeenCalled();
+});
+it("as an agent, answers unavailable when WorkOS cannot mint", async () => {
+  agentMode();
+  const s = await save();
+  mint.mockRejectedValue(new Error("test outage"));
+  const answer = { status: 503, body: { error: "clerk_unreachable" }, validation: "unavailable" };
+  expect(await s.t.action(api.clerk.demoRefusal, {})).toEqual({
+    revoked: answer,
+    scoped: answer,
+    testBackend: false,
+  });
+  expect(revokeSession).not.toHaveBeenCalled();
+});
+
 it("limits status to the owner and distinguishes private, pending, scrubbed and published", async () => {
   const s = await save();
   const status = (key = keyHash) =>
@@ -465,6 +658,7 @@ it("shows pending on a publication outage and projects only the five latest publ
   const events = await s.events();
   expect(events).toHaveLength(6);
   expect(await s.t.query(api.clerkData.recent, {})).toEqual({
+    mode: "workos",
     pending: true,
     events: events
       .slice(-5)
