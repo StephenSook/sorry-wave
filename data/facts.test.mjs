@@ -103,6 +103,18 @@ describe("fact sheet", () => {
     ).toEqual([]);
   });
 
+  it("reads no host past a template's literal start, and maps an import of .js to its .ts", () => {
+    expect(partnerUses("src/a.ts", "fetch(`https://api.workos.com${suffix}/v1`);")).toEqual([]);
+    expect(partnerUses("src/a.ts", "fetch(`https://api.workos.com/${path}`);")).toEqual(["WorkOS"]);
+    const api = 'const API = "https://api.assemblyai.com";';
+    expect(partnerUses("convex/v.ts", api + " fetch(`${API}.example.org${path}`);")).toEqual([]);
+    const exported = new Map([
+      ["src/api.ts", exportedStrings("src/api.ts", 'export const U = "https://api.workos.com/";')],
+    ]);
+    const caller = 'import { U } from "./api.js"; fetch(U);';
+    expect(partnerUses("src/b.ts", caller, exported)).toEqual(["WorkOS"]);
+  });
+
   it("reports drift in either output without writing it", () => {
     const outputs = { "docs/facts.json": "[]", "docs/FACTS.md": "# Test data" };
     expect(staleFiles(outputs, (path) => outputs[path])).toEqual([]);

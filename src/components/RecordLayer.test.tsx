@@ -259,4 +259,24 @@ describe("RecordLayer pile light", () => {
       "2",
     ]);
   });
+
+  it("counts the marks it draws while lit, where a match and the rest share no mark", () => {
+    const painter = createRef<RecordLayerHandle>();
+    // Two crashes at one spot, one of them a match: one mark settled, two marks lit.
+    const pair: Pt[] = [
+      [1, 2],
+      [1, 2],
+    ];
+    render(<RecordLayer ref={painter} points={pair} matching={[true, false]} />);
+    act(() => painter.current!.settle());
+    expect(screen.getByTestId("record-layer")).toHaveAttribute(
+      "aria-label",
+      "2 crashes on file, drawn as one mark.",
+    );
+    act(() => painter.current!.light(lightAt(pileLightMs("full"), "full")));
+    expect(screen.getByTestId("record-layer")).toHaveAttribute(
+      "aria-label",
+      "2 crashes on file, drawn as 2 marks; nearby crashes share a mark. The largest mark holds 1.",
+    );
+  });
 });

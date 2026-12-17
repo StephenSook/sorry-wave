@@ -507,19 +507,19 @@
     "name": "GitHub workflows",
     "value": 5,
     "tag": "MEASURED",
-    "source": ".github/workflows/*.yml file count"
+    "source": ".github/workflows/*.yml and *.yaml file count"
   },
   {
     "name": "Workflow jobs",
     "value": 15,
     "tag": "MEASURED",
-    "source": ".github/workflows/*.yml top-level jobs"
+    "source": ".github/workflows top-level jobs"
   },
   {
     "name": "Pinned workflow steps",
     "value": 27,
     "tag": "MEASURED",
-    "source": ".github/workflows/*.yml uses: lines, each pinned to a digest"
+    "source": ".github/workflows uses: steps, each pinned to a digest"
   },
   {
     "name": "No saved mutation run",

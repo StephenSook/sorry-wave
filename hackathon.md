@@ -46,6 +46,13 @@ A second-model audit of every claim on the judge-facing pages listed 40 rows. Th
 - README, SECURITY.md, docs/data-flow.md and this file say Sorry Wave asks AssemblyAI to delete transcripts, not that they are deleted. They also give STOP's 20-second release, the daily seat limit, and when a refusal can tell a number something.
 - `npm run facts` now counts Photon, the gateway call and the voice-note calls as partner use. It also measures the components, workflows, jobs and pinned steps, so those numbers above the log are checked.
 
+A review by a different model of the code in this change found eight problems:
+- While the pile was lit, the drawing's text alternative counted the marks from before the lighting, when matches and the rest are drawn apart. It now counts the marks drawn.
+- The partner scan no longer reads a host from a template whose literal start can run on into more host.
+- An import ending in `.js` now resolves to its `.ts` file.
+- The workflow count reads `.yaml` files and jobs with a comment, and each step's own reference must name a digest.
+- Known limits, left as they are: a parameter that shadows a constant's name, a host built inside a template expression, and the Sentry check-in, whose URL comes from the DSN at run time. Each can only undercount.
+
 ### 2026-12-17 - Take it back
 A test telling from a phone showed that nothing on the page let a person remove a story they had just saved: `accounts.removeMine` existed, but only the end-to-end tests called it. The page now shows "Take it back" under a story right after it saves. It calls `removeMine` with this browser's room key, so the story stops counting and its kept words are deleted. The room also drops the landed arrow, so a big screen stops showing it, and the page clears the movement from its link. A failed take-back says so and keeps the story. A story saved by text still has no take-back, and SECURITY.md says so. Tests: two for the server, two for the page and one end to end against a local backend.
 

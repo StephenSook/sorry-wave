@@ -280,9 +280,12 @@ export function RecordLayer({
         {...(n > 0
           ? {
               role: "img",
+              // Lit, the matches and the rest are grouped apart, so the marks are those drawn.
               "aria-label": spotsLabel(
                 n,
-                spots.map((s) => s.count),
+                (counted === "lit" && lit ? [...lit.match, ...lit.rest] : spots).map(
+                  (s) => s.count,
+                ),
               ),
             }
           : { "aria-hidden": true })}

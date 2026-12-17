@@ -182,7 +182,9 @@ function resolveImport(file, spec, exported) {
     else if (seg !== ".") parts.push(seg);
   }
   const base = parts.join("/");
-  return [base, `${base}.ts`, `${base}.tsx`, `${base}/index.ts`].find((c) => exported.has(c));
+  // TypeScript maps an import ending in .js to the .ts file beside it.
+  const stem = base.replace(/\.js$/, "");
+  return [`${stem}.ts`, `${stem}.tsx`, base, `${base}/index.ts`].find((c) => exported.has(c));
 }
 
 // Use syntax nodes so a comment, example or prose reference is not an import.
@@ -228,11 +230,15 @@ export function partnerUses(file, source, exported = new Map()) {
       ["fetch", "WebSocket"].includes(node.expression.getText()) &&
       node.arguments?.length
     ) {
-      const url = urlOf(node.arguments[0], urls);
-      if (/^(?:https|wss):\/\/[\w.-]+\.assemblyai\.com(?:\/|$)/.test(url)) hits.add("AssemblyAI");
-      if (/^https:\/\/api\.workos\.com(?:\/|$)/.test(url)) hits.add("WorkOS");
-      if (/^https:\/\/[\w.-]+\.convex\.(cloud|site)(?:\/|$)/.test(url)) hits.add("Convex");
-      if (/^https:\/\/[\w.-]+\.sentry\.io(?:\/|$)/.test(url)) hits.add("Sentry");
+      const found = urlOf(node.arguments[0], urls);
+      // A host may end the text only when the text is a whole constant; a template's literal
+      // start can run on into more host (`https://api.workos.com${suffix}`).
+      const url = found && (found.whole ? found.text : found.text.replace(/[^/]*$/, ""));
+      const host = (pattern) => url !== undefined && new RegExp(pattern + "(?:/|$)").test(url);
+      if (host("^(?:https|wss)://[\\w.-]+\\.assemblyai\\.com")) hits.add("AssemblyAI");
+      if (host("^https://api\\.workos\\.com")) hits.add("WorkOS");
+      if (host("^https://[\\w.-]+\\.convex\\.(cloud|site)")) hits.add("Convex");
+      if (host("^https://[\\w.-]+\\.sentry\\.io")) hits.add("Sentry");
     }
     if (
       ts.isCallExpression(node) &&
@@ -248,19 +254,28 @@ export function partnerUses(file, source, exported = new Map()) {
 }
 
 /**
- * The start of a fetch or WebSocket URL: a string, a known constant, or a template whose
- * text starts literally or with a known constant (`${API}${path}` starts with API).
+ * The start of a fetch or WebSocket URL, and whether it is a whole string: a string, a known
+ * constant, or a template whose text starts literally (not whole) or with a known constant
+ * (`${API}${path}` starts with API, whole up to the next expression).
+ * Known limits: a parameter that shadows a constant's name is read as the constant, and a host
+ * built inside a template expression (`https://${host}/`) is not read at all.
  */
 function urlOf(arg, urls) {
-  if (ts.isIdentifier(arg)) return urls.get(arg.text);
+  const whole = (text) => (text === undefined ? undefined : { text, whole: true });
+  if (ts.isIdentifier(arg)) return whole(urls.get(arg.text));
   if (ts.isTemplateExpression(arg)) {
-    if (arg.head.text !== "") return arg.head.text;
+    if (arg.head.text !== "") return { text: arg.head.text, whole: false };
     const first = arg.templateSpans[0];
     if (!ts.isIdentifier(first.expression)) return undefined;
     const value = urls.get(first.expression.text);
-    return value === undefined ? undefined : value + first.literal.text;
+    if (value === undefined) return undefined;
+    // Text after the constant and before the next expression may still extend the host.
+    return {
+      text: value + first.literal.text,
+      whole: first.literal.text === "" || first.literal.text.startsWith("/"),
+    };
   }
-  return arg.text;
+  return whole(arg.text);
 }
 
 function gatewayFacts() {
@@ -424,23 +439,24 @@ function otherFacts() {
 /** The GitHub workflows, their jobs and their pinned steps, read from the workflow files. */
 function workflowFacts() {
   const dir = ".github/workflows";
-  const files = readdirSync(dir).filter((f) => f.endsWith(".yml"));
+  const files = readdirSync(dir).filter((f) => /\.ya?ml$/.test(f));
   let jobs = 0;
   let uses = 0;
   for (const f of files) {
     const text = read(`${dir}/${f}`);
     const body = text.split(/^jobs:\n/m)[1];
     if (body === undefined) throw Error(`${dir}/${f} has no jobs`);
-    jobs += body.match(/^  [\w-]+:\s*$/gm)?.length ?? 0;
-    const steps = text.match(/^\s*(?:-\s+)?uses:.*$/gm) ?? [];
-    const loose = steps.filter((l) => !/@[0-9a-f]{40}\b|@sha256:[0-9a-f]{64}/.test(l));
+    jobs += body.match(/^  [\w-]+:\s*(?:#.*)?$/gm)?.length ?? 0;
+    // Each step's own reference, not the rest of its line, must name a digest.
+    const steps = [...text.matchAll(/^\s*(?:-\s+)?uses:\s*["']?([^\s"'#]+)/gm)].map((m) => m[1]);
+    const loose = steps.filter((ref) => !/@[0-9a-f]{40}$|@sha256:[0-9a-f]{64}$/.test(ref));
     if (loose.length) throw Error(`${dir}/${f} has a step not pinned to a digest: ${loose[0]}`);
     uses += steps.length;
   }
   return [
-    measured("GitHub workflows", files.length, `${dir}/*.yml file count`),
-    measured("Workflow jobs", jobs, `${dir}/*.yml top-level jobs`),
-    measured("Pinned workflow steps", uses, `${dir}/*.yml uses: lines, each pinned to a digest`),
+    measured("GitHub workflows", files.length, `${dir}/*.yml and *.yaml file count`),
+    measured("Workflow jobs", jobs, `${dir} top-level jobs`),
+    measured("Pinned workflow steps", uses, `${dir} uses: steps, each pinned to a digest`),
   ];
 }
 

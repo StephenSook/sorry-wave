@@ -210,11 +210,11 @@ Partner counts include each shipped file once per partner, including type import
 
 - **Registered Convex components**: 3 (MEASURED). `convex/convex.config.ts app.use calls`
 
-- **GitHub workflows**: 5 (MEASURED). `.github/workflows/*.yml file count`
+- **GitHub workflows**: 5 (MEASURED). `.github/workflows/*.yml and *.yaml file count`
 
-- **Workflow jobs**: 15 (MEASURED). `.github/workflows/*.yml top-level jobs`
+- **Workflow jobs**: 15 (MEASURED). `.github/workflows top-level jobs`
 
-- **Pinned workflow steps**: 27 (MEASURED). `.github/workflows/*.yml uses: lines, each pinned to a digest`
+- **Pinned workflow steps**: 27 (MEASURED). `.github/workflows uses: steps, each pinned to a digest`
 
 - **No saved mutation run**: 2 planted in the real files (NOT VERIFIED). `hackathon.md`
 
