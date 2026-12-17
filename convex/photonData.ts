@@ -17,7 +17,8 @@ import {
   type QueryCtx,
 } from "./_generated/server";
 import { getKernel } from "./kernel";
-import { PHOTON_HOLD_MS, rateLimiter, SPEND_PERIOD_MS } from "./limits";
+import { PHOTON_HOLD_MS, rateLimiter, SAVED_LINE_MS, SPEND_PERIOD_MS } from "./limits";
+import { photon } from "./photon";
 import { intentOf, isStart } from "./photonText";
 import { placeMovement } from "../src/kernel/place";
 import type { Movement } from "./parse/grammar";
@@ -36,13 +37,13 @@ function consentGiven(thread: Doc<"photonThreads"> | null): boolean {
   return thread?.consentKey !== undefined;
 }
 
-/** How many of a thread's newest sends are searched for its consent line. */
-const CONSENT_LOOKBACK = 100;
+/** How many of a thread's newest sends are searched for its consent line or a saved line. */
+const SEND_LOOKBACK = 100;
 
 /**
  * When Photon delivered the thread's consent line: "waiting" while it is still being sent,
  * "failed" when Photon refused it, its send was cancelled, or it can no longer be found among
- * the newest CONSENT_LOOKBACK; null when none went out. Without proof of delivery the line is
+ * the newest SEND_LOOKBACK; null when none went out. Without proof of delivery the line is
  * sent again.
  */
 async function consentDelivered(
@@ -52,7 +53,7 @@ async function consentDelivered(
   if (thread.consentKey === undefined) return null;
   const sends = await ctx.runQuery(components.photon.outbox.list, {
     spaceId: thread.spaceId,
-    limit: CONSENT_LOOKBACK,
+    limit: SEND_LOOKBACK,
   });
   const line = sends.find((s) => s.idempotencyKey === thread.consentKey);
   if (line === undefined) return "failed";
@@ -512,6 +513,103 @@ export const takeReply = internalMutation({
 });
 
 /**
+ * Records the line saying a story saved, for the next turn able to send it (savedOwed), and
+ * returns when, which names the line. Null, recording nothing, once the thread has stopped, or
+ * if it stopped after the turn's messages arrived (`since`), even if START has come since:
+ * nothing from before a STOP goes out after it.
+ */
+export const noteSaved = internalMutation({
+  args: { spaceId: v.string(), text: v.string(), since: v.number() },
+  returns: v.union(v.number(), v.null()),
+  handler: async (ctx, { spaceId, text, since }) => {
+    const thread = await threadOf(ctx, spaceId);
+    if (thread === null || thread.stopped) return null;
+    if (thread.stoppedAt !== undefined && thread.stoppedAt >= since) return null;
+    const now = Date.now();
+    const lines = (thread.savedLines ?? []).filter((l) => now - l.at <= SAVED_LINE_MS);
+    // Distinct even if two saves land in the same millisecond.
+    const at = Math.max(now, (lines.at(-1)?.at ?? 0) + 1);
+    await ctx.db.patch("photonThreads", thread._id, { savedLines: [...lines, { text, at }] });
+    return at;
+  },
+});
+
+/**
+ * The saved lines a turn should send now, oldest first. Drops the ones Photon sent and the
+ * ones older than SAVED_LINE_MS, leaves the ones still being sent, and forgets the send of
+ * any that Photon refused, that a newer message cancelled or that can no longer be found among
+ * the newest SEND_LOOKBACK, so they go out again. Nothing, and clears them, once the thread
+ * has stopped.
+ */
+export const savedOwed = internalMutation({
+  args: { spaceId: v.string() },
+  returns: v.array(v.object({ text: v.string(), at: v.number() })),
+  handler: async (ctx, { spaceId }) => {
+    const thread = await threadOf(ctx, spaceId);
+    const lines = thread?.savedLines;
+    if (thread === null || lines === undefined) return [];
+    if (thread.stopped) {
+      await ctx.db.patch("photonThreads", thread._id, { savedLines: undefined });
+      return [];
+    }
+    const sends = lines.some((l) => l.key !== undefined)
+      ? await ctx.runQuery(components.photon.outbox.list, { spaceId, limit: SEND_LOOKBACK })
+      : [];
+    const now = Date.now();
+    const keep: { text: string; at: number; key?: string }[] = [];
+    const owed: { text: string; at: number }[] = [];
+    for (const line of lines) {
+      if (now - line.at > SAVED_LINE_MS) continue;
+      if (line.key !== undefined) {
+        const send = sends.find((s) => s.idempotencyKey === line.key);
+        if (send?.status === "sent") continue;
+        if (send?.status === "pending" || send?.status === "sending") {
+          keep.push(line);
+          continue;
+        }
+      }
+      keep.push({ text: line.text, at: line.at });
+      owed.push({ text: line.text, at: line.at });
+    }
+    await ctx.db.patch("photonThreads", thread._id, {
+      savedLines: keep.length > 0 ? keep : undefined,
+    });
+    return owed;
+  },
+});
+
+/**
+ * Sends the saved line recorded at `at` as a reply of the turn `turnId`, and records the
+ * send's outbox key in the same transaction, so once it is queued no other turn sees it unsent.
+ * "skip" when there is nothing to send: the line is gone or another turn is sending it. "stop"
+ * when this turn should send nothing more: the thread stopped, the reply budget is spent, or
+ * Photon refused the send because a newer message overtook the turn.
+ */
+export const sendSaved = internalMutation({
+  args: { spaceId: v.string(), turnId: v.string(), at: v.number() },
+  returns: v.union(v.literal("sent"), v.literal("skip"), v.literal("stop")),
+  handler: async (ctx, { spaceId, turnId, at }) => {
+    const thread = await threadOf(ctx, spaceId);
+    if (thread === null || thread.stopped) return "stop";
+    const lines = thread.savedLines ?? [];
+    const line = lines.find((l) => l.at === at);
+    if (line === undefined || line.key !== undefined) return "skip";
+    if (!(await rateLimiter.limit(ctx, "photonReplies", { key: spaceId })).ok) return "stop";
+    const sent = await photon.sendMessage(ctx, {
+      spaceId,
+      turnId,
+      content: { type: "text", format: "plain", text: line.text },
+    });
+    if (!sent.queued || sent.idempotencyKey === undefined) return "stop";
+    const key = sent.idempotencyKey;
+    await ctx.db.patch("photonThreads", thread._id, {
+      savedLines: lines.map((l) => (l.at === at ? { ...l, key } : l)),
+    });
+    return "sent";
+  },
+});
+
+/**
  * Records a turn's outcome: the next draft (null clears it, absent leaves it), and deletes the
  * held words of the turn's messages, now that the draft holds what is kept. False, writing
  * nothing, when a newer message or STOP changed the thread since the turn read it.
@@ -613,7 +711,7 @@ export const markConsent = internalMutation({
 
 /**
  * STOP, from a turn or from the webhook while texting is off: deletes every held word in the
- * thread, stops reading it (recording a stopped thread if this was the first text), raises the
+ * thread and any saved line not sent yet, stops reading it (recording a stopped thread if this was the first text), raises the
  * revision so a running turn writes nothing, and marks the seat for release. The seat is found
  * by the space, or by the sender when no text tied it to the space yet. Returns the seat to
  * release (photonSeats.release).
@@ -635,6 +733,8 @@ export const stop = internalMutation({
         draft: undefined,
         stopped: true,
         rev: thread.rev + 1,
+        stoppedAt: Date.now(),
+        savedLines: undefined,
       });
     } else {
       await ctx.db.insert("photonThreads", {
@@ -644,6 +744,7 @@ export const stop = internalMutation({
         rev: 1,
         saved: 0,
         stopped: true,
+        stoppedAt: Date.now(),
       });
     }
     await dropWords(ctx, spaceId);

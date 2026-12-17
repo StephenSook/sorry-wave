@@ -403,6 +403,8 @@ export default defineSchema({
     rev: v.number(),
     /** Set by STOP: later texts are not read until the person texts START. */
     stopped: v.optional(v.boolean()),
+    /** When STOP last came. START does not clear it: a save from before it sends no line. */
+    stoppedAt: v.optional(v.number()),
     draft: v.optional(
       v.object({
         words: v.string(),
@@ -415,6 +417,14 @@ export default defineSchema({
     ),
     /** Accounts saved after a YES. */
     saved: v.number(),
+    /**
+     * Lines that say a story saved, until Photon has sent them. A newer message can cancel a
+     * turn's unsent replies, so each turn that is not STOP sends the lines still owed; `key` is
+     * the outbox key of the send in flight. STOP clears them (photonData.savedOwed).
+     */
+    savedLines: v.optional(
+      v.array(v.object({ text: v.string(), at: v.number(), key: v.optional(v.string()) })),
+    ),
   })
     .index("by_space", ["spaceId"])
     .index("by_draft_heldSince", ["draft.heldSince"]),

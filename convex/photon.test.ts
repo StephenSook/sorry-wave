@@ -16,6 +16,7 @@ import {
   PHOTON_REPLIES_PER_HOUR,
   PHOTON_SEATS,
   PHOTON_VOICE_MAX_MS,
+  SAVED_LINE_MS,
 } from "./limits";
 import { CONSENT_LINE, E164_ANYWHERE, LINES } from "./photonText";
 import schema from "./schema";
@@ -702,6 +703,193 @@ describe("photon thread", () => {
     await settle(t);
     expect(await accounts(t)).toEqual([]);
     expect(replies().at(-1)).toMatch(/Reply YES to put it on Chastain and Frey\.$/);
+  });
+
+  /** How many times the thread was sent the line saying its story saved at Chastain and Frey. */
+  const savedSends = () =>
+    replies().filter((r) => new RegExp(`^Saved for Chastain and Frey\\..*/c/${GA}$`).test(r))
+      .length;
+
+  it("YES sends the saved line once, and later turns do not send it again", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await deliver(t, delivery(text(SAID)));
+    await deliver(t, delivery(text("YES")));
+    expect(savedSends()).toBe(1);
+    await deliver(t, delivery(text("thanks")));
+    await deliver(t, delivery(text("ok")));
+    expect(savedSends()).toBe(1);
+    expect((await threads(t))[0]!.savedLines).toBeUndefined();
+  });
+
+  it("a YES turn overtaken after its story saved leaves its line to the next turn, sent once", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await deliver(t, delivery(text(SAID)));
+    const before = replies().length;
+    // A newer message arrives while the save runs: the turn finds itself cancelled after it.
+    // Imported here, not at the top: the client reads its keys from the env when it loads.
+    const { photon } = await import("./photon");
+    const cancelled = vi.spyOn(photon, "isCancelled").mockResolvedValue(true);
+    await deliver(t, delivery(text("YES")));
+    cancelled.mockRestore();
+
+    expect(await accounts(t)).toHaveLength(1);
+    expect(replies().slice(before)).toEqual([]);
+    expect((await threads(t))[0]!.savedLines).toHaveLength(1);
+
+    // The newer message's turn sends it, before its own reply.
+    await deliver(t, delivery(text("thanks")));
+    const after = replies().slice(before);
+    expect(after[0]).toMatch(new RegExp(`^Saved for Chastain and Frey\\..*/c/${GA}$`));
+    expect(after.length).toBeGreaterThan(1);
+    await deliver(t, delivery(text("ok")));
+    expect(savedSends()).toBe(1);
+  });
+
+  it("STOP that overtakes a YES turn after its save: the saved line never goes out", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await deliver(t, delivery(text(SAID)));
+    const before = replies().length;
+    const { photon } = await import("./photon");
+    // STOP overtakes the YES turn after the save. The thread is not stopped yet when the YES
+    // turn checks, since only STOP's own turn stops it; that turn runs next, for real.
+    const cancelled = vi.spyOn(photon, "isCancelled").mockResolvedValueOnce(true);
+    await deliver(t, delivery(text("YES")));
+    expect((await threads(t))[0]!.stopped).toBeUndefined();
+    await deliver(t, delivery(text("STOP")));
+    cancelled.mockRestore();
+
+    expect(await accounts(t)).toHaveLength(1);
+    expect(replies().slice(before)).toEqual([LINES.stopped]);
+    expect((await threads(t))[0]).toMatchObject({ stopped: true });
+    expect((await threads(t))[0]!.savedLines).toBeUndefined();
+    await deliver(t, delivery(text("hello")));
+    expect(savedSends()).toBe(0);
+    // A save that lands after STOP records no line at all.
+    expect(
+      await t.mutation(internal.photonData.noteSaved, {
+        spaceId: SPACE,
+        text: "Saved for X.",
+        since: Date.now(),
+      }),
+    ).toBeNull();
+  });
+
+  it("a save whose messages came before a STOP records no line, even after START", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await optIn(t);
+    await deliver(t, delivery(text(SAID)));
+    const since = Date.now();
+    vi.setSystemTime(since + 1000);
+    await deliver(t, delivery(text("STOP")));
+    // A real restart: a new seat, then START, as the person would do it.
+    await optIn(t, HANDLE, "judge", "b".repeat(64));
+    await deliver(t, delivery(text("START")));
+    expect((await threads(t))[0]!.stopped).toBeUndefined();
+    const restarted = Date.now();
+    const line = { spaceId: SPACE, text: "Saved for X." };
+    expect(await t.mutation(internal.photonData.noteSaved, { ...line, since })).toBeNull();
+    expect(
+      await t.mutation(internal.photonData.noteSaved, { ...line, since: restarted }),
+    ).toBeTypeOf("number");
+  });
+
+  it("sends a saved line another turn is already sending no second time, and keeps every line", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await deliver(t, delivery(text(SAID)));
+    const since = Date.now();
+    const ats: number[] = [];
+    // More saved lines than any fixed cap of 3: a thread may save 5 stories in 10 minutes.
+    for (let i = 0; i < 6; i++) {
+      const at = await t.mutation(internal.photonData.noteSaved, {
+        spaceId: SPACE,
+        text: `Saved ${i}.`,
+        since,
+      });
+      ats.push(at!);
+    }
+    expect((await threads(t))[0]!.savedLines).toHaveLength(6);
+    await t.run(async (ctx) => {
+      const thread = (await ctx.db.query("photonThreads").collect())[0]!;
+      await ctx.db.patch("photonThreads", thread._id, {
+        savedLines: thread.savedLines!.map((l, i) => (i === 0 ? { ...l, key: "in-flight" } : l)),
+      });
+    });
+    const before = replies().length;
+    expect(
+      await t.mutation(internal.photonData.sendSaved, {
+        spaceId: SPACE,
+        turnId: "turn_any",
+        at: ats[0]!,
+      }),
+    ).toBe("skip");
+    await settle(t);
+    expect(replies().slice(before)).toEqual([]);
+  });
+
+  it("a saved line whose send a newer message cancelled, or Photon refused, goes out again", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await deliver(t, delivery(text(SAID)));
+    // The line waits to retry, so the next message cancels it.
+    messagesStatus = 503;
+    await deliver(t, delivery(text("YES")));
+    const first = (await threads(t))[0]!.savedLines![0]!.key;
+    expect(first).toBeDefined();
+    // While its send is still pending at Photon, no turn is owed it, so none sends it again.
+    expect(await t.mutation(internal.photonData.savedOwed, { spaceId: SPACE })).toEqual([]);
+    expect((await threads(t))[0]!.savedLines![0]!.key).toBe(first);
+    // Photon refuses the resent line.
+    messagesStatus = 400;
+    await deliver(t, delivery(text("thanks")));
+    const second = (await threads(t))[0]!.savedLines![0]!.key;
+    expect(second).toBeDefined();
+    expect(second).not.toBe(first);
+
+    messagesStatus = 202;
+    const before = replies().length;
+    await deliver(t, delivery(text("ok")));
+    expect(replies().slice(before)[0]).toMatch(/^Saved for Chastain and Frey\./);
+    const sentOnce = replies().length;
+    await deliver(t, delivery(text("fine")));
+    expect(
+      replies()
+        .slice(sentOnce)
+        .some((r) => r.startsWith("Saved for")),
+    ).toBe(false);
+    expect((await threads(t))[0]!.savedLines).toBeUndefined();
+  });
+
+  it("a saved line no turn sent within 15 minutes is dropped", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await deliver(t, delivery(text(SAID)));
+    const { photon } = await import("./photon");
+    const cancelled = vi.spyOn(photon, "isCancelled").mockResolvedValue(true);
+    await deliver(t, delivery(text("YES")));
+    cancelled.mockRestore();
+    vi.setSystemTime(Date.now() + SAVED_LINE_MS + MINUTE);
+    await deliver(t, delivery(text("thanks")));
+    expect(savedSends()).toBe(0);
+    expect((await threads(t))[0]!.savedLines).toBeUndefined();
+  });
+
+  it("a turn overtaken before anything saved sends nothing", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await deliver(t, delivery(text(SAID)));
+    const before = replies().length;
+    // Imported here, not at the top: the client reads its keys from the env when it loads.
+    const { photon } = await import("./photon");
+    const cancelled = vi.spyOn(photon, "isCancelled").mockResolvedValue(true);
+    await deliver(t, delivery(text("which corner was that")));
+    cancelled.mockRestore();
+    expect(replies().slice(before)).toEqual([]);
+    expect((await threads(t))[0]!.savedLines).toBeUndefined();
   });
 
   it("a failed save puts the draft back only if no message came since", async () => {

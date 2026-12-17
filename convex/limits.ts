@@ -47,6 +47,12 @@ export const PHOTON_SEAT_MS = 30 * 24 * 60 * 60 * 1000;
 export const PHOTON_HOLD_MS = 23 * 60 * 60 * 1000;
 /** Most replies one thread gets in an hour: a guard against a loop with another bot. */
 export const PHOTON_REPLIES_PER_HOUR = 20;
+/**
+ * A line saying a story saved is sent for this long after the save and not after. A send
+ * already queued by then may still go out. No cap on the lines kept: a thread saves at most 5
+ * stories in 10 minutes (accountAddPerDevice), so at most 10 wait at once.
+ */
+export const SAVED_LINE_MS = 15 * 60 * 1000;
 /** Most voice notes one thread gets heard in an hour. */
 export const PHOTON_VOICE_PER_HOUR = 6;
 /** Most voice notes heard in a day, site-wide, whatever the spend cap still allows. */
