@@ -38,9 +38,12 @@ export const status = query({
 /** Counted up to this many; /proof shows "or more" past it. */
 const PROOF_COUNT_CAP = 10_000;
 
+/** Every account status but "removed": a story taken down is no longer counted as saved. */
+const KEPT = ["pending", "scrubbed", "published", "held"] as const;
+
 /**
  * For /proof: how many texts came in, how many voice notes AssemblyAI heard, and how many
- * accounts a YES saved. Never what was said.
+ * accounts a YES saved and still keeps. Never what was said.
  */
 export const proof = query({
   args: {},
@@ -55,12 +58,20 @@ export const proof = query({
   handler: async (ctx) => {
     const messages = await ctx.db.query("photonMessages").take(PROOF_COUNT_CAP);
     const threads = await ctx.db.query("photonThreads").take(PROOF_COUNT_CAP);
+    let saved = 0;
+    for (const status of KEPT) {
+      const rows = await ctx.db
+        .query("accounts")
+        .withIndex("by_engine_status", (q) => q.eq("engine", "thread").eq("status", status))
+        .take(PROOF_COUNT_CAP - saved);
+      saved += rows.length;
+    }
     return {
       on: photonOn(),
       messages: messages.length,
       voiceHeard: messages.filter((m) => m.voiceState === "heard").length,
       threads: threads.length,
-      saved: threads.reduce((sum, t) => sum + t.saved, 0),
+      saved,
       cap: PROOF_COUNT_CAP,
     };
   },
