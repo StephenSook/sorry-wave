@@ -252,13 +252,15 @@ function partyKind(text: string): PartyKind {
 
 type StreetRole = "from" | "off" | "to" | "on" | "along" | "crossed" | "at";
 
-/** A verb for leaving a street, then the word: "coming off", "pulled out of", "came off of". */
+/** A verb for leaving a street, then the word: "coming off", "pulled out of", "pull out of". */
 const LEAVING =
-  "(?:coming|came|pulling|pulled|backing|backed|turning|driving|drove|riding|rode|going|getting|got)\\s+(?:off(?:\\s+of)?|out\\s+of)\\s+(?:the\\s+)?";
-/** Right before the street: "I was pulling out of Chastain". */
-const LEAVING_VERB = new RegExp(`\\b${LEAVING}$`);
-/** Directly after the party it belongs to: "a car coming off", "a truck pulled out of". */
-const PARTY_LEAVING = new RegExp(`^\\s+(?:that\\s+was\\s+|was\\s+)?${LEAVING}$`);
+  "(?:come|coming|came|pull|pulling|pulled|back|backing|backed|turning|drive|driving|drove|ride|riding|rode|go|going|get|getting|got)\\s+(?:off(?:\\s+of)?|out\\s+of)\\s+(?:the\\s+)?";
+/** The words before LEAVING that tie it to its subject: "was", "had just", "that came". */
+const AUX = "(?:(?:was|were|had|just|had\\s+just)\\s+)?";
+/** The speaker leaving a street: "I was pulling out of Chastain", "we came off of Frey". */
+const SELF_LEAVING = new RegExp(`\\b(?:i|we)\\s+${AUX}${LEAVING}$`);
+/** Directly after the party it belongs to: "a car coming off", "a car that came off". */
+const PARTY_LEAVING = new RegExp(`^\\s+(?:(?:that|which|who)\\s+)?${AUX}${LEAVING}$`);
 /** Directly after the turn's own words: "turned right off Chastain". */
 const TURNED_OFF = /^\s+(?:off(?:\s+of)?|out\s+of)\s+(?:the\s+)?$/;
 
@@ -387,6 +389,11 @@ export function parseFinal(text: string, corner: CornerLexicon): ParseResult {
   let crossedStreet: string | undefined;
   const turning = movement === "LEFT" || movement === "RIGHT";
   const party = chosen.party;
+  // Streets left behind ("off", "out of"): the one right after the turn's own words is the
+  // surest, then one the mover's own words say they left. They count only when no other
+  // word placed the mover.
+  let leftAfterTurn: string | undefined;
+  let leftBefore: string | undefined;
   for (const s of streetsHeard) {
     evidence.push({ role: "street", start: s.start, end: s.end, text: s.heard });
     const role = streetRole(lower, s);
@@ -399,12 +406,13 @@ export function parseFinal(text: string, corner: CornerLexicon): ParseResult {
       // pulling out of Chastain"). Not "a lot just off Chastain", and not the speaker leaving
       // one while someone else turned ("a car turned right while I pulled out of Frey").
       const lead = lower.slice(Math.max(0, s.start - 40), s.start);
-      if (
-        (s.start >= chosen.hit.end && TURNED_OFF.test(lower.slice(chosen.hit.end, s.start))) ||
-        (chosen.mover === "self" && LEAVING_VERB.test(lead)) ||
+      if (s.start >= chosen.hit.end && TURNED_OFF.test(lower.slice(chosen.hit.end, s.start))) {
+        leftAfterTurn ??= s.streetId;
+      } else if (
+        (chosen.mover === "self" && SELF_LEAVING.test(lead)) ||
         (party !== undefined && PARTY_LEAVING.test(lower.slice(party.end, s.start)))
       ) {
-        fromStreet ??= s.streetId;
+        leftBefore ??= s.streetId;
       }
     } else if (role === "on" || role === "along") {
       if (s.start >= chosen.hit.end) {
@@ -424,6 +432,7 @@ export function parseFinal(text: string, corner: CornerLexicon): ParseResult {
       // Otherwise it only says where the speaker was: "On Halsted, a bus turned left".
     }
   }
+  fromStreet ??= leftAfterTurn ?? leftBefore;
   // A turning vehicle meets a walker on the street it turns onto.
   if (!toStreet && crossedStreet && chosen.mover === "other" && turning) {
     toStreet = crossedStreet;

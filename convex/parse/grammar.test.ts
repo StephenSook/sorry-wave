@@ -241,6 +241,9 @@ describe("street roles: words only, no legs", () => {
     "a car turned right off Chastain onto Frey and almost hit me",
     "a truck pulled out of Chastain and turned right onto Frey",
     "a car came off of Chastain and turned right onto Frey",
+    "I saw a car pull out of Chastain and turn right onto Frey",
+    "A car that came off Chastain turned right onto Frey",
+    "I was pulling out of Chastain and turned right onto Frey",
     "I was walking to class at Chastain and Frey, and a car coming off Chastain turned right onto Frey and almost hit me.",
   ])("reads 'off' and 'out of' a street as where the mover came from: %s", (text) => {
     const m = movement(parseFinal(text, CHASTAIN_FREY));
@@ -255,6 +258,14 @@ describe("street roles: words only, no legs", () => {
         CHASTAIN_FREY,
       ),
     );
+    expect([m.fromStreet, m.toStreet]).toEqual(["chastain", "frey"]);
+  });
+
+  it.each([
+    "I was pulling out of Frey when a truck I hadn't seen turned right off Chastain onto Frey.",
+    "A truck pulled out of Frey as I turned right off Chastain onto Frey.",
+  ])("takes the street left right after the turn over another leaving: %s", (text) => {
+    const m = movement(parseFinal(text, CHASTAIN_FREY));
     expect([m.fromStreet, m.toStreet]).toEqual(["chastain", "frey"]);
   });
 
