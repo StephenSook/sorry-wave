@@ -8,6 +8,8 @@ import { scrub } from "./parse/scrub";
 import { ownedRoom, refuse } from "./rooms";
 import { clerkAction, clerkOutcome } from "./schema";
 
+declare const process: { env: Record<string, string | undefined> };
+
 // Only the fields the clerk needs leave the database runtime. Kept words stay here.
 export const story = internalQuery({
   args: { story: v.string() },
@@ -112,9 +114,16 @@ export const status = query({
   },
 });
 
+/** How the clerk checks its credential, so /proof can say which. Off is any other value. */
+const clerkMode = (): "agent" | "workos" | "bypass" | "off" => {
+  const mode = process.env.SW_CLERK_MODE;
+  return mode === "agent" || mode === "workos" || mode === "bypass" ? mode : "off";
+};
+
 export const recent = query({
   args: {},
   returns: v.object({
+    mode: v.union(v.literal("agent"), v.literal("workos"), v.literal("bypass"), v.literal("off")),
     pending: v.boolean(),
     // No time: with the public list of stories, an exact time could identify one.
     events: v.array(v.object({ action: clerkAction, outcome: clerkOutcome })),
@@ -126,6 +135,7 @@ export const recent = query({
       .first();
     const events = await ctx.db.query("clerkEvents").order("desc").take(5);
     return {
+      mode: clerkMode(),
       pending: pending !== null,
       events: events.map(({ action, outcome }) => ({ action, outcome })),
     };

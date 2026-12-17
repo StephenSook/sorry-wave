@@ -13,7 +13,7 @@
 - **Auth:** none for visitors; the corner clerk holds a WorkOS organization API key on the server and checks its permission on every call
 - **AI models:** AssemblyAI streaming speech-to-text, `assemblyai-stt-3-7-realtime`; AssemblyAI pre-recorded speech-to-text for voice notes texted to the line, `assemblyai-stt-3-7`; `gemini-2.5-flash-lite` through AssemblyAI's LLM Gateway to suggest the street a voice telling came along, on the live site since 2026-12-16 (`SW_GATEWAY=1`)
 - **Started:** 2026-12-15T19:27:23Z
-- **Last updated:** 2026-12-17T21:25:47Z
+- **Last updated:** 2026-12-17T22:15:49Z
 
 ## Partner evidence
 
@@ -32,9 +32,20 @@ The log below is history, newest first; an older entry can describe something th
 - The street check through AssemblyAI's LLM Gateway is on in production. It reserves its cost against the same daily cap as speech.
 - `npm run seed:prod` loads the corner snapshots into production.
 - A saved story can be taken back from the page right after it saves. A story saved by text cannot be taken back yet.
+- In production the corner clerk still holds an organization API key (`SW_CLERK_MODE=workos`). Agent Auth mode is built and stays off until a live call and a live refusal pass.
 - The partner counts in `docs/FACTS.md` come from `npm run facts`, which reads the shipped code: imports, and calls to each partner's hosts.
 
 ## Log
+
+### 2026-12-17 - the corner clerk as a WorkOS agent (code only)
+WorkOS turned on Agent Auth for the team. `SW_CLERK_MODE=agent` makes the corner clerk a WorkOS agent:
+- A blueprint in the WorkOS staging (test) environment allows only autonomous sessions in the clerk's organization, with `story:scrub`, `story:publish` and `story:takedown`.
+- Each scheduled run mints its own agent token with `agents.mintToken`, has WorkOS validate it at the blueprint's `tokens/validate` endpoint, and asks WorkOS to revoke the session when the run ends. Revoking is cleanup: if it fails, the work still stands.
+- The HTTP routes validate a presented agent token the same way. WorkOS refuses a bad token with HTTP 400 and a code such as `session_revoked`, and the route passes that code on. Any other failure answers 503, and a refused token writes no audit event.
+- The refusal demo on /proof is live in agent mode: a new session is valid, is revoked, and is checked again. A second blueprint that may only scrub gives the scoped refusal.
+- /proof describes the clerk by the mode the server reports, so it names Agent Auth only when the server runs it.
+
+Before the code was written, a probe on WorkOS staging minted, validated and revoked a session, and the next validation answered `session_revoked`. Eighteen new tests: fifteen fail on the old code, and three guard what the old code already did (no blueprint or no mint keeps a story pending; the API-key line on /proof). Three planted faults each turned tests red: no revoke, no organization check, and any 400 taken as a refusal. A second-model review found four problems. Three were fixed: /proof had promised the revoke always succeeds, a 400 with no code was untested, and bypass and off were described as the API key. The fourth was not a defect: a scheduled run that is refused records the refusal, the same as with an API key.
 
 ### 2026-12-17 - claims audit fixes (T302)
 A second-model audit of every claim on the judge-facing pages listed 40 rows. This change fixes the wording and numbers that did not match the code:
