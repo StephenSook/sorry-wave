@@ -13,6 +13,7 @@ import {
 import type { RootState } from "@react-three/fiber";
 import { driver } from "./driver";
 import * as motion from "./motion";
+import * as layer from "./volumeLayer";
 import { buildScene, STACK_MERGE_M } from "./scene";
 import { groupSpots } from "../corner/geometry";
 import { loadKernel } from "../kernel/load";
@@ -58,6 +59,9 @@ function setup(rows: Glyph[] = [], slug = "chi-halsted-roosevelt") {
     RENDERER: 0x1f01,
     getExtension: vi.fn<() => { UNMASKED_RENDERER_WEBGL: number } | null>(() => null),
     getParameter: vi.fn(() => "Apple M5 Pro"),
+    RGBA: 0x1908,
+    UNSIGNED_BYTE: 0x1401,
+    readPixels: vi.fn(),
   };
   const gl = {
     domElement: canvas,
@@ -66,11 +70,16 @@ function setup(rows: Glyph[] = [], slug = "chi-halsted-roosevelt") {
     compile: vi.fn(),
     render: vi.fn(),
     info: { render: { calls: 1 } },
+    debug: {
+      checkShaderErrors: true,
+      onShaderError: null as null | ((...args: unknown[]) => void),
+    },
   };
   const axis = { start: Date.UTC(2020, 0), end: Date.UTC(2022, 0) };
   const controls = {
     onLidarLoaded: vi.fn(),
     onLidarRemoved: vi.fn(),
+    onHaze: vi.fn(),
     handle: document.createElement("div"),
     rail: document.createElement("div"),
     range: document.createElement("input"),
@@ -146,7 +155,56 @@ it.each(["attached", "pending"])("disposes the %s scan exactly once", async (sta
   }
 });
 
-function idleScan() {
+const volumeRows: Glyph[] = [1, 2, 3].map((z) => ({
+  id: String(z),
+  kind: "dot",
+  x: 0,
+  y: 0,
+  z,
+  occurredAt: Date.UTC(2020, 0, z),
+}));
+
+it.each(["attached", "pending", "removed"])(
+  "releases the %s volume exactly once",
+  async (state) => {
+    stubCanvas();
+    const fetchScan = vi.fn();
+    vi.stubGlobal("fetch", fetchScan);
+    const view = buildScene(chicago.slug, volumeRows, {
+      start: Date.UTC(2020, 0),
+      end: Date.UTC(2022, 0),
+    });
+    const mesh = (await view.prepareVolume())!;
+    expect(await view.prepareVolume()).toBe(mesh);
+    expect(fetchScan).not.toHaveBeenCalled();
+    expect(mesh.parent).toBeNull();
+    expect(mesh.geometry.parameters.width).toBe(2 * chicago.radius_m);
+    expect(mesh.material.uniforms.uCut).toBe(view.u.uCut);
+    const texture = vi.spyOn(mesh.material.uniforms.uDensity.value, "dispose");
+    const geometry = vi.spyOn(mesh.geometry, "dispose");
+    const material = vi.spyOn(mesh.material, "dispose");
+    if (state !== "pending") {
+      expect(view.addVolume(mesh)).toBe(true);
+      expect(mesh.parent).toBe(view.group);
+      expect(view.addVolume(mesh)).toBe(false);
+    }
+    if (state === "removed") {
+      view.removeVolume();
+      expect(mesh.parent).toBeNull();
+      expect(texture).toHaveBeenCalledOnce();
+      expect(view.addVolume(mesh)).toBe(false);
+    }
+    view.dispose();
+    expect(view.addVolume(mesh)).toBe(false);
+    expect(await view.prepareVolume()).toBeUndefined();
+    expect(mesh.parent).toBeNull();
+    expect(texture).toHaveBeenCalledOnce();
+    expect(geometry).toHaveBeenCalledOnce();
+    expect(material).toHaveBeenCalledOnce();
+  },
+);
+
+function idleScan(rows: Glyph[] = [], { haze = false, scan = true } = {}) {
   const callbacks = new Map<number, () => void>();
   let id = 0;
   const request = vi.fn((callback: () => void) => {
@@ -160,15 +218,23 @@ function idleScan() {
     callbacks.clear();
     for (const callback of ready) callback();
   };
-  const view = setup();
+  const view = setup(rows);
   const group = view.scene.children[0];
   const points = () => group.getObjectByProperty("isPoints", true);
-  view.fetchScan.mockResolvedValue(new Response(new ArrayBuffer(12)));
+  if (scan) view.fetchScan.mockResolvedValue(new Response(new ArrayBuffer(12)));
+  else view.fetchScan.mockReturnValue(new Promise(() => {}));
+  if (haze) view.api.haze(true);
   view.frame();
   view.frame();
-  // Let the fetch and arrayBuffer promises finish without advancing the idle queue.
-  const prepared = new Promise((resolve) => setTimeout(resolve, 0));
+  // Let the fetch, arrayBuffer and haze chunk promises finish without advancing the idle queue.
+  const prepared = settle();
   return { ...view, request, runIdle, points, prepared };
+}
+
+async function settle() {
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await vi.dynamicImportSettled();
+  await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
 it("reports loading until the scan attaches, then drawn until disposal", async () => {
@@ -205,8 +271,8 @@ it.each(["compile", "attach"])("reports a failed scan when %s fails", async (ste
   }
 });
 
-async function timedScan() {
-  const view = idleScan();
+async function timedScan(rows: Glyph[] = [], options: Parameters<typeof idleScan>[1] = {}) {
+  const view = idleScan(rows, options);
   window.dispatchEvent(new KeyboardEvent("keydown"));
   await view.prepared;
   view.runIdle();
@@ -216,16 +282,294 @@ async function timedScan() {
   const materialDisposed = vi.spyOn(layer.material as ShaderMaterial, "dispose");
   let now = 0;
   const timer = vi.spyOn(performance, "now").mockImplementation(() => now);
-  function draw(cost: number) {
+  // gl.render returns once the commands are sent. The GPU time lands in the pixel read.
+  let gpu = 0;
+  view.gl.getContext().readPixels.mockImplementation(() => {
+    now += gpu;
+  });
+  function draw(cost: number, gpuCost = 0) {
     now += 1000; // Idle time between frames is outside gl.render.
+    gpu = gpuCost;
     view.gl.render.mockImplementationOnce(() => {
       now += cost;
     });
     view.frame();
+    gpu = 0;
   }
   view.invalidate.mockClear();
   return { ...view, draw, timer, geometryDisposed, materialDisposed };
 }
+
+it.each([false, true])("never offers the haze on software WebGL (asked: %s)", (asked) => {
+  const { api, gl, canvas, frame, controls } = setup(volumeRows);
+  gl.getContext().getParameter.mockReturnValue("llvmpipe");
+  try {
+    expect.soft(canvas.dataset.volume).toBe("off");
+    api.haze(asked);
+    frame();
+    frame();
+    expect(canvas.dataset.volume).toBe("skipped");
+    expect(controls.onHaze).not.toHaveBeenCalledWith("ready");
+    expect(controls.onHaze).toHaveBeenCalledTimes(Number(asked));
+    if (asked) expect(controls.onHaze).toHaveBeenCalledWith("lost");
+    expect(gl.compile).toHaveBeenCalledOnce();
+  } finally {
+    api.dispose();
+  }
+});
+
+it("offers the haze on a GPU and draws none until it is turned on", async () => {
+  const { api, canvas, controls, prepared, runIdle, scene, points } = idleScan(volumeRows);
+  try {
+    await prepared;
+    expect(controls.onHaze).toHaveBeenCalledExactlyOnceWith("ready");
+    expect(canvas.dataset.volume).toBe("off");
+    window.dispatchEvent(new KeyboardEvent("keydown"));
+    runIdle();
+    expect(points()).toBeInstanceOf(Points);
+    expect(canvas.dataset.volume).toBe("off");
+    expect(scene.getObjectByProperty("renderOrder", -2)).toBeUndefined();
+  } finally {
+    api.dispose();
+  }
+});
+
+it("hides the switch at a sparse corner and skips a haze asked for there", async () => {
+  const rows = volumeRows.slice(0, 2);
+  const { api, canvas, controls, request, prepared } = idleScan(rows, { haze: true });
+  try {
+    await prepared;
+    expect(controls.onHaze).toHaveBeenCalledExactlyOnceWith("lost");
+    expect(canvas.dataset.volume).toBe("skipped");
+    expect(request).not.toHaveBeenCalled();
+  } finally {
+    api.dispose();
+  }
+});
+
+it("waits for idle after the intro, drag and snap even while the scan is pending", async () => {
+  const animate = vi.spyOn(motion, "animate");
+  const view = idleScan(volumeRows, { haze: true, scan: false });
+  const { api, canvas, request, runIdle, gl, scene, prepared } = view;
+  try {
+    expect(canvas.dataset.volume).toBe("loading");
+    await prepared;
+    expect(request).not.toHaveBeenCalled();
+    window.dispatchEvent(new KeyboardEvent("keydown"));
+    expect(request).toHaveBeenCalledWith(expect.any(Function), { timeout: 2000 });
+    window.dispatchEvent(new PointerEvent("pointerdown"));
+    runIdle();
+    expect(gl.compile).toHaveBeenCalledOnce();
+    window.dispatchEvent(new PointerEvent("pointerup"));
+    api.scrub(Date.UTC(2021, 0, 10), true);
+    const snap = animate.mock.results.at(-1)!.value;
+    snap.progress(0.5);
+    runIdle();
+    expect(gl.compile).toHaveBeenCalledOnce();
+    snap.progress(1);
+    runIdle();
+    expect(canvas.dataset.volume).toBe("drawn");
+    expect(canvas.dataset.lidar).toBe("loading");
+    const mesh = scene.getObjectByProperty("renderOrder", -2) as Mesh;
+    expect(mesh).toBeInstanceOf(Mesh);
+    expect(gl.compile).toHaveBeenLastCalledWith(mesh, expect.any(OrthographicCamera), scene);
+    const cut = (mesh.material as ShaderMaterial).uniforms.uCut;
+    const before = cut.value;
+    api.scrub(Date.UTC(2020, 2), false);
+    expect(cut.value).toBeLessThan(before);
+  } finally {
+    api.dispose();
+  }
+  expect(canvas.dataset.volume).toBe("off");
+});
+
+it("ignores a late volume idle callback after disposal", async () => {
+  const { api, request, canvas, gl, prepared } = idleScan(volumeRows, { haze: true, scan: false });
+  await prepared;
+  window.dispatchEvent(new KeyboardEvent("keydown"));
+  api.dispose();
+  expect(canvas.dataset.volume).toBe("off");
+  request.mock.calls[0][0]();
+  expect(gl.compile).toHaveBeenCalledOnce();
+});
+
+it("ignores a haze chunk that arrives after the haze was turned off", async () => {
+  const { api, canvas, controls, prepared, request, scene } = idleScan(volumeRows, {
+    scan: false,
+  });
+  const build = vi.spyOn(layer, "volumeLayer");
+  try {
+    await prepared;
+    window.dispatchEvent(new KeyboardEvent("keydown"));
+    api.haze(true);
+    expect(canvas.dataset.volume).toBe("loading");
+    api.haze(false);
+    expect(canvas.dataset.volume).toBe("off");
+    await settle();
+    expect(request).not.toHaveBeenCalled();
+    expect(scene.getObjectByProperty("renderOrder", -2)).toBeUndefined();
+    expect(controls.onHaze).not.toHaveBeenCalledWith("lost");
+    // The late chunk builds nothing: no grid, no texture held until the corner closes.
+    expect(build).not.toHaveBeenCalled();
+    api.haze(true);
+    await settle();
+    expect(build).toHaveBeenCalledOnce();
+  } finally {
+    api.dispose();
+  }
+});
+
+it.each(["compile", "attach"])("keeps the scan when volume %s fails", async (step) => {
+  const { api, canvas, controls, gl, scene, draw, points, runIdle } = await timedScan(volumeRows);
+  try {
+    for (let i = 0; i < 4; i++) draw(1);
+    // The scan is measured and nothing else loads: a haze turned on later starts its own wait.
+    api.haze(true);
+    await settle();
+    const fail = (): never => {
+      throw Error(step);
+    };
+    if (step === "compile") gl.compile.mockImplementationOnce(fail);
+    else vi.spyOn(scene.children[0], "add").mockImplementationOnce(fail);
+    runIdle();
+    expect(canvas.dataset.volume).toBe("failed");
+    expect(controls.onHaze).toHaveBeenLastCalledWith("lost");
+    expect(scene.getObjectByProperty("renderOrder", -2)).toBeUndefined();
+    expect(points()).toBeInstanceOf(Points);
+    expect(canvas.dataset.lidar).toBe("drawn");
+  } finally {
+    api.dispose();
+  }
+});
+
+it("turns the haze off and back on, releasing each texture and waiting out a press", async () => {
+  const { api, canvas, draw, runIdle, scene } = await timedScan(volumeRows, { haze: true });
+  try {
+    for (let i = 0; i < 4; i++) draw(1);
+    runIdle();
+    expect(canvas.dataset.volume).toBe("drawn");
+    const mesh = scene.getObjectByProperty("renderOrder", -2) as Mesh;
+    const texture = vi.spyOn((mesh.material as ShaderMaterial).uniforms.uDensity.value, "dispose");
+    for (let i = 0; i < 4; i++) draw(1);
+    api.haze(false);
+    expect(canvas.dataset.volume).toBe("off");
+    expect(mesh.parent).toBeNull();
+    expect(texture).toHaveBeenCalledOnce();
+    api.haze(true);
+    expect(canvas.dataset.volume).toBe("loading");
+    await settle();
+    window.dispatchEvent(new PointerEvent("pointerdown"));
+    runIdle();
+    expect(canvas.dataset.volume).toBe("loading");
+    window.dispatchEvent(new PointerEvent("pointerup"));
+    runIdle();
+    expect(canvas.dataset.volume).toBe("drawn");
+    const again = scene.getObjectByProperty("renderOrder", -2) as Mesh;
+    expect(again).toBeInstanceOf(Mesh);
+    expect(again).not.toBe(mesh);
+  } finally {
+    api.dispose();
+  }
+  expect(canvas.dataset.volume).toBe("off");
+});
+
+it("draws the haze under reduced motion with no camera move", async () => {
+  setMotion("reduce");
+  const view = idleScan(volumeRows, { haze: true, scan: false });
+  const { api, canvas, camera, prepared, request, runIdle, scene } = view;
+  try {
+    const before = camera.matrixWorld.clone();
+    gsap.getTweensOf(canvas)[0].progress(1);
+    await prepared;
+    expect(request).toHaveBeenCalledWith(expect.any(Function), { timeout: 2000 });
+    runIdle();
+    view.frame();
+    expect(canvas.dataset.volume).toBe("drawn");
+    expect(scene.getObjectByProperty("renderOrder", -2)).toBeInstanceOf(Mesh);
+    expect(camera.matrixWorld.equals(before)).toBe(true);
+  } finally {
+    api.dispose();
+  }
+});
+
+it.each(["compile", "render"])(
+  "removes a haze whose shader fails at %s and says so",
+  async (step) => {
+    const view = await timedScan(volumeRows, { haze: true });
+    const { api, canvas, controls, draw, gl, runIdle, scene, points } = view;
+    // three.js reports a shader that fails to compile or link here, and never throws.
+    const previous = vi.fn();
+    const fail = () => gl.debug.onShaderError?.("gl", "program", "vertex", "fragment");
+    try {
+      for (let i = 0; i < 4; i++) draw(1);
+      // Set after the scan's sample, which watches and then restores the handler it found.
+      gl.debug.onShaderError = previous;
+      if (step === "compile") gl.compile.mockImplementationOnce(fail);
+      else gl.render.mockImplementationOnce(fail);
+      runIdle();
+      view.frame();
+      expect(canvas.dataset.volume).toBe("failed");
+      expect(controls.onHaze).toHaveBeenLastCalledWith("lost");
+      expect(scene.getObjectByProperty("renderOrder", -2)).toBeUndefined();
+      expect(previous).toHaveBeenCalledOnce();
+      expect(gl.debug.onShaderError).toBe(previous);
+      expect(points()).toBeInstanceOf(Points);
+      expect(canvas.dataset.lidar).toBe("drawn");
+    } finally {
+      api.dispose();
+    }
+  },
+);
+
+it.each(["lidar", "volume"])("counts GPU time in the %s draw cost", async (slow) => {
+  const { api, canvas, draw, gl, runIdle } = await timedScan(volumeRows, { haze: true });
+  const { readPixels } = gl.getContext();
+  // Sending the draw takes 1 ms either way. Only the slow layer keeps the GPU busy 30 ms more.
+  const gpu = (name: string) => (name === slow ? 30 : 0);
+  try {
+    for (let i = 0; i < 4; i++) draw(1, gpu("lidar"));
+    runIdle();
+    for (let i = 0; i < 4; i++) draw(1, gpu("volume"));
+    expect(readPixels).toHaveBeenCalledTimes(8);
+    expect(readPixels).toHaveBeenLastCalledWith(0, 0, 1, 1, 0x1908, 0x1401, expect.any(Uint8Array));
+    expect(canvas.dataset[slow]).toBe("dropped");
+    expect(canvas.dataset[slow === "volume" ? "lidar" : "volume"]).toBe("drawn");
+    // Outside a sample, a frame never waits for the GPU.
+    draw(1);
+    expect(readPixels).toHaveBeenCalledTimes(8);
+  } finally {
+    api.dispose();
+  }
+});
+
+it.each(["lidar", "volume"])("drops only the slow %s after its own four draws", async (slow) => {
+  const view = await timedScan(volumeRows, { haze: true });
+  const { api, canvas, controls, draw, runIdle, scene, timer } = view;
+  const costs = (name: string) => [600, 18, name === slow ? 31 : 30, 4];
+  try {
+    expect(canvas.dataset.volume).toBe("loading");
+    for (const ms of costs("lidar")) draw(ms);
+    runIdle();
+    const mesh = scene.getObjectByProperty("renderOrder", -2) as Mesh;
+    const texture = vi.spyOn((mesh.material as ShaderMaterial).uniforms.uDensity.value, "dispose");
+    const times = costs("volume");
+    for (const ms of times.slice(0, 3)) draw(ms);
+    expect(canvas.dataset.volume).toBe("drawn");
+    expect(texture).not.toHaveBeenCalled();
+    draw(times[3]);
+    draw(90);
+    expect(timer).toHaveBeenCalledTimes(16);
+    expect(canvas.dataset[slow]).toBe("dropped");
+    expect(canvas.dataset[slow === "volume" ? "lidar" : "volume"]).toBe("drawn");
+    expect(texture).toHaveBeenCalledTimes(Number(slow === "volume"));
+    expect(mesh.parent === null).toBe(slow === "volume");
+    expect(controls.onLidarRemoved).toHaveBeenCalledTimes(Number(slow === "lidar"));
+    expect(controls.onHaze).toHaveBeenCalledTimes(1 + Number(slow === "volume"));
+    if (slow === "volume") expect(controls.onHaze).toHaveBeenLastCalledWith("lost");
+  } finally {
+    api.dispose();
+  }
+});
 
 it("drops a slow scan and hides its credit once after the fourth draw", async () => {
   const scan = await timedScan();
