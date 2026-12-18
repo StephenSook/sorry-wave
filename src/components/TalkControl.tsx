@@ -241,10 +241,15 @@ export function TalkControl({
             >
               Draw it
             </button>
-            {sample && text === "" && (
+            {sample && (
+              // Once the box has words the chip is hidden but keeps its room, so nothing under
+              // it moves under a finger that is about to press again.
               <button
                 type="button"
-                disabled={disabled}
+                disabled={disabled || text !== ""}
+                aria-hidden={text !== "" || undefined}
+                tabIndex={text !== "" ? -1 : undefined}
+                style={text !== "" ? { visibility: "hidden" } : undefined}
                 onClick={() => {
                   setText(sample);
                   onTyping?.();

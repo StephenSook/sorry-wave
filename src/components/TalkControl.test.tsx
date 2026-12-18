@@ -234,7 +234,11 @@ describe("TalkControl: typed", () => {
     const { onMovement } = renderTalk(fakeVoice(), { sample });
     fireEvent.click(screen.getByRole("button", { name: "Type it" }));
     const box = screen.getByRole("textbox", { name: "Type what happened" });
-    fireEvent.click(screen.getByRole("button", { name: `Use the sample: ${sample}` }));
+    // A keyboard press starts on the chip, so the chip's leaving would drop focus to the page.
+    const chip = screen.getByRole("button", { name: `Use the sample: ${sample}` });
+    chip.focus();
+    expect(chip).toHaveFocus();
+    fireEvent.click(chip);
     expect(box).toHaveValue(sample);
     // The chip goes once the box has words, and focus stays in the box, not on the body.
     expect(screen.queryByRole("button", { name: /Use the sample/ })).toBeNull();

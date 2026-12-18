@@ -8,11 +8,17 @@ test("in the judge room, the sample fills the typed box in one press and draws t
 }) => {
   await openCorner(page, "&judge");
   await page.getByRole("button", { name: "Type it" }).click();
+  // What sits under the chip must not move when the chip is used.
+  const below = page.getByRole("button", { name: "Leave judge room", exact: true });
+  // Measured on the page, not the viewport: the click and the focus may scroll.
+  const top = () => below.evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
+  const before = await top();
   await page.getByRole("button", { name: CHIP }).click();
   const box = page.getByRole("textbox", { name: "Type what happened" });
   await expect(box).toHaveValue(TEXT);
   await expect(box).toBeFocused();
-  await page.screenshot({ path: process.env.SHOT ?? "/dev/null" });
+  await expect(page.getByRole("button", { name: CHIP })).toHaveCount(0);
+  expect(await top()).toBe(before);
   await page.getByRole("button", { name: "Draw it" }).click();
   await expect(page.getByRole("button", { name: WEST_ON_ROOSEVELT })).toBeVisible();
 });
