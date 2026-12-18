@@ -8,12 +8,12 @@
 - **Frontend:** Convex static hosting (@convex-dev/static-hosting), production deployment
 - **Convex deployment:** production moonlit-salmon-276, development whimsical-owl-605 (project sorry-wave)
 - **Components:** @convex-dev/static-hosting, @convex-dev/rate-limiter, @photon-ai/convex, @convex-dev/geospatial, @convex-dev/presence
-- **Partner stack:** convex, sentry, assemblyai, workos, entire, photon, mastra, firecrawl
+- **Partner stack:** convex, sentry, assemblyai, workos, entire, photon, mastra
 - **Convex features:** schema, indexes, queries, mutations, actions, HTTP actions, a cron (the clerk sweep), scheduled functions, realtime queries, five registered components, a second cron (the Photon sweep), a third cron (the voice-note sweep), a fourth (the daily Mastra scoring run), a fifth (the daily presence sweep)
 - **Auth:** none for visitors; the corner clerk is a WorkOS Agent Auth agent in the WorkOS staging (test) environment: each run mints its own agent token, WorkOS checks its permission, and an organization API key is the fallback mode
 - **AI models:** AssemblyAI streaming speech-to-text, `assemblyai-stt-3-7-realtime`; AssemblyAI pre-recorded speech-to-text for voice notes texted to the line, `assemblyai-stt-3-7`; `gemini-2.5-flash-lite` through AssemblyAI's LLM Gateway to suggest the street a voice telling came along, on the live site since 2026-12-16 (`SW_GATEWAY=1`)
 - **Started:** 2026-12-15T19:27:23Z
-- **Last updated:** 2026-12-18T02:56:25Z
+- **Last updated:** 2026-12-18T12:36:18Z
 
 ## Partner evidence
 
@@ -39,6 +39,16 @@ The log below is history, newest first; an older entry can describe something th
 - "See the years" has an optional crash-density haze, off until someone ticks "Where crash reports pile up". It shows where records cluster and rates nothing; older entries that say "no heatmap" predate it.
 
 ## Log
+
+### 2026-12-18 - the corner work panel is cut
+Written 2026-12-18 07:36 EST. "Who is already working on this corner" (#110): a Convex action searched official agency sites with the Firecrawl component and read each page it found. A row was kept only when the page named the corner's streets and its title and one sentence were on the page word for word. The bar to keep the panel was real rows for at least 3 of the 4 corners. Two production runs kept none that passed, so the panel, its weekly cron, its three tables, the component and its package are removed, and it leaves the Partner stack and the README.
+- Run 1 (07:11 EST, budget 120): 4 searches, 10 pages read, 60 credits (4839 to 4779, the run's own count). It kept 2 rows, both in New York, and both repeated the page title as the sentence ("COMPREHENSIVE SAFETY PLAN" twice). Chicago's search found no agency page to read. Both Kennesaw corners found only campus parking pages.
+- An earlier reading that morning was 4849, with the production tables still empty. Those 10 credits are NOT VERIFIED: no run or probe I made accounts for them.
+- Probes, called directly (18 credits, 4779 to 4761): `site:` in the words returns no results, with or without a domain list. Cobb County, Kennesaw, ARC and GDOT's main site gave nothing that names Frey, Chastain or Skip Spann. GDOT's document host holds the Skip Spann Connector public meeting handout (PI 0010157), found only with that host in the domain list.
+- #113 searched that host first, added a second Chicago search, and refused a sentence that repeats its title or names no street, at read time and when listed. It read the two New York PDFs again.
+- Run 2 (07:33 EST, budget 62): 6 searches, 8 pages read, 57 credits (4761 to 4704, the run's own count). It kept nothing. One New York PDF repeated its title again; the other's sentence was not on the page. The GDOT handout's title was not in the 2 pages read. The Chicago Vision Zero reports were not about this corner. The word-for-word and agency checks were not loosened.
+- Spent on the panel: 135 credits counted by runs and probes (60 + 18 + 57), plus the 10 NOT VERIFIED.
+- Production keeps the pages both runs judged, in tables nothing lists now, and the component's API key in its environment; nothing reads either. Before the cut, pushing this schema to a local backend that held a row unmounted the component and dropped the tables' indexes without an error.
 
 ### 2026-12-18 - the signature check gets one retry
 Written 2026-12-18 05:11 EST. Twice on 2026-12-18 (09:52 and 10:04 UTC) the Unit tests job failed in `npm audit signatures` with EMISSINGSIGNATUREKEY: "@testing-library/jest-dom@8.0.0 has attestations but no corresponding public key(s) can be found". The same lockfile passed locally (446 packages with verified registry signatures, 167 with verified attestations), on main in between and on the next run, and the registry's key list showed the same two keys on four uncached reads.
