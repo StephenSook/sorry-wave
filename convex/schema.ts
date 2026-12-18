@@ -415,6 +415,8 @@ export default defineSchema({
         cornerSlug: v.optional(v.string()),
         fromLeg: v.optional(v.string()),
         legOptions: v.optional(v.array(v.string())),
+        /** The turn the reply stated; a YES saves only while the words still read it. */
+        movement: v.optional(turnClass),
         heldSince: v.number(),
       }),
     ),

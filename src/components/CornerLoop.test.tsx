@@ -270,6 +270,39 @@ describe("CornerLoop: typed", () => {
     expect(calls[1][0].consent.publicCorner).toBe(true);
   });
 
+  it("when the server reads the words as another turn, it draws that arrow and saves it only after a second Save", async () => {
+    handlers["accounts:add"].mockRejectedValueOnce(
+      new ConvexError({ code: "READING_CHANGED", fromLeg: "roosevelt-w", movement: "RIGHT" }),
+    );
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    await typeIt(SENTENCE);
+    fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
+    await screen.findByRole("region", { name: "Check your words" });
+    const arrow = () => screen.getByTestId("voice-arrow");
+    const leftTo = arrow().getAttribute("data-to-leg");
+    await save(false);
+    await screen.findByText("Your words read differently now. Check the arrow, then save.");
+    expect(handlers["accounts:add"].mock.calls[0][0]).toMatchObject({
+      fromLeg: "roosevelt-w",
+      movement: "LEFT",
+    });
+    // The arrow on the page is now the server's reading, still waiting for the person.
+    expect(arrow()).toHaveAttribute("data-look", "solid");
+    expect(arrow()).toHaveAttribute("data-from-leg", "roosevelt-w");
+    expect(arrow().getAttribute("data-to-leg")).not.toBe(leftTo);
+    expect(handlers["accounts:add"]).toHaveBeenCalledTimes(1);
+    // Save stays open: the words still check against the page's own reading.
+    handlers["accounts:add"].mockResolvedValueOnce({ ...ADDED, movement: "RIGHT" });
+    await save(false);
+    await waitFor(() => expect(arrow()).toHaveAttribute("data-look", "landed"));
+    expect(handlers["accounts:add"]).toHaveBeenCalledTimes(2);
+    expect(handlers["accounts:add"].mock.calls[1][0]).toMatchObject({
+      fromLeg: "roosevelt-w",
+      movement: "RIGHT",
+    });
+  });
+
   it("takes back the story I just saved, with this browser's room key", async () => {
     render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
     await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));

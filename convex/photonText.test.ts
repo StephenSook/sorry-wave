@@ -216,6 +216,7 @@ const waiting: Draft = {
   step: "yes",
   cornerSlug: "ga-chastain-frey",
   fromLeg: "chastain-e",
+  movement: "RIGHT",
   heldSince: NOW - 60_000,
 };
 const turn = (draft: Draft | null, ...messages: TurnMessage[]) =>
@@ -276,6 +277,69 @@ describe("decide", () => {
 
   it("YES alone with a reading waiting saves it", async () => {
     expect((await turn(waiting, text("YES"))).act).toBe("publish");
+  });
+
+  it("a reply keeps the approach and turn it stated, so its YES can be checked against them", async () => {
+    const d = await turn(null, text("a car on Chastain turned right onto Frey"));
+    expect(d.replies.at(-1)).toMatch(/turning right .*Reply YES to put it on Chastain and Frey\.$/);
+    expect(d.draft).toMatchObject({ step: "yes", fromLeg: "chastain-e", movement: "RIGHT" });
+  });
+
+  it("YES saves nothing when the words now read another turn or approach, and states the new reading", async () => {
+    // The reply stated a left turn; the same words now read a right turn.
+    const turned = await turn({ ...waiting, movement: "LEFT" }, text("YES"));
+    expect(turned.act).toBeUndefined();
+    expect(turned.replies[0]).toBe(LINES.readAgain);
+    expect(turned.replies.at(-1)).toMatch(
+      /turning right .*Reply YES to put it on Chastain and Frey\.$/,
+    );
+    expect(turned.draft).toMatchObject({
+      step: "yes",
+      fromLeg: "chastain-e",
+      movement: "RIGHT",
+      heldSince: waiting.heldSince,
+    });
+    // The reply stated another approach than the words now give.
+    const moved = await turn({ ...waiting, fromLeg: "chastain-sw" }, text("YES"));
+    expect(moved.act).toBeUndefined();
+    expect(moved.draft).toMatchObject({ fromLeg: "chastain-e", movement: "RIGHT" });
+    // The next YES, after the new reading went out, saves it.
+    expect((await turn(turned.draft!, text("YES"))).act).toBe("publish");
+  });
+
+  it("a draft saved before replies kept their reading is read again on YES, never saved", async () => {
+    const legacy: Draft = {
+      words: waiting.words,
+      step: "yes",
+      cornerSlug: waiting.cornerSlug,
+      heldSince: waiting.heldSince,
+    };
+    const d = await turn(legacy, text("YES"));
+    expect(d.act).toBeUndefined();
+    expect(d.replies[0]).toBe(LINES.readAgain);
+    expect(d.replies.at(-1)).toMatch(/Reply YES to put it on Chastain and Frey\.$/);
+    expect(d.draft).toMatchObject({ step: "yes", fromLeg: "chastain-e", movement: "RIGHT" });
+    expect((await turn(d.draft!, text("YES"))).act).toBe("publish");
+  });
+
+  it("a picked approach keeps the stated turn, and YES saves it while the words still allow it", async () => {
+    const twoWays = (draft: Draft | null, ...messages: TurnMessage[]) =>
+      decide({
+        draft,
+        messages,
+        now: NOW,
+        place: async () => ({ status: "options", options: ["chastain-e", "chastain-sw"] }),
+        legLabel: (_slug, leg) => leg,
+      });
+    const asked = await twoWays(null, text("a car on Chastain turned right onto Frey"));
+    expect(asked.draft).toMatchObject({ step: "leg", movement: "RIGHT" });
+    const picked = await twoWays(asked.draft!, text("2"));
+    expect(picked.draft).toMatchObject({ step: "yes", fromLeg: "chastain-sw", movement: "RIGHT" });
+    expect((await twoWays(picked.draft!, text("YES"))).act).toBe("publish");
+    // A picked approach the words no longer allow is asked again.
+    const gone = await twoWays({ ...picked.draft!, fromLeg: "frey-nw" }, text("YES"));
+    expect(gone.act).toBeUndefined();
+    expect(gone.draft).toMatchObject({ step: "leg" });
   });
 
   it("a correction beside YES is read again, not saved", async () => {

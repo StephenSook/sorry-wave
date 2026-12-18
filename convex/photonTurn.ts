@@ -203,10 +203,16 @@ async function save(
   room: "public" | "judge",
   draft: Draft,
 ): Promise<{ text: string; saved: boolean; accountId?: Id<"accounts"> }> {
-  const slug = draft.cornerSlug;
+  const { cornerSlug: slug, fromLeg, movement } = draft;
   const keyHash = await threadKey(spaceId);
   if (keyHash === null || !slug) {
     console.error("photon save: not configured");
+    await ctx.runMutation(internal.photonData.restoreDraft, { spaceId, rev, draft });
+    return { text: LINES.couldNotSave, saved: false };
+  }
+  // decide() publishes only a draft whose reply stated both; the next YES reads it again.
+  if (fromLeg === undefined || movement === undefined) {
+    console.error("photon save: no stated reading");
     await ctx.runMutation(internal.photonData.restoreDraft, { spaceId, rev, draft });
     return { text: LINES.couldNotSave, saved: false };
   }
@@ -222,7 +228,9 @@ async function save(
       roomId,
       keyHash,
       text: draft.words,
-      ...(draft.fromLeg ? { fromLeg: draft.fromLeg } : {}),
+      // The reading the reply stated: the server refuses words that now read otherwise.
+      fromLeg,
+      movement,
       engine: "thread",
       consent: { publicCorner: true, storeWords: false, trainingDisclosed: false },
     });

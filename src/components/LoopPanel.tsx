@@ -129,8 +129,16 @@ type Step =
     }
   | { kind: "tap-leg" }
   | { kind: "tap-turn"; fromLeg: string }
-  | { kind: "confirm"; told: Told; move: PlacedMove; attempt: number; error?: string }
-  | { kind: "saving"; told: Told; move: PlacedMove; attempt: number }
+  | {
+      kind: "confirm";
+      told: Told;
+      move: PlacedMove;
+      attempt: number;
+      error?: string;
+      /** The server's turn, when it read the words apart from this page: drawn and saved. */
+      turn?: Maneuver;
+    }
+  | { kind: "saving"; told: Told; move: PlacedMove; attempt: number; turn?: Maneuver }
   | {
       kind: "landed";
       engine: ArrowEngine;
@@ -175,7 +183,21 @@ const REFUSAL_LINES: Readonly<Record<string, string>> = {
   SLOW_DOWN: "Too many in a row. Try again in a few minutes.",
   BUSY: "Busy right now. Try again in a minute.",
   NO_EXIT: LOOP_LINES.noExit,
+  READING_CHANGED: "Your words read differently now. Check the arrow, then save.",
 };
+
+/**
+ * The server's reading from a READING_CHANGED refusal (convex/accounts.ts): the words now
+ * read another turn than this page showed, so nothing was saved.
+ */
+function readingChanged(error: unknown): { fromLeg: string; movement: Maneuver } | null {
+  if (refusalCode(error) !== "READING_CHANGED") return null;
+  const data = (error as { data?: { fromLeg?: unknown; movement?: unknown } }).data;
+  const turn = TURNS.find(([t]) => t === data?.movement)?.[0];
+  return typeof data?.fromLeg === "string" && turn
+    ? { fromLeg: data.fromLeg, movement: turn }
+    : null;
+}
 
 const TEXT_BUTTON =
   "inline-flex min-h-11 cursor-pointer items-center px-2 font-display text-button text-ink-body uppercase underline-offset-4 hover:text-ink hover:underline";
@@ -346,10 +368,12 @@ export default function LoopPanel({
       if (!kernel || !legs || reading.movement !== step.told.movement.movement) return false;
       // Where both directions fit, keep the person's explicit approach choice.
       const placed = placeWords(kernel, legs, reading, step.move.fromLeg);
+      // After the server read another turn, the arrow is its reading, not this page's: the
+      // words still have to read as they did here, from the same approach.
       return (
         placed.status === "placed" &&
         placed.move.fromLeg === step.move.fromLeg &&
-        placed.move.toLeg === step.move.toLeg
+        (step.turn !== undefined || placed.move.toLeg === step.move.toLeg)
       );
     },
     [kernel, legs, step],
@@ -623,19 +647,21 @@ export default function LoopPanel({
 
   const onConfirm = async (kept: string, consent: Consent) => {
     if (step.kind !== "confirm") return;
-    const { told, move, attempt } = step;
+    const { told, move, attempt, turn } = step;
     if (told.engine === "replay") return;
     talk.current?.stopVoice();
-    const pending: Step = { kind: "saving", told, move, attempt };
+    const pending: Step = { kind: "saving", told, move, attempt, turn };
+    const confirmed = turn ?? told.movement.movement;
     setStep(pending);
     setLine(null);
     try {
-      // The save carries the arrow the person confirmed: its leg, and the turn read here.
+      // The save carries the arrow the person confirmed: its leg and its turn. The server
+      // refuses it if the words now read another turn.
       const result = await client.save({
         text: told.heard,
         words: kept,
         fromLeg: move.fromLeg,
-        movement: told.movement.movement,
+        movement: confirmed,
         engine: told.engine,
         consent: {
           publicCorner: consent.publicCorner,
@@ -645,7 +671,7 @@ export default function LoopPanel({
       });
       // The server's reading wins; it differs from ours only if the words were read apart.
       const landed =
-        result.fromLeg === move.fromLeg && result.movement === told.movement.movement
+        result.fromLeg === move.fromLeg && result.movement === confirmed
           ? move
           : ((kernel && legs && moveFor(kernel, legs, result.fromLeg, result.movement)) ?? move);
       const resultStep: Step = {
@@ -671,6 +697,23 @@ export default function LoopPanel({
       );
     } catch (error) {
       const code = refusalCode(error);
+      // The server read the words as another turn (this page is from an older build). Nothing
+      // was saved: its arrow is drawn here and waits for the person's own Save.
+      const changed = readingChanged(error);
+      const redrawn =
+        changed && kernel && legs ? moveFor(kernel, legs, changed.fromLeg, changed.movement) : null;
+      if (changed && redrawn) {
+        const next: Step = {
+          kind: "confirm",
+          told,
+          move: redrawn,
+          turn: changed.movement,
+          attempt: attempt + 1,
+          error: REFUSAL_LINES.READING_CHANGED,
+        };
+        setStep((current) => (current === pending ? next : current));
+        return;
+      }
       const message = (code !== null ? REFUSAL_LINES[code] : undefined) ?? LOOP_LINES.saveFailed;
       setStep((current) =>
         current === pending ? { ...step, attempt: attempt + 1, error: message } : current,

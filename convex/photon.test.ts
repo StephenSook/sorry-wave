@@ -560,6 +560,46 @@ describe("photon thread", () => {
     expectNoneOf(await everything(t));
   });
 
+  it("a YES whose words now read another turn saves nothing, states the new reading, and the next YES saves it", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await deliver(t, delivery(text(SAID)));
+    const thread = (await threads(t))[0]!;
+    expect(thread.draft).toMatchObject({ fromLeg: "chastain-e", movement: "RIGHT" });
+    // As if the reply had gone out under a grammar that read a left turn.
+    await t.run((ctx) =>
+      ctx.db.patch("photonThreads", thread._id, { draft: { ...thread.draft!, movement: "LEFT" } }),
+    );
+    await deliver(t, delivery(text("YES")));
+    expect(await accounts(t)).toEqual([]);
+    expect(replies().at(-1)).toMatch(/turning right .*Reply YES to put it on Chastain and Frey\.$/);
+    expect(replies()).toContain(LINES.readAgain);
+    expect((await threads(t))[0]!.draft).toMatchObject({ step: "yes", movement: "RIGHT" });
+
+    await deliver(t, delivery(text("YES")));
+    const saved = await accounts(t);
+    expect(saved).toHaveLength(1);
+    expect(saved[0]).toMatchObject({ engine: "thread", fromLeg: "chastain-e", movement: "RIGHT" });
+  });
+
+  it("a draft held from before replies kept their reading is read again on YES, then saved on the next", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await deliver(t, delivery(text(SAID)));
+    const thread = (await threads(t))[0]!;
+    const legacy = { ...thread.draft! };
+    delete legacy.movement;
+    delete legacy.fromLeg;
+    await t.run((ctx) => ctx.db.replace("photonThreads", thread._id, { ...thread, draft: legacy }));
+    expect((await threads(t))[0]!.draft).toEqual(legacy);
+    await deliver(t, delivery(text("YES")));
+    expect(await accounts(t)).toEqual([]);
+    expect(replies()).toContain(LINES.readAgain);
+    expect(replies().at(-1)).toMatch(/Reply YES to put it on Chastain and Frey\.$/);
+    await deliver(t, delivery(text("YES")));
+    expect(await accounts(t)).toHaveLength(1);
+  });
+
   it("stops counting a saved story on /proof once it is taken down", async () => {
     const t = setup();
     await seedGeorgia(t);

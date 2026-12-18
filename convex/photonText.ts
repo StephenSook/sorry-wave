@@ -6,7 +6,7 @@
 // stored, from an allowlist, with every handle and every word left out.
 
 import { CORNER_LEXICONS } from "./parse/corners";
-import { parseFinal, type ParseResult } from "./parse/grammar";
+import { parseFinal, type Maneuver, type ParseResult } from "./parse/grammar";
 import { keytermsFor } from "./parse/keyterms";
 import type { CornerLexicon } from "./parse/lexicon";
 import { scrubKept } from "./parse/scrub";
@@ -320,6 +320,7 @@ export const LINES = {
     "To take a story back, reply TAKE BACK and the number from its Saved message, like TAKE BACK 1234.",
   couldNotTakeBack: "That did not take it back. Try again in a few minutes.",
   nothingWaiting: "Nothing is waiting for a YES. Text what happened at the corner.",
+  readAgain: "Nothing saved yet. Your words read this way now:",
   typeIt: "Type what happened at the corner.",
   askTurn: "Which way did they go: straight, left, right or a U-turn?",
   askStreet: "Which street were they on before they turned?",
@@ -375,6 +376,11 @@ export interface Draft {
   cornerSlug?: string;
   fromLeg?: string;
   legOptions?: string[];
+  /**
+   * The turn the reply stated. A YES saves only while the words still read this turn from
+   * `fromLeg`; a draft from before readings were kept has none and is read again.
+   */
+  movement?: Maneuver;
   /** When the oldest of these words arrived. Clarifying keeps it, so words never outlive a day. */
   heldSince: number;
 }
@@ -451,9 +457,13 @@ export async function decide(input: {
   // YES counts only when it is all the turn says: words beside it are a correction, and a
   // correction is read and confirmed again.
   if (intents.every((i) => i.kind === "yes")) {
-    return draft?.step === "yes"
-      ? { replies: extra, act: "publish" }
-      : { replies: [...extra, LINES.nothingWaiting] };
+    if (draft?.step !== "yes") return { replies: [...extra, LINES.nothingWaiting] };
+    // A YES confirms the approach and turn its reply stated. Words that read otherwise now
+    // (the grammar changed since), or a draft from before readings were kept, save nothing:
+    // they are read again and the new reading waits for its own YES.
+    if (await stillReads(draft)) return { replies: extra, act: "publish" };
+    const again = await read(draft.words, draft.cornerSlug, draft.heldSince);
+    return { ...again, replies: [...extra, LINES.readAgain, ...again.replies] };
   }
   const only = intents.length === 1 ? intents[0] : undefined;
   if (only?.kind === "pick" && draft?.step === "corner" && !draft.cornerSlug) {
@@ -482,6 +492,17 @@ export async function decide(input: {
   return withExtra(
     await read(words, adding ? draft.cornerSlug : undefined, adding ? draft.heldSince : now),
   );
+
+  /** Whether the words still give the approach and turn the waiting reply stated. */
+  async function stillReads(held: Draft): Promise<boolean> {
+    const { cornerSlug, fromLeg, movement } = held;
+    if (!cornerSlug || fromLeg === undefined || movement === undefined) return false;
+    const result = readAt(held.words, cornerSlug);
+    if (result === null || result.kind === "refusal" || result.movement !== movement) return false;
+    const placed = await place(cornerSlug, result);
+    if (placed.status === "placed") return placed.fromLeg === fromLeg;
+    return placed.status === "options" && placed.options.includes(fromLeg);
+  }
 
   function withExtra(d: Decision): Decision {
     return { ...d, replies: [...extra, ...d.replies] };
@@ -517,12 +538,26 @@ export async function decide(input: {
       const list = placed.options.map((leg, i) => `${i + 1} ${legLabel(slug, leg)}`).join(", ");
       return {
         replies: [`${heard} Which way were they coming? ${list}`],
-        draft: { words, step: "leg", cornerSlug: slug, legOptions: placed.options, heldSince },
+        draft: {
+          words,
+          step: "leg",
+          cornerSlug: slug,
+          legOptions: placed.options,
+          movement: result.movement,
+          heldSince,
+        },
       };
     }
     return {
       replies: [`${heard} ${yesPrompt(slug)}`],
-      draft: { words, step: "yes", cornerSlug: slug, heldSince },
+      draft: {
+        words,
+        step: "yes",
+        cornerSlug: slug,
+        fromLeg: placed.fromLeg,
+        movement: result.movement,
+        heldSince,
+      },
     };
   }
 }

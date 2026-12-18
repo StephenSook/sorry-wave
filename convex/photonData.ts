@@ -17,6 +17,7 @@ import {
   type QueryCtx,
 } from "./_generated/server";
 import { savedUnder, takeBackAccount } from "./accounts";
+import { turnClass } from "./schema";
 import { cornerBySlug } from "./corners";
 import { getKernel } from "./kernel";
 import { PHOTON_HOLD_MS, rateLimiter, SAVED_LINE_MS, SPEND_PERIOD_MS } from "./limits";
@@ -462,6 +463,7 @@ const draft = v.object({
   cornerSlug: v.optional(v.string()),
   fromLeg: v.optional(v.string()),
   legOptions: v.optional(v.array(v.string())),
+  movement: v.optional(turnClass),
   heldSince: v.number(),
 });
 
