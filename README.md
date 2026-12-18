@@ -159,7 +159,9 @@ What exists today:
   `/takedown`.
 - `convex/corners.ts`: public queries `corners.list`, `corners.pile` (a corner and its crash
   records, which change only when the seed runs) and `corners.live` (the counts that move).
-  `convex/seed.ts`: the internal mutations `npm run seed` calls.
+  `convex/seed.ts`: the internal mutations `npm run seed` calls. `convex/tallies.ts`: each
+  corner's stored record counts, written by the seed's last step, which `corners.live` and
+  `proof.summary` read instead of every crash record.
 - `convex/convex.config.ts` registers `@convex-dev/static-hosting`. When deployed, the built site
   is served from `/` on the deployment's `.convex.site` host and the app's own HTTP routes move
   under `/api` (so the health route is `/api/health`). It also installs the rate limiter, the

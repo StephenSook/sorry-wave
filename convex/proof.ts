@@ -7,7 +7,8 @@ import { manifests, whatIsReal } from "../data/proof";
 import { KERNEL_SHA256 } from "../src/kernel/artifact";
 import { getKernel } from "./kernel";
 import { refuse } from "./rooms";
-import { countSameMovements } from "../src/kernel/movements";
+import { countSameMovements, type MovementRecord } from "../src/kernel/movements";
+import { cornerTally } from "./tallies";
 
 /** How many movement keys kernelParity checks when it is given none. */
 const DEFAULT_KEYS = 3;
@@ -44,23 +45,23 @@ export const kernelParity = query({
     const corners = await ctx.db.query("corners").collect();
     const corner = corners.find((c) => c.judgeDoor);
     if (corner === undefined) return null;
-    return compareCounts(corner, await activeRecords(ctx, corner), args.keys);
+    return compareCounts(corner, await judgeDoorPoints(ctx, corner), args.keys);
   },
 });
 
-async function activeRecords(ctx: QueryCtx, corner: Doc<"corners">) {
-  const rows = await ctx.db
-    .query("records")
-    .withIndex("by_corner_movement", (q) => q.eq("cornerId", corner._id))
-    .collect();
-  return rows
-    .filter((r) => !r.removed)
-    .map((r) => ({ x: r.x, y: r.y, movementKey: r.movementKey }));
+/**
+ * The judge-door corner's shown records as the kernel reads them (point and movement), from its
+ * stored tally, or from the records themselves when it has no current tally (convex/tallies.ts).
+ */
+async function judgeDoorPoints(ctx: QueryCtx, corner: Doc<"corners">) {
+  const { points } = await cornerTally(ctx, corner, { points: true });
+  if (points === undefined) throw new Error(`no points for the judge-door corner ${corner.slug}`);
+  return points;
 }
 
 async function compareCounts(
   corner: Doc<"corners">,
-  records: Awaited<ReturnType<typeof activeRecords>>,
+  records: readonly MovementRecord[],
   requested?: string[],
 ) {
   const tally = new Map<string, number>();
@@ -105,7 +106,11 @@ function retrievedAt(corner: Doc<"corners">) {
   return manifest?.sha256 === corner.snapshotSha256 ? manifest.retrieved_at : null;
 }
 
-/** Recount the same active rows as corners.live, without reading accounts or rooms. */
+/**
+ * Each corner's shown-record count, the same one corners.live gives, from the corners' stored
+ * tallies (convex/tallies.ts), without reading accounts or rooms. The kernel parity check runs
+ * the kernel on the judge door's stored points, beside a plain recount of the same points.
+ */
 export const summary = query({
   args: {},
   returns: v.object({
@@ -125,7 +130,8 @@ export const summary = query({
     let parity = null;
     for (const c of seeded) {
       if (c.staging) continue;
-      const records = await activeRecords(ctx, c);
+      // The corner's stored counts, and on the judge door its points for the kernel run below.
+      const tally = await cornerTally(ctx, c, { points: c.judgeDoor === true });
       corners.push({
         slug: c.slug,
         title: c.title,
@@ -136,10 +142,11 @@ export const summary = query({
         snapshotSha256: c.snapshotSha256,
         retrievedAt: retrievedAt(c),
         attribution: c.attribution,
-        recordsTotal: records.length,
+        recordsTotal: tally.recordsTotal,
       });
       if (c.judgeDoor) {
-        const { counts, recount } = await compareCounts(c, records);
+        if (tally.points === undefined) throw new Error(`no points for the judge door ${c.slug}`);
+        const { counts, recount } = await compareCounts(c, tally.points);
         if (recount.length)
           parity = {
             slug: c.slug,

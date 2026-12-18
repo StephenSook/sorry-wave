@@ -3,6 +3,7 @@ import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
 import { ALLOWED } from "../src/telemetry";
+import { pointsFields, tallyFields } from "./tallies";
 
 export const timingName = v.union(...ALLOWED.timings.map((name) => v.literal(name)));
 
@@ -227,6 +228,11 @@ export default defineSchema({
   }).index("by_checkedAt", ["checkedAt"]),
 
   corners: defineTable(cornerFields).index("by_slug", ["slug"]),
+  // One per corner, written by seed:finishRecords: the counts corners.live and proof.summary
+  // read instead of every record, and on the judge door the points the kernel runs on
+  // (convex/tallies.ts).
+  cornerTallies: defineTable(tallyFields).index("by_corner", ["cornerId"]),
+  cornerPoints: defineTable(pointsFields).index("by_corner", ["cornerId"]),
 
   records: defineTable(recordFields)
     .index("by_corner_date", ["cornerId", "occurredAt"])

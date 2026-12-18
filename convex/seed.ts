@@ -33,6 +33,7 @@ import {
   SOURCES,
 } from "../data/record-checks.mjs";
 import { leg, vehicle } from "./schema";
+import { cornerTally, tallyOf, writeTally } from "./tallies";
 
 /** 500 upserts write at most 500 documents, far under Convex's 16,000 writes per mutation. */
 export const MAX_RECORDS_PER_CALL = 500;
@@ -455,9 +456,11 @@ export const upsertRecords = internalMutation({
  * Size. Convex's per-mutation limits (node_modules/convex/docs/production/state/limits.mdx,
  * "Transactions" and "Values"): 16,000 documents written, 32,000 scanned, 16 MiB read and
  * 16 MiB written, and 8,192 elements in an array. The key list is one array, so a snapshot can
- * hold at most 8,192 records. This reads every record of the corner once and writes each at
- * most once, plus the corner: 675 writes for the largest corner today (Atlantic x Flatbush,
- * 674 records), far under 16,000. convex/corners.test.ts holds a 674-record finish to that.
+ * hold at most 8,192 records, and so can the judge door's stored points. This reads every
+ * record of the corner once and writes each at most once, plus the corner and its tally (counts,
+ * and points on the judge door): 677 writes at most for the largest corner today (Atlantic x
+ * Flatbush, 674 records), far under 16,000. convex/corners.test.ts holds a 674-record finish to
+ * that.
  */
 export const finishRecords = internalMutation({
   args: { slug: v.string(), snapshotSha256: v.string(), sourceKeys: v.array(v.string()) },
@@ -517,6 +520,8 @@ export const finishRecords = internalMutation({
     let revealed = 0;
     // Counts the records that show once this finishes; checked against the key list below.
     let active = 0;
+    // Each record that shows once this finishes, with its final values, for the tally.
+    const shown: Parameters<typeof tallyOf>[1][number][] = [];
     for (const record of records) {
       const { staged } = record;
       if (stagedHere(record) && staged !== undefined) {
@@ -524,6 +529,7 @@ export const finishRecords = internalMutation({
         active++;
         const { snapshotSha256, ...values } = staged;
         void snapshotSha256;
+        shown.push({ ...values, source: record.source, _creationTime: record._creationTime });
         await ctx.db.replace("records", record._id, {
           cornerId: record.cornerId,
           source: record.source,
@@ -534,6 +540,7 @@ export const finishRecords = internalMutation({
       } else if (shownHere(record)) {
         // Already shows this snapshot's values: no write.
         active++;
+        shown.push(record);
       } else if (!record.removed || staged !== undefined) {
         if (!record.removed) removed++;
         await ctx.db.patch("records", record._id, { removed: true, staged: undefined });
@@ -546,15 +553,42 @@ export const finishRecords = internalMutation({
       );
     }
 
+    let change: "updated" | "unchanged" = "unchanged";
     if (corner.pending !== undefined) {
       // The snapshot's fields replace the corner's, without `staging`, so it shows from now on.
       await ctx.db.replace("corners", corner._id, cornerFieldsFor(args.slug, corner.pending));
-      return { removed, revealed, active, corner: "updated" as const };
-    }
-    if (corner.staging === true) {
+      change = "updated";
+    } else if (corner.staging === true) {
       await ctx.db.patch("corners", corner._id, { staging: undefined });
-      return { removed, revealed, active, corner: "updated" as const };
+      change = "updated";
     }
-    return { removed, revealed, active, corner: "unchanged" as const };
+    // The counts the pages read, from the same records, in the same transaction.
+    const finished = await ctx.db.get("corners", corner._id);
+    if (finished === null) throw new ConvexError(`corner "${args.slug}" vanished while finishing`);
+    await writeTally(ctx, corner._id, tallyOf(finished, shown));
+    return { removed, revealed, active, corner: change };
+  },
+});
+
+/**
+ * Writes the tally of every corner whose stored tally is missing or out of date, from its
+ * records. Idempotent: a corner whose tally is current is not read past its tally, and a
+ * second run writes nothing. scripts/deploy.sh runs it after each backend deploy, so tallies
+ * exist for corners seeded before tallies did, and a new TALLY_VERSION is rebuilt at once.
+ */
+export const backfillTallies = internalMutation({
+  args: {},
+  returns: v.object({ written: v.number(), current: v.number() }),
+  handler: async (ctx) => {
+    let written = 0;
+    let current = 0;
+    for (const corner of await ctx.db.query("corners").collect()) {
+      if (corner.staging === true) continue;
+      // A stale or missing tally comes back counted from the records, read once.
+      const { stored, ...counted } = await cornerTally(ctx, corner, { points: true });
+      if (!stored && (await writeTally(ctx, corner._id, counted))) written++;
+      else current++;
+    }
+    return { written, current };
   },
 });

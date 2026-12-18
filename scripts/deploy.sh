@@ -31,6 +31,12 @@ npx convex deploy --cmd "npm run build" --cmd-url-env-var-name VITE_CONVEX_URL
 # query has corners to find from the first page load.
 npx convex run geo:indexCorners '{}'
 
+# Every shown corner's stored counts, and the judge door's kernel points (convex/tallies.ts):
+# the pages read these instead of every crash record. seed:finishRecords writes them with each
+# seed; this fills in a corner seeded before they existed, or after TALLY_VERSION changes.
+# Idempotent: when every tally is current it reads only the stored tallies and writes nothing. A missing tally is never wrong, only slower: the pages count the records instead.
+npx convex run seed:backfillTallies '{}'
+
 # The release exists and is finalized before its source maps are uploaded.
 npx sentry release create "$SENTRY_ORG/$release" --project "$SENTRY_PROJECT" --finalize
 bash scripts/sentry-sourcemaps.sh dist

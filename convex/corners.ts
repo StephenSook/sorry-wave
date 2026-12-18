@@ -21,6 +21,7 @@ import { localDate, zoneOfCity } from "./localDate";
 import { cornerLexicon } from "./parse/corners";
 import { scrubKept } from "./parse/scrub";
 import { cornerFields, roomKind, roomLive, sourceKind, vehicle } from "./schema";
+import { cornerTally } from "./tallies";
 
 // Convex functions read their deployment's environment variables through process.env.
 // Declared here because the browser typecheck reaches this file through _generated/api.
@@ -250,21 +251,11 @@ export const live = query({
     const corner = await cornerBySlug(ctx, slug);
     if (corner === null) return null;
 
-    // Aggregate candidate: records per corner and per movementKey. A Georgia (gdot) row counts
-    // in the total but never under a movement, even if one were stored: the seed refuses a gdot
-    // row with a vehicle or a movementKey (data/record-checks.mjs), and this holds regardless.
-    let recordsTotal = 0;
-    const byMovement: Record<string, number> = {};
-    const records = await ctx.db
-      .query("records")
-      .withIndex("by_corner_movement", (q) => q.eq("cornerId", corner._id))
-      .collect();
-    for (const r of records) {
-      if (r.removed) continue;
-      recordsTotal++;
-      if (r.source !== "gdot" && r.movementKey !== undefined)
-        byMovement[r.movementKey] = (byMovement[r.movementKey] ?? 0) + 1;
-    }
+    // Records per corner and per movementKey, from the corner's stored tally (convex/tallies.ts),
+    // or counted from the records when it has no current one. A Georgia (gdot) row counts in the
+    // total but never under a movement, even if one were stored: the seed refuses a gdot row
+    // with a vehicle or a movementKey (data/record-checks.mjs), and tallyOf holds this anyway.
+    const { recordsTotal, byMovement } = await cornerTally(ctx, corner);
 
     // Aggregate candidate: published accounts in the corner's public pile.
     const publicPile = await ctx.db
