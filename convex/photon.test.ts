@@ -922,7 +922,7 @@ describe("photon thread", () => {
         if (waits) await settle(t);
         else await deliver(t, delivery(text("YES")));
         expect(replies().slice(before)).toEqual([LINES.pastItsDay]);
-        expect(back).toBe("lost");
+        expect(back).toEqual({ lostAt: expect.any(Number) });
         const thread = (await threads(t))[0]!;
         expect(thread.draft).toBeUndefined();
         expect(thread.saving).toBeUndefined();
@@ -930,6 +930,86 @@ describe("photon thread", () => {
         expect(await heldWords(t)).toEqual([]);
       },
     );
+
+    /** The first save is refused once the draft's hold has ended: the story is lost. */
+    async function lostWhileSaving(t: T, first: Awaited<ReturnType<typeof firstYesTakes>>) {
+      const old = { ...first.draft, heldSince: Date.now() - PHOTON_HOLD_MS - 1 };
+      await t.mutation(internal.photonData.restoreDraft, {
+        spaceId: SPACE,
+        rev: first.rev,
+        draft: old,
+      });
+    }
+
+    it("a lost story is still told to a third YES when the second one's turn was cancelled", async () => {
+      const t = setup();
+      const first = await firstYesTakes(t);
+      await spendReplies(t);
+      await lostWhileSaving(t, first);
+      // The second YES's turn finds the loss, then a third YES cancels it before it sends.
+      const taken = await t.mutation(internal.photonData.takeDraft, {
+        spaceId: SPACE,
+        rev: (await threads(t))[0]!.rev,
+        messageIds: [],
+        since: Date.now() + MINUTE,
+      });
+      expect(taken.status).toBe("lost");
+      const before = replies().length;
+      await deliver(t, delivery(text("YES")));
+      expect(replies().slice(before)).toEqual([LINES.pastItsDay]);
+      // Said once: the record ends when the line is queued.
+      expect((await threads(t))[0]!.lostAt).toBeUndefined();
+      await deliver(t, delivery(text("YES")));
+      expect(replies().slice(before)).toEqual([LINES.pastItsDay]);
+    });
+
+    it("a draft put back just before its hold ends is told lost to the YES that comes after", async () => {
+      const t = setup();
+      const first = await firstYesTakes(t);
+      await spendReplies(t);
+      const nearly = { ...first.draft, heldSince: Date.now() - PHOTON_HOLD_MS + 1000 };
+      const back = await t.mutation(internal.photonData.restoreDraft, {
+        spaceId: SPACE,
+        rev: first.rev,
+        draft: nearly,
+      });
+      expect(back).toBe("restored");
+      vi.advanceTimersByTime(2000);
+      const before = replies().length;
+      await deliver(t, delivery(text("YES")));
+      expect(replies().slice(before)).toEqual([LINES.pastItsDay]);
+      expect((await threads(t))[0]!.draft).toBeUndefined();
+    });
+
+    it("a YES sent minutes after 'Still saving' is told the story was lost", async () => {
+      const t = setup();
+      const first = await firstYesTakes(t);
+      await spendReplies(t);
+      const before = replies().length;
+      await deliver(t, delivery(text("YES")));
+      expect(replies().slice(before)).toEqual([LINES.stillSaving]);
+      await lostWhileSaving(t, first);
+      vi.advanceTimersByTime(3 * MINUTE);
+      await deliver(t, delivery(text("YES")));
+      expect(replies().slice(before)).toEqual([LINES.stillSaving, LINES.pastItsDay]);
+    });
+
+    it("this save's own Saved line answers the YES when the wait ends, without 'Still saving'", async () => {
+      const t = setup();
+      const first = await firstYesTakes(t);
+      const before = replies().length;
+      // The save lands as the last check runs: its line is owed while the mark still reads.
+      const line = "Saved for Chastain and Frey. Reply TAKE BACK 1234 to remove it.";
+      await t.mutation(internal.photonData.noteSaved, { spaceId: SPACE, text: line, since: 0 });
+      const thread = (await threads(t))[0]!;
+      await t.run((ctx) =>
+        ctx.db.patch("photonThreads", thread._id, {
+          savedLines: thread.savedLines!.map((l) => ({ ...l, rev: first.rev })),
+        }),
+      );
+      await deliver(t, delivery(text("YES")));
+      expect(replies().slice(before)).toEqual([line]);
+    });
 
     it("a refused save that keeps the story is charged to the hour's replies", async () => {
       const t = setup();
@@ -1036,6 +1116,34 @@ describe("photon thread", () => {
       expect(after.draft).toEqual(corrected);
       expect(after.saving).toBeUndefined();
     });
+  });
+
+  it("a YES after a draft's hold ran out is told so once, and a new story saves", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await deliver(t, delivery(text(SAID)));
+    vi.advanceTimersByTime(PHOTON_HOLD_MS + MINUTE);
+    await deliver(t, delivery(text("YES")));
+    expect(replies().at(-1)).toBe(LINES.pastItsDay);
+    await deliver(t, delivery(text("YES")));
+    expect(replies().at(-1)).toBe(LINES.nothingWaiting);
+    await deliver(t, delivery(text(SAID)));
+    await deliver(t, delivery(text("YES")));
+    expect(await accounts(t)).toHaveLength(1);
+  });
+
+  it("a draft the sweep deleted is told lost to the next YES, even with the replies spent", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await deliver(t, delivery(text(SAID)));
+    vi.advanceTimersByTime(PHOTON_HOLD_MS + MINUTE);
+    await t.mutation(internal.photonSeats.expireHeld, { now: Date.now() });
+    expect((await threads(t))[0]!.draft).toBeUndefined();
+    for (let i = 0; i < PHOTON_REPLIES_PER_HOUR; i++)
+      await t.mutation(internal.photonData.takeReply, { spaceId: SPACE });
+    const before = replies().length;
+    await deliver(t, delivery(text("YES")));
+    expect(replies().slice(before)).toEqual([LINES.pastItsDay]);
   });
 
   it("a YES whose reading was not yet stated gets the draft as takeDraft found it", async () => {

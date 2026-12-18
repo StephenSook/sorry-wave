@@ -441,10 +441,14 @@ export default defineSchema({
       v.object({
         rev: v.number(),
         at: v.number(),
-        /** The save was refused after the draft's hold ended (PHOTON_HOLD_MS): nothing went back. */
-        lost: v.optional(v.boolean()),
       }),
     ),
+    /**
+     * When a held story ended unsaved because its hold ran out (PHOTON_HOLD_MS). Holds no words.
+     * The next YES is told to text the story again; the time is cleared once a turn queues that
+     * line, when a new draft starts, and on STOP.
+     */
+    lostAt: v.optional(v.number()),
     /** Accounts saved after a YES. */
     saved: v.number(),
     /**
@@ -460,6 +464,8 @@ export default defineSchema({
           key: v.optional(v.string()),
           /** The story the line says saved: TAKE BACK drops the line with it. */
           accountId: v.optional(v.id("accounts")),
+          /** The revision of the turn whose save recorded the line: a YES waiting on that save. */
+          rev: v.optional(v.number()),
         }),
       ),
     ),
