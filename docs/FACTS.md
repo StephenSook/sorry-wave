@@ -168,7 +168,7 @@ Partner counts include each shipped file once per partner, including type import
 
 - **Model check call time on the dev set: site's wait (ms)**: 2000 (SOURCED). `data/evals/gateway/dev-result.json latency.timeoutMs`
 
-- **Convex files**: 50 (MEASURED). `npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)`
+- **Convex files**: 51 (MEASURED). `npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)`
   - `convex/accounts.ts`
   - `convex/clerk.ts`
   - `convex/clerkData.ts`
@@ -199,6 +199,7 @@ Partner counts include each shipped file once per partner, including type import
   - `convex/sentryCron.ts`
   - `convex/speech.ts`
   - `convex/stories.ts`
+  - `convex/tallies.ts`
   - `convex/timings.ts`
   - `convex/wordsRescrub.ts`
   - `scripts/deploy.sh`
@@ -283,9 +284,9 @@ Partner counts include each shipped file once per partner, including type import
 
 - **GitHub workflows**: 5 (MEASURED). `.github/workflows/*.yml and *.yaml file count`
 
-- **Workflow jobs**: 15 (MEASURED). `.github/workflows top-level jobs`
+- **Workflow jobs**: 16 (MEASURED). `.github/workflows top-level jobs`
 
-- **Pinned workflow steps**: 27 (MEASURED). `.github/workflows uses: steps, each pinned to a digest`
+- **Pinned workflow steps**: 29 (MEASURED). `.github/workflows uses: steps, each pinned to a digest`
 
 - **No saved mutation run**: 2 planted in the real files (NOT VERIFIED). `hackathon.md`
 
