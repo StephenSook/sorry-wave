@@ -13,7 +13,7 @@
 - **Auth:** none for visitors; the corner clerk is a WorkOS Agent Auth agent in the WorkOS staging (test) environment: each run mints its own agent token, WorkOS checks its permission, and an organization API key is the fallback mode
 - **AI models:** AssemblyAI streaming speech-to-text, `assemblyai-stt-3-7-realtime`; AssemblyAI pre-recorded speech-to-text for voice notes texted to the line, `assemblyai-stt-3-7`; `gemini-2.5-flash-lite` through AssemblyAI's LLM Gateway to suggest the street a voice telling came along, on the live site since 2026-12-16 (`SW_GATEWAY=1`)
 - **Started:** 2026-12-15T19:27:23Z
-- **Last updated:** 2026-12-18T01:03:38Z
+- **Last updated:** 2026-12-18T01:15:03Z
 
 ## Partner evidence
 
@@ -36,6 +36,9 @@ The log below is history, newest first; an older entry can describe something th
 - The partner counts in `docs/FACTS.md` come from `npm run facts`, which reads the shipped code: imports, and calls to each partner's hosts.
 
 ## Log
+
+### 2026-12-18 - /proof says the scorers can fail
+The first Mastra run on production (run 3acd44c5-6029-4ec5-a911-b3882282eeef, dispatched by hand after the deploy of 6d44ab7) scored 228 of 228 on all three scorers, and /proof shows it. Three perfect counts read as untested, so the "Scored every day" block now ends with one line: "The scorers can fail: in the tests, a planted wrong leg, turn or street lowers its own count." It links to `convex/mastraEvals.node.test.ts`, where those planted rows are. The ProofPage test checks the line and the link.
 
 ### 2026-12-18 - our street and movement scorers run as a Mastra workflow
 Mastra is now in the product, for scoring only. A Node action (`convex/mastraEvalRun.ts`) runs a two-step Mastra workflow once a day from a cron, and by hand with `npx convex run mastraEvalRun:run`. The steps are read and score. The read step runs the deployed parser and geometry kernel over every speech fixture (228 rows of generated speech, not human), using the corners' stored legs. The score step runs three Mastra scorers on each row: legMatch, movementMatch and streetResolved. They are plain functions with no model call and no cost, checked against answers written by hand. The written legs moved from `kernel/place.test.ts` to `data/evals/speech/expected.ts`, and each sentence gained its named streets. When Mastra reports the run succeeded, the action reads the run back from Mastra's store and records a score only if the stored run is a success, with each scorer's count taken from the result Mastra saved, beside the Mastra run id and the time the score was recorded. /proof shows the newest run under "Scored every day". Mastra's run state goes to its own tables through an internal mutation, so the deployment has no admin key and no public storage function. The telemetry switch is set before this code calls any Mastra function, and Mastra reads it each time it would send. The live texting turn does not use Mastra.

@@ -458,6 +458,16 @@ export function Scoring({ run }: { run: ScoringRun | undefined }) {
           </p>
         </div>
       )}
+      <p className="mt-2 text-sm text-ink-dim">
+        The scorers can fail: in{" "}
+        <a
+          className="underline"
+          href="https://github.com/StephenSook/sorry-wave/blob/main/convex/mastraEvals.node.test.ts"
+        >
+          the tests
+        </a>
+        , a planted wrong leg, turn or street lowers its own count.
+      </p>
     </section>
   );
 }

@@ -443,6 +443,15 @@ it("shows the newest Mastra scoring run, or says there is none yet", () => {
     "226 of 228 with every named street found in the transcript",
   ]);
   expect(screen.getByText("3f2c1a9e-run")).toBeInTheDocument();
+  // A perfect count must not read as untested: the page says the scorers can fail, with the tests.
+  const tests = screen.getByRole("link", { name: "the tests" });
+  expect(tests).toHaveAttribute(
+    "href",
+    "https://github.com/StephenSook/sorry-wave/blob/main/convex/mastraEvals.node.test.ts",
+  );
+  expect(tests.closest("p")).toHaveTextContent(
+    "The scorers can fail: in the tests, a planted wrong leg, turn or street lowers its own count.",
+  );
   expect(screen.getByText("2026-12-17 11:17 UTC")).toHaveAttribute(
     "dateTime",
     "2026-12-17T11:17:04.000Z",
