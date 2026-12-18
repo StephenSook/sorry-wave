@@ -157,7 +157,9 @@ See [AssemblyAI documentation](https://www.assemblyai.com/docs).
   reads the same movement. A text thread shows the reading, not the words, and saves no
   words.
 - A room holds a device key hash and, only while a Big screen tab is open, the scrubbed
-  live words, before the person confirms anything. Stop, cancel and closing the Big screen
+  live words, before the person confirms anything. Only the owner's device, with the room's
+  key, reads them back; a public room's Big screen shows the arrow and its progress, and a
+  judge room's Big screen also shows the words. Stop, cancel and closing the Big screen
   ask the server to clear them; if that request fails, the server clears them 15 seconds
   after the last partial. Saving clears them too. Without a Big screen the room holds no live
   words, but words still leave the browser: speech goes to AssemblyAI, an unclear spoken
@@ -166,9 +168,14 @@ See [AssemblyAI documentation](https://www.assemblyai.com/docs).
   It keeps scrubbed words only with permission. The scrub takes out the names, plates, phone
   numbers, weekdays, dates, clock times and times of day it recognizes
   (`convex/parse/scrub.ts`), and runs again until a pass removes nothing. Words are free text,
-  so a time said some other way can still get through. `accounts.matches` and `corners.live`
-  scrub words again before returning them. `wordsRescrub.batch`, run by hand, re-scrubs words
-  saved before a rule existed. Private and held stories stay out of the public count.
+  so a time said some other way can still get through. `wordsRescrub.batch`, run by hand,
+  re-scrubs words saved before a rule existed. Private and held stories stay out of the public
+  count.
+- Nobody's words are public. No public query or HTTP route returns a person's words, whatever
+  the consent: a story on a corner shows its arrow, its movement and its month. The owner sees
+  their words in the receipt after Save. `convex/publicWords.test.ts` walks the return
+  validator of every public function and lists every HTTP route, and fails on a words field
+  outside the owner's room read and the judge room's Big screen.
 
 See [Convex documentation](https://docs.convex.dev/).
 

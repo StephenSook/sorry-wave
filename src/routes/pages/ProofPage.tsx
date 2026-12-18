@@ -11,6 +11,10 @@ import { Page } from "../../components/Page";
 import { PageHeading } from "../../components/PageHeading";
 import type { TimingName } from "../../telemetry";
 
+/** Checked by convex/publicWords.test.ts: no public function or route returns a person's words. */
+export const WORDS_LINE =
+  "Nobody's words are ever public. A corner shows only where people went and the month.";
+
 type Summary = FunctionReturnType<typeof api.proof.summary>;
 type Timings = FunctionReturnType<typeof api.timings.p50>;
 
@@ -187,6 +191,7 @@ export function ProofPage({
   return (
     <Page className="gap-12 text-ink-body">
       <PageHeading>Proof</PageHeading>
+      <p>{WORDS_LINE}</p>
       <section>
         <h2 className={heading}>Crash records</h2>
         {!corners.length && <p>No snapshots yet.</p>}
