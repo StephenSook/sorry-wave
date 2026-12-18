@@ -280,9 +280,6 @@ export const respond = internalAction({
         }
         continue;
       }
-      // A YES that waited on a save is answered by that save's own Saved line once it went out:
-      // not also told the save is still running, or that nothing is waiting. Another story's
-      // line says nothing about this save. A lone YES with nothing waiting is answered by any.
       // A lost story's line is claimed and queued in one transaction, outside the reply budget,
       // and owed again if Photon does not send it (photonData.sendLost).
       if (out.text === LINES.pastItsDay && lostNotice) {
@@ -290,6 +287,9 @@ export const respond = internalAction({
         if (result === "stop") break;
         continue;
       }
+      // A YES that waited on a save is answered by that save's own Saved line once it went out:
+      // not also told the save is still running, or that nothing is waiting. Another story's
+      // line says nothing about this save. A lone YES with nothing waiting is answered by any.
       const ownLine = waitRev !== undefined && savedRevs.has(waitRev);
       if (out.text === LINES.stillSaving && ownLine) continue;
       if (
