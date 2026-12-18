@@ -2,12 +2,16 @@ import { useQuery } from "convex/react";
 import { api } from "../convex/_generated/api";
 import { ChromeBar } from "./components/ChromeBar";
 import type { Health } from "./HealthStatus";
+import { useJudgeMode } from "./routes/judgeRoom";
 import { RouteView } from "./routes/RouteView";
 import { useRoute } from "./routes/useRoute";
 
 /** The frame every page shares: skip link, backdrop, header and the main region. */
 function Shell({ health }: { health: Health }) {
   const route = useRoute();
+  // Leaving the judge room on a plain address changes no route, yet every judge link must drop
+  // its ?judge: render the page again when the mode changes.
+  useJudgeMode();
   return (
     <div className="relative isolate grid min-h-dvh grid-rows-[auto_minmax(0,1fr)]">
       <a

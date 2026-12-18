@@ -38,7 +38,7 @@ import { countSameMovements, type MovementRecord } from "../kernel/movements";
 import type { SorryKernel } from "../kernel/api";
 import { streetOfLeg, type PlaceLeg, type PlacedMove } from "../kernel/place";
 import { useKernelLoader } from "../kernel/useKernel";
-import { useLandSignal } from "../corner/useLandSignal";
+import { signalTakenBack, useLandSignal } from "../corner/useLandSignal";
 import { cornerPath, parseMovement, replaceMovement } from "../corner/urlState";
 import { deviceKeyHash, type RoomKind } from "../room/device";
 import { refusalCode, useRoomClient, type RoomRef } from "../room/useRoomClient";
@@ -687,9 +687,15 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
     removeMine({ accountId, keyHash }).then(
       () => {
         if (!mounted.current) return;
+        // A view that selected this arrow (the years) lets it go, even if the page moved on or
+        // this is a retry. A saved arrow lands with its account id as its id.
+        signalTakenBack(corner, accountId);
         // The take-back removes or rebuilds controls; focus is put back after the render.
         const had = document.activeElement;
-        refocus.current = had instanceof HTMLElement ? had.textContent?.trim() || null : null;
+        refocus.current =
+          had instanceof HTMLElement && had !== document.body
+            ? had.textContent?.trim() || null
+            : null;
         setTakeBackEnded({});
         const now = stepNow.current;
         if (now.kind === "landed" && now.accountId === accountId) {

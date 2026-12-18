@@ -1,5 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
-import { openCorner, removeAccount, save, TEXT, typeAndDraw, WEST_ON_ROOSEVELT } from "./loop-page";
+import {
+  CHI,
+  openCorner,
+  removeAccount,
+  save,
+  TEXT,
+  typeAndDraw,
+  WEST_ON_ROOSEVELT,
+} from "./loop-page";
 
 // The loop on the corner page: a refused microphone, and the timing of a land. These save in
 // a public room off the public corner, or in a judge room, so they never move the public
@@ -136,6 +144,13 @@ test("mic denied: MIC BLOCKED shows, the typed path still lands, nothing goes to
 
 test("Take it back removes the story this page just saved", async ({ page }) => {
   await openCorner(page, "&judge");
+  // The years view keeps the landed arrow selected until it hears that arrow was taken back.
+  await page.evaluate(() => {
+    const heard: { type: string; detail: unknown }[] = [];
+    (window as unknown as { __heard: typeof heard }).__heard = heard;
+    for (const type of ["bb:arrow-land", "bb:arrow-taken-back"])
+      window.addEventListener(type, (e) => heard.push({ type, detail: (e as CustomEvent).detail }));
+  });
   await typeAndDraw(page, TEXT);
   await page.getByRole("button", { name: WEST_ON_ROOSEVELT }).click();
   await save(page, false);
@@ -148,6 +163,12 @@ test("Take it back removes the story this page just saved", async ({ page }) => 
     page.getByText("Taken back. It no longer counts, and its words are deleted."),
   ).toBeVisible();
   await expect(page.getByTestId("loop")).not.toHaveAttribute("data-account");
+  const heard = await page.evaluate(
+    () => (window as unknown as { __heard: { type: string; detail: { id: string } }[] }).__heard,
+  );
+  // One land, then the take-back of that same arrow.
+  expect(heard.map((h) => h.type)).toEqual(["bb:arrow-land", "bb:arrow-taken-back"]);
+  expect(heard[1]!.detail).toEqual({ slug: CHI, id: heard[0]!.detail.id });
   // The Take it back button is gone, so focus goes to the start of a new telling (WCAG 2.4.3).
   await expect(page.getByRole("button", { name: "Tell what happened" })).toBeFocused();
   // The server already removed it: a second removal changes nothing.

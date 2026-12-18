@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { gsap } from "gsap";
+import type { ArrowLandDetail, ArrowTakenBackDetail } from "../corner/useLandSignal";
 import type { CornerSlug } from "../routes/corners";
 
 const Machine = lazy(() => import("./TimeMachine"));
@@ -42,7 +43,10 @@ class ViewBoundary extends Component<{ children: ReactNode; fail: () => void }> 
 export function SeeTheYears({ corner }: { corner: CornerSlug }) {
   const [available, setAvailable] = useState(supported);
   const [open, setOpen] = useState(false);
-  const [land, setLand] = useState<{ key: string; id: number }>();
+  // `id` counts lands on this page, so each is a new selection even after one is cleared;
+  // `arrow` names the landed arrow, so only its own take-back lets it go.
+  const [land, setLand] = useState<{ key: string; id: number; arrow?: string }>();
+  const lands = useRef(0);
   const fail = useCallback(() => setAvailable(false), []);
   const button = useRef<HTMLButtonElement>(null);
 
@@ -58,9 +62,10 @@ export function SeeTheYears({ corner }: { corner: CornerSlug }) {
     }
     // The drawing publishes the settled movement, never story text.
     function landed(event: Event) {
-      const detail = (event as CustomEvent<{ slug: string; movementKey: string }>).detail;
-      if (detail?.slug !== corner) return;
-      setLand((last) => ({ key: detail.movementKey, id: (last?.id ?? 0) + 1 }));
+      const detail = (event as CustomEvent<Partial<ArrowLandDetail>>).detail;
+      if (detail?.slug !== corner || !detail.movementKey) return;
+      lands.current += 1;
+      setLand({ key: detail.movementKey, id: lands.current, arrow: detail.id });
       delay?.kill();
       delay = gsap.delayedCall(0.8, () => {
         due = true;
@@ -77,11 +82,19 @@ export function SeeTheYears({ corner }: { corner: CornerSlug }) {
             }
           });
     if (!ready) observer?.observe({ type: "mark", buffered: true });
+    // A taken-back arrow is no longer selected, so the panel stops counting its matches.
+    function takenBack(event: Event) {
+      const detail = (event as CustomEvent<Partial<ArrowTakenBackDetail>>).detail;
+      if (detail?.slug !== corner || !detail.id) return;
+      setLand((last) => (last?.arrow === detail.id ? undefined : last));
+    }
     window.addEventListener("bb:arrow-land", landed);
+    window.addEventListener("bb:arrow-taken-back", takenBack);
     return () => {
       delay?.kill();
       observer?.disconnect();
       window.removeEventListener("bb:arrow-land", landed);
+      window.removeEventListener("bb:arrow-taken-back", takenBack);
     };
   }, [corner, available]);
 

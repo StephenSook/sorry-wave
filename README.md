@@ -131,7 +131,8 @@ What exists today:
   says what will go there.
 - `src/machine/`: the optional WebGL2 view. Drag the date or use the month slider. Open Records
   for a table of dates and movements. The view listens for `bb:arrow-land` on `window` with
-  `detail: { slug, movementKey }` when a story lands.
+  `detail: { slug, movementKey, id }` when a story lands, and for `bb:arrow-taken-back` with
+  `detail: { slug, id }` when that story is taken back, which ends its selection.
 - `src/styles/`: the design tokens (`tokens.css`, with the measured contrast of every text
   color), and the two typefaces, Saira and Nunito Sans. The fonts are self-hosted from
   exact-pinned Fontsource packages: weight axis only, latin subset only.
