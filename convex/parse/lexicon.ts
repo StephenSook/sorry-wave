@@ -116,6 +116,10 @@ const SIZE_WORDS = new Set([
   "one-way",
 ]);
 
+/** Right before a size word: it describes a road, not a name ("a large road"). */
+const DETERMINED =
+  /\b(?:a|an|the|this|that|one|another|some|any|every|really|very|pretty|quite)\s+$/;
+
 /** Words before "lane" that name a kind of lane, not a street: "the bike lane", "turn lane". */
 const LANE_KINDS = new Set([
   "bike",
@@ -201,8 +205,9 @@ export function findUnknownStreets(text: string, corner: CornerLexicon): string[
     // The word lists below cover only a suffix spelled out ("lane", not "ln": no one writes
     // "bike ln"), and never a name: a capital mid-sentence ("from Major Avenue", "Will
     // Drive") or a capital suffix ("Major Avenue is where") in text that has both cases. A
-    // size word or "I" right after a word for leaving or entering a street names one too
-    // ("from major avenue", "onto i drive"); a lane kind does not ("from left lane").
+    // size word names a kind of road only after "a", "the" or the like ("a major road", not
+    // "on major avenue"), and "I" right after a word for leaving or entering a street names
+    // one ("onto i drive"); a lane kind does not ("from left lane").
     const nameStart = start + m[1].length - name.length;
     const suffixStart = end - m[2].length;
     const cased = /[a-z]/.test(text) && /[A-Z]/.test(text);
@@ -214,7 +219,7 @@ export function findUnknownStreets(text: string, corner: CornerLexicon): string[
     const entering = /\b(?:from|onto|off|down|along|via)\s+$/.test(lower.slice(0, nameStart));
     const spelledOut = !/^(?:rd|st|ave|blvd|dr|ln|pkwy|hwy|pl|ct)$/.test(m[2]);
     if (!named && spelledOut) {
-      if (SIZE_WORDS.has(name) && !entering) continue;
+      if (SIZE_WORDS.has(name) && DETERMINED.test(lower.slice(0, nameStart))) continue;
       if (m[2] === "lane" && LANE_KINDS.has(name)) continue;
       if (m[2] === "drive" && DRIVE_SUBJECTS.has(name) && !entering) continue;
     }

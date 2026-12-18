@@ -1022,6 +1022,20 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
     }
   });
 
+  it("reads a size word as a kind of road only after 'a', 'the' or the like", () => {
+    expect(
+      parseFinal("a car on major avenue turned left and almost hit me", CHASTAIN_FREY),
+    ).toMatchObject({
+      kind: "refusal",
+      reason: "SAY_WHICH_STREET",
+      unknownStreets: ["major avenue"],
+    });
+    const road = movement(
+      parseFinal("We drove down a large road and a car turned left from Frey", CHASTAIN_FREY),
+    );
+    expect(road.fromStreet).toBe("frey");
+  });
+
   it("reads 'turned to the left' as a turn", () => {
     const m = movement(
       parseFinal(
