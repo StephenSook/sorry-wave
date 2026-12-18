@@ -423,7 +423,15 @@ export default defineSchema({
      * the outbox key of the send in flight. STOP clears them (photonData.savedOwed).
      */
     savedLines: v.optional(
-      v.array(v.object({ text: v.string(), at: v.number(), key: v.optional(v.string()) })),
+      v.array(
+        v.object({
+          text: v.string(),
+          at: v.number(),
+          key: v.optional(v.string()),
+          /** The story the line says saved: TAKE BACK drops the line with it. */
+          accountId: v.optional(v.id("accounts")),
+        }),
+      ),
     ),
   })
     .index("by_space", ["spaceId"])

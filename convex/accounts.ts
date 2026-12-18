@@ -19,7 +19,13 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
-import { mutation, query, type MutationCtx } from "./_generated/server";
+import {
+  internalQuery,
+  mutation,
+  query,
+  type MutationCtx,
+  type QueryCtx,
+} from "./_generated/server";
 import { getKernel } from "./kernel";
 import { rateLimiter } from "./limits";
 import { cornerLexicon } from "./parse/corners";
@@ -347,22 +353,77 @@ export const removeMine = mutation({
     const account = await ctx.db.get("accounts", accountId);
     if (account === null) refuse("NOT_FOUND");
     const room = await ownedRoom(ctx, account.roomId, keyHash);
-    const removed = account.status !== "removed";
-    if (removed)
-      await ctx.db.patch("accounts", accountId, { status: "removed", wordsKept: undefined });
-    const live = room.live;
-    if (live?.landed?.accountId === accountId) {
-      await ctx.db.patch("rooms", room._id, {
-        live: {
-          words: "",
-          progress: live.progress,
-          engine: live.engine,
-          updatedAt: Date.now(),
-          ...(live.clearGen === undefined ? {} : { clearGen: live.clearGen }),
-          ended: "CANCELLED",
-        },
-      });
-    }
-    return { removed };
+    return { removed: await takeBackAccount(ctx, account, room) };
+  },
+});
+
+/**
+ * removeMine's work, once the owner is proved: the account stops counting, its kept words are
+ * deleted, and a room still showing it as landed drops it. False when it was already removed.
+ */
+export async function takeBackAccount(
+  ctx: MutationCtx,
+  account: Doc<"accounts">,
+  room: Doc<"rooms">,
+): Promise<boolean> {
+  const removed = account.status !== "removed";
+  if (removed)
+    await ctx.db.patch("accounts", account._id, { status: "removed", wordsKept: undefined });
+  const live = room.live;
+  if (live?.landed?.accountId === account._id) {
+    await ctx.db.patch("rooms", room._id, {
+      live: {
+        words: "",
+        progress: live.progress,
+        engine: live.engine,
+        updatedAt: Date.now(),
+        ...(live.clearGen === undefined ? {} : { clearGen: live.clearGen }),
+        ended: "CANCELLED",
+      },
+    });
+  }
+  return removed;
+}
+
+/**
+ * Every account saved from any room of `keyHash`, each with its room. Rooms that hold an
+ * account outlive their expiry (rooms.expire), so this reaches every story the key saved,
+ * and only those.
+ */
+export async function savedUnder(ctx: QueryCtx, keyHash: string) {
+  const rooms = await ctx.db
+    .query("rooms")
+    .withIndex("by_keyHash", (q) => q.eq("keyHash", keyHash))
+    .collect();
+  const saved: { account: Doc<"accounts">; room: Doc<"rooms"> }[] = [];
+  for (const room of rooms) {
+    const accounts = await ctx.db
+      .query("accounts")
+      .withIndex("by_room", (q) => q.eq("roomId", room._id))
+      .collect();
+    for (const account of accounts) saved.push({ account, room });
+  }
+  return saved;
+}
+
+/** The newest account saved from any room of `keyHash`, with its room. */
+export async function newestSaved(ctx: QueryCtx, keyHash: string) {
+  let newest: { account: Doc<"accounts">; room: Doc<"rooms"> } | null = null;
+  for (const one of await savedUnder(ctx, keyHash)) {
+    if (newest === null || one.account._creationTime > newest.account._creationTime) newest = one;
+  }
+  return newest;
+}
+
+/**
+ * Whether the newest story saved under `keyHash` is on the corner or waiting to be checked
+ * for it: not removed, and not held (a held story never shows).
+ */
+export const storyUp = internalQuery({
+  args: { keyHash: v.string() },
+  returns: v.boolean(),
+  handler: async (ctx, { keyHash }) => {
+    const status = (await newestSaved(ctx, keyHash))?.account.status;
+    return status === "pending" || status === "scrubbed" || status === "published";
   },
 });
