@@ -485,6 +485,35 @@ it("draws the haze under reduced motion with no camera move", async () => {
   }
 });
 
+it.each(["compile", "render"])(
+  "removes a haze whose shader fails at %s and says so",
+  async (step) => {
+    const view = await timedScan(volumeRows, { haze: true });
+    const { api, canvas, controls, draw, gl, runIdle, scene, points } = view;
+    // three.js reports a shader that fails to compile or link here, and never throws.
+    const previous = vi.fn();
+    const fail = () => gl.debug.onShaderError?.("gl", "program", "vertex", "fragment");
+    try {
+      for (let i = 0; i < 4; i++) draw(1);
+      // Set after the scan's sample, which watches and then restores the handler it found.
+      gl.debug.onShaderError = previous;
+      if (step === "compile") gl.compile.mockImplementationOnce(fail);
+      else gl.render.mockImplementationOnce(fail);
+      runIdle();
+      view.frame();
+      expect(canvas.dataset.volume).toBe("failed");
+      expect(controls.onHaze).toHaveBeenLastCalledWith("lost");
+      expect(scene.getObjectByProperty("renderOrder", -2)).toBeUndefined();
+      expect(previous).toHaveBeenCalledOnce();
+      expect(gl.debug.onShaderError).toBe(previous);
+      expect(points()).toBeInstanceOf(Points);
+      expect(canvas.dataset.lidar).toBe("drawn");
+    } finally {
+      api.dispose();
+    }
+  },
+);
+
 it.each(["lidar", "volume"])("counts GPU time in the %s draw cost", async (slow) => {
   const { api, canvas, draw, gl, runIdle } = await timedScan(volumeRows, { haze: true });
   const { readPixels } = gl.getContext();

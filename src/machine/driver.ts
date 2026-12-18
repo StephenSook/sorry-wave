@@ -172,11 +172,15 @@ export function driver(
     const object = lidar ?? volume!;
     lidar = undefined;
     if (name === "volume") volume = undefined;
+    watchShaders();
     try {
       gl.compile(object, camera, scene);
-      const added = object instanceof Points ? view.addLidar(object) : view.addVolume(object);
-      if (!added) return finishLoading(name, "failed");
+      const added =
+        !shaderFailed &&
+        (object instanceof Points ? view.addLidar(object) : view.addVolume(object));
+      if (!added) throw Error("The layer could not be added");
     } catch {
+      unwatchShaders?.();
       return finishLoading(name, "failed");
     }
     sample = { name, times: [] };
@@ -185,11 +189,39 @@ export function driver(
     if (name === "lidar") controls.onLidarLoaded();
   }
 
+  // three.js reports a shader that fails to compile or link through renderer.debug and
+  // never throws. Listen from a layer's compile until its sampled draws end.
+  let shaderFailed = false;
+  let unwatchShaders: (() => void) | undefined;
+  function watchShaders() {
+    unwatchShaders?.();
+    const { debug } = gl;
+    const previous = debug.onShaderError;
+    shaderFailed = false;
+    debug.onShaderError = (context, program, vertex, fragment) => {
+      shaderFailed = true;
+      previous?.(context, program, vertex, fragment);
+    };
+    unwatchShaders = () => {
+      debug.onShaderError = previous;
+      unwatchShaders = undefined;
+    };
+  }
+  /** Takes away a layer whose shader failed during its sampled draws. */
+  function dropBroken(name: Decoration) {
+    sample = undefined;
+    unwatchShaders?.();
+    if (name === "lidar") controls.onLidarRemoved();
+    finishLoading(name, "failed");
+    repaint();
+  }
+
   function recordDraw({ name, times }: Sample, elapsed: number) {
     times.push(elapsed);
     // This view renders on demand. Finish sampling before the next interaction.
     if (times.length < 4) return repaint();
     sample = undefined;
+    unwatchShaders?.();
     times.sort((a, b) => a - b);
     if ((times[1] + times[2]) / 2 > 24) {
       remove[name]();
@@ -229,7 +261,10 @@ export function driver(
       if (gpu !== undefined) loadVolume();
       return;
     }
-    if (sample?.name === "volume") sample = undefined;
+    if (sample?.name === "volume") {
+      sample = undefined;
+      unwatchShaders?.();
+    }
     view.removeVolume();
     // Keep "skipped", "failed" or "dropped": they say why the haze is gone.
     if (["loading", "drawn"].includes(canvas.dataset.volume!)) canvas.dataset.volume = "off";
@@ -548,7 +583,8 @@ export function driver(
       // GPU to finish them, so the cost counts GPU work too. Only the four sampled frames wait.
       const context = gl.getContext();
       context.readPixels(0, 0, 1, 1, context.RGBA, context.UNSIGNED_BYTE, onePixel);
-      recordDraw(sample, performance.now() - startDraw);
+      if (shaderFailed) dropBroken(sample.name);
+      else recordDraw(sample, performance.now() - startDraw);
     }
     canvas.dataset.frames = String(++frames);
     canvas.dataset.calls = String(gl.info.render.calls);
@@ -588,6 +624,7 @@ export function driver(
     cancelIdle?.();
     volume = lidar = undefined;
     sample = undefined;
+    unwatchShaders?.();
     stopTracking();
     stop();
     window.removeEventListener("pointerdown", stopIntro, true);
