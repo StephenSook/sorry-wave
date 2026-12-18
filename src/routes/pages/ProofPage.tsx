@@ -122,6 +122,8 @@ const cell = "flex h-full flex-col gap-1 p-4 hover:bg-ink/5 focus-visible:bg-ink
 const figure = "font-display text-2xl font-light text-accent tabular-nums md:text-3xl";
 const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
 /** How a score moved since before the tuning, in words that stay true after a rescore. */
+/** A label status from the data, as the start of its own sentence. */
+const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const since = (now: number, before: number) =>
   now > before ? "up from" : now < before ? "down from" : "the same as";
 
@@ -416,7 +418,7 @@ export function ProofPage({
             set B2
           </a>
           , which we never used to tune the grammar. Before tuning it drew {heldOut.before.right} of{" "}
-          {heldOut.before.n} right; each grammar scored it once. {heldOut.labelStatus}.
+          {heldOut.before.n} right; each grammar scored it once. {sentence(heldOut.labelStatus)}.
         </p>
         <p className={`mt-2 ${prose}`}>
           Drew an arrow on{" "}
@@ -448,7 +450,7 @@ export function ProofPage({
           arrow on {score.falseDraws} of {score.noneN} comments without one clear movement,{" "}
           {since(score.falseDraws, beforeTuning.falseDraws)} {beforeTuning.falseDraws}. We changed
           the grammar while reading these comments, so they show the tuning, not how it reads new
-          ones. {score.labelStatus}.
+          ones. {sentence(score.labelStatus)}.
         </p>
         <Digest hash={score.sha256} />
         <ModelCheck live={modelLive} />
