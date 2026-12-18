@@ -35,6 +35,7 @@ test("the typed path lands on the records on file and its account is removed", a
   expect(backend, "the page opened no Convex socket").toBe(expected);
   const client = new ConvexHttpClient(`https://${backend}`);
 
+  let landed = false;
   try {
     await expect(
       page.getByText("Judge room. Saving here adds 0 to the public count."),
@@ -45,6 +46,7 @@ test("the typed path lands on the records on file and its account is removed", a
 
     const arrow = page.getByTestId("voice-arrow");
     await expect(arrow).toHaveAttribute("data-look", "landed", { timeout: 15_000 });
+    landed = true;
     await expect(arrow).toHaveAttribute("data-engine", "typed");
     const same = page.getByText(/^Same way as (\d+) on file$/);
     await expect(same).toBeVisible();
@@ -61,6 +63,9 @@ test("the typed path lands on the records on file and its account is removed", a
       const room = window.localStorage.getItem(`sw:room:${slug}:judge`);
       return { key: window.localStorage.getItem("sw:device"), room };
     }, CHI);
+    // A story that landed needs this browser's device key to be taken back.
+    if (landed)
+      expect(stored.key, "a landed story with no device key to take it back").not.toBeNull();
     if (stored.key !== null) {
       const keyHash = createHash("sha256").update(stored.key).digest("hex");
       let accountId = await loop.getAttribute("data-account");
@@ -71,6 +76,8 @@ test("the typed path lands on the records on file and its account is removed", a
         } | null;
         accountId = room?.live?.landed?.accountId ?? null;
       }
+      // A story that landed must be found and taken back, or the judge room keeps it.
+      if (landed) expect(accountId).not.toBeNull();
       if (accountId !== null) {
         const removed = await client.mutation(anyApi.accounts!.removeMine!, { accountId, keyHash });
         expect(removed).toEqual({ removed: true });
