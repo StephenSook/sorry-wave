@@ -167,9 +167,9 @@ See [AssemblyAI documentation](https://www.assemblyai.com/docs).
   of the public count.
 - The Stories page reads `stories.list`: a corner's published stories from the public room,
   newest first, a page at a time (a new page asks for at most 50; a page already loaded keeps
-  its range and grows as stories are published into it). Each comes with its month, its
-  approach, its turn and the kind of party that moved, never the words, a day, a time, a device
-  key or a room. Judge-room, pending, held, private and taken-back stories are never read.
+  its range and grows as stories are published into it). Each comes with the month it was
+  told, its approach and its turn, never the words, the other party (the grammar only guesses
+  it), a day, a time, a device key or a room. Judge-room, pending, held, private and taken-back stories are never read.
 
 See [Convex documentation](https://docs.convex.dev/).
 

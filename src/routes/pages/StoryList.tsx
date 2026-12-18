@@ -1,4 +1,5 @@
 import { usePaginatedQuery } from "convex/react";
+import { useEffect, useRef } from "react";
 import { api } from "../../../convex/_generated/api";
 import type { CornerSlug } from "../corners";
 import { Link } from "../Link";
@@ -30,11 +31,15 @@ function TurnGlyph({ movement }: { movement: Story["movement"] }) {
 
 function StoryItem({ corner, story }: { corner: CornerSlug; story: Story }) {
   return (
-    <li className="flex gap-4 border-t border-line py-5" data-story={story.id}>
+    <li
+      className="flex gap-4 border-t border-line py-5 outline-none"
+      data-story={story.id}
+      tabIndex={-1}
+    >
       <TurnGlyph movement={story.movement} />
       <div className="flex min-w-0 flex-col gap-2">
         <p className="font-display text-label text-ink-dim uppercase">
-          {storyMonth(story.monthBucket)}
+          Told in {storyMonth(story.monthBucket)}
         </p>
         <p className="text-ink">{storySentence(corner, story)}</p>
       </div>
@@ -49,9 +54,22 @@ export default function StoryList({ corner }: { corner: CornerSlug }) {
     { cornerSlug: corner },
     { initialNumItems: STORIES_PER_PAGE },
   );
-  if (status === "LoadingFirstPage") return <Loading />;
-  // Only an exhausted list is empty: a loaded range can empty out while older stories remain.
-  if (results.length === 0 && status === "Exhausted") {
+  const list = useRef<HTMLOListElement>(null);
+  // Where focus goes once "Show more" brings stories in: the first new one.
+  const firstNew = useRef<number | null>(null);
+  const emptyButMore = results.length === 0 && status === "CanLoadMore";
+  // A loaded range can empty out while older stories remain: read on rather than show nothing.
+  useEffect(() => {
+    if (emptyButMore) loadMore(STORIES_PER_PAGE);
+  }, [emptyButMore, loadMore]);
+  useEffect(() => {
+    const at = firstNew.current;
+    if (at === null || status === "LoadingMore") return;
+    firstNew.current = null;
+    list.current?.querySelectorAll<HTMLElement>("li")[Math.min(at, results.length - 1)]?.focus();
+  }, [results.length, status]);
+  if (status === "LoadingFirstPage" || emptyButMore) return <Loading />;
+  if (results.length === 0) {
     return (
       <div className="flex flex-col gap-4">
         <p className="max-w-prose text-ink">
@@ -65,19 +83,33 @@ export default function StoryList({ corner }: { corner: CornerSlug }) {
   }
   return (
     <div className="flex flex-col gap-4">
-      {results.length > 0 ? (
-        <ol aria-label="Stories, newest first" className="border-b border-line">
-          {results.map((story) => (
-            <StoryItem key={story.id} corner={corner} story={story} />
-          ))}
-        </ol>
-      ) : null}
+      {/* role="list": a list styled without markers loses its list role in Safari. */}
+      <ol
+        ref={list}
+        role="list"
+        aria-label="Stories, newest first"
+        className="border-b border-line"
+      >
+        {results.map((story) => (
+          <StoryItem key={story.id} corner={corner} story={story} />
+        ))}
+      </ol>
+      <p aria-live="polite" className="sr-only">
+        {status === "LoadingMore"
+          ? "Loading more stories."
+          : `${results.length} ${results.length === 1 ? "story" : "stories"} shown${status === "Exhausted" ? ", all of them" : ""}.`}
+      </p>
       {status === "Exhausted" ? null : (
+        // aria-disabled, not disabled: the button keeps focus while the next page loads.
         <button
           type="button"
           className={OUTLINE}
-          disabled={status === "LoadingMore"}
-          onClick={() => loadMore(STORIES_PER_PAGE)}
+          aria-disabled={status === "LoadingMore" || undefined}
+          onClick={() => {
+            if (status === "LoadingMore") return;
+            firstNew.current = results.length;
+            loadMore(STORIES_PER_PAGE);
+          }}
         >
           {status === "LoadingMore" ? "Loading..." : "Show more"}
         </button>

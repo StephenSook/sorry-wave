@@ -121,7 +121,9 @@ it("lists only the corner's published public-room stories, newest first", async 
   expect(isDone).toBe(true);
 });
 
-it("returns the month, the arrow and the other party, and nothing finer", async () => {
+// The other party's kind is the grammar's guess from a noun ("someone" reads as a vehicle, "a
+// woman ... in her car" as a walker), so it is not shown as fact.
+it("returns the month and the arrow, and nothing finer or guessed", async () => {
   const { t, ids } = await plant([{ words: "planted words", otherParty: "vehicle" }]);
   const { page } = await t.query(api.stories.list, { cornerSlug: CHI, paginationOpts: first(5) });
   expect(page).toEqual([
@@ -130,7 +132,6 @@ it("returns the month, the arrow and the other party, and nothing finer", async 
       monthBucket: "2026-12",
       fromLeg: "roosevelt-w",
       movement: "LEFT",
-      otherParty: "vehicle",
     },
   ]);
 });
@@ -171,7 +172,7 @@ it(`asks for at most ${STORIES_PAGE_MAX} stories in a new page, whatever the cal
   expect(big.isDone).toBe(false);
 });
 
-it("keeps a loaded page's range when the client pins its end, as reactive paging does", async () => {
+it("keeps a page's range when the client pins its end, as splitting a grown page does", async () => {
   const { t, ids } = await plant([{ words: "a" }, { words: "b" }, { words: "c" }, { words: "d" }]);
   const loaded = await t.query(api.stories.list, { cornerSlug: CHI, paginationOpts: first(2) });
   const again = await t.query(api.stories.list, {
@@ -179,6 +180,34 @@ it("keeps a loaded page's range when the client pins its end, as reactive paging
     paginationOpts: { numItems: 1, cursor: null, endCursor: loaded.continueCursor },
   });
   expect(again.page.map((s) => s.id)).toEqual([ids[3], ids[2]]);
+});
+
+it("has no stories for a corner still in its first seed", async () => {
+  const { t } = await plant([{ words: "planted words" }]);
+  await t.run(async (ctx) => {
+    const corner = await ctx.db
+      .query("corners")
+      .withIndex("by_slug", (q) => q.eq("slug", CHI))
+      .unique();
+    if (corner === null) throw new Error("no corner");
+    await ctx.db.patch("corners", corner._id, { staging: true });
+  });
+  expect(await t.query(api.stories.list, { cornerSlug: CHI, paginationOpts: first(5) })).toEqual({
+    page: [],
+    isDone: true,
+    continueCursor: "",
+  });
+});
+
+it("reads a whole number of stories, and a full page for a count that is not a number", async () => {
+  const { t } = await plant([{ words: "a" }, { words: "b" }, { words: "c" }]);
+  const part = await t.query(api.stories.list, { cornerSlug: CHI, paginationOpts: first(1.7) });
+  expect(part.page).toHaveLength(1);
+  const odd = await t.query(api.stories.list, {
+    cornerSlug: CHI,
+    paginationOpts: first(Number.NaN),
+  });
+  expect(odd.page).toHaveLength(3);
 });
 
 it("has no stories for a corner that does not exist", async () => {

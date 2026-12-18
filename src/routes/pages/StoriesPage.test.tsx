@@ -43,7 +43,7 @@ describe("StoriesPage", () => {
   it("lists each story with its month and its arrow in words, newest first as given", async () => {
     list(
       [
-        story("b", { otherParty: "vehicle" }),
+        story("b"),
         story("a", { movement: "STRAIGHT", fromLeg: "halsted-n", monthBucket: "2026-11" }),
       ],
       "Exhausted",
@@ -51,13 +51,12 @@ describe("StoriesPage", () => {
     render(<StoriesPage corner={CHI} connected />);
     const items = await screen.findAllByRole("listitem");
     expect(items.map((li) => li.dataset.story)).toEqual(["b", "a"]);
-    expect(items[0]).toHaveTextContent("December 2026");
-    expect(items[0]).toHaveTextContent(
-      "A vehicle coming from the west on Roosevelt Rd, turning left.",
-    );
-    expect(items[1]).toHaveTextContent("November 2026");
+    expect(items[0]).toHaveTextContent("Told in December 2026");
+    expect(items[0]).toHaveTextContent("Coming from the west on Roosevelt Rd, turning left.");
+    expect(items[1]).toHaveTextContent("Told in November 2026");
     expect(items[1]).toHaveTextContent("Coming from the north on Halsted St, going straight.");
     expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
+    expect(screen.getByText("2 stories shown, all of them.")).toBeInTheDocument();
   });
 
   it("says plainly when no story is public yet, and links back to tell one", async () => {
@@ -85,23 +84,37 @@ describe("StoriesPage", () => {
     expect(document.body.textContent).not.toMatch(/neighbour/i);
   });
 
-  it("reads the next page with Show more, and waits while it loads", async () => {
+  it("reads the next page with Show more, says so, and moves focus to the first new story", async () => {
     list([story("a")], "CanLoadMore");
     const { rerender } = render(<StoriesPage corner={CHI} connected />);
-    fireEvent.click(await screen.findByRole("button", { name: "Show more" }));
+    const more = await screen.findByRole("button", { name: "Show more" });
+    more.focus();
+    fireEvent.click(more);
+    expect(loadMore).toHaveBeenCalledTimes(1);
     expect(loadMore).toHaveBeenCalledWith(STORIES_PER_PAGE);
     list([story("a")], "LoadingMore");
     rerender(<StoriesPage corner={CHI} connected />);
-    expect(screen.getByRole("button", { name: "Loading..." })).toBeDisabled();
+    // The button keeps focus while it waits, and a second press asks for nothing more.
+    const waiting = screen.getByRole("button", { name: "Loading..." });
+    expect(waiting).toHaveAttribute("aria-disabled", "true");
+    expect(waiting).toHaveFocus();
+    fireEvent.click(waiting);
+    expect(loadMore).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Loading more stories.")).toBeInTheDocument();
+    list([story("a"), story("b")], "CanLoadMore");
+    rerender(<StoriesPage corner={CHI} connected />);
+    const items = screen.getAllByRole("listitem");
+    await waitFor(() => expect(items[1]).toHaveFocus());
+    expect(screen.getByText("2 stories shown.")).toBeInTheDocument();
   });
 
-  it("keeps Show more, not the empty line, when a loaded range empties out but more remain", async () => {
+  it("reads on by itself when a loaded range empties out but more remain", async () => {
     list([], "CanLoadMore");
     render(<StoriesPage corner={CHI} connected />);
-    fireEvent.click(await screen.findByRole("button", { name: "Show more" }));
-    expect(loadMore).toHaveBeenCalledWith(STORIES_PER_PAGE);
+    await waitFor(() => expect(loadMore).toHaveBeenCalledWith(STORIES_PER_PAGE));
+    expect(screen.getByRole("status")).toHaveTextContent("Loading stories...");
     expect(screen.queryByText(/No stories are public/)).toBeNull();
-    expect(screen.queryByRole("list")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
   });
 
   it("shows that it is loading before the first page arrives", async () => {
@@ -137,12 +150,12 @@ describe("story words", () => {
     expect(storyMonth("not a month")).toBe("not a month");
   });
 
-  it("names each party and each turn", () => {
-    expect(storySentence(CHI, story("a", { otherParty: "cyclist", movement: "RIGHT" }))).toBe(
-      "Someone on a bike or scooter coming from the west on Roosevelt Rd, turning right.",
+  it("says the approach and each turn, and guesses no party", () => {
+    expect(storySentence(CHI, story("a", { movement: "RIGHT" }))).toBe(
+      "Coming from the west on Roosevelt Rd, turning right.",
     );
-    expect(storySentence(CHI, story("a", { otherParty: "walker", movement: "U_TURN" }))).toBe(
-      "Someone on foot coming from the west on Roosevelt Rd, making a U-turn.",
+    expect(storySentence(CHI, story("a", { movement: "U_TURN" }))).toBe(
+      "Coming from the west on Roosevelt Rd, making a U-turn.",
     );
   });
 });

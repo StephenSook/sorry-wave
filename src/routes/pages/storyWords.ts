@@ -10,13 +10,6 @@ export const STORIES_PER_PAGE = 20;
 /** One story as the stories list returns it. */
 export type Story = FunctionReturnType<typeof api.stories.list>["page"][number];
 
-const PARTY: Readonly<Record<NonNullable<Story["otherParty"]>, string>> = {
-  vehicle: "A vehicle",
-  // The grammar files a scooter rider under cyclist and a runner under walker.
-  cyclist: "Someone on a bike or scooter",
-  walker: "Someone on foot",
-};
-
 const TURN: Readonly<Record<Story["movement"], string>> = {
   STRAIGHT: "going straight",
   LEFT: "turning left",
@@ -24,7 +17,7 @@ const TURN: Readonly<Record<Story["movement"], string>> = {
   U_TURN: "making a U-turn",
 };
 
-/** "2026-12" as "December 2026". The month is the finest time this page shows. */
+/** "2026-12" as "December 2026": the month the story was told, the finest time this page shows. */
 export function storyMonth(bucket: string): string {
   const [year, month] = bucket.split("-").map(Number);
   if (!year || !month) return bucket;
@@ -35,10 +28,9 @@ export function storyMonth(bucket: string): string {
   });
 }
 
-/** The arrow of a story in words: "A vehicle coming from the west on Roosevelt Rd, turning left." */
+/** The arrow of a story in words: "Coming from the west on Roosevelt Rd, turning left." */
 export function storySentence(corner: CornerSlug, story: Story): string {
   const lexicon = cornerLexicon(corner);
   const street = lexicon ? legStreet(lexicon, story.fromLeg) : story.fromLeg;
-  const from = `from the ${legSide(story.fromLeg)} on ${street}, ${TURN[story.movement]}.`;
-  return story.otherParty ? `${PARTY[story.otherParty]} coming ${from}` : `Coming ${from}`;
+  return `Coming from the ${legSide(story.fromLeg)} on ${street}, ${TURN[story.movement]}.`;
 }
