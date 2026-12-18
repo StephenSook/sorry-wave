@@ -605,8 +605,15 @@ export const backfillCornerTally = internalMutation({
     // A stale or missing tally comes back counted from the records, read once.
     const { stored, ...counted } = await cornerTally(ctx, corner, { points: true });
     if (stored) return "current";
+    // A tally counted from the records passes every other check the readers make
+    // (convex/tallies.ts); only the record count bound to the snapshot can refuse it. Decided
+    // from the one scan above, never a second, so a corner with a long history of removed
+    // records is read once per deploy. An unusable tally is not written.
+    if (corner.rowCount === undefined || counted.recordsTotal !== corner.rowCount) {
+      return "unusable";
+    }
     await writeTally(ctx, corner._id, counted);
-    return (await cornerTally(ctx, corner, { points: true })).stored ? "written" : "unusable";
+    return "written";
   },
 });
 
