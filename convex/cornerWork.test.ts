@@ -1,0 +1,423 @@
+import { convexTest } from "convex-test";
+import firecrawl from "@firecrawl/firecrawl-convex/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { api, internal } from "./_generated/api";
+import crons from "./crons";
+import schema from "./schema";
+import { modules } from "./test.setup";
+import { CORNER_WORK_CRON_CREDITS, CORNER_WORK_WEEK_CAP } from "./cornerWork";
+
+const NYC_PAGE = "https://www.nyc.gov/html/dot/html/pr2026/nyc-dot-flatbush.shtml";
+const NYC_PDF =
+  "https://www.nyc.gov/html/dot/downloads/pdf/atlantic-ave-flatbush-ave-study-2016.pdf";
+const COUNCIL = "https://council.nyc.gov/crystal-hudson/aamup/";
+const NYC_ABOUT = "https://www.nyc.gov/html/dot/html/about/about.shtml";
+const GEOPI = "https://www.dot.ga.gov/applications/geopi/Pages/Search.aspx?ProjectID=0017934";
+const GDOT_BIO = "https://www.dot.ga.gov/GDOT/Pages/viewbio.aspx?postID=1257";
+const COBBLINC = "https://campus.kennesaw.edu/offices-services/parking/cobblinc.php";
+const KSU_NEWS =
+  "https://campus.kennesaw.edu/offices-services/parking/parking-information/parking-news.php";
+
+const NYC_TITLE = "Fast Buses: NYC DOT Begins Reconstruction of Flatbush Avenue";
+const NYC_SENTENCE =
+  "NYC DOT today began rebuilding Flatbush Avenue between Grand Army Plaza and Atlantic Avenue with center-running bus lanes.";
+const KSU_TITLE = "Frey Road Framework Agreement";
+const KSU_SENTENCE =
+  "KSU has a framework agreement to address traffic operations and pedestrian safety along Frey Road, between Chastain Road and the Skip Spann Connector.";
+
+type Page = { markdown: string; json: unknown; credits?: number };
+
+const PAGES: Record<string, Page> = {
+  [NYC_PAGE]: {
+    markdown: `# ${NYC_TITLE}\n\n${NYC_SENTENCE}\n\nThe work runs into the fall.`,
+    json: { aboutThisPlace: true, title: NYC_TITLE, sentence: NYC_SENTENCE },
+  },
+  [COBBLINC]: {
+    markdown: "## CobbLinc\n\nFrom Kennesaw Campus: Board at the Frey Road CobbLinc stop.",
+    json: { aboutThisPlace: false, title: "", sentence: "" },
+  },
+  [KSU_NEWS]: {
+    markdown: `# Parking and Transportation News\n\n## ${KSU_TITLE}\n\n${KSU_SENTENCE}\n\nMore buses run this fall.`,
+    json: { aboutThisPlace: true, title: KSU_TITLE, sentence: KSU_SENTENCE },
+  },
+};
+
+const RESULTS: Record<string, { url: string; title: string; description?: string }[]> = {
+  nyc: [
+    { url: NYC_PAGE, title: NYC_TITLE },
+    { url: COUNCIL, title: "Atlantic Avenue Mixed Use Plan (AAMUP)" },
+    { url: NYC_ABOUT, title: "About NYC DOT" },
+  ],
+  chicago: [],
+  "frey-agencies": [
+    { url: GEOPI, title: "GeoPI GeoPI", description: "Frey Road project" },
+    { url: GDOT_BIO, title: "viewbio", description: "Georgia Department of Transportation." },
+  ],
+  "frey-ksu": [{ url: COBBLINC, title: "CobbLinc", description: "Board at the Frey Road stop." }],
+};
+
+type Body = {
+  url?: string;
+  query?: string;
+  limit?: number;
+  includeDomains?: string[];
+  parsers?: unknown;
+};
+type Call = { path: string; body: Body };
+
+/** Stubs Firecrawl's API. Each search is told apart by its query words. */
+function stubFirecrawl(
+  opts: {
+    pages?: Record<string, Page>;
+    results?: typeof RESULTS;
+    status?: number;
+  } = {},
+): Call[] {
+  const pages = opts.pages ?? PAGES;
+  const results = opts.results ?? RESULTS;
+  const calls: Call[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init: RequestInit) => {
+      const path = new URL(url).pathname;
+      const body = JSON.parse(String(init.body ?? "{}")) as Body;
+      const query = body.query ?? "";
+      calls.push({ path, body });
+      if (opts.status)
+        return new Response(JSON.stringify({ success: false, error: "Insufficient credits" }), {
+          status: opts.status,
+        });
+      if (path === "/v2/search") {
+        const id = query.startsWith("Atlantic")
+          ? "nyc"
+          : query.startsWith("Roosevelt")
+            ? "chicago"
+            : query.includes("parking")
+              ? "frey-ksu"
+              : "frey-agencies";
+        return Response.json({ success: true, data: { web: results[id] ?? [] } });
+      }
+      if (path === "/v2/scrape") {
+        const page = pages[body.url ?? ""];
+        if (!page) return new Response("{}", { status: 404 });
+        return Response.json({
+          success: true,
+          data: {
+            markdown: page.markdown,
+            json: page.json,
+            metadata: { creditsUsed: page.credits ?? 5, statusCode: 200 },
+          },
+        });
+      }
+      return new Response("{}", { status: 404 });
+    }),
+  );
+  return calls;
+}
+
+function setup() {
+  const t = convexTest(schema, modules);
+  firecrawl.register(t);
+  return t;
+}
+
+const reads = (calls: Call[]) =>
+  calls.filter((c) => c.path === "/v2/scrape").map((c) => c.body.url);
+const FILL = { budget: 100, weekCap: 300 };
+
+beforeEach(() => {
+  vi.stubEnv("FIRECRAWL_API_KEY", "fc-test-key-not-real");
+  vi.stubEnv("SW_PAUSE", "");
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("cornerWork.refresh", () => {
+  it("keeps official pages that name the corner, in their own words, with the agency from the URL", async () => {
+    const t = setup();
+    const calls = stubFirecrawl();
+    const run = await t.action(internal.cornerWork.refresh, FILL);
+    expect(run.outcome).toBe("done");
+
+    const nyc = await t.query(api.cornerWork.list, { slug: "nyc-atlantic-flatbush" });
+    expect(nyc.checkedAt).toEqual(expect.any(Number));
+    expect(nyc.rows).toEqual([
+      {
+        title: NYC_TITLE,
+        agency: "NYC DOT",
+        sentence: NYC_SENTENCE,
+        url: NYC_PAGE,
+        fetchedAt: expect.any(Number),
+      },
+    ]);
+    for (const slug of ["ga-chastain-frey", "ga-frey-skipspann"]) {
+      const ga = await t.query(api.cornerWork.list, { slug });
+      expect(ga.rows.map((r) => [r.title, r.agency, r.url])).toEqual([
+        [KSU_TITLE, "KSU Parking and Transportation", KSU_NEWS],
+      ]);
+    }
+    // Searched, and nothing found: the panel says so.
+    expect(await t.query(api.cornerWork.list, { slug: "chi-halsted-roosevelt" })).toEqual({
+      checkedAt: expect.any(Number),
+      rows: [],
+    });
+
+    // Paid reads only: no off-list page, no page naming none of the streets, no GeoPI.
+    expect(reads(calls).sort()).toEqual([COBBLINC, KSU_NEWS, NYC_PAGE].sort());
+    // Each search is limited to its official sites.
+    const searches = calls.filter((c) => c.path === "/v2/search");
+    expect(searches).toHaveLength(4);
+    for (const s of searches) {
+      expect(s.body.limit).toBe(10);
+      expect(s.body.includeDomains?.length).toBeGreaterThan(0);
+    }
+    expect(run.spent).toBe(4 * 2 + 3 * 5);
+  });
+
+  it("keeps nothing the page does not say: an invented title or sentence drops the row", async () => {
+    const t = setup();
+    const shell = "- [Projects](https://www.dot.ga.gov/x#)\n- [Bridges](https://www.dot.ga.gov/y#)";
+    const calls = stubFirecrawl({
+      pages: {
+        ...PAGES,
+        [NYC_PAGE]: {
+          markdown: shell,
+          json: {
+            aboutThisPlace: true,
+            title: "Atlantic Avenue and Flatbush Avenue Intersection Improvement",
+            sentence: "This project improves the Atlantic Avenue and Flatbush Avenue crossing.",
+          },
+        },
+      },
+    });
+    await t.action(internal.cornerWork.refresh, FILL);
+    expect(reads(calls)).toContain(NYC_PAGE);
+    expect((await t.query(api.cornerWork.list, { slug: "nyc-atlantic-flatbush" })).rows).toEqual(
+      [],
+    );
+    const logged = await t.run((ctx) =>
+      ctx.db
+        .query("cornerWorkPages")
+        .withIndex("by_url", (q) => q.eq("url", NYC_PAGE))
+        .unique(),
+    );
+    expect(logged).toMatchObject({ kept: [], reason: "title not on the page" });
+  });
+
+  it("drops a row whose words rate or rank the corner", async () => {
+    const t = setup();
+    const rated = `${NYC_SENTENCE.slice(0, -1)}, one of the most dangerous crossings in Brooklyn.`;
+    stubFirecrawl({
+      pages: {
+        ...PAGES,
+        [NYC_PAGE]: {
+          markdown: `# ${NYC_TITLE}\n\n${rated}`,
+          json: { aboutThisPlace: true, title: NYC_TITLE, sentence: rated },
+        },
+      },
+    });
+    await t.action(internal.cornerWork.refresh, FILL);
+    expect((await t.query(api.cornerWork.list, { slug: "nyc-atlantic-flatbush" })).rows).toEqual(
+      [],
+    );
+  });
+
+  it("needs both of the corner's streets on the page", async () => {
+    const t = setup();
+    const one = "NYC DOT today began rebuilding Flatbush Avenue from Grand Army Plaza southward.";
+    stubFirecrawl({
+      pages: {
+        ...PAGES,
+        [NYC_PAGE]: {
+          markdown: `# ${NYC_TITLE}\n\n${one}`,
+          json: { aboutThisPlace: true, title: NYC_TITLE, sentence: one },
+        },
+      },
+    });
+    await t.action(internal.cornerWork.refresh, FILL);
+    expect((await t.query(api.cornerWork.list, { slug: "nyc-atlantic-flatbush" })).rows).toEqual(
+      [],
+    );
+  });
+
+  it("never pays to read the same page twice", async () => {
+    const t = setup();
+    stubFirecrawl();
+    await t.action(internal.cornerWork.refresh, FILL);
+    const calls = stubFirecrawl();
+    const again = await t.action(internal.cornerWork.refresh, FILL);
+    expect(reads(calls)).toEqual([]);
+    expect(again.spent).toBe(4 * 2);
+    expect(
+      (await t.query(api.cornerWork.list, { slug: "nyc-atlantic-flatbush" })).rows,
+    ).toHaveLength(1);
+  });
+
+  it("stops before a search or a read could pass the run's budget", async () => {
+    const t = setup();
+    const calls = stubFirecrawl();
+    // 2 for the first search, 5 for its read, 2 for the second search: the third search
+    // would pass 10.
+    const run = await t.action(internal.cornerWork.refresh, { budget: 10, weekCap: 300 });
+    expect(run).toMatchObject({ outcome: "budget", spent: 9 });
+    expect(calls.filter((c) => c.path === "/v2/search")).toHaveLength(2);
+    expect(reads(calls)).toEqual([NYC_PAGE]);
+    // A corner whose search never ran is not "checked".
+    expect((await t.query(api.cornerWork.list, { slug: "ga-chastain-frey" })).checkedAt).toBeNull();
+    expect(
+      (await t.query(api.cornerWork.list, { slug: "chi-halsted-roosevelt" })).checkedAt,
+    ).toEqual(expect.any(Number));
+  });
+
+  it("keeps a rolling week of runs under the week's cap", async () => {
+    const t = setup();
+    await t.run((ctx) =>
+      ctx.db.insert("cornerWorkRuns", {
+        startedAt: Date.now() - 2 * 24 * 3600_000,
+        finishedAt: Date.now() - 2 * 24 * 3600_000,
+        budget: 25,
+        spent: CORNER_WORK_WEEK_CAP - 1,
+        searches: 4,
+        pagesRead: 3,
+        kept: 1,
+        outcome: "done",
+        corners: [],
+      }),
+    );
+    const calls = stubFirecrawl();
+    const run = await t.action(internal.cornerWork.refresh, { budget: CORNER_WORK_CRON_CREDITS });
+    expect(run).toMatchObject({ outcome: "week cap", spent: 0 });
+    expect(calls).toEqual([]);
+  });
+
+  it("counts only the last seven days toward the week's cap", async () => {
+    const t = setup();
+    await t.run((ctx) =>
+      ctx.db.insert("cornerWorkRuns", {
+        startedAt: Date.now() - 8 * 24 * 3600_000,
+        finishedAt: Date.now() - 8 * 24 * 3600_000,
+        budget: 100,
+        spent: 90,
+        searches: 4,
+        pagesRead: 16,
+        kept: 3,
+        outcome: "done",
+        corners: [],
+      }),
+    );
+    stubFirecrawl();
+    const run = await t.action(internal.cornerWork.refresh, { budget: CORNER_WORK_CRON_CREDITS });
+    expect(run.outcome).not.toBe("week cap");
+    expect(run.spent).toBeLessThanOrEqual(CORNER_WORK_CRON_CREDITS);
+  });
+
+  it("sends nothing while SW_PAUSE is set", async () => {
+    vi.stubEnv("SW_PAUSE", "1");
+    const t = setup();
+    const calls = stubFirecrawl();
+    const run = await t.action(internal.cornerWork.refresh, FILL);
+    expect(run).toMatchObject({ outcome: "paused", spent: 0 });
+    expect(calls).toEqual([]);
+  });
+
+  it("stops at once when Firecrawl says the credits are gone", async () => {
+    const t = setup();
+    const calls = stubFirecrawl({ status: 402 });
+    const run = await t.action(internal.cornerWork.refresh, FILL);
+    expect(run.outcome).toBe("out of credits");
+    expect(calls).toHaveLength(1);
+    expect(
+      (await t.query(api.cornerWork.list, { slug: "nyc-atlantic-flatbush" })).checkedAt,
+    ).toBeNull();
+  });
+
+  it("counts a failed read at its worst case, and reads the page again next time", async () => {
+    const t = setup();
+    const rest = Object.fromEntries(Object.entries(PAGES).filter(([url]) => url !== NYC_PAGE));
+    const calls = stubFirecrawl({ pages: rest });
+    const run = await t.action(internal.cornerWork.refresh, FILL);
+    expect(reads(calls)).toContain(NYC_PAGE);
+    expect(run.spent).toBe(4 * 2 + 3 * 5);
+    // Not "nothing found": the page was never read.
+    expect(await t.query(api.cornerWork.list, { slug: "nyc-atlantic-flatbush" })).toEqual({
+      checkedAt: null,
+      rows: [],
+    });
+    const again = stubFirecrawl();
+    await t.action(internal.cornerWork.refresh, FILL);
+    expect(reads(again)).toEqual([NYC_PAGE]);
+    expect(
+      (await t.query(api.cornerWork.list, { slug: "nyc-atlantic-flatbush" })).rows,
+    ).toHaveLength(1);
+  });
+
+  it("reads a PDF two pages at most, and counts it at its worst case before reading", async () => {
+    const t = setup();
+    const calls = stubFirecrawl({
+      results: {
+        ...RESULTS,
+        nyc: [{ url: NYC_PDF, title: "ATLANTIC AVE/FLATBUSH AVE - NYC.gov" }],
+      },
+      pages: {
+        ...PAGES,
+        [NYC_PDF]: {
+          markdown: `# ${NYC_TITLE}\n\n${NYC_SENTENCE}`,
+          json: { aboutThisPlace: true, title: NYC_TITLE, sentence: NYC_SENTENCE },
+          credits: 7,
+        },
+      },
+    });
+    // 2 for the search, then the PDF's worst case of 7 does not fit in 8.
+    const short = await t.action(internal.cornerWork.refresh, { budget: 8, weekCap: 300 });
+    expect(reads(calls)).toEqual([]);
+    expect(short.outcome).toBe("budget");
+
+    const calls2 = stubFirecrawl({
+      results: {
+        ...RESULTS,
+        nyc: [{ url: NYC_PDF, title: "ATLANTIC AVE/FLATBUSH AVE - NYC.gov" }],
+      },
+      pages: {
+        ...PAGES,
+        [NYC_PDF]: {
+          markdown: `# ${NYC_TITLE}\n\n${NYC_SENTENCE}`,
+          json: { aboutThisPlace: true, title: NYC_TITLE, sentence: NYC_SENTENCE },
+          credits: 7,
+        },
+      },
+    });
+    await t.action(internal.cornerWork.refresh, FILL);
+    const pdfRead = calls2.find((c) => c.path === "/v2/scrape" && c.body.url === NYC_PDF);
+    expect(pdfRead?.body.parsers).toEqual([{ type: "pdf", maxPages: 2 }]);
+  });
+});
+
+describe("cornerWork.list", () => {
+  it("says nothing was checked before any refresh", async () => {
+    const t = setup();
+    expect(await t.query(api.cornerWork.list, { slug: "nyc-atlantic-flatbush" })).toEqual({
+      checkedAt: null,
+      rows: [],
+    });
+    expect(await t.query(api.cornerWork.list, { slug: "no-such-corner" })).toEqual({
+      checkedAt: null,
+      rows: [],
+    });
+  });
+});
+
+describe("the weekly refresh", () => {
+  it("runs once a week with a budget under 30 credits", () => {
+    expect(CORNER_WORK_CRON_CREDITS).toBeLessThan(30);
+    expect(CORNER_WORK_WEEK_CAP).toBeLessThan(30);
+    expect(crons.crons["corner work"]).toMatchObject({
+      name: "cornerWork:refresh",
+      args: [{ budget: CORNER_WORK_CRON_CREDITS }],
+      schedule: { type: "weekly" },
+    });
+  });
+});

@@ -1,6 +1,7 @@
 import { cronJobs } from "convex/server";
 import { internal } from "./_generated/api";
 import { CLERK_SWEEP_MINUTES, PHOTON_SWEEP_MINUTES } from "./limits";
+import { CORNER_WORK_CRON_CREDITS } from "./cornerWork";
 
 const crons = cronJobs();
 
@@ -22,5 +23,14 @@ crons.daily("presence sweep", { hourUTC: 9, minuteUTC: 41 }, internal.presence.s
 
 // Our street and movement scorers, as a Mastra workflow over the speech fixtures, once a day.
 crons.daily("mastra scoring", { hourUTC: 11, minuteUTC: 17 }, internal.mastraEvalRun.run, {});
+
+// "Who is already working on this corner": official pages, searched and read by Firecrawl once
+// a week, within CORNER_WORK_CRON_CREDITS credits (convex/cornerWork.ts).
+crons.weekly(
+  "corner work",
+  { dayOfWeek: "monday", hourUTC: 12, minuteUTC: 23 },
+  internal.cornerWork.refresh,
+  { budget: CORNER_WORK_CRON_CREDITS },
+);
 
 export default crons;
