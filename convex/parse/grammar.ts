@@ -94,7 +94,12 @@ const NOT_A_TURN =
 function turnPatterns(side: "right" | "left"): RegExp[] {
   return [
     new RegExp(
-      `\\b${TURN_VERBS}\\s+${MODIFIER}(?:to\\s+the\\s+)?${side}(?:[- ]hand)?(?:\\s+turn)?\\b${NOT_A_TURN}`,
+      `\\b${TURN_VERBS}\\s+${MODIFIER}${side}(?:[- ]hand)?(?:\\s+turn)?\\b${NOT_A_TURN}`,
+      "g",
+    ),
+    // "Turned to the left" is a turn, but not "turned to the left to look at me".
+    new RegExp(
+      `\\b${TURN_VERBS}\\s+${MODIFIER}to\\s+the\\s+${side}(?:[- ]hand)?\\b(?!\\s+to\\s+(?:look|see|check|glance|face|watch|wave)\\b)${NOT_A_TURN}`,
       "g",
     ),
     new RegExp(`\\b${side}[- ]?(?:hand\\s+)?turn(?:s|ing|er)?\\b${NOT_A_TURN}`, "g"),
@@ -122,12 +127,13 @@ const MANEUVER_PATTERNS: [Maneuver, RegExp[]][] = [
 
 /**
  * A turn named as a sign or a rule. "No right on red" and "no turn on red" are, unless a
- * correction word comes right before ("sorry, no, right on red") and no "sign" after. "No
+ * correction word or the movement it corrects comes right before ("sorry, no, right on red",
+ * "turned left no right on red") and no "sign" after. "No
  * left turn" is one only with a sign's words around it ("a no left turn sign", "there's no
  * U-turn"), since "a left, no, right turn" is a spoken correction.
  */
 const SIGN_NAME =
-  /(?<!\b(?:sorry|actually|wait|oops|correction|nope|i\s+mean|i\s+meant)[\s,]*)\bno[- ](?:right|left|turns?)[- ]on[- ]red\b|\bno[- ](?:right|left|turns?)[- ]on[- ]red(?=\s+signs?\b)|\b(?:a|the|there's|theres|there\s+is|there\s+are|despite|says|posted)\s+["'\u2018\u201c]?no[- ](?:(?:right|left)[- ]turns?|u[- ]?turns?|turns?)\b|\bno[- ](?:(?:right|left)[- ]turns?|u[- ]?turns?|turns?)(?=["'\u2019\u201d]?\s+signs?\b)/g;
+  /(?<!\b(?:sorry|actually|wait|oops|correction|nope|i\s+mean|i\s+meant|left|right|straight)[\s,]*)\bno[- ](?:right|left|turns?)[- ]on[- ]red\b|\bno[- ](?:right|left|turns?)[- ]on[- ]red(?=\s+signs?\b)|\b(?:a|the|there's|theres|there\s+is|there\s+are|despite|says|posted)\s+["'\u2018\u201c]?no[- ](?:(?:right|left)[- ]turns?|u[- ]?turns?|turns?)\b|\bno[- ](?:(?:right|left)[- ]turns?|u[- ]?turns?|turns?)(?=["'\u2019\u201d]?\s+signs?\b)/g;
 
 const CORRECTION =
   /\b(?:sorry|no|nope|wait|actually|correction|i\s+mean|i\s+meant)\b[\s,]*(?:it\s+was\s+|they\s+were\s+|he\s+was\s+|she\s+was\s+|i\s+mean\s+|i\s+meant\s+|my\s+)?(?:a\s+)?(?:turning\s+|going\s+|making\s+a\s+)?(left|right|straight|u[- ]?turn)\b/g;
@@ -259,9 +265,12 @@ function findManeuvers(lower: string): ManeuverHit[] {
     .sort((a, b) => a.start - b.start);
 }
 
-/** Right before a movement's words: it did not happen ("didn't turn left", "without turning"). */
+/**
+ * Right before a movement's words: it did not happen ("didn't turn left", "without turning").
+ * "Didn't just turn right, it swung wide" says how it turned, so "just" does not count.
+ */
 const NEGATED =
-  /\b(?:not|never|no|without|[a-z]+n['\u2019]t|didnt|dont|doesnt|wasnt|werent|wont|cant|couldnt|wouldnt)\s+(?:(?:even|ever|really|actually|just)\s+)?$/;
+  /\b(?:not|never|no|without|[a-z]+n['\u2019]t|didnt|dont|doesnt|wasnt|werent|wont|cant|couldnt|wouldnt)\s+(?:(?:even|ever|really|actually)\s+)?$/;
 
 /** The movements the grammar reads in a piece of text, in the order they appear. */
 export function maneuversIn(text: string): Maneuver[] {
@@ -550,8 +559,21 @@ export function parseFinal(text: string, corner: CornerLexicon): ParseResult {
   // Competing paths draw nothing: named road users turning both left and right ("cars
   // trying to turn left, or cars turning right"), or a turn "left or right" ("making a left or
   // a right"), but not "looking left or right". A spoken correction ("left, sorry, right") is
-  // one movement, not two.
-  const named = new Set(attributed.filter((a) => a.party).map((a) => a.hit.maneuver));
+  // one movement, not two, and a turn in a later sentence ("The driver turned right into a
+  // lot a block later") is another moment.
+  const sentenceOf = (at: number): number =>
+    allMatches(lower, SENTENCE_BREAK).filter((b) => b.index < at).length;
+  const bothWays = attributed.some(
+    (a) =>
+      a.party &&
+      a.hit.maneuver === "LEFT" &&
+      attributed.some(
+        (b) =>
+          b.party &&
+          b.hit.maneuver === "RIGHT" &&
+          sentenceOf(a.hit.start) === sentenceOf(b.hit.start),
+      ),
+  );
   const eitherWay = allMatches(
     lower,
     new RegExp(
@@ -559,16 +581,10 @@ export function parseFinal(text: string, corner: CornerLexicon): ParseResult {
       "g",
     ),
   ).some(
-    // "without turning left or right" names neither.
-    (m) =>
-      !/\b(?:without|not|never|didn't|didnt|don't|dont|wasn't|wasnt)\s+$/.test(
-        lower.slice(Math.max(0, m.index - 12), m.index),
-      ),
+    // "without turning left or right" and "couldn't turn left or right" name neither.
+    (m) => !NEGATED.test(lower.slice(Math.max(0, m.index - 24), m.index)),
   );
-  if (
-    correctionsIn(lower).length === 0 &&
-    (eitherWay || (named.has("LEFT") && named.has("RIGHT")))
-  ) {
+  if (correctionsIn(lower).length === 0 && (eitherWay || bothWays)) {
     return { kind: "refusal", reason: "NO_MOVEMENT", heard: text };
   }
   const chosen = attributed.find((a) => a.mover === "other") ?? attributed[0];
@@ -579,14 +595,19 @@ export function parseFinal(text: string, corner: CornerLexicon): ParseResult {
   const corrections = correctionsIn(lower).filter((m) => m.index >= chosen.hit.end);
   const latest = corrections[corrections.length - 1];
   // A correction after someone else's own movement is theirs: in "A truck turned left. I turned
-  // right, sorry, left", the speaker corrects their own turn, not the truck's.
+  // right, sorry, left", the speaker corrects their own turn, not the truck's. "He" or the same
+  // word again ("a driver ... the driver") is the same road user.
+  const partyWords = (p: Evidence | undefined) => p && lower.slice(p.start, p.end);
   const lastCorrection =
     latest &&
     !attributed.some(
       (a) =>
         a.hit.start >= chosen.hit.end &&
         a.hit.end <= latest.index &&
-        (a.mover !== chosen.mover || a.party?.start !== chosen.party?.start),
+        (a.mover !== chosen.mover ||
+          (a.party !== undefined &&
+            chosen.party !== undefined &&
+            partyWords(a.party) !== partyWords(chosen.party))),
     )
       ? latest
       : undefined;

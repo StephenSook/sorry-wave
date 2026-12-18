@@ -949,6 +949,53 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
     }
   });
 
+  it("keeps a turn that is looked, stressed, repeated, corrected or followed by a later one", () => {
+    const cases: [string, Movement["movement"], boolean, string][] = [
+      [
+        "A driver on Frey turned to the left to look at me and kept going straight.",
+        "STRAIGHT",
+        false,
+        "frey",
+      ],
+      [
+        "I was going straight on Frey. A truck from Chastain didn't just turn right, it swung so wide it nearly hit me head on.",
+        "RIGHT",
+        false,
+        "chastain",
+      ],
+      [
+        "A driver on Frey was turning left, he was turning left, sorry, right, and nearly hit me.",
+        "RIGHT",
+        true,
+        "frey",
+      ],
+      [
+        "a car on frey turned left no right on red it was a right and it nearly hit me",
+        "RIGHT",
+        true,
+        "frey",
+      ],
+      [
+        "A car on Frey turned left and almost hit me. The driver turned right into a parking lot a block later.",
+        "LEFT",
+        false,
+        "frey",
+      ],
+      [
+        "A car on Frey turned left in front of me. I couldn't turn left or right to avoid it.",
+        "LEFT",
+        false,
+        "frey",
+      ],
+    ];
+    for (const [text, move, corrected, from] of cases) {
+      const m = movement(parseFinal(text, CHASTAIN_FREY));
+      expect(m.movement).toBe(move);
+      expect(m.corrected).toBe(corrected);
+      expect(m.fromStreet).toBe(from);
+    }
+  });
+
   it("reads 'turned to the left' as a turn", () => {
     const m = movement(
       parseFinal(
