@@ -31,7 +31,7 @@ import { getKernel } from "./kernel";
 import { rateLimiter } from "./limits";
 import { cornerLexicon } from "./parse/corners";
 import { parseFinal } from "./parse/grammar";
-import { scrub } from "./parse/scrub";
+import { scrub, scrubKept } from "./parse/scrub";
 import { MAX_TEXT_CHARS, ownedRoom, refuse, writableRoom } from "./rooms";
 import { engine, matchBasis, partyKind, pile, seat, stamp, turnClass } from "./schema";
 import { placeMovement, type PlacedMove } from "../src/kernel/place";
@@ -56,6 +56,19 @@ const consent = v.object({
  */
 function wordsOf(text: string): string[] {
   return text.split(/\s+/u).filter((w) => w !== "");
+}
+
+const REMOVAL_LABEL = /\[(?:name|plate|phone|time|fault|vehicle_model)\]/gu;
+
+/**
+ * The words a scrubbed text keeps, with its removal labels and bare punctuation set aside:
+ * scrubbing an edit can label more than the whole telling did ("after school" is a time,
+ * "after leaving school" is not), and a label is never a word the person said.
+ */
+function saidWords(text: string): string {
+  return wordsOf(text.replace(REMOVAL_LABEL, " "))
+    .filter((w) => /[\p{L}\p{N}]/u.test(w))
+    .join(" ");
 }
 
 /** Whether `edit` is `from` with some tokens taken out and none added, changed or moved. */
@@ -234,7 +247,14 @@ async function addAccount(ctx: MutationCtx, args: AddArgs): Promise<Infer<typeof
     if (args.words !== undefined && !onlyRemoves(scrubbed, args.words)) {
       refuse("EDIT_NOT_A_REMOVAL");
     }
-    const kept = args.words === undefined ? scrubbed : scrub(args.words, { corner: lexicon }).kept;
+    // One pass above, as the page showed it; the stored words get every pass. An edit that
+    // takes out the cue a later pass needs ("[time]-my" before "name is maria") must still
+    // store no word the full scrub of the telling would remove.
+    const kept = scrubKept(args.words ?? args.text, { corner: lexicon });
+    const full = scrubKept(args.text, { corner: lexicon });
+    if (args.words !== undefined && !onlyRemoves(saidWords(full), saidWords(kept))) {
+      refuse("EDIT_NOT_A_REMOVAL");
+    }
     wordsKept = kept.trim() === "" ? undefined : kept;
   }
 
@@ -322,8 +342,10 @@ const matchView = v.object({
 
 /**
  * Published accounts at a corner that moved the same way, newest first. `wordsKept` is
- * returned only when the account's consent stores words; no date finer than the month is
- * returned. Null for an unknown corner.
+ * returned only when the account's consent stores words; no field finer than the month is
+ * returned. The words are scrubbed again on the way out, so words saved before a scrub rule
+ * existed leave without what it removes. The scrub removes the days and times it recognizes;
+ * free words can still say a time some other way. Null for an unknown corner.
  */
 export const matches = query({
   args: { cornerSlug: v.string(), fromLeg: v.string(), movement: turnClass, pile },
@@ -334,6 +356,7 @@ export const matches = query({
       .withIndex("by_slug", (q) => q.eq("slug", args.cornerSlug))
       .unique();
     if (corner === null) return null;
+    const lexicon = cornerLexicon(corner.slug);
     const published = await ctx.db
       .query("accounts")
       .withIndex("by_corner_pile_status_leg_movement", (q) =>
@@ -352,14 +375,17 @@ export const matches = query({
           .query("consents")
           .withIndex("by_account", (q) => q.eq("accountId", a._id))
           .first();
-        const showWords = given?.storeWords === true && a.wordsKept !== undefined;
+        const words =
+          given?.storeWords === true && a.wordsKept !== undefined
+            ? scrubKept(a.wordsKept, { corner: lexicon })
+            : "";
         return {
           accountId: a._id,
           seat: a.seat,
           ...(a.otherParty === undefined ? {} : { otherParty: a.otherParty }),
           monthBucket: a.monthBucket,
           engine: a.engine,
-          ...(showWords ? { wordsKept: a.wordsKept } : {}),
+          ...(words === "" ? {} : { wordsKept: words }),
         };
       }),
     );

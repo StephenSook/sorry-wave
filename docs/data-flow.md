@@ -39,8 +39,8 @@ See [AssemblyAI documentation](https://www.assemblyai.com/docs).
    switch (`gateway.status`).
 3. When it is on, the action sends AssemblyAI's LLM Gateway the corner's street
    names and ids, and at most 600 characters of those words. It sends no
-   audio, no device hash and no time (`convex/parse/gatewayCheck.ts`,
-   `gatewayRequest`).
+   audio, no device hash and no timestamp; the words themselves can still say a time
+   (`convex/parse/gatewayCheck.ts`, `gatewayRequest`).
 4. The model is `gemini-2.5-flash-lite`. AssemblyAI says the Gateway "doesn't store
    the content of prompts or completions for any request. It keeps only usage
    metadata (the model, token counts, status and request ID)", that "Google Gemini
@@ -163,8 +163,12 @@ See [AssemblyAI documentation](https://www.assemblyai.com/docs).
   words, but words still leave the browser: speech goes to AssemblyAI, an unclear spoken
   telling goes to the model street check, and Save sends them to be scrubbed. On confirmation,
   `accounts.add` clears the live words and saves the movement, month and consent.
-  It keeps scrubbed words only with permission. Private and held stories stay out
-  of the public count.
+  It keeps scrubbed words only with permission. The scrub takes out the names, plates, phone
+  numbers, weekdays, dates, clock times and times of day it recognizes
+  (`convex/parse/scrub.ts`), and runs again until a pass removes nothing. Words are free text,
+  so a time said some other way can still get through. `accounts.matches` and `corners.live`
+  scrub words again before returning them. `wordsRescrub.batch`, run by hand, re-scrubs words
+  saved before a rule existed. Private and held stories stay out of the public count.
 
 See [Convex documentation](https://docs.convex.dev/).
 

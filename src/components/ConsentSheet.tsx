@@ -47,9 +47,10 @@ function agrees(
 }
 
 /**
- * Shows the words as they will be saved, after names and other details are scrubbed out,
- * and lets the person tap any word to remove it before they save. Nothing is stored here:
- * the sheet calls onConfirm once, when Save is pressed, and nothing else.
+ * Shows the words after one pass of the scrub, which takes out names and other details, and
+ * lets the person tap any word to remove it before they save. The server scrubs again until
+ * a pass removes nothing, so in rare cases it stores fewer words than shown. Nothing is
+ * stored here: the sheet calls onConfirm once, when Save is pressed, and nothing else.
  */
 export function ConsentSheet({
   heard,

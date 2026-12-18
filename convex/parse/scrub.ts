@@ -67,6 +67,20 @@ const streetSuffixes = new Set([
   "ln",
 ]);
 
+// Suffixes that are also ordinary words ("no way", "in court") or surnames ("Gerard Way"). A
+// Title-case one shields only the Title-case day word before it ("Friday Way", "Sunday Court"),
+// and only after the name, plate and phone rules have run, so it never keeps one of those.
+const titleSuffixes = new Set([
+  "court",
+  "ct",
+  "way",
+  "terrace",
+  "circle",
+  "trail",
+  "highway",
+  "hwy",
+]);
+
 const contextWords = new Set(
   `i i'm im i've we you he she it they me my our your his her their
    a an the this that these those and or but so then when while as if
@@ -219,19 +233,25 @@ const TIME_LEAD = String.raw`(?<=\b(?:at|around|about|by|until|till|before|after
 // What may follow "ten to seven" for it to be a time and not a count ("five to six cars"):
 // punctuation, the end, am or pm, a part of day, or a word that starts the next clause. A
 // removal label ("[time]") is not punctuation here, so scrubbing kept text again finds nothing.
-const CLOCK_END = String.raw`(?=\s*(?:[^\p{L}\p{N}\s[]|$)|\s+(?:${MERIDIEM}|o['’]?\s?clock|${PART_OF_DAY}|(?:and|when|while|i|we|he|she|they|this|so|but|or|then|yesterday|today|tonight)(?![\p{L}\p{N}_])))`;
+const CLOCK_END = String.raw`(?=\s*(?:[^\p{L}\p{N}\s[]|$)|\s+(?:${MERIDIEM}|o['’]?\s*clock|${PART_OF_DAY}|(?:and|when|while|i|we|he|she|they|this|so|but|or|then|yesterday|today|tonight)(?![\p{L}\p{N}_])))`;
 // After "at", "about" or "around", a place word also ends the clause: "at ten to seven on Frey
 // Road". After other leads it does not ("like five to six on the sidewalk" is a count).
 const PLACE_TIME_LEAD = String.raw`(?<=\b(?:at|about|around)\s+)`;
 const PLACE_END = String.raw`(?=\s+(?:on|near|at|by|in|crossing)(?![\p{L}\p{N}_]))`;
 
-// Spoken times. A part of day only marks the number before it as a time; it stays.
+// Spoken times. A part of day marks the number before it as a time (and is removed itself, below).
 const spokenTimes: readonly RegExp[] = [
-  new RegExp(`${BEFORE}${HOUR}\\s+${MINUTES}(?:\\s*${MERIDIEM})?${AFTER}`, "giu"),
-  new RegExp(`${BEFORE}${HOUR_OR_DIGITS}\\s+o['’]?\\s?clock${AFTER}`, "giu"),
+  // A 24-hour time said in words: "at nineteen thirty", "at eighteen hundred", "at twenty two
+  // fifteen". First, so the shorter "two fifteen" below does not leave "twenty" behind.
+  new RegExp(
+    `${BEFORE}${TIME_LEAD}(?:thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty(?:[\\s-]+(?:one|two|three))?)\\s+(?:hundred|${MINUTES})(?:\\s+hours)?${AFTER}`,
+    "giu",
+  ),
+  new RegExp(`${BEFORE}${HOUR}[\\s-]+${MINUTES}(?:\\s*${MERIDIEM})?(?:-?ish)?${AFTER}`, "giu"),
+  new RegExp(`${BEFORE}${HOUR_OR_DIGITS}\\s*o['’]?\\s*clock${AFTER}`, "giu"),
   new RegExp(`${BEFORE}${HOUR}\\s*${MERIDIEM}`, "giu"),
   new RegExp(
-    `${BEFORE}(?:half|quarter)\\s+(?:past|to|after|till|til)\\s+${HOUR_OR_DIGITS}${AFTER}`,
+    `${BEFORE}(?:half\\s+(?:past|to|after|till|til)|quarter\\s+(?:past|to|after|till|til|of))\\s+${HOUR_OR_DIGITS}${AFTER}`,
     "giu",
   ),
   // "twenty past seven", "10 after 7".
@@ -239,7 +259,7 @@ const spokenTimes: readonly RegExp[] = [
   // "at ten to seven": "two to three cars" is a count, so this needs a lead word before it and
   // a clause end after it.
   new RegExp(
-    `${BEFORE}${TIME_LEAD}${CLOCK_MINUTES}\\s+(?:to|till|til|before)\\s+${HOUR_OR_DIGITS}${AFTER}${CLOCK_END}`,
+    `${BEFORE}${TIME_LEAD}${CLOCK_MINUTES}\\s+(?:to|till|til|before|of)\\s+${HOUR_OR_DIGITS}${AFTER}${CLOCK_END}`,
     "giu",
   ),
   new RegExp(
@@ -249,6 +269,183 @@ const spokenTimes: readonly RegExp[] = [
   new RegExp(`${BEFORE}${HOUR_OR_DIGITS}-?ish${AFTER}`, "giu"),
   new RegExp(`${BEFORE}${TIME_LEAD}${HOUR_OR_DIGITS}(?=\\s+${PART_OF_DAY}${AFTER})`, "giu"),
 ];
+
+// Days, dates and times of day. With the corner and the month, a weekday, a date or a time of
+// day can point to one person, so these come out. A day said relative to the telling
+// ("yesterday") stays, since the telling's own day is never shown. Words are free text: a form
+// these rules do not know still gets through. They run after the name rules, so a day rule never
+// splits a name those rules found ("On Fridays Jordan crossed" loses "Fridays Jordan").
+const WEEKDAY = String.raw`(?:mon|tues|wednes|thurs|fri|satur|sun)days?(?:['’]s)?`;
+// Short forms that are not also English words. "Wed", "Sat" and "Sun" need a day cue first.
+const WEEKDAY_SHORT = String.raw`(?:mon|tues?|thu(?:rs?)?|weds|fri)`;
+const DAY_PART = String.raw`(?:morning|afternoon|evening|night)s?`;
+const ORDINAL_DIGITS = String.raw`(?:3[01]|[12]\d|0?[1-9])(?:st|nd|rd|th)`;
+const ORDINAL_WORD = String.raw`(?:(?:(?:twenty|thirty)[\s-]+)?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth)|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|thirtieth)`;
+const ORDINAL = String.raw`(?:${ORDINAL_DIGITS}|${ORDINAL_WORD})`;
+const DAY_NUMBER = String.raw`(?:3[01]|[12]\d|0?[1-9])`;
+const DAY_NUMBER_WORD = String.raw`(?:(?:twenty|thirty)(?:[\s-]+${UNIT})?|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|${UNIT})`;
+const MONTH_NAME = String.raw`(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)`;
+// "May" and "March" are also verbs ("I may first turn", "we march first"): a date said with
+// them counts only when they are capitalized (capitalMonthDates).
+const MONTH_NOT_VERB = String.raw`(?:jan(?:uary)?|feb(?:ruary)?|apr(?:il)?|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)`;
+const VERB_MONTH = String.raw`(?:may|mar(?:ch)?)`;
+// After a weekday a hyphen may join the next word: "Friday-night", "Friday-Dec 3".
+const DAY_AFTER = String.raw`(?![\p{L}\p{N}_]|['’]\p{L})`;
+// What may follow a date with no month for it to be a date and not a rank ("on the 3rd lane",
+// "on the 3rd and final lane"): punctuation, the end, or a word that starts the next clause.
+const DATE_END = String.raw`(?=\s*(?:[^\p{L}\p{N}\s[]|$)|\s+(?:(?:at|around|about|when|while|i|we|he|she|they|this|so|but|then|a|an|the|near|crossing)(?![\p{L}\p{N}_])|in\s+the\s+(?:morning|afternoon|evening)|and\s+(?:i|we|he|she|they|then)(?![\p{L}\p{N}_])))`;
+// An hour said alone. "one" is left out: "looking at one, then the other".
+const BARE_HOUR = String.raw`(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|1[0-2]|0?[1-9])`;
+// After an hour, no hyphen or point joins another number: "about 10-12 mph", "about 7.5 mph".
+const HOUR_AFTER = String.raw`(?![\p{L}\p{N}_]|[-'’–][\p{L}\p{N}]|[.,:]\p{N})`;
+// What may follow a bare hour: punctuation, the end, am or pm, "o'clock", "or so", a part of
+// day, or a word that starts the next clause. Not "or" alone: "about two or three cars". "or
+// so" only before a clause end too: "about 3 or so cars" is a count.
+const OR_SO = String.raw`or\s+so(?=\s*(?:[^\p{L}\p{N}\s[]|$)|\s+(?:a|an|the|and|when|while|i|we|he|she|they|this|but|then)(?![\p{L}\p{N}_]))`;
+const BARE_END = String.raw`(?=\s*(?:[^\p{L}\p{N}\s[]|$)|\s+(?:${MERIDIEM}|o['’]?\s*clock|${OR_SO}|${PART_OF_DAY}|(?:and|when|while|i|we|he|she|they|this|so|but|then|yesterday|today|tonight)(?![\p{L}\p{N}_])))`;
+// After a speed verb, "about 10" is a speed; after a verb of passing, "past 2" is a count.
+// "going" and "driving" are left out: "I was going about seven" can be a time.
+const NOT_MOTION = String.raw`(?<!\b(?:doing|moving|traveling|travelling|speeding)\s+(?:about|around)\s+)(?<!\b(?:drove|drive|drives|driving|went|go|goes|going|walked|walk|walking|ran|run|running|rode|ride|riding|passed|got)\s+past\s+)`;
+// After "at", a place, an article or a day ends the hour too: "at 7 a car turned", "at seven
+// on Halsted". "looked at seven cars" stays.
+const AT_END = String.raw`(?=\s+(?:(?:a|an|the|on|near|in|at|by|crossing|last|that|every)(?![\p{L}\p{N}_])|${WEEKDAY}(?![\p{L}\p{N}_])))`;
+
+const daysAndTimesOfDay: readonly RegExp[] = [
+  // Holidays each name one day.
+  new RegExp(
+    `${BEFORE}(?:christmas(?:\\s+(?:eve|day))?|new\\s+year['’]?s(?:\\s+(?:eve|day))?|thanksgiving(?:\\s+day)?|halloween|easter(?:\\s+(?:sunday|monday))?|independence\\s+day|memorial\\s+day|labou?r\\s+day|veterans['’]?\\s+day|valentine['’]?s(?:\\s+day)?|juneteenth|black\\s+friday|mother['’]?s\\s+day|father['’]?s\\s+day|xmas(?:\\s+(?:eve|day))?|(?:saint\\s+)?patrick['’]?s\\s+day|saint\\s+patrick['’]?s|cinco\\s+de\\s+mayo|(?:mlk|martin\\s+luther\\s+king(?:\\s+jr\\.?)?)\\s+day|presidents['’]?\\s+day|groundhog\\s+day)${AFTER}`,
+    "giu",
+  ),
+  // "the 17th of December", "the seventeenth of May", "3rd December", "17 December".
+  new RegExp(`${BEFORE}(?:the\\s+)?${ORDINAL}\\s+of\\s+${MONTH_NAME}${AFTER}`, "giu"),
+  // "the 3rd of the month", "the 17th of this month".
+  new RegExp(
+    `${BEFORE}(?:the\\s+)?${ORDINAL}\\s+of\\s+(?:the|this|last|that)\\s+month${AFTER}`,
+    "giu",
+  ),
+  // A lowercase "may" or "march" is a month after a day cue: "on may fifth", "it was may the
+  // fourth", "on march 3rd".
+  new RegExp(
+    `${BEFORE}(?<=\\b(?:on|since|until|till|by|before|after|last|this|next|was|is|it['’]s)\\s+)${VERB_MONTH}\\.?\\s+(?:the\\s+)?(?:${ORDINAL}|${DAY_NUMBER_WORD})${AFTER}`,
+    "giu",
+  ),
+  new RegExp(
+    `${BEFORE}${DAY_NUMBER}(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH_NOT_VERB}(?:,?\\s+\\d{4})?${AFTER}`,
+    "giu",
+  ),
+  // "December the 17th", "December seventeenth", "December twenty five".
+  new RegExp(`${BEFORE}${MONTH_NAME}\\.?\\s+the\\s+${ORDINAL_DIGITS}${AFTER}`, "giu"),
+  new RegExp(`${BEFORE}${MONTH_NOT_VERB}\\.?\\s+(?:the\\s+)?${ORDINAL_WORD}${AFTER}`, "giu"),
+  new RegExp(`${BEFORE}${MONTH_NOT_VERB}\\.?\\s+${DAY_NUMBER_WORD}${AFTER}${DATE_END}`, "giu"),
+  // A weekday, with the part of day or the date after it: "Monday", "Fridays", "Friday's",
+  // "Friday night", "Friday-night", "Monday the 3rd".
+  new RegExp(
+    `${BEFORE}${WEEKDAY}(?:[\\s-]+${DAY_PART})?(?:,?\\s+(?:the\\s+)?${ORDINAL}${AFTER}${DATE_END})?${DAY_AFTER}`,
+    "giu",
+  ),
+  new RegExp(`${BEFORE}${WEEKDAY_SHORT}${DAY_AFTER}`, "giu"),
+  new RegExp(
+    `${BEFORE}(?<=\\b(?:on|last|next|this|every|since|until|till|from|by)\\s+)(?:wed|sat)${DAY_AFTER}`,
+    "giu",
+  ),
+  new RegExp(
+    `${BEFORE}(?<=\\b(?:on|last|next|every|since|until|till|from|by)\\s+)sun${DAY_AFTER}`,
+    "giu",
+  ),
+  new RegExp(`${BEFORE}(?:wed|sat)[\\s-]+${DAY_PART}${AFTER}`, "giu"),
+  // "this Sun morning": "sun" before a part of day is Sunday only after a day cue.
+  new RegExp(
+    `${BEFORE}(?<=\\b(?:on|last|next|this|every|since|until|till|from|by)\\s+)sun[\\s-]+${DAY_PART}${AFTER}`,
+    "giu",
+  ),
+  // A date with no month: "on the 17th", "it was the third", "of the 3rd", "on the 3rd or 4th".
+  // A rank keeps the noun after it ("on the 3rd lane"), so a date needs a clause end after it.
+  new RegExp(
+    `${BEFORE}(?<=\\b(?:on|since|until|till|before|after|of|was|is|it['’]s|by|happened)\\s+)the\\s+${ORDINAL}(?:\\s*(?:or|to|-|–)\\s*(?:the\\s+)?${ORDINAL})?${AFTER}${DATE_END}`,
+    "giu",
+  ),
+  new RegExp(`${BEFORE}the\\s+${ORDINAL_DIGITS}${AFTER}(?=\\s*(?:[.!?,;:]|$))`, "giu"),
+  // "on 17th", "since the 17": a day of the month. After a turn or a move ("left on 3rd",
+  // "walking on 17th") an ordinal is a numbered street and stays; "the 17" is always a day.
+  new RegExp(
+    `${BEFORE}(?<!\\b(?:left|right|straight|around|turn|turns|turned|turning|onto|corner|stopped|waiting|parked|crossing|crossed|walking|walked|driving|drove|riding|rode|going|went|heading|headed|north|south|east|west|northbound|southbound|eastbound|westbound)\\s+on\\s+)(?<=\\b(?:on|since|until|till|by)\\s+)${ORDINAL_DIGITS}${HOUR_AFTER}${DATE_END}`,
+    "giu",
+  ),
+  new RegExp(
+    `${BEFORE}(?<=\\b(?:on|since|until|till|by)\\s+)the\\s+${DAY_NUMBER}${HOUR_AFTER}${DATE_END}`,
+    "giu",
+  ),
+  // At the start of a sentence, "the 17th" before a verb or a clause end is a date: "The 17th
+  // was cold". "The third car" keeps its rank.
+  new RegExp(
+    `${BEFORE}(?<=(?:^|[.!?]\\s+))the\\s+${ORDINAL}${AFTER}(?=\\s*[,;:]|\\s+(?:was|is|were|it|i|we|he|she|they|a|an)(?![\\p{L}\\p{N}_]))`,
+    "giu",
+  ),
+  // "seven at night", "six in the morning": these parts of day mark an hour said as a word with
+  // no lead word. Digits need a lead ("Route 1 at night" keeps its road). After names, so a
+  // surname that is also a number ("Anna Six") goes with its name.
+  new RegExp(
+    `${BEFORE}(?<!\\b(?:route|highway|hwy|exit|interstate|lane|bus|number|gate|bay|row|level|floor)\\s+)(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?=\\s+(?:at\\s+night|in\\s+the\\s+(?:morning|afternoon|evening))${AFTER})`,
+    "giu",
+  ),
+  // "noon", "midnight", "tonight", "dawn", "rush hour", "after school", "during the day".
+  new RegExp(
+    `${BEFORE}(?:noon(?:time|ish)?|(?:lunch|dinner)\\s+(?:hour|break)|(?:(?:in\\s+the|early|late)\\s+)?wee\\s+(?:small\\s+)?hours|(?:in\\s+the|early|late)\\s+[ap]\\.?\\s?m\\b\\.?|mid-?day|midnight|tonight|tonite|overnight|dawn|dusk|daybreak|sunrise|sunup|sunset|sundown|twilight|nightfall|first\\s+light|(?:after|before)\\s+(?:dark|school|work)|rush[\\s-]+hours?|(?:lunch|dinner|supper|bed)[\\s-]?time|during\\s+the\\s+day)${AFTER}`,
+    "giu",
+  ),
+  new RegExp(
+    `${BEFORE}(?<=\\b(?:at|during|after|before|around|by)\\s+)(?:breakfast|brunch|lunch|dinner|supper)${AFTER}`,
+    "giu",
+  ),
+  // "this evening", "last night", "early in the morning", "late-night", "mid-morning",
+  // "nighttime", "night".
+  new RegExp(
+    `${BEFORE}(?:(?:early|late|mid)[\\s-]+(?:in\\s+the\\s+)?|(?:this|last|yesterday|today|tomorrow)\\s+)?(?:${DAY_PART}|(?:night|day)[\\s-]?times?)${AFTER}`,
+    "giu",
+  ),
+];
+
+// Hours said alone or in a range. These take number words only, which no name contains, so
+// they run before plates like the other spoken times: "about 6" is not read as a plate.
+const hoursSaidAlone: readonly RegExp[] = [
+  // "half seven", "10 minutes past 7".
+  new RegExp(`${BEFORE}half\\s+${HOUR_OR_DIGITS}${HOUR_AFTER}${BARE_END}`, "giu"),
+  new RegExp(
+    `${BEFORE}(?:${CLOCK_MINUTES}|[1-5]?\\d)\\s+min(?:ute)?s?\\s+(?:past|after|to|before|till|til)\\s+${HOUR_OR_DIGITS}${AFTER}`,
+    "giu",
+  ),
+  // A range of hours: "at 7 or 8", "between 7 and 8". "about ten or twelve mph" is a speed.
+  new RegExp(
+    `${BEFORE}(?<=\\b(?:at|around|about|until|till|after|before|between|from)\\s+)${NOT_MOTION}${HOUR_OR_DIGITS}\\s*(?:or|to|and|-|–)\\s*${HOUR_OR_DIGITS}${HOUR_AFTER}${BARE_END}`,
+    "giu",
+  ),
+  // A bare hour after a time word, at the end of a clause: "at 8", "about seven, I", "after
+  // seven", "at 7 a car turned".
+  new RegExp(
+    `${BEFORE}(?<=\\b(?:at|around|about|until|till|after|before|past)\\s+)${NOT_MOTION}${BARE_HOUR}${HOUR_AFTER}${BARE_END}`,
+    "giu",
+  ),
+  new RegExp(`${BEFORE}(?<=\\bat\\s+)${BARE_HOUR}${HOUR_AFTER}${AT_END}`, "giu"),
+];
+
+// Dates said with "May" or "March", kept only when the month is capitalized.
+const capitalMonthDates: readonly RegExp[] = [
+  new RegExp(`${BEFORE}${VERB_MONTH}\\.?\\s+(?:the\\s+)?${ORDINAL}${AFTER}`, "giu"),
+  new RegExp(
+    `${BEFORE}${DAY_NUMBER}(?:st|nd|rd|th)?\\s+(?:of\\s+)?${VERB_MONTH}(?:,?\\s+\\d{4})?${AFTER}`,
+    "giu",
+  ),
+];
+
+// A word that says when, not where: before a lowercase "road", "street" or "lane" it is not
+// part of a street name ("at night street lights", "at 19:30 road work"). "sunset", "sunrise",
+// "dawn" and "twilight" are left out: they also name streets ("sunset blvd").
+const TIME_WORD = new RegExp(
+  `^(?:\\d+|${WEEKDAY}|${DAY_PART}|noon|midday|midnight|tonight|overnight|dusk|daybreak|sundown|nightfall|(?:night|day)-?time|lunchtime|rush)$`,
+  "iu",
+);
+
+const TITLE_CASE = /^\p{Lu}\p{Ll}/u;
 
 type Word = {
   raw: string;
@@ -438,13 +635,16 @@ export function scrub(
     scan(new RegExp(`(?<![\\p{L}\\p{N}_])${literal}(?![\\p{L}\\p{N}_])`, "giu"));
   }
 
-  // Protect the street suffix, its preceding word and any preceding title words.
+  // Protect the street suffix, its preceding word and any preceding title words. A time word
+  // before a lowercase suffix stays open to the time rules: "at night street lights were out".
+  // Title suffixes are shielded later, after names (see titleSuffixes).
   for (let i = 0; i < words.length; i++) {
     const word = words[i];
+    const capital = isCapitalized(word);
     if (!streetSuffixes.has(word.key)) continue;
 
     let first = i;
-    if (word.spaced && i > 0) {
+    if (word.spaced && i > 0 && (capital || !TIME_WORD.test(words[i - 1].key))) {
       first--;
 
       while (
@@ -466,8 +666,22 @@ export function scrub(
     "phone",
   );
 
+  // A range of hours with am or pm: "5 or 6 pm", "7-8am".
+  scan(
+    /(?<![\p{L}\p{N}_.])(?:0?[1-9]|1[0-2])\s*(?:or|to|and|-|–)\s*(?:0?[1-9]|1[0-2])(?:[.:][0-5]\d)?\s*[ap]\.?\s?m\b\.?/giu,
+    "time",
+  );
   scan(/\b(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?(?:\s*[ap]\.?m)?\b/giu, "time");
-  scan(/(?<=\bat\s+)(?:[01]?\d|2[0-3])\s+[0-5]\d(?:\s*[ap]\.?m)?\b/giu, "time");
+  scan(
+    /(?<=\b(?:at|around|about|by|until|till|before|after|past)\s+)(?:[01]?\d|2[0-3])\s+[0-5]\d(?:\s*[ap]\.?m)?\b/giu,
+    "time",
+  );
+  // "at 5p", only before a clause end or a short word, so never the start of a plate
+  // ("at 5P-0123", "at 5P 0123", "at 5P KJH").
+  scan(
+    /(?<=\bat\s+)(?:0?[1-9]|1[0-2])[ap](?=\s*(?:[.,!?;:](?!\s*\p{N})|$)|\s+(?:and|when|while|i|we|he|she|they|then|a|an|the|on|near|crossing|tonight)(?![\p{L}\p{N}_]))/giu,
+    "time",
+  );
   scan(/\b(?:0?[1-9]|1[0-2])\s*[ap]\.?m\b/giu, "time");
 
   scan(
@@ -476,8 +690,41 @@ export function scrub(
   );
   scan(/\b(?:0?[1-9]|1[0-2])\/(?:0?[1-9]|[12]\d|3[01])(?:\/(?:\d{4}|\d{2}))?\b/gu, "time");
   scan(/\b\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])\b/gu, "time");
+  // Dates written day first or with a year: "17/12", "17.12.2026", "12-17-2026".
+  scan(
+    /(?<![\p{L}\p{N}_/])(?:3[01]|[12]\d|0?[1-9])\/(?:0?[1-9]|1[0-2])(?:\/(?:\d{4}|\d{2}))?(?![\p{L}\p{N}_/])/gu,
+    "time",
+  );
+  scan(
+    /(?<![\p{L}\p{N}_./-])(?:\d{1,2}[-./]\d{1,2}[-./](?:\d{4}|\d{2})|\d{4}[-./]\d{1,2}[-./]\d{1,2})(?![\p{L}\p{N}_]|[-./]\p{N})/gu,
+    "time",
+  );
+  // A day and month with no year after a day cue: "on 12.17", "on 17-12". Never the start of a
+  // plate ("on 12-17-AB"), but a short word glued on by speech to text ("on 12.17-my name")
+  // does not stop it.
+  scan(
+    /(?<=\b(?:on|since|by|until|till)\s+)(?:3[01]|[12]\d|0?[1-9])[-./](?:3[01]|[12]\d|0?[1-9])(?![\p{L}\p{N}_]|[-./](?!(?:my|i|we|he|she|they|and|then|when|the|a|an|at|so|but)(?![\p{L}\p{N}_]))[\p{L}\p{N}])/giu,
+    "time",
+  );
+  // A clock time run together, as speech to text can write it: "at 730", "around 615 pm". It
+  // never ends where more digits follow ("at 555. 0142" is a phone).
+  scan(
+    /(?<=\b(?:at|around)\s+)[1-9][0-5]\d(?:\s*[ap]\.?\s?m\b\.?)?(?=\s*(?:[.,!?;:](?!\s*\p{N})|$)|\s+(?:and|when|while|i|we|he|she|they|then|a|an|the|on|near|crossing|in\s+the\s+(?:morning|afternoon|evening)|at\s+night|tonight)(?![\p{L}\p{N}_]))/giu,
+    "time",
+  );
+  // Clock times written other ways: "5:30ish", "7.30am", "7 p m", and after a time word
+  // "17.30", "19h", "0730". A decimal ("7.5 mph") has one digit after its point and stays.
+  scan(/(?<![\p{L}\p{N}_])(?:[01]?\d|2[0-3]):[0-5]\d-?ish(?![\p{L}\p{N}_])/giu, "time");
+  scan(/(?<![\p{L}\p{N}_.])(?:0?[1-9]|1[0-2])(?:[.:][0-5]\d)?\s*[ap]\.?\s?m\b\.?/giu, "time");
+  scan(
+    /(?<=\b(?:at|around|about|by|until|till|before|after|past)\s+)(?:(?:[01]?\d|2[0-3])(?:\.[0-5]\d|h(?:[0-5]\d)?)|[01]\d[0-5]\d(?:\s*h(?:ou)?rs?)?|2[0-3][0-5]\d\s*h(?:ou)?rs?)(?![\p{L}\p{N}_]|[.,]\p{N})/giu,
+    "time",
+  );
 
   for (const pattern of spokenTimes) {
+    scan(pattern, "time");
+  }
+  for (const pattern of hoursSaidAlone) {
     scan(pattern, "time");
   }
 
@@ -833,6 +1080,28 @@ export function scrub(
     }
   }
 
+  // "Sunday Court", "Friday Way": a Title-case suffix keeps the Title-case word before it from
+  // the day rules only. Names, plates and phones are already out.
+  for (let i = 1; i < words.length; i++) {
+    const word = words[i];
+    const previous = words[i - 1];
+    if (!word.spaced || !titleSuffixes.has(word.key) || !TITLE_CASE.test(word.raw)) continue;
+    if (TITLE_CASE.test(previous.raw) && available(previous.start, word.end)) {
+      occupied.fill(1, previous.start, word.end);
+    }
+  }
+
+  // Days and times of day, after names (see daysAndTimesOfDay).
+  for (const pattern of daysAndTimesOfDay) {
+    scan(pattern, "time");
+  }
+  for (const pattern of capitalMonthDates) {
+    for (const match of text.matchAll(pattern)) {
+      if (match.index === undefined || !/\b(?:May|Mar)/u.test(match[0])) continue;
+      remove("time", match.index, match.index + match[0].length);
+    }
+  }
+
   removed.sort((a, b) => a.span[0] - b.span[0]);
 
   const parts: string[] = [];
@@ -849,4 +1118,22 @@ export function scrub(
     kept: parts.join("").replace(/\s+/gu, " ").trim(),
     removed,
   };
+}
+
+const MAX_PASSES = 5;
+
+/**
+ * The words to store or show: the scrub run again until a pass removes nothing more. A label
+ * can split a word that hid a match, so one pass is not always the last: in "at 8:42-my name
+ * is maria lopez" the first pass leaves the name ("42-my" reads as one word) and the second
+ * finds it. Mixed tellings needed two passes at most; after MAX_PASSES the last result stays.
+ */
+export function scrubKept(text: string, opts?: Parameters<typeof scrub>[1]): string {
+  let kept = scrub(text, opts).kept;
+  for (let pass = 1; pass < MAX_PASSES; pass++) {
+    const again = scrub(kept, opts).kept;
+    if (again === kept) break;
+    kept = again;
+  }
+  return kept;
 }

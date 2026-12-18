@@ -896,6 +896,45 @@ describe("accounts.add: what is stored", () => {
     expect(await everyRow(t)).not.toContain("555-0147");
   });
 
+  it("refuses an edit that takes out the cue a later pass needs to find a name", async () => {
+    const t = setup();
+    await seedChicago(t);
+    const roomId = await openRoom(t);
+    // TEST DATA. One pass leaves the name: "42-my" reads as one word. The full scrub finds it.
+    const text =
+      "at 8:42-my name is maria lopez and a car on Roosevelt turning left onto Halsted almost hit me.";
+    // Taking out "[time]-my" is a removal from what the page showed, but it also takes out
+    // "my", so scrubbing the edit no longer sees "my name is".
+    const words =
+      "at name is maria lopez and a car on Roosevelt turning left onto Halsted almost hit me.";
+    await claim(t, roomId, "roosevelt-w", "LEFT");
+    expect(await refusal(add(t, roomId, text, KEEP_WORDS, { words }))).toBe("EDIT_NOT_A_REMOVAL");
+    expect(await everyRow(t)).not.toContain("maria");
+
+    // Taken whole, the same telling stores its words with the name out.
+    await add(t, roomId, text, KEEP_WORDS);
+    expect((await accountRows(t))[0].wordsKept).toBe(
+      "at [time]-my name is [name] and a car on Roosevelt turning left onto Halsted almost hit me.",
+    );
+  });
+
+  it("takes an edit whose scrub labels more than the whole telling's did", async () => {
+    const t = setup();
+    await seedChicago(t);
+    const roomId = await openRoom(t);
+    // TEST DATA. "after leaving school" is not a time; with "leaving" taken out, "after
+    // school" is, so the edit's scrub has a label the telling's has not. No word is added.
+    const text =
+      "A car on Roosevelt turning left onto Halsted almost hit me. I was walking after leaving school.";
+    const words =
+      "A car on Roosevelt turning left onto Halsted almost hit me. I was walking after school.";
+    await claim(t, roomId, "roosevelt-w", "LEFT");
+    await add(t, roomId, text, KEEP_WORDS, { words });
+    expect((await accountRows(t))[0].wordsKept).toBe(
+      "A car on Roosevelt turning left onto Halsted almost hit me. I was walking [time].",
+    );
+  });
+
   it("keeps a month bucket only, never a day or minute", async () => {
     const t = setup();
     await seedChicago(t);
@@ -985,6 +1024,57 @@ describe("accounts.matches and corners.live: wordsKept", () => {
       expect(json).not.toContain(`planted words ${hidden}`);
     // Published accounts are listed (A, B, E); scrubbed and removed ones are not.
     expect(matches).toHaveLength(3);
+  });
+
+  it("keeps no day, date or time of day in words saved from the page and published", async () => {
+    const t = setup();
+    await seedChicago(t, CHI_ROWS.slice(0, 3));
+    const roomId = await openRoom(t);
+    const text = `On Monday at noon, on the 17th of December, ${LEFT_TEXT}`;
+    const saved = await add(t, roomId, text, KEEP_WORDS, { fromLeg: "roosevelt-w" });
+    const row = (await accountRows(t)).find((a) => a._id === saved.accountId);
+    if (row === undefined) throw new Error("test setup: the account was not saved");
+    expect(row.status).toBe("published");
+    const json = JSON.stringify(
+      await t.query(api.accounts.matches, {
+        cornerSlug: CHI,
+        fromLeg: row.fromLeg,
+        movement: row.movement,
+        pile: "public",
+      }),
+    );
+    expect(json).toContain("[time]");
+    for (const said of ["Monday", "noon", "17th"]) {
+      expect(row.wordsKept, said).not.toContain(said);
+      expect(json, said).not.toContain(said);
+    }
+  });
+
+  it("takes a day or time of day out of words saved before the scrub removed them", async () => {
+    const t = setup();
+    await seedChicago(t, CHI_ROWS.slice(0, 3));
+    await plant(t);
+    // A row saved by an older scrub that kept the day and the time.
+    await t.run(async (ctx) => {
+      const a = (await ctx.db.query("accounts").collect()).find(
+        (r) => r.wordsKept === "planted words A",
+      );
+      if (a === undefined) throw new Error("test setup: no planted row A");
+      await ctx.db.patch("accounts", a._id, {
+        wordsKept: "planted words A, on Monday at noon",
+      });
+    });
+    const json = JSON.stringify(
+      await t.query(api.accounts.matches, {
+        cornerSlug: CHI,
+        fromLeg: "roosevelt-w",
+        movement: "LEFT",
+        pile: "public",
+      }),
+    );
+    expect(json).toContain("planted words A, on [time] at [time]");
+    expect(json).not.toContain("Monday");
+    expect(json).not.toContain("noon");
   });
 
   it("corners.live returns no account words at all", async () => {

@@ -48,6 +48,7 @@ import { matchRoute, paths } from "../routes/match";
 import { hasReplay, loadReplay, play } from "../speech/replay";
 import type { Consent } from "./consent";
 import { ConsentSheet } from "./ConsentSheet";
+import { warmScrub } from "./warmScrub";
 import type { CornerPile, StageLight } from "./CornerStage";
 import { LegPicker } from "./LegPicker";
 import { JUDGE_SAMPLES } from "../corner/samples";
@@ -297,6 +298,10 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
   useLayoutEffect(() => {
     stepNow.current = step;
   }, [step]);
+  useEffect(() => {
+    const words = cornerLexicon(corner);
+    return words ? warmScrub(words) : undefined;
+  }, [corner]);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;

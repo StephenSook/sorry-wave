@@ -4,7 +4,7 @@ import { internalMutation, internalQuery, query, type MutationCtx } from "./_gen
 import type { Doc } from "./_generated/dataModel";
 import { CLERK_RETRY_DELAYS, CLERK_STALE_MS, CLERK_SWEEP_BATCH } from "./limits";
 import { cornerLexicon } from "./parse/corners";
-import { scrub } from "./parse/scrub";
+import { scrubKept } from "./parse/scrub";
 import { ownedRoom, refuse } from "./rooms";
 import { clerkAction, clerkOutcome } from "./schema";
 
@@ -38,8 +38,8 @@ async function scrubWords(ctx: MutationCtx, row: Doc<"accounts">) {
   if (!row.wordsKept) return;
   const corner = await ctx.db.get("corners", row.cornerId);
   if (!corner) throw new Error("Missing corner");
-  const wordsKept = scrub(row.wordsKept, { corner: cornerLexicon(corner.slug) }).kept;
-  await ctx.db.patch("accounts", row._id, { wordsKept });
+  const kept = scrubKept(row.wordsKept, { corner: cornerLexicon(corner.slug) });
+  await ctx.db.patch("accounts", row._id, { wordsKept: kept === "" ? undefined : kept });
 }
 
 // No words go to the Node action. Do not mark the scrub complete until the
