@@ -218,8 +218,11 @@ test("the keyboard reaches the skip link first, and the focus ring is the accent
   await expect(home).toHaveCSS("outline-width", "2px");
 });
 
+// Below 768 px the corner page names its corner itself, so the header shows the corner only away
+// from it: on Proof, for a judge who came from that corner.
 for (const size of [
   { width: 1440, height: 900 },
+  { width: 768, height: 900 },
   { width: 640, height: 844 },
   { width: 390, height: 844 },
   { width: 320, height: 640 },
@@ -227,7 +230,12 @@ for (const size of [
   test(`the header corner link is a 44 px target at ${size.width} px wide`, async ({ page }) => {
     await page.setViewportSize(size);
     for (const corner of ["ga-chastain-frey", "nyc-atlantic-flatbush", "chi-halsted-roosevelt"]) {
-      await page.goto(`/c/${corner}`);
+      if (size.width >= 768) await page.goto(`/c/${corner}`);
+      else {
+        await page.goto(`/c/${corner}?judge`);
+        await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+        await page.goto("/proof");
+      }
       await page.evaluate("document.fonts.ready.then(() => true)");
       const mine = await page.getByTestId("corner-label").getByRole("link").boundingBox();
       expect(mine, corner).not.toBeNull();

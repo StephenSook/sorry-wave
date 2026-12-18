@@ -95,18 +95,26 @@ for (const size of SIZES) {
 }
 
 // axe skips words hidden from the name, so it cannot see a toggle that shows only its state word.
-// A voice-control user says the words they see: where any word shows, the label word must.
-for (const width of [1440, 390]) {
+// A voice-control user says the words they see: the label word shows at every width, and on a
+// phone it is the only word that shows.
+for (const width of [1440, 768, 390, 320]) {
   test(`at ${width} px the header toggles show the word that is their name`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     await page.goto("/");
     await heading("Sorry Wave")(page);
     for (const name of ["Sound", "Motion"]) {
-      const word = page.getByRole("button", { name, exact: true }).getByText(name, { exact: true });
+      const button = page.getByRole("button", { name, exact: true });
+      const word = button.getByText(name, { exact: true });
       // A screen-reader-only word is 1 px wide; a shown word is many.
       await expect
         .poll(() => word.evaluate((el) => el.getBoundingClientRect().width))
         .toBeGreaterThan(20);
+      const shown = await button.evaluate((el) =>
+        [...el.querySelectorAll("span")]
+          .filter((s) => s.getBoundingClientRect().width > 1)
+          .map((s) => s.textContent),
+      );
+      expect(shown).toEqual(width >= 768 ? [name, expect.any(String)] : [name]);
     }
   });
 }
