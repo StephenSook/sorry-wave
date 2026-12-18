@@ -1,5 +1,6 @@
 import type { CornerLexicon } from "../../convex/parse/lexicon";
 import { scrub } from "../../convex/parse/scrub";
+import { SCRUB_WARM_MARK } from "../motion/probe";
 
 /** A telling that runs every kind of rule in the scrub. Made up; it is never shown or sent. */
 const WARM_SAMPLE = "On Monday at 7:30 pm Ana Lee in KJH 4821 called 555-0142 and turned left.";
@@ -32,7 +33,10 @@ export function warmScrub(corner: CornerLexicon): () => void {
   };
   whenIdle(() => {
     scrub(WARM_SAMPLE, { corner });
-    whenIdle(() => scrub(WARM_SAMPLE, { corner }));
+    whenIdle(() => {
+      scrub(WARM_SAMPLE, { corner });
+      performance.mark(SCRUB_WARM_MARK);
+    });
   });
   return () => cancel();
 }

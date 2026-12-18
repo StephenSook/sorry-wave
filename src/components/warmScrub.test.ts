@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CORNER_LEXICONS } from "../../convex/parse/corners";
 import { scrub } from "../../convex/parse/scrub";
+import { SCRUB_WARM_MARK } from "../motion/probe";
 import { WARM_IDLE_MS, warmScrub } from "./warmScrub";
 
 vi.mock("../../convex/parse/scrub", async (load) => {
@@ -41,6 +42,17 @@ describe("warmScrub", () => {
     cancel();
     expect(cancelled).toEqual([2]);
     expect(scrub).toHaveBeenCalledTimes(1);
+  });
+
+  it("marks the page once both runs are done, for the timing tests", () => {
+    performance.clearMarks(SCRUB_WARM_MARK);
+    const { give } = idleSlots();
+    warmScrub(Object.values(CORNER_LEXICONS)[0]);
+    give(50);
+    expect(performance.getEntriesByName(SCRUB_WARM_MARK)).toHaveLength(0);
+    give(50);
+    expect(scrub).toHaveBeenCalledTimes(2);
+    expect(performance.getEntriesByName(SCRUB_WARM_MARK)).toHaveLength(1);
   });
 
   it("waits through the short idle slots between animation frames", () => {

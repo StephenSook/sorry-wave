@@ -38,6 +38,12 @@ The log below is history, newest first; an older entry can describe something th
 
 ## Log
 
+### 2026-12-18 - the scrub compiles while the page is idle
+Written 2026-12-18 03:21 EST. The larger scrub from "kept words lose the day and the time of day" costs about 24 ms and 19 ms on its first two runs on a fast laptop (it was 7 and 4), then about 0.1 ms; the cost is spread over 62 patterns. Its first run came when the consent sheet opened, inside the loop motions, and the loop timing tests in `e2e/loop.spec.ts` failed on CI three times since: twice on the branch and once on main after #104 merged (long frames of 130.2 and 106.5 ms, and a land-to-lit gap of 106.3 ms, against a 100 ms cut that stays as it is). Main had passed them in its 18 runs before.
+- `src/components/warmScrub.ts` runs the scrub twice on a made-up sentence in idle slots of at least 40 ms, which the browser offers only when no frame is due, then sets the mark `bb:scrub-warm`. On a corner page in Chromium the slots stay near 16 ms while the corner animates in, then two 50 ms slots come.
+- With Chromium's CPU slowed four and six times, a test that types at once still met the compile inside the loop (frames of 94 to 146 ms between the draw and the land, in all three runs); waiting 3 seconds first removed that frame in all three. A person reading the corner gives the page that time, so the two loop timing tests now wait for `bb:scrub-warm` (up to 10 seconds, so they also fail if the warm-up never runs). The frame at the land itself (about 60 to 100 ms at those speeds) is there either way.
+- If a person sends a telling before the warm-up runs, the sheet pays the compile once, as before.
+
 ### 2026-12-18 - nobody's words are public
 Written 2026-12-18 02:15 EST. Until now a published story with a consent that stores words showed its scrubbed words to anyone through `accounts.matches`, and a room's live words reached anyone with the room's id through `corners.live`. A scrub can only remove what it recognizes, so we stopped returning words instead.
 - No public query or HTTP route returns a person's words, whatever the consent. A story on a corner shows its arrow, its movement, "Same way as N on file" and its month.

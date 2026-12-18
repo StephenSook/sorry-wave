@@ -7,6 +7,7 @@ import {
   save,
   TEXT,
   typeAndDraw,
+  waitForWarmScrub,
   WEST_ON_ROOSEVELT,
 } from "./loop-page";
 
@@ -80,6 +81,8 @@ async function motions(page: Page): Promise<Motion[]> {
 /** Lands the test sentence in a judge room, which never touches the public count. */
 async function landInJudgeRoom(page: Page): Promise<void> {
   await openCorner(page, "&judge");
+  // The timing tests measure the loop, not the scrub's one-time compile (see waitForWarmScrub).
+  await waitForWarmScrub(page);
   await typeAndDraw(page, TEXT);
   await page.getByRole("button", { name: WEST_ON_ROOSEVELT }).click();
   await save(page, true);

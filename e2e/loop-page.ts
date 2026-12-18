@@ -34,6 +34,20 @@ export async function openCorner(page: Page, query = ""): Promise<void> {
   await expect(page.getByTestId("loop")).toHaveAttribute("data-ready", "true", { timeout: 15_000 });
 }
 
+/**
+ * Waits for the scrub's idle warm-up ("bb:scrub-warm"). The scrub's patterns cost about 45 ms
+ * to compile on a fast laptop, four times that on a slow runner, and the page compiles them in
+ * idle slots after it loads. A person reading the corner gives it that time; a test typing at
+ * once would put the compile inside the loop motions it times. Fails if the warm-up never runs.
+ */
+export async function waitForWarmScrub(page: Page): Promise<void> {
+  await expect
+    .poll(() => page.evaluate(() => performance.getEntriesByName("bb:scrub-warm").length), {
+      timeout: 10_000,
+    })
+    .toBe(1);
+}
+
 /** Types a sentence and asks for its arrow; the typed box may already be open. */
 export async function typeAndDraw(page: Page, text: string): Promise<void> {
   const box = page.getByRole("textbox", { name: "Type what happened" });
