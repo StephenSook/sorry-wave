@@ -1,0 +1,53 @@
+{
+  "set": "B2",
+  "sampleSize": 300,
+  "n": 22,
+  "right": 6,
+  "refusals": 10,
+  "wrong": 6,
+  "lo": 0.13150582015814438,
+  "hi": 0.4815212369900198,
+  "noneN": 278,
+  "falseDraws": 37,
+  "falseLo": 0.09812365431825783,
+  "falseHi": 0.17806552428419126,
+  "confidence": 95,
+  "sha256": "0519f1eca7113ba99afd780386fb4032906a01a75aa85e873667ed626d53ed4b",
+  "parseVersion": 3,
+  "labelStatus": "labelled blind by two AI models, Codex and Claude, which agreed on movement or none for 289 of 300; a third Claude read settled the 12 comments where they disagreed",
+  "grammarSha256": "8177957452cf4395d032f27c430eb8b9876e8bffec7bcef0d94be50f04e33488",
+  "date": "2026-12-18",
+  "before": {
+    "set": "B2",
+    "sampleSize": 300,
+    "n": 22,
+    "right": 4,
+    "refusals": 12,
+    "wrong": 6,
+    "lo": 0.07306766024105121,
+    "hi": 0.38517021976637866,
+    "noneN": 278,
+    "falseDraws": 30,
+    "falseLo": 0.07664193420472944,
+    "falseHi": 0.1498739527331818,
+    "confidence": 95,
+    "sha256": "0519f1eca7113ba99afd780386fb4032906a01a75aa85e873667ed626d53ed4b",
+    "parseVersion": 2,
+    "labelStatus": "labelled blind by two AI models, Codex and Claude, which agreed on movement or none for 289 of 300; a third Claude read settled the 12 comments where they disagreed",
+    "grammarSha256": "fe7e59ff60cece80084fb19620220d64f18c3a773e418e64f9700488a663ca22",
+    "commit": "673a903da8210f5888fcb34f4fbfaa49107403d3",
+    "date": "2026-12-18"
+  },
+  "runs": [
+    {
+      "date": "2026-12-18",
+      "reason": "First held-out scoring, after the grammar was tuned on set B and reviewed; the grammar was final before this run.",
+      "parseVersion": 3,
+      "grammarSha256": "8177957452cf4395d032f27c430eb8b9876e8bffec7bcef0d94be50f04e33488",
+      "right": 6,
+      "n": 22,
+      "falseDraws": 37,
+      "noneN": 278
+    }
+  ]
+}

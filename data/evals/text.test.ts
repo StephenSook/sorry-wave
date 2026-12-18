@@ -1,7 +1,14 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { findStreets } from "../../convex/parse/lexicon";
-import { buildCorner, readItems, score, type Item } from "../../scripts/evals/run_text";
+import {
+  buildCorner,
+  GRAMMAR_FILES,
+  grammarSha256,
+  readItems,
+  score,
+  type Item,
+} from "../../scripts/evals/run_text";
 
 // Test data only. These streets and sentences are not in the evaluation set.
 const testRow = {
@@ -60,4 +67,26 @@ it("rejects even one changed byte before scoring", () => {
   expect(readItems(bytes, sha256)).toHaveLength(300);
   bytes[bytes.length - 1] = 32;
   expect(() => readItems(bytes, sha256)).toThrow(/sha256/);
+});
+
+it("hashes every file that decides what the grammar reads, each with its length", () => {
+  // The grammar imports only the lexicon, and the lexicon nothing, so the hash covers both.
+  const imports = (path: string) =>
+    [...readFileSync(path, "utf8").matchAll(/^\s*} from "([^"]+)";|^import .* from "([^"]+)";/gm)]
+      .map((m) => m[1] ?? m[2])
+      .filter((from) => !from.startsWith("node:"));
+  expect(imports("convex/parse/grammar.ts")).toEqual(["./lexicon"]);
+  expect(imports("convex/parse/lexicon.ts")).toEqual([]);
+  expect(GRAMMAR_FILES).toEqual(["convex/parse/grammar.ts", "convex/parse/lexicon.ts"]);
+  // Test data only: moving a byte from one file to the next changes the hash.
+  const one: Record<string, Buffer> = {
+    "convex/parse/grammar.ts": Buffer.from("ab"),
+    "convex/parse/lexicon.ts": Buffer.from("c"),
+  };
+  const moved: Record<string, Buffer> = {
+    "convex/parse/grammar.ts": Buffer.from("a"),
+    "convex/parse/lexicon.ts": Buffer.from("bc"),
+  };
+  expect(grammarSha256((path) => one[path])).not.toBe(grammarSha256((path) => moved[path]));
+  expect(grammarSha256((path) => one[path])).toBe(grammarSha256((path) => one[path]));
 });

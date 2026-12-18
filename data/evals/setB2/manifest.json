@@ -1,6 +1,6 @@
 {
   "set": "B2",
-  "heldOut": "Drawn and pinned by hash (draw.jsonl, commit fac7fa0) before labelling and before any parser change made while looking at set B. Not scored yet: it is scored once, after that work.",
+  "heldOut": "Drawn and pinned by hash (draw.jsonl, commit fac7fa0) before labelling and before any parser change made while looking at set B. Scored once with the grammar from before that work (commit 673a903) and once after it, on 2026-12-18: see result.json.",
   "sources": {
     "dc": {
       "name": "Washington DC Vision Zero Safety, Open Data DC",

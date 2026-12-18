@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
+import { grammarSha256 } from "../../scripts/evals/run_text";
 
 /** The final B2 labels, pinned when they were settled and before any parser scored them. */
 const PINNED_ITEMS = "0519f1eca7113ba99afd780386fb4032906a01a75aa85e873667ed626d53ed4b";
@@ -110,4 +111,22 @@ it("builds the final labels from two blind passes and a blind third read of ever
     });
     if (decision) expect(decision.reason.trim()).toBeTruthy();
   }
+});
+
+it("was scored with the grammar as it is now, and once before the tuning", () => {
+  const saved = JSON.parse(readFileSync(root + "result.json", "utf8"));
+  const manifest = JSON.parse(readFileSync(root + "manifest.json", "utf8"));
+  const now = grammarSha256();
+  // A grammar change fails here until set B2 is rescored on purpose, with a reason.
+  expect(saved.grammarSha256).toBe(now);
+  expect(saved.runs.at(-1).grammarSha256).toBe(now);
+  expect(saved.sha256).toBe(manifest.sha256);
+  expect(saved.before).toMatchObject({
+    set: "B2",
+    sha256: manifest.sha256,
+    parseVersion: 2,
+    commit: "673a903da8210f5888fcb34f4fbfaa49107403d3",
+  });
+  expect(saved.before.grammarSha256).not.toBe(now);
+  for (const run of saved.runs) expect(run.reason).toBeTruthy();
 });
