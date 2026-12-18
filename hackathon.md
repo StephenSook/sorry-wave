@@ -25,7 +25,7 @@
 - **Entire:** coding sessions are recorded as checkpoints in a separate private repository; public commits carry an `Entire-Checkpoint` id (`.entire/settings.json`)
 - **Revyl (testing only):** the iOS simulator build and the Android debug and signed release builds ran on Revyl cloud devices against the production Convex deployment. Every run's link and what it showed are in `ios/NOTES.md` and `android/NOTES.md`. Revyl ships no product code, so it is not in the Partner stack.
 
-## Current state (2026-12-17)
+## Current state (2026-12-18)
 
 The log below is history, newest first; an older entry can describe something that has changed since. This is how things stand now:
 - Five GitHub workflows (android, ci, deploy, ios, live) with 15 jobs and 27 `uses:` steps, each pinned to a digest. Older entries count fewer workflows and jobs.
@@ -36,9 +36,17 @@ The log below is history, newest first; an older entry can describe something th
 - Each corner's Stories tab lists its published public stories, newest first, with the month and the arrow but never the words.
 - In production the corner clerk runs as a WorkOS Agent Auth agent (`SW_CLERK_MODE=agent`) in the WorkOS staging (test) environment, since 2026-12-17. `SW_CLERK_MODE=workos` falls back to the organization API key.
 - The partner counts in `docs/FACTS.md` come from `npm run facts`, which reads the shipped code: imports, and calls to each partner's hosts.
+- The grammar was tuned on set B's own comments, so set B now measures the tuning. Held-out set B2, drawn and labelled before the tuning and scored once with each grammar, is the score to quote, and /proof leads with it.
 - "See the years" has an optional crash-density haze, off until someone ticks "Where crash reports pile up". It shows where records cluster and rates nothing; older entries that say "no heatmap" predate it.
 
 ## Log
+
+### 2026-12-18 - the grammar is tuned on set B and scored on held-out set B2
+Written 10:59 EST. Before this, the grammar drew 7 of set B's 31 movement comments right. It was tuned on set B's own comments, so set B became a dev set. Set B moved from 7 to 18 of 31 drawn right, refusals from 16 to 7 and wrong answers from 8 to 6, and false draws rose from 29 to 33 of 269.
+- Held-out set B2 (300 comments from the same two sources, drawn and labelled before any tuning and pinned by hash) was scored once with main's grammar (673a903) and once with the tuned one. Drawn right went from 4 to 6 of 22, refusals from 12 to 10, wrong answers stayed at 6, and false draws rose from 30 to 37 of 278. Most of set B's gain did not carry over, and the intervals overlap, so neither change is clear. No B2 comment was read during the tuning or after the scoring.
+- `npm run evals -- --b2` scores B2. A recorded scoring needs a reason, and `npm run evals -- --check` and a test fail when the grammar changes after the last one. A planted byte in the lexicon turned both red.
+- A second AI model reviewed the tuning four times. The two other review models were out of credit and out of quota, so no third model ran. Each round found accounts the branch read worse than main. The fixes that followed rounds 3 and 4 narrowed rules instead of adding them, and the 15 accounts round 4 found now read as main does, each with a test. Misses main also had stay: a corrected turn that names both streets, and a correction by the speaker after someone else's turn.
+- The model check replays its recorded set B answers with the new grammar, with no new calls: 19 of 31 drawn right with the model, 34 false draws. PARSE_VERSION is now 3.
 
 ### 2026-12-18 - the corner work panel is cut
 Written 2026-12-18 07:36 EST. "Who is already working on this corner" (#110): a Convex action searched official agency sites with the Firecrawl component and read each page it found. A row was kept only when the page named the corner's streets and its title and one sentence were on the page word for word. The bar to keep the panel was real rows for at least 3 of the 4 corners. Two production runs kept none that passed, so the panel, its weekly cron, its three tables, the component and its package are removed, and it leaves the Partner stack and the README.
