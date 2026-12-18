@@ -143,7 +143,7 @@ const PARTY_NOUNS: [RegExp, PartyKind][] = [
     "walker",
   ],
   // An unnamed person who turned or ran a light was driving more often than not.
-  [/\b(?:somebody|someone|guy|dude|lady)\b|\banother(?=\s+(?:one|[a-z]+(?:ing|ed))\b)/g, "vehicle"],
+  [/\b(?:somebody|someone|guy|dude|lady)\b/g, "vehicle"],
 ];
 
 const SELF_SUBJECT = /\b(?:i|i'm|im|we|we're)\b|\bmy\s+(?:car|bike|bicycle|scooter)\b/g;
@@ -258,18 +258,22 @@ export function maneuversIn(text: string): Maneuver[] {
 interface Subject {
   mover: "self" | "other";
   party?: Evidence;
+  /** Where the subject's word ends in the text. */
+  end?: number;
 }
 
-/** The speaker's own: "my car", "our truck", "my two kids", "my little car". */
+/** The speaker's own, which is never the subject: "my kids", "our two kids". */
 const MY_OWN =
   /\b(?:my|our)\s+(?:(?:two|three|four|both|little|small|young|old|new|own|parked|rental|work|family)\s+)?$/;
 /** After a party noun, words that make it a place: "the bus lane", "a bike rack". */
-const NOT_A_PARTY = /^\s+(?:lanes?|stops?|shelters?|racks?|paths?|routes?|parking|share|wash)\b/;
+const NOT_A_PARTY = /^\s+(?:lanes?|shelters?|racks?)\b/;
+/** Someone else, not named: "he", "she", "they". */
+const SOMEONE_ELSE = /\b(?:he|she|they)\b/g;
 
 /** The latest subject in lower[from, to), or undefined when the span names none. */
 function lastSubject(lower: string, from: number, to: number): Subject | undefined {
   const clauseStart = from;
-  // Match on the rest of the text, so a lookahead can see past `to` ("another turning").
+  // Match on the rest of the text, so a lookahead can see past `to` ("the bus lane").
   const before = lower.slice(from);
   const inSpan = (m: RegExpExecArray) => m.index + m[0].length <= to - from;
   let best: { end: number; mover: "self" | "other"; party?: Evidence } | undefined;
@@ -277,15 +281,15 @@ function lastSubject(lower: string, from: number, to: number): Subject | undefin
     const end = m.index + m[0].length;
     if (!best || end >= best.end) best = { end, mover: "self" };
   }
+  for (const m of allMatches(before, SOMEONE_ELSE).filter(inSpan)) {
+    const end = m.index + m[0].length;
+    if (!best || end >= best.end) best = { end, mover: "other" };
+  }
   for (const [re, kind] of PARTY_NOUNS) {
     for (const m of allMatches(before, re).filter(inSpan)) {
       const end = m.index + m[0].length;
       if (NOT_A_PARTY.test(before.slice(end))) continue;
-      // The speaker's own car or kids are the speaker's side: "my car was turning left".
-      if (MY_OWN.test(before.slice(0, m.index))) {
-        if (!best || end >= best.end) best = { end, mover: "self" };
-        continue;
-      }
+      if (MY_OWN.test(before.slice(0, m.index))) continue;
       if (!best || end >= best.end) {
         const start = clauseStart + m.index;
         best = {
@@ -301,7 +305,7 @@ function lastSubject(lower: string, from: number, to: number): Subject | undefin
       }
     }
   }
-  return best ? { mover: best.mover, party: best.party } : undefined;
+  return best ? { mover: best.mover, party: best.party, end: from + best.end } : undefined;
 }
 
 /**
@@ -598,7 +602,8 @@ export function parseFinal(text: string, corner: CornerLexicon): ParseResult {
   let correctedTo: string | undefined;
   const afterCorrection = (s: StreetHit, re: RegExp): boolean =>
     lastCorrection !== undefined && s.start >= turnEnd && re.test(lower.slice(turnEnd, s.start));
-  const moverNamed = namedSubjectOf(lower, chosen.hit);
+  // "From" right after the turn's own words, in its clause: "made a left from Chastain".
+  let fromTurn: string | undefined;
   for (const s of streetsHeard) {
     evidence.push({ role: "street", start: s.start, end: s.end, text: s.heard });
     const role = streetRole(lower, s);
@@ -606,10 +611,18 @@ export function parseFinal(text: string, corner: CornerLexicon): ParseResult {
       correctedTo ??= s.streetId;
     }
     if (role === "from") {
-      // Someone else's "from" is not the mover's: in "I was coming from Frey when a truck
-      // heading north on Chastain turned right", Frey is the speaker's.
       const owner = namedSubjectOf(lower, s);
-      if (!owner || !moverNamed || sameSubject(owner, moverNamed)) fromStreet ??= s.streetId;
+      if (
+        s.start >= chosen.hit.end &&
+        allMatches(lower.slice(chosen.hit.end, s.start), CLAUSE_BREAK).length === 0 &&
+        !lastSubject(lower, chosen.hit.end, s.start)
+      ) {
+        fromTurn ??= s.streetId;
+      } else if (!owner || owner.mover === chosen.mover) {
+        // The speaker's "from" is not someone else's, nor the other way round: in "I was coming
+        // from Frey when a truck heading north on Chastain turned right", Frey is the speaker's.
+        fromStreet ??= s.streetId;
+      }
     } else if (role === "to") toStreet ??= s.streetId;
     else if (role === "crossed") crossedStreet ??= s.streetId;
     else if (role === "off") {
@@ -649,6 +662,7 @@ export function parseFinal(text: string, corner: CornerLexicon): ParseResult {
       // Otherwise it only says where the speaker was: "On Halsted, a bus turned left".
     }
   }
+  if (fromTurn) fromStreet = fromTurn;
   fromStreet ??= leftAfterTurn ?? leftBefore;
   // A spoken correction's own street replaces the one the first words gave.
   if (correctedTo && turning) toStreet = correctedTo;

@@ -511,7 +511,7 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
     expect(kids.otherParty?.label).toBe("truck");
   });
 
-  it("reads 'another' as a road user of its own", () => {
+  it("takes a turn's own 'from' street when the party is 'another'", () => {
     const m = movement(
       parseFinal(
         "A car heading south on Frey was cut off by another turning right from Chastain",
@@ -534,7 +534,7 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
     expect(m.fromStreet).toBe("chastain");
   });
 
-  it("takes 'my two kids' as the speaker's side, but not cars after 'my friend'", () => {
+  it("never takes 'my two kids' as the subject, but takes cars after 'my friend'", () => {
     const kids = movement(
       parseFinal(
         "I was driving my two kids to school, turning left when a truck going straight from Frey hit me",
@@ -778,6 +778,55 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
         CHASTAIN_FREY,
       ),
     ).toMatchObject({ kind: "refusal", reason: "NO_MOVEMENT" });
+  });
+
+  it("does not take an object, a bus the speaker waits for or a stopping truck as the speaker", () => {
+    const kids = movement(
+      parseFinal(
+        "I was going straight on Chastain when a truck swerved around my kids and turned left from Frey",
+        CHASTAIN_FREY,
+      ),
+    );
+    expect(kids.movement).toBe("LEFT");
+    expect(kids.otherParty?.label).toBe("truck");
+    expect(kids.fromStreet).toBe("frey");
+    const bus = movement(
+      parseFinal("I was waiting on Frey when my bus turned right from Chastain", CHASTAIN_FREY),
+    );
+    expect(bus.mover).toBe("other");
+    expect(bus.fromStreet).toBe("chastain");
+    const stops = movement(
+      parseFinal(
+        "i go straight on frey and a truck stops before turning left from chastain",
+        CHASTAIN_FREY,
+      ),
+    );
+    expect(stops.movement).toBe("LEFT");
+    expect(stops.otherParty?.label).toBe("truck");
+  });
+
+  it("reads 'he', 'she' and 'they' as someone else, and 'another red light' as no one", () => {
+    const he = movement(parseFinal("I was stopped on Frey and he turned left", CHASTAIN_FREY));
+    expect(he.mover).toBe("other");
+    const light = movement(
+      parseFinal(
+        "I waited at another red light before turning left when a truck went straight from Frey",
+        CHASTAIN_FREY,
+      ),
+    );
+    expect(light.movement).toBe("STRAIGHT");
+    expect(light.otherParty?.label).toBe("truck");
+    expect(light.fromStreet).toBe("frey");
+  });
+
+  it("takes the street a turn's own 'from' names, and skips the speaker's", () => {
+    for (const [text, from] of [
+      ["A car heading north on Frey yielded and another made a left from Chastain", "chastain"],
+      ["I was coming from Frey when they turned left from Chastain", "chastain"],
+      ["A truck came from Frey and its driver turned left onto Chastain", "frey"],
+    ]) {
+      expect(movement(parseFinal(text, CHASTAIN_FREY)).fromStreet).toBe(from);
+    }
   });
 
   it("reads 'turned to the left' as a turn", () => {
