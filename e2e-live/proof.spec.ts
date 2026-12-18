@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { KERNEL_SHA256 } from "../src/kernel/artifact";
 import { collect, expectClean } from "./clean";
+import { expectSameRelease } from "./release";
 
 // Read, not imported: Playwright loads specs as native ES modules, which refuse a JSON import
 // without an import attribute.
@@ -25,6 +26,7 @@ test("the deployed proof and counts agree with the seeded Georgia manifest", asy
   request,
   baseURL,
 }) => {
+  await expectSameRelease(request);
   const problems = collect(page);
   const slug = "ga-chastain-frey";
   const path = `/api/corners/${slug}/counts`;

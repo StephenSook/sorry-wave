@@ -53,6 +53,9 @@ npx sentry release deploy "$SENTRY_ORG/$release" production
 # times the site as a visitor finds it. The weekly paid funding check (@weekly) runs only in that
 # workflow too. The run fails if it finds no tests.
 export LIVE_URL="${LIVE_URL:-https://moonlit-salmon-276.convex.site}"
+# The release just deployed: tests that compare the site with committed files first check the
+# site serves it (e2e-live/release.ts).
+export RELEASE_SHA="$release"
 npm run e2e:live -- --grep-invert "@perf|@weekly|@daily"
 
 echo "Deployed release $release; live smoke suite passed."

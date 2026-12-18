@@ -1,11 +1,13 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { collect, expectClean } from "./clean";
+import { expectSameRelease } from "./release";
 
 // The crash report's content, in the daily run only (each deploy checks its URL and title in
 // smoke.spec.ts, and its Georgia count in proof.spec.ts). The served report must be this
 // release's committed file, byte for byte: the daily run checks out the commit the site serves
-// (live.yml), so a difference is a fault of the site. In a browser it must show its four parts,
+// (live.yml), so while the site still serves it (expectSameRelease) a difference is a fault of
+// the site. In a browser it must show its four parts,
 // draw both of its charts, and log no console error or failed request.
 const REPORT = "/stats/report.html";
 const SECTIONS = [
@@ -19,6 +21,7 @@ test(
   "/stats serves this release's crash report whole, and it draws",
   { tag: "@daily" },
   async ({ page, request }) => {
+    await expectSameRelease(request);
     const committed = readFileSync(new URL(`../public${REPORT}`, import.meta.url));
     const response = await request.get(REPORT);
     expect(response.status()).toBe(200);

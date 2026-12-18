@@ -109,6 +109,9 @@ jobs:
         env:
           LIVE_URL: ${{ inputs.live_url || 'https://moonlit-salmon-276.convex.site' }}
           SUITE: ${{ github.event.schedule == '29 14 * * 1' && 'weekly' || inputs.suite || 'daily' }}
+          # The release checked out above; tests that compare the site with committed files
+          # first check the site still serves it (e2e-live/release.ts).
+          RELEASE_SHA: ${{ steps.release.outputs.sha }}
         run: |
           echo "Suite: $SUITE against $LIVE_URL" | tee -a "$GITHUB_STEP_SUMMARY"
           if [[ "$SUITE" == weekly ]]; then
