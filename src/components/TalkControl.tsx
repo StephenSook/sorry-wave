@@ -72,7 +72,8 @@ export interface TalkHandle {
   /**
    * Moves focus to the start of a new telling: Tell what happened, Type it, or the typed box
    * when voice is off. Given the words of the control that had focus before these controls were
-   * rebuilt, it goes back to that control instead, if it is still there.
+   * rebuilt, it goes back to a shown button or link here with the same words, if there is one
+   * (a control whose words changed, like Copied, is not found again).
    */
   focusStart(like?: string | null): void;
 }
@@ -137,6 +138,7 @@ export function TalkControl({
   useEffect(() => listenForSpeech(store), [store]);
   const noticeRef = useRef<HTMLDivElement>(null);
   const startRow = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLTextAreaElement>(null);
   useImperativeHandle(
     ref,
@@ -144,16 +146,26 @@ export function TalkControl({
       stopVoice: () => store.stop(),
       focusNotice: () => noticeRef.current?.focus(),
       focusStart: (like) => {
+        // Only controls that are shown: focus() on a hidden one does nothing in a browser.
+        const shown = (el: HTMLElement) => el.closest("[hidden]") === null;
+        const controls = [
+          ...(rootRef.current?.querySelectorAll<HTMLElement>("button:enabled, a[href]") ?? []),
+        ].filter(shown);
         const buttons = [
           ...(startRow.current?.querySelectorAll<HTMLButtonElement>("button:enabled") ?? []),
+        ].filter(shown);
+        const field = boxRef.current;
+        const box = field && !field.disabled && shown(field) ? field : undefined;
+        const targets = [
+          like ? controls.find((control) => control.textContent?.trim() === like) : undefined,
+          buttons.find((button) => button.dataset.start !== undefined),
+          box,
+          buttons[0],
         ];
-        const box = boxRef.current?.disabled === false ? boxRef.current : undefined;
-        const target =
-          (like ? buttons.find((button) => button.textContent?.trim() === like) : undefined) ??
-          buttons.find((button) => button.dataset.start !== undefined) ??
-          box ??
-          buttons[0];
-        target?.focus();
+        for (const target of targets) {
+          target?.focus();
+          if (target && document.activeElement === target) return;
+        }
       },
     }),
     [store],
@@ -172,7 +184,7 @@ export function TalkControl({
   };
 
   return (
-    <div className="flex flex-col gap-4">
+    <div ref={rootRef} className="flex flex-col gap-4">
       <LiveWords words={words} segments={segments} />
 
       <div

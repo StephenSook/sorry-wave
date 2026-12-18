@@ -85,6 +85,8 @@ test("street buttons that come late leave focus where the person moved it", asyn
   await elsewhere.focus();
   release();
   await expect(page.getByTestId("leg-picker").getByRole("button").first()).toBeVisible();
+  // Let React's effects for the new step run before the check, so "not taken" is not "not yet".
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done))));
   await expect(elsewhere).toBeFocused();
 });
 
@@ -111,6 +113,8 @@ test("a typed telling drawn before the drawing loads leaves focus where the pers
   await elsewhere.focus();
   release();
   await expect(page.getByRole("button", { name: WEST_ON_ROOSEVELT })).toBeVisible();
+  // Let React's effects for the new step run before the check, so "not taken" is not "not yet".
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done))));
   await expect(elsewhere).toBeFocused();
 });
 

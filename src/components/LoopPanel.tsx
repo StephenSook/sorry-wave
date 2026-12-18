@@ -87,11 +87,20 @@ interface Told {
   focusAt?: Element | null;
 }
 
-/** Focuses an open step's first button: a turn, or a street (a suggested one first). */
+/**
+ * Focuses an open step's first button: a turn, or a street (a suggested one first). The street
+ * buttons sit on the drawing, which a phone can have scrolled off the top, so it comes on screen
+ * first.
+ */
 function focusStepButtons(host: HTMLElement, turns: HTMLElement | null, turnStep: boolean) {
   if (turnStep) {
     turns?.querySelector<HTMLButtonElement>("button:enabled")?.focus();
     return;
+  }
+  const box = host.getBoundingClientRect();
+  if (box.top < 0 || box.bottom > window.innerHeight) {
+    const reduce = document.documentElement.dataset.motion === "reduce";
+    host.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
   }
   const streets = host.querySelector('[data-testid="leg-picker"]');
   const first =
@@ -775,20 +784,13 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
     const movedOn =
       active !== null && active !== document.body && active !== openedFrom.current.active;
     if (movedOn || typing()) return;
-    if (!turnStep) {
-      const box = host.getBoundingClientRect();
-      if (box.top < 0 || box.bottom > window.innerHeight) {
-        const reduce = document.documentElement.dataset.motion === "reduce";
-        host.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
-      }
-    }
     focusStepButtons(host, turns.current, turnStep);
   }, [stepOpened, shown, host, turnStep, toldFrom]);
 
   // A take-back that succeeds removes its button, and may rebuild the telling controls; focus
-  // would fall to the page itself (WCAG 2.4.3). It goes back to the control the person was on,
-  // or to the buttons of the step now open, or to the start of a new telling. Focus that is
-  // still somewhere stays.
+  // would fall to the page itself (WCAG 2.4.3). It goes back to a telling control with the words
+  // of the one the person was on, or to the buttons of the step now open (brought on screen),
+  // or to the start of a new telling. Focus that is still somewhere stays.
   const refocusedFor = useRef<object | null>(null);
   useEffect(() => {
     if (takeBackEnded === null || refocusedFor.current === takeBackEnded) return;

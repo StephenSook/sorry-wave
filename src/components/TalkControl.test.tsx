@@ -135,6 +135,29 @@ describe("TalkControl: voice", () => {
     expect(screen.getByRole("textbox", { name: "Type what happened" })).toHaveFocus();
   });
 
+  it("never sends focus to the typed box while it is hidden for checking the words", async () => {
+    const voice = fakeVoice();
+    voice.mint.mockResolvedValue({ ok: false, reason: "PAUSED" });
+    const handle = createRef<TalkHandle>();
+    const props = { ref: handle, screenButton: <button type="button">Big screen</button> };
+    const { rerender } = renderTalk(voice, props);
+    await pressTalk();
+    await screen.findByText("Voice is paused. Type what happened below.");
+    rerender(
+      <TalkControl
+        corner={ATLANTIC_FLATBUSH}
+        keyterms={["Atlantic Avenue", "Flatbush Avenue"]}
+        mint={voice.mint}
+        onMovement={() => {}}
+        start={startWith(voice)}
+        checking
+        {...props}
+      />,
+    );
+    act(() => handle.current!.focusStart());
+    expect(screen.getByRole("button", { name: "Big screen" })).toHaveFocus();
+  });
+
   it("with voice on, the start of a new telling is Tell what happened", () => {
     const handle = createRef<TalkHandle>();
     renderTalk(fakeVoice(), {
