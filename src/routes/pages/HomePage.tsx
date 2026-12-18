@@ -17,6 +17,9 @@ import { paths } from "../match";
 // The map and the live corner load after the page, never with the core page.
 const NearestMap = lazy(() => import("../../components/NearestMap"));
 const HomeCorner = lazy(() => import("../../components/HomeCorner"));
+const HomeNotices = lazy(() =>
+  import("../../components/HomeCorner").then((m) => ({ default: m.HomeNotices })),
+);
 
 /** A chunk that fails to load, or a query that throws, takes only its own part away. */
 class PartBoundary extends Component<{ children: ReactNode; failed: string }, { failed: boolean }> {
@@ -105,12 +108,15 @@ export function HomePage({ health }: { health: Health }) {
             Nearly got hit crossing? Say what happened. Watch it land on the real corner, next to
             every crash on file.
           </p>
-          <Link
-            to={judgeRoomPath()}
-            className="inline-flex min-h-12 items-center self-start rounded-full border-2 border-accent bg-accent px-5 font-display text-button tracking-wider text-on-accent uppercase"
-          >
-            Tell yours
-          </Link>
+          {/* Without a backend the corner page only draws the streets: nowhere to tell. */}
+          {health.kind !== "not-configured" ? (
+            <Link
+              to={judgeRoomPath()}
+              className="inline-flex min-h-12 items-center self-start rounded-full border-2 border-accent bg-accent px-5 font-display text-button tracking-wider text-on-accent uppercase"
+            >
+              Tell yours
+            </Link>
+          ) : null}
         </div>
 
         <nav
@@ -153,6 +159,13 @@ export function HomePage({ health }: { health: Health }) {
           For judges
         </Link>
       </div>
+      {health.kind !== "not-configured" ? (
+        <PartBoundary failed="The crash data's notice did not load.">
+          <Suspense fallback={null}>
+            <HomeNotices corner={JUDGE_ROOM_CORNER} />
+          </Suspense>
+        </PartBoundary>
+      ) : null}
     </Page>
   );
 }
