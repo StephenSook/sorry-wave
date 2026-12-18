@@ -62,9 +62,6 @@ const REVIEWED_STRINGS: Readonly<Record<string, readonly string[]>> = {
   ],
   "clerkData:recent": [],
   "clerkData:status": [],
-  // Agency text only: each title and sentence is copied from an official agency page and
-  // checked against that page's own text (convex/cornerWork.ts). No person writes any of it.
-  "cornerWork:list": ["rows[].agency", "rows[].sentence", "rows[].title", "rows[].url"],
   "corners:judgeWords": ["words"],
   "corners:list": ["[].city", "[].slug", "[].title", "[].windowEnd", "[].windowStart"],
   "corners:live": ["byMovement{key}", "latestMovement", "room.live.fromLeg"],

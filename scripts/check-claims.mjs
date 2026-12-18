@@ -257,6 +257,16 @@ const VENDOR_EXCEPTIONS = [
     reason:
       "Identifies who labeled the public evaluation comments. The app runs the local grammar.",
   },
+  {
+    file: "hackathon.md",
+    name: "Firecrawl",
+    phrase:
+      "a Convex action searched official agency sites with the Firecrawl component and read" +
+      " each page it found",
+    reason:
+      "history: the log records the corner work panel, run in production and cut on" +
+      " 2026-12-18; no shipped code calls Firecrawl since",
+  },
   ...["ElevenLabs", "Cartesia", "Deepgram"].map((name) => ({
     file: "hackathon.md",
     name,
