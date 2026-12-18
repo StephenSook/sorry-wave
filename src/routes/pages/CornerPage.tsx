@@ -8,7 +8,6 @@ import { Page } from "../../components/Page";
 import { Eyebrow, PageHeading } from "../../components/PageHeading";
 import { TableView } from "../../components/TableView";
 import { TextItInstead } from "../../components/TextItInstead";
-import { SeeTheYears } from "../../machine/SeeTheYears";
 import { cornerRegion, type CornerSlug } from "../corners";
 import { useJudgeRoom } from "../judgeRoom";
 import { CornerNav } from "./CornerNav";
@@ -66,9 +65,6 @@ export function CornerPage({ corner, connected }: { corner: CornerSlug; connecte
       )}
       {connected ? <TextItInstead key={`text:${kind}`} kind={kind} /> : null}
       <CornerContext key={`context:${corner}`} corner={corner} />
-      {/* Official agency pages about this corner, stored weekly; opening it loads the rows. */}
-      {/* The lazy 3D history: it loads only after the core page is ready (bb:core-ready). */}
-      {connected ? <SeeTheYears key={corner} corner={corner} /> : null}
       <TableView corner={corner} />
     </Page>
   );

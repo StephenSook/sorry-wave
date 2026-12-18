@@ -60,6 +60,8 @@ export interface TalkControlProps {
   screenNotice?: string;
   /** Other ways in (tap, a recorded example), shown beside the talk and type buttons. */
   actions?: ReactNode;
+  /** A next step shown beside MATCH or FIRST HERE once the server has stamped the story. */
+  stampAction?: ReactNode;
   /** A sentence the empty typed box offers to fill in with one press (the judge room's sample). */
   sample?: string;
   /** Lets the caller end voice when the person picks one of those other ways in. */
@@ -113,6 +115,7 @@ export function TalkControl({
   screenButton,
   screenNotice,
   actions,
+  stampAction,
   sample,
   ref,
 }: TalkControlProps) {
@@ -198,6 +201,7 @@ export function TalkControl({
       >
         {notice?.stamp && <Stamp kind={notice.stamp} />}
         {notice?.line && <span className="text-body text-ink-body">{notice.line}</span>}
+        {notice?.stamp && stampAction}
       </div>
 
       {(state.typed === "closed" || checking) && sharingNotice}

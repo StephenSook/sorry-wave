@@ -20,7 +20,13 @@ import { HAZE_WORDS } from "./words";
 import { OSM_CREDIT, OSM_COPYRIGHT_URL } from "../../data/attribution";
 import { CreditLine } from "../components/CreditLine";
 
-type Props = { corner: CornerSlug; land?: { key: string; id: number }; fail: () => void };
+type Props = {
+  corner: CornerSlug;
+  land?: { key: string; id: number };
+  /** The page's full width; otherwise the view fits the drawing's square frame. */
+  wide?: boolean;
+  fail: () => void;
+};
 type Live = NonNullable<ReturnType<typeof useHistory>["live"]>;
 type SceneProps = Props & {
   axis: Axis;
@@ -178,7 +184,8 @@ function History({ pile, live, ...props }: Props & { pile: HistoryPile; live: Li
 
   const go = (time: number) => controllerRef.current?.scrub(time, true);
   return (
-    <div ref={root} className="reticle mt-3 border border-line bg-bg">
+    // The drawing's frame gives the border; the view fills it.
+    <div ref={root} className="bg-bg">
       <div className="flex flex-wrap items-center gap-x-5 border-b border-line bg-panel p-4">
         <div className="mr-auto flex flex-wrap items-center gap-x-5">
           <p className="font-display text-sm text-ink tabular-nums sm:text-lg">
@@ -205,9 +212,11 @@ function History({ pile, live, ...props }: Props & { pile: HistoryPile; live: Li
           Records
         </button>
       </div>
-      <div className="lg:flex">
+      <div className={props.wide ? "lg:flex" : undefined}>
         <div className="relative mx-auto w-full max-w-[46rem] min-w-0 lg:flex-1">
-          <div className="h-[clamp(24rem,78dvh,48rem)] pl-24">
+          <div
+            className={(props.wide ? "h-[clamp(24rem,78dvh,48rem)]" : "aspect-square") + " pl-24"}
+          >
             {/* Positioned, so the canvas's own width never widens the page on a phone. */}
             <div className="absolute inset-y-0 right-0 left-24">
               <Canvas

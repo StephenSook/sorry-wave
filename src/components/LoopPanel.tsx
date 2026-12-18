@@ -253,6 +253,10 @@ export interface LoopPanelProps {
   host: HTMLElement | null;
   /** The landed arrow's movement, for the pile to light; null when nothing has landed. */
   onLight: (light: StageLight | null) => void;
+  /** A telling began or moved on: it draws on the drawing, so the frame should show it. */
+  onTelling?: () => void;
+  /** Shows the years view; absent where it cannot be drawn. Offered beside a saved stamp. */
+  onYears?: () => void;
 }
 
 /**
@@ -269,12 +273,26 @@ export interface LoopPanelProps {
  * Loaded after the corner draws (CornerLoop), so the parser, the scrub and the speech client
  * stay out of the first download.
  */
-export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPanelProps) {
+export default function LoopPanel({
+  corner,
+  kind,
+  pile,
+  host,
+  onLight,
+  onTelling,
+  onYears,
+}: LoopPanelProps) {
   const lexicon = cornerLexicon(corner);
   const { kernel, retry } = useKernelLoader();
   const waiting = useRef<Told | null>(null);
   const client = useRoomClient(corner, kind);
   const [step, setStep] = useState<Step>({ kind: "idle" });
+  // Each step of a telling draws on the drawing (an arrow, the streets to tap), never on the
+  // years view, so each one brings the drawing back. A saved arrow stays on the drawing too:
+  // the years view opens only when the person asks.
+  useEffect(() => {
+    if (step.kind !== "idle") onTelling?.();
+  }, [step.kind, onTelling]);
   // The sheet mounts one interruptible render after the step that opens it, so the frame that
   // starts the arrow's motion does not also build the sheet. It still closes at once.
   const sheetStep = useDeferredValue(step);
@@ -927,6 +945,13 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
           onMovement={onMovement}
           onPartial={(partial, words) => follow("voice", partial, words)}
           onTyping={endTakenBackLine}
+          stampAction={
+            onYears && step.kind === "landed" ? (
+              <button type="button" onClick={onYears} className={TEXT_BUTTON}>
+                See it across the years
+              </button>
+            ) : undefined
+          }
           sample={kind === "judge" ? JUDGE_SAMPLES[corner] : undefined}
           onStart={() => {
             endTakenBackLine();

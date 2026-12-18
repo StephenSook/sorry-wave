@@ -58,6 +58,27 @@ async function testKernel() {
 }
 vi.mock("../kernel/load", () => ({ loadKernel: vi.fn(testKernel) }));
 vi.mock("../../convex/kernel", () => ({ getKernel: testKernel }));
+// The years view's 3D code needs WebGL; here a stand-in shows what it was given.
+vi.mock("../machine/TimeMachine", () => ({
+  default: ({
+    land,
+    wide,
+    fail,
+  }: {
+    land?: { key: string; id: number };
+    wide?: boolean;
+    fail: () => void;
+  }) => (
+    <div>
+      <p>Test years</p>
+      <p data-testid="years-land">{land ? `${land.key} #${land.id}` : "none"}</p>
+      <p data-testid="years-wide">{wide ? "wide" : "frame"}</p>
+      <button type="button" onClick={fail}>
+        Lose the context
+      </button>
+    </div>
+  ),
+}));
 vi.mock("../../convex/limits", () => ({
   paused: () => false,
   rateLimiter: { check: async () => ({ ok: true }), limit: async () => ({ ok: true }) },
@@ -1628,4 +1649,107 @@ describe("CornerLoop: geometry recovery", () => {
       }
     },
   );
+});
+
+describe("CornerLoop: the years view", () => {
+  /** A browser that can draw the years view; the drawing's own canvas still gets its 2D fake. */
+  function withWebGl2() {
+    vi.stubGlobal("WebGL2RenderingContext", class {});
+    const plain = {
+      setTransform() {},
+      clearRect() {},
+      beginPath() {},
+      arc() {},
+      stroke() {},
+      fill() {},
+    };
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(((type: string) =>
+      type === "webgl2" ? { getExtension: () => null } : plain) as never);
+  }
+
+  async function ready() {
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+  }
+
+  async function saveTyped() {
+    await typeIt(SENTENCE);
+    fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
+    await save(false);
+    return screen.findByText("Same way as 2 on file");
+  }
+
+  it("swaps the drawing for the years view in the same frame, and Now brings the same drawing back", async () => {
+    withWebGl2();
+    await ready();
+    const frame = screen.getByTestId("stage");
+    const now = within(frame).getByRole("radio", { name: "Now" });
+    const years = within(frame).getByRole("radio", { name: "Years" });
+    expect(now).toBeChecked();
+    const drawing = screen.getByTestId("record-layer");
+    expect(drawing).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Full width" })).toBeNull();
+
+    fireEvent.click(years);
+    expect(await within(frame).findByText("Test years")).toBeVisible();
+    expect(years).toBeChecked();
+    expect(drawing).not.toBeVisible();
+    expect(screen.getByTestId("years-wide")).toHaveTextContent("frame");
+    const full = within(frame).getByRole("button", { name: "Full width" });
+    expect(full).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(full);
+    expect(full).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("years-wide")).toHaveTextContent("wide");
+
+    fireEvent.click(now);
+    expect(screen.queryByText("Test years")).toBeNull();
+    // The same drawing, kept while hidden, not a new one.
+    expect(screen.getByTestId("record-layer")).toBe(drawing);
+    expect(drawing).toBeVisible();
+  });
+
+  it("never opens the years view by itself after a save, and offers it beside the stamp", async () => {
+    withWebGl2();
+    await ready();
+    const line = await saveTyped();
+    expect(screen.getByRole("radio", { name: "Now" })).toBeChecked();
+    expect(screen.queryByText("Test years")).toBeNull();
+    const notice = line.closest<HTMLElement>("[role=status]")!;
+    expect(within(notice).getByText("Match")).toBeVisible();
+    fireEvent.click(within(notice).getByRole("button", { name: "See it across the years" }));
+    expect(await screen.findByText("Test years")).toBeVisible();
+    expect(screen.getByRole("radio", { name: "Years" })).toBeChecked();
+    // The years view opens on the arrow just saved.
+    const { movementKey } = lands[0]!.detail as { movementKey: string };
+    expect(screen.getByTestId("years-land")).toHaveTextContent(`${movementKey} #1`);
+  });
+
+  it("brings the drawing back when a telling starts in the years view", async () => {
+    withWebGl2();
+    await ready();
+    fireEvent.click(screen.getByRole("radio", { name: "Years" }));
+    await screen.findByText("Test years");
+    fireEvent.click(screen.getByRole("button", { name: "Tap it" }));
+    expect(screen.getByRole("radio", { name: "Now" })).toBeChecked();
+    expect(screen.queryByText("Test years")).toBeNull();
+    expect(screen.getByRole("button", { name: "From the west on Roosevelt Rd" })).toBeVisible();
+  });
+
+  it("without WebGL2, Years is disabled and a save offers no years link", async () => {
+    await ready();
+    expect(screen.getByRole("radio", { name: "Years (unavailable)" })).toBeDisabled();
+    expect(screen.getByRole("radio", { name: "Now" })).toBeChecked();
+    await saveTyped();
+    expect(screen.queryByRole("button", { name: "See it across the years" })).toBeNull();
+  });
+
+  it("goes back to the drawing for good when the years view fails", async () => {
+    withWebGl2();
+    await ready();
+    fireEvent.click(screen.getByRole("radio", { name: "Years" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Lose the context" }));
+    expect(screen.getByRole("radio", { name: "Now" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Years (unavailable)" })).toBeDisabled();
+    expect(screen.getByTestId("record-layer")).toBeVisible();
+  });
 });
