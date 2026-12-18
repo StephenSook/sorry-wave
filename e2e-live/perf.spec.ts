@@ -9,8 +9,9 @@ import { devices, expect, test, type Browser, type CDPSession, type Page } from 
 // Each test loads the page three times, each in a fresh context, and checks the median of
 // each number: one slow load on a shared runner is noise, a slow median is not. The budgets
 // are the same as for one load. These are lab numbers from one machine, not field data.
-// Both tests carry the @perf tag: scripts/deploy.sh runs them after the functional live checks,
-// so the first cold request to a just-uploaded deployment is not the one timed.
+// Both tests carry the @perf tag, and only the daily Live workflow runs them: scripts/deploy.sh
+// leaves them out, since their six loads would read the corner's data six more times on every
+// deploy. The daily run times the site as a visitor finds it, never a just-uploaded deployment.
 
 const JUDGE_DOOR = "/c/chi-halsted-roosevelt";
 
@@ -121,6 +122,8 @@ async function medianLoad(
     const context = await browser.newContext({
       ...devices["Desktop Chrome"],
       baseURL: test.info().project.use.baseURL,
+      // A context made by hand does not take the config's `use`: carry NO_PRESENCE_KEY over.
+      storageState: test.info().project.use.storageState,
     });
     try {
       const page = await context.newPage();
