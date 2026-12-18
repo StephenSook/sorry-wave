@@ -102,6 +102,80 @@ const GENERIC_BEFORE_SUFFIX = new Set([
   "every",
 ]);
 
+/** Size and kind before a street suffix: "a large road", "a two-lane road". */
+const SIZE_WORDS = new Set([
+  "large",
+  "big",
+  "small",
+  "wide",
+  "narrow",
+  "major",
+  "residential",
+  "two-lane",
+  "four-lane",
+  "one-way",
+]);
+
+/** Right before a size word: it describes a road, not a name ("a large road"). */
+const DETERMINED =
+  /\b(?:a|an|the|this|that|one|another|some|any|every|really|very|pretty|quite)\s+$/;
+
+/** Words before "lane" that name a kind of lane, not a street: "the bike lane", "turn lane". */
+const LANE_KINDS = new Set([
+  "bike",
+  "bus",
+  "turn",
+  "turning",
+  "travel",
+  "parking",
+  "passing",
+  "through",
+  "center",
+  "centre",
+  "middle",
+  "left",
+  "right",
+  "left-hand",
+  "right-hand",
+  "inside",
+  "outside",
+  "fast",
+  "slow",
+  "protected",
+  "shared",
+  "exit",
+  "merge",
+  "only",
+]);
+
+/** Words before "drive" that make it a verb, not a street: "drivers drive", "cars drive". */
+const DRIVE_SUBJECTS = new Set([
+  "i",
+  "we",
+  "you",
+  "they",
+  "people",
+  "drivers",
+  "cars",
+  "who",
+  "to",
+  "and",
+  "or",
+  "will",
+  "would",
+  "can",
+  "could",
+  "should",
+  "don't",
+  "dont",
+  "didn't",
+  "never",
+  "often",
+  "always",
+  "usually",
+  "still",
+]);
+
 const NAMED_STREET =
   /\b([a-z][a-z'-]*(?:\s+[a-z][a-z'-]*)?)\s+(road|rd|street|st|avenue|ave|boulevard|blvd|drive|dr|lane|ln|parkway|pkwy|highway|hwy|place|pl|court|ct|connector)\b/g;
 
@@ -128,6 +202,27 @@ export function findUnknownStreets(text: string, corner: CornerLexicon): string[
     const name = words[words.length - 1];
     const pair = words.join(" ");
     if (GENERIC_BEFORE_SUFFIX.has(name) || GENERIC_BEFORE_SUFFIX.has(pair)) continue;
+    // The word lists below cover only a suffix spelled out ("lane", not "ln": no one writes
+    // "bike ln"), and never a name: a capital mid-sentence ("from Major Avenue", "Will
+    // Drive") or a capital suffix ("Major Avenue is where") in text that has both cases. A
+    // size word names a kind of road only after "a", "the" or the like ("a major road", not
+    // "on major avenue"), and "I" right after a word for leaving or entering a street names
+    // one ("onto i drive"); a lane kind does not ("from left lane").
+    const nameStart = start + m[1].length - name.length;
+    const suffixStart = end - m[2].length;
+    const cased = /[a-z]/.test(text) && /[A-Z]/.test(text);
+    const midSentence = !/(?:^|[.!?])\s*$/.test(text.slice(0, nameStart));
+    const named =
+      cased &&
+      name !== "i" &&
+      ((/[A-Z]/.test(text[nameStart]) && midSentence) || /[A-Z]/.test(text[suffixStart]));
+    const entering = /\b(?:from|onto|off|down|along|via)\s+$/.test(lower.slice(0, nameStart));
+    const spelledOut = !/^(?:rd|st|ave|blvd|dr|ln|pkwy|hwy|pl|ct)$/.test(m[2]);
+    if (!named && spelledOut) {
+      if (SIZE_WORDS.has(name) && DETERMINED.test(lower.slice(0, nameStart))) continue;
+      if (m[2] === "lane" && LANE_KINDS.has(name)) continue;
+      if (m[2] === "drive" && DRIVE_SUBJECTS.has(name) && !entering) continue;
+    }
     // Keep only the word right before the suffix, plus the suffix: "from main street" -> "main street".
     out.push(`${name} ${m[2]}`);
   }

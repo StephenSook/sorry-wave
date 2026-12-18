@@ -5,7 +5,9 @@ import { api } from "../../../convex/_generated/api";
 import { OSM_CREDIT, OSM_COPYRIGHT_URL } from "../../../data/attribution";
 import gatewayDev from "../../../data/evals/gateway/dev-result.json";
 import gateway from "../../../data/evals/gateway/setB-result.json";
+import beforeTuning from "../../../data/evals/setB/before-tuning.json";
 import score from "../../../data/evals/setB/result.json";
+import heldOut from "../../../data/evals/setB2/result.json";
 import { CornerTitle } from "../../components/CornerName";
 import { Page } from "../../components/Page";
 import { PageHeading } from "../../components/PageHeading";
@@ -119,6 +121,9 @@ const prose = "max-w-[70ch]";
 const cell = "flex h-full flex-col gap-1 p-4 hover:bg-ink/5 focus-visible:bg-ink/5";
 const figure = "font-display text-2xl font-light text-accent tabular-nums md:text-3xl";
 const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
+/** How a score moved since before the tuning, in words that stay true after a rescore. */
+const since = (now: number, before: number) =>
+  now > before ? "up from" : now < before ? "down from" : "the same as";
 
 /**
  * Four figures before any section, each a link to the section that shows its working. Reading
@@ -168,13 +173,13 @@ function Scorecard({
         )}
         <a href="#proof-drawn" className={cell}>
           <strong className={figure}>
-            {score.right} of {score.n}
+            {heldOut.right} of {heldOut.n}
           </strong>
-          {/* Set B's two sources: data/evals/setB/manifest.json, pinned by a test. */}
-          <span>real comments from DC and Boston drawn right</span>
+          {/* Set B2's two sources: data/evals/setB2/manifest.json. */}
+          <span>real comments from DC and Boston drawn right, never used to tune the grammar</span>
           <span className="text-sm text-ink-dim tabular-nums">
-            {score.refusals} drew no arrow, {score.wrong} drew the wrong one; {score.confidence}%
-            interval {pct(score.lo)} to {pct(score.hi)}
+            {heldOut.before.right} of {heldOut.before.n} before tuning; {heldOut.refusals} drew no
+            arrow, {heldOut.wrong} drew the wrong one
           </span>
         </a>
       </li>
@@ -238,10 +243,10 @@ function ModelCheck({ live }: { live: boolean | undefined }) {
           {t.changed} of {m.n + m.noneN}
         </strong>{" "}
         answers: {t.fixedFromRefused + t.fixedFromWrong} became right, {t.broke} went from right to
-        wrong, and it added {t.falseDrawsAdded} arrows to comments without one clear movement from a
-        named street. Drawn right {m.right} of {m.n} ({score.confidence}% interval {pct(m.lo)} to{" "}
-        {pct(m.hi)}), against the grammar&apos;s {gateway.grammar.right}. The intervals overlap: too
-        few comments to call it better.
+        wrong, and it added {t.falseDrawsAdded} {t.falseDrawsAdded === 1 ? "arrow" : "arrows"} to
+        comments without one clear movement from a named street. Drawn right {m.right} of {m.n} (
+        {score.confidence}% interval {pct(m.lo)} to {pct(m.hi)}), against the grammar&apos;s{" "}
+        {gateway.grammar.right}. The intervals overlap: too few comments to call it better.
       </p>
       <p className="mt-2 text-sm text-ink-dim">
         Labels by Codex and Claude, not by this model. The prompt and every check were settled on
@@ -401,25 +406,49 @@ export function ProofPage({
         <p className={prose}>
           Drawn right{" "}
           <strong className="font-display text-accent tabular-nums">
+            {heldOut.right} of {heldOut.n}
+          </strong>{" "}
+          real comments ({heldOut.confidence}% interval {pct(heldOut.lo)} to {pct(heldOut.hi)}),{" "}
+          <a
+            className="underline"
+            href="https://github.com/StephenSook/sorry-wave/blob/main/data/evals/setB2/items.jsonl"
+          >
+            set B2
+          </a>
+          , which we never used to tune the grammar. Before tuning it drew {heldOut.before.right} of{" "}
+          {heldOut.before.n} right; each grammar scored it once. {heldOut.labelStatus}.
+        </p>
+        <p className={`mt-2 ${prose}`}>
+          Drew an arrow on{" "}
+          <strong className="font-display tabular-nums">
+            {heldOut.falseDraws} of {heldOut.noneN}
+          </strong>{" "}
+          comments without one clear movement from a named street ({heldOut.confidence}% interval{" "}
+          {pct(heldOut.falseLo)} to {pct(heldOut.falseHi)}),{" "}
+          {since(heldOut.falseDraws, heldOut.before.falseDraws)} {heldOut.before.falseDraws} before
+          tuning.
+        </p>
+        <Digest hash={heldOut.sha256} />
+        <h3 className="mt-8 text-lg font-semibold text-ink">
+          The comments we tuned the grammar on
+        </h3>
+        <p className={`mt-2 ${prose}`}>
+          Drawn right{" "}
+          <strong className="font-display tabular-nums">
             {score.right} of {score.n}
           </strong>{" "}
-          real comments ({score.confidence}% interval {(score.lo * 100).toFixed(1)}% to{" "}
-          {(score.hi * 100).toFixed(1)}%),{" "}
+          real comments ({score.confidence}% interval {pct(score.lo)} to {pct(score.hi)}),{" "}
           <a
             className="underline"
             href="https://github.com/StephenSook/sorry-wave/blob/main/data/evals/setB/items.jsonl"
           >
             set B
           </a>
-          , {score.labelStatus}.
-        </p>
-        <p className={`mt-2 ${prose}`}>
-          Drew an arrow on{" "}
-          <strong className="font-display tabular-nums">
-            {score.falseDraws} of {score.noneN}
-          </strong>{" "}
-          comments without one clear movement from a named street ({score.confidence}% interval{" "}
-          {(score.falseLo * 100).toFixed(1)}% to {(score.falseHi * 100).toFixed(1)}%).
+          , {since(score.right, beforeTuning.right)} {beforeTuning.right} before tuning, and an
+          arrow on {score.falseDraws} of {score.noneN} comments without one clear movement,{" "}
+          {since(score.falseDraws, beforeTuning.falseDraws)} {beforeTuning.falseDraws}. We changed
+          the grammar while reading these comments, so they show the tuning, not how it reads new
+          ones. {score.labelStatus}.
         </p>
         <Digest hash={score.sha256} />
         <ModelCheck live={modelLive} />

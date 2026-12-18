@@ -74,16 +74,35 @@ interface Hit {
 
 interface ManeuverHit extends Hit {
   maneuver: Maneuver;
+  /** A sign's name ("no right on red"), kept only to mask shorter hits inside it. */
+  sign?: boolean;
 }
 
 const TURN_VERBS =
   "(?:turn(?:s|ing|ed)?|mak(?:e|es|ing)|made|hang(?:s|ing)?|hung|tak(?:e|es|ing)|took|swing(?:s|ing)?|swung|hook(?:s|ed|ing)?|whip(?:s|ped|ping)?)";
 const MODIFIER = "(?:(?:a|an)\\s+)?(?:(?:hard|quick|sharp|fast|wide|sudden)\\s+)?";
 
+/**
+ * After "left" or "left turn": words that make it a road feature, not a movement ("left turn
+ * lane", "a left turn only lane"). The optional "turn" stops a shorter match ("took a left")
+ * from slipping past "turn lane". "Only" counts only before a lane, a sign, an arrow, a signal
+ * or the end of a phrase, so "turned left only inches from me" is still a turn.
+ */
+const NOT_A_TURN =
+  "(?!(?:\\s+turn)?\\s+(?:(?:lanes?|signals?|arrows?|bays?|pockets?)\\b|only(?:\\s+(?:lanes?|signs?|arrows?|signals?)\\b|\\s*(?:[.,;:!?)\"']|$))))";
+
 function turnPatterns(side: "right" | "left"): RegExp[] {
   return [
-    new RegExp(`\\b${TURN_VERBS}\\s+${MODIFIER}${side}(?:[- ]hand)?(?:\\s+turn)?\\b`, "g"),
-    new RegExp(`\\b${side}[- ]?(?:hand\\s+)?turn(?:s|ing|er)?\\b`, "g"),
+    new RegExp(
+      `\\b${TURN_VERBS}\\s+${MODIFIER}${side}(?:[- ]hand)?(?:\\s+turn)?\\b${NOT_A_TURN}`,
+      "g",
+    ),
+    // "Turned to the left" is a turn, but not "turned to the left to look at me".
+    new RegExp(
+      `\\b${TURN_VERBS}\\s+${MODIFIER}to\\s+the\\s+${side}(?:[- ]hand)?\\b(?!\\s+to\\s+(?:look|see|check|glance|face|watch|wave)\\b)${NOT_A_TURN}`,
+      "g",
+    ),
+    new RegExp(`\\b${side}[- ]?(?:hand\\s+)?turn(?:s|ing|er)?\\b${NOT_A_TURN}`, "g"),
     new RegExp(`\\b${side}\\s+on\\s+(?:a\\s+)?red\\b`, "g"),
   ];
 }
@@ -106,17 +125,30 @@ const MANEUVER_PATTERNS: [Maneuver, RegExp[]][] = [
   ],
 ];
 
+/**
+ * A turn named as a sign or a rule. "No right on red" and "no turn on red" are, unless a
+ * correction word or the movement it corrects comes right before ("sorry, no, right on red",
+ * "turned left no right on red") and no "sign" after. "No
+ * left turn" is one only with a sign's words around it ("a no left turn sign", "there's no
+ * U-turn"), since "a left, no, right turn" is a spoken correction.
+ */
+const SIGN_NAME =
+  /(?<!\b(?:sorry|actually|wait|oops|correction|nope|i\s+mean|i\s+meant|left|right|straight)[\s,]*)\bno[- ](?:right|left|turns?)[- ]on[- ]red\b|\bno[- ](?:right|left|turns?)[- ]on[- ]red(?=\s+signs?\b)|\b(?:a|the|there's|theres|there\s+is|there\s+are|despite|says|posted)\s+["'\u2018\u201c]?no[- ](?:(?:right|left)[- ]turns?|u[- ]?turns?|turns?)\b|\bno[- ](?:(?:right|left)[- ]turns?|u[- ]?turns?|turns?)(?=["'\u2019\u201d]?\s+signs?\b)/g;
+
 const CORRECTION =
   /\b(?:sorry|no|nope|wait|actually|correction|i\s+mean|i\s+meant)\b[\s,]*(?:it\s+was\s+|they\s+were\s+|he\s+was\s+|she\s+was\s+|i\s+mean\s+|i\s+meant\s+|my\s+)?(?:a\s+)?(?:turning\s+|going\s+|making\s+a\s+)?(left|right|straight|u[- ]?turn)\b/g;
 
 /** Vehicle and party nouns, mapped to the kind of party they are. */
 const PARTY_NOUNS: [RegExp, PartyKind][] = [
   [
-    /\b(?:car|cars|truck|trucks|bus|buses|taxi|taxis|cab|cabs|suv|suvs|pickup|pickups|van|vans|driver|drivers|motorist|motorcycle|motorbike|jeep|sedan|vehicle|semi|uber|lyft|ambulance|minivan|tesla|honda|toyota|ford|chevy)\b/g,
+    /\b(?:car|cars|truck|trucks|bus|buses|taxi|taxis|cab|cabs|suv|suvs|pickup|pickups|van|vans|driver|drivers|motorist|motorists|motorcycles?|motorbikes?|jeeps?|sedans?|vehicles?|semis?|uber|lyft|ambulance|minivan|tesla|honda|toyota|ford|chevy)\b/g,
     "vehicle",
   ],
-  [/\b(?:cyclist|biker|bicyclist|someone\s+on\s+a\s+bike|scooter\s+rider)\b/g, "cyclist"],
-  [/\b(?:pedestrian|jogger|runner|kid|woman|man|student|person)\b/g, "walker"],
+  [/\b(?:cyclists?|bikers?|bicyclists?|someone\s+on\s+a\s+bike|scooter\s+riders?)\b/g, "cyclist"],
+  [
+    /\b(?:pedestrians?|peds|joggers?|runners?|kids?|woman|women|man|men|students?|person|people\s+walking)\b/g,
+    "walker",
+  ],
   // An unnamed person who turned or ran a light was driving more often than not.
   [/\b(?:somebody|someone|guy|dude|lady)\b/g, "vehicle"],
 ];
@@ -146,8 +178,60 @@ const WITNESS = /\b(?:i\s+saw|i\s+watched|i\s+seen|we\s+saw)\b/g;
 const ME_OBJECT =
   /\b(?:hit|clipped|clip|ran\s+over|run\s+over|missed|almost\s+got|nearly\s+got)\s+(?:me|us)\b|\b(?:front\s+of|right\s+at|into)\s+(?:me|us|my)\b|\bi\s+(?:was|got)\s+(?:almost|nearly)\b/g;
 
+/** A street abbreviation or a lone initial right before a period. */
+const ABBREVIATION = /\b(?:[a-z]|st|ave|av|rd|blvd|dr|ln|pl|ct|sq|pkwy|hwy|mass|conn|penn|mt|ft)$/i;
+/** A word that carries a street name on past such a period: "Mass. Ave", "1st St. NE". */
+const STREET_WORD =
+  /^\s+(?:st|street|ave|avenue|av|rd|road|blvd|boulevard|dr|drive|ln|lane|pl|place|ct|court|pkwy|parkway|hwy|highway|[nsew]|ne|nw|se|sw|north|south|east|west|northeast|northwest|southeast|southwest)\b/i;
+
+/** Words that open a sentence, even typed in lowercase: "a BMW turned", "he turned". */
+const SENTENCE_OPENER =
+  /^\s+(?:a|an|the|i|we|they|he|she|it|you|my|our|their|his|her|its|this|that|these|those|there|one|someone|somebody|some|another)\b/;
+
+/**
+ * The text in lowercase, the same length, with each period that sits inside a sentence turned
+ * into a space, so any period left ends a sentence. A period sits inside one when it is part of
+ * a corner street's name ("N. Capitol St"), or follows a street abbreviation or a lone initial
+ * and a street word comes next ("Mass. Ave", "1st St. NE") or, in text with both capitals and
+ * lowercase, a lowercase word comes next ("on Halsted St. made a left"). A lowercase word that
+ * opens a sentence ("on Frey Rd. a BMW turned") still ends it, and lowercase speech gives no
+ * such sign, so there "frey rd. suddenly" ends the sentence.
+ */
+function sentenceLower(text: string, corner?: CornerLexicon): string {
+  const chars = lowerSameLength(text).split("");
+  const cased = /[a-z]/.test(text) && /[A-Z]/.test(text);
+  const streets = corner ? findStreets(text, corner) : [];
+  for (const m of text.matchAll(/\./g)) {
+    const i = m.index;
+    const after = text.slice(i + 1);
+    const inside =
+      streets.some((s) => s.start < i && i < s.end) ||
+      (ABBREVIATION.test(text.slice(Math.max(0, i - 12), i)) &&
+        (STREET_WORD.test(after) ||
+          (cased && /^\s+[a-z]/.test(after) && !SENTENCE_OPENER.test(after))));
+    if (inside) chars[i] = " ";
+  }
+  return chars.join("");
+}
+
 /** Words and punctuation that end a clause when looking back for a subject. */
-const CLAUSE_BREAK = /[.,;!?]|\b(?:when|while|as|but|because|then|so)\b/g;
+const CLAUSE_BREAK = /[,;.!?]|\b(?:when|while|as|but|because|then|so)\b/g;
+
+/** A sentence end. */
+const SENTENCE_BREAK = /[.;!?]/g;
+
+/** Spoken corrections ("sorry, right"), not counting a sign's name ("no right on red"). */
+function correctionsIn(lower: string): RegExpExecArray[] {
+  const signs = allMatches(lower, SIGN_NAME);
+  return allMatches(lower, CORRECTION).filter(
+    (c) =>
+      !signs.some((s) => s.index <= c.index && c.index < s.index + s[0].length) &&
+      // "with no left turn signal" names a missing signal, not a correction.
+      !/^(?:\s+turn)?(?:\s+only)?\s+(?:lanes?|signals?|arrows?|bays?|pockets?|signs?)\b/.test(
+        lower.slice(c.index + c[0].length),
+      ),
+  );
+}
 
 /** Every match of re in text. A fresh RegExp each call, so no lastIndex is shared. */
 function allMatches(text: string, re: RegExp): RegExpExecArray[] {
@@ -168,35 +252,72 @@ function findManeuvers(lower: string): ManeuverHit[] {
       }
     }
   }
+  // A sign's name is not a movement: "a no right on red sign", "needs a no left turn".
+  for (const m of allMatches(lower, SIGN_NAME)) {
+    raw.push({ maneuver: "STRAIGHT", start: m.index, end: m.index + m[0].length, sign: true });
+  }
   // Longest first, then earliest, and drop overlapping shorter hits.
   raw.sort((a, b) => b.end - b.start - (a.end - a.start) || a.start - b.start);
   const kept: ManeuverHit[] = [];
   for (const h of raw) if (!kept.some((k) => overlaps(k, h))) kept.push(h);
-  return kept.sort((a, b) => a.start - b.start);
+  return kept
+    .filter((h) => !h.sign && !NEGATED.test(lower.slice(Math.max(0, h.start - 24), h.start)))
+    .sort((a, b) => a.start - b.start);
 }
+
+/**
+ * Right before a movement's words: it did not happen ("didn't turn left", "without turning").
+ * "Didn't just turn right, it swung wide" says how it turned, so "just" does not count.
+ */
+const NEGATED =
+  /\b(?:not|never|no|without|[a-z]+n['\u2019]t|didnt|dont|doesnt|wasnt|werent|wont|cant|couldnt|wouldnt)\s+(?:(?:even|ever|really|actually)\s+)?$/;
 
 /** The movements the grammar reads in a piece of text, in the order they appear. */
 export function maneuversIn(text: string): Maneuver[] {
-  return findManeuvers(lowerSameLength(text)).map((h) => h.maneuver);
+  return findManeuvers(sentenceLower(text)).map((h) => h.maneuver);
 }
 
 interface Subject {
   mover: "self" | "other";
   party?: Evidence;
+  /** Where the subject's word ends in the text. */
+  end?: number;
 }
+
+/**
+ * The speaker's own people, who are never the subject: "my kids", "our two kids". A vehicle is
+ * still one ("my bus turned right"), as is "my car" through SELF_SUBJECT.
+ */
+const MY_OWN =
+  /\b(?:my|our)\s+(?:(?:two|three|four|both|little|small|young|old|new|own|parked|rental|work|family)\s+)?$/;
+/** After a party noun, words that make it a place: "the bus lane", "a bike rack". */
+const NOT_A_PARTY = /^\s+(?:lanes?|shelters?|racks?)\b/;
+/** Someone else, not named: "he", "she", "they". */
+const SOMEONE_ELSE = /\b(?:he|she|they)\b/g;
 
 /** The latest subject in lower[from, to), or undefined when the span names none. */
 function lastSubject(lower: string, from: number, to: number): Subject | undefined {
   const clauseStart = from;
-  const before = lower.slice(from, to);
+  // Match on the rest of the text, so a lookahead can see past `to` ("the bus lane").
+  const before = lower.slice(from);
+  const inSpan = (m: RegExpExecArray) => m.index + m[0].length <= to - from;
   let best: { end: number; mover: "self" | "other"; party?: Evidence } | undefined;
-  for (const m of allMatches(before, SELF_SUBJECT)) {
+  const selves = allMatches(before, SELF_SUBJECT).filter(inSpan);
+  for (const m of selves) {
     const end = m.index + m[0].length;
     if (!best || end >= best.end) best = { end, mover: "self" };
   }
+  for (const m of allMatches(before, SOMEONE_ELSE).filter(inSpan)) {
+    const end = m.index + m[0].length;
+    if (!best || end >= best.end) best = { end, mover: "other" };
+  }
   for (const [re, kind] of PARTY_NOUNS) {
-    for (const m of allMatches(before, re)) {
+    for (const m of allMatches(before, re).filter(inSpan)) {
       const end = m.index + m[0].length;
+      if (NOT_A_PARTY.test(before.slice(end))) continue;
+      if (kind !== "vehicle" && MY_OWN.test(before.slice(0, m.index))) continue;
+      // "My car" is the speaker, not a second car.
+      if (selves.some((sm) => sm.index <= m.index && end <= sm.index + sm[0].length)) continue;
       if (!best || end >= best.end) {
         const start = clauseStart + m.index;
         best = {
@@ -212,7 +333,7 @@ function lastSubject(lower: string, from: number, to: number): Subject | undefin
       }
     }
   }
-  return best ? { mover: best.mover, party: best.party } : undefined;
+  return best ? { mover: best.mover, party: best.party, end: from + best.end } : undefined;
 }
 
 /**
@@ -239,6 +360,13 @@ function namedSubjectOf(lower: string, hit: Hit): Subject | undefined {
   return undefined;
 }
 
+/** The text of hit's own clause before it. */
+function clauseBefore(lower: string, hit: Hit): string {
+  const breaks = allMatches(lower.slice(0, hit.start), CLAUSE_BREAK);
+  const last = breaks[breaks.length - 1];
+  return lower.slice(last ? last.index + last[0].length : 0, hit.start);
+}
+
 /** The same road user: the speaker both times, or the same named party. */
 function sameSubject(a: Subject | undefined, b: Subject | undefined): boolean {
   if (!a || !b || a.mover !== b.mover) return false;
@@ -261,8 +389,26 @@ const AUX = "(?:(?:was|were|had|just|had\\s+just)\\s+)?";
 const SELF_LEAVING = new RegExp(`\\b(?:i|we)\\s+${AUX}${LEAVING}$`);
 /** Directly after the party it belongs to: "a car coming off", "a car that came off". */
 const PARTY_LEAVING = new RegExp(`^\\s+(?:(?:that|which|who)\\s+)?${AUX}${LEAVING}$`);
+/** A compass heading: "north", "southbound", "SE", "NB". */
+const HEADING =
+  "(?:(?:north|south)(?:east|west)?(?:bound)?|(?:east|west)(?:bound)?|n|s|e|w|ne|nw|se|sw|nb|sb|eb|wb)";
+/**
+ * Between a party and the street it came along: "a car on Frey", "cars heading SE on Frey",
+ * "drivers coming down Frey", "trucks that are going north on Frey".
+ */
+const PARTY_ALONG = new RegExp(
+  `^\\s+(?:(?:that|which|who)\\s+)?(?:(?:is|are|was|were)\\s+)?(?:(?:heading|headed|going|coming|traveling|travelling|driving|riding|biking|moving|proceeding)\\s+)?(?:${HEADING}\\s+)?(?:on|along|down|up)\\s+(?:the\\s+)?$`,
+);
 /** Directly after the turn's own words: "turned right off Chastain". */
 const TURNED_OFF = /^\s+(?:off(?:\s+of)?|out\s+of)\s+(?:the\s+)?$/;
+/** Between the turn's words and its street: "made a left from Chastain". */
+const FROM_AFTER_TURN = /^[\s,]*from\s+(?:the\s+)?$/;
+/** Between a "from" street and the turn's words: "from Chastain turned right". */
+const FROM_BEFORE_TURN = /^\s+(?:(?:was|were|is|are|had|has|just|then|suddenly|also)\s+)*$/;
+/** Right after a spoken correction: "sorry, right onto Frey", "sorry, right turn on Frey". */
+const CORRECTED_ONTO = /^[\s,]*(?:turn\s+)?(?:on|onto|into|on\s+to)\s+(?:the\s+)?$/;
+/** Right after a spoken correction: "sorry, right off Frey". */
+const CORRECTED_OFF = /^[\s,]*(?:turn\s+)?(?:off(?:\s+of)?|out\s+of)\s+(?:the\s+)?$/;
 
 function streetRole(lower: string, hit: StreetHit): StreetRole {
   const before = lower.slice(Math.max(0, hit.start - 32), hit.start);
@@ -281,7 +427,7 @@ function streetRole(lower: string, hit: StreetHit): StreetRole {
  * street turned onto or crossed is not one.
  */
 export function approachStreetsIn(text: string, corner: CornerLexicon): string[] {
-  const lower = lowerSameLength(text);
+  const lower = sentenceLower(text, corner);
   return findStreets(text, corner)
     .filter((s) => ["from", "on", "along"].includes(streetRole(lower, s)))
     .map((s) => s.streetId);
@@ -298,7 +444,7 @@ export function approachStreetsFor(
   corner: CornerLexicon,
   movement: Maneuver,
 ): string[] {
-  const lower = lowerSameLength(text);
+  const lower = sentenceLower(text, corner);
   const attributed = findManeuvers(lower).map((hit) => ({
     hit,
     subject: namedSubjectOf(lower, hit),
@@ -330,26 +476,143 @@ function toManeuver(word: string): Maneuver {
   return "U_TURN";
 }
 
+/** A crossing on foot or by car, and the street the crosser came along. */
+interface Crossing {
+  hit: ManeuverHit;
+  fromStreet: string;
+}
+
+/**
+ * Someone crossing one street along another, which goes straight: "a pedestrian crossing
+ * Massachusetts at 7th", "trying to cross Ellicott on the west side of Wisconsin", "cyclists
+ * cross Charlesgate East along Comm Ave", "cars on Quincy trying to cross Kansas". Only the
+ * verb counts, not "across": "a crosswalk across Georgia at Missouri" is a request, not a
+ * movement.
+ */
+/**
+ * In the crossing's own clause, words that say no crossing happened: "waiting for the light to
+ * cross", "I didn't even cross", "never cross", "about to cross", "so I could cross".
+ */
+const NOT_CROSSED =
+  /\b(?:afraid|scared|unable|about\s+to|never|not|no|[a-z]+n['\u2019]t|wasnt|werent|isnt|arent|dont|doesnt|didnt|cant|cannot|couldnt|wont|wouldnt|wait(?:s|ed|ing)?|could|can|would|might|will|should)\b/;
+
+function crossingAlong(lower: string, streets: StreetHit[]): Crossing | undefined {
+  for (const [i, crossed] of streets.entries()) {
+    const verb = /\bcross(?:es|ing|ed)?\s+(?:the\s+)?$/.exec(
+      lower.slice(Math.max(0, crossed.start - 24), crossed.start),
+    );
+    if (!verb) continue;
+    const verbStart = crossed.start - verb[0].length;
+    const hit: ManeuverHit = { maneuver: "STRAIGHT", start: verbStart, end: crossed.start };
+    const crosser = namedSubjectOf(lower, hit);
+    // The crosser's own words, after its subject: "pedestrians trying to cross" is not undone
+    // by "the signal isn't visible to" before it.
+    const clauseStart = verbStart - clauseBefore(lower, hit).length;
+    const own = lower.slice(Math.max(clauseStart, crosser?.end ?? 0), verbStart);
+    if (NOT_CROSSED.test(own)) continue;
+    const along = streets
+      .slice(i + 1)
+      .find(
+        (s) =>
+          s.streetId !== crossed.streetId &&
+          /^\s+(?:at|along|on|from|on\s+the\s+(?:north|south|east|west)\s+side\s+of)\s+(?:the\s+)?$/.test(
+            lower.slice(crossed.end, s.start),
+          ),
+      );
+    if (along) return { hit, fromStreet: along.streetId };
+    // Before the verb, a street the same road user was on or came from. When the crossing's
+    // clause names no one ("cars on Quincy miss walkers when trying to cross Kansas"), the
+    // earlier subject carries on; when it names someone ("he", "a cyclist"), the street must be
+    // theirs by name. Two such streets ("walking along Frey watching traffic from Barrett
+    // Lakes") leave the approach unknown.
+    const on = streets.slice(0, i).filter((s) => {
+      if (s.streetId === crossed.streetId) return false;
+      if (!["on", "from", "along"].includes(streetRole(lower, s))) return false;
+      if (verbStart - s.end > 60) return false;
+      if (allMatches(lower, SENTENCE_BREAK).some((b) => b.index >= s.end && b.index < verbStart)) {
+        return false;
+      }
+      return crosser === undefined || sameSubject(crosser, namedSubjectOf(lower, s));
+    });
+    if (new Set(on.map((s) => s.streetId)).size === 1) return { hit, fromStreet: on[0].streetId };
+  }
+  return undefined;
+}
+
 /** Parses one finished account. The server stores this result, never the client's claim. */
 export function parseFinal(text: string, corner: CornerLexicon): ParseResult {
-  const lower = lowerSameLength(text);
+  const lower = sentenceLower(text, corner);
   const unknownStreets = findUnknownStreets(text, corner);
   if (unknownStreets.length > 0) {
     return { kind: "refusal", reason: "SAY_WHICH_STREET", heard: text, unknownStreets };
   }
 
   const maneuvers = findManeuvers(lower);
+  // With no turn or straight word, a crossing along a named street is the movement.
+  const crossing =
+    maneuvers.length === 0 ? crossingAlong(lower, findStreets(text, corner)) : undefined;
+  if (crossing) maneuvers.push(crossing.hit);
   if (maneuvers.length === 0) return { kind: "refusal", reason: "NO_MOVEMENT", heard: text };
 
   const evidence: Evidence[] = [];
   const attributed = maneuvers.map((h) => ({ hit: h, ...subjectOf(lower, h) }));
+  // Competing paths draw nothing: named road users turning both left and right ("cars
+  // trying to turn left, or cars turning right"), or a turn "left or right" ("making a left or
+  // a right"), but not "looking left or right". A spoken correction ("left, sorry, right") is
+  // one movement, not two, and a turn in a later sentence ("The driver turned right into a
+  // lot a block later") is another moment.
+  const sentenceOf = (at: number): number =>
+    allMatches(lower, SENTENCE_BREAK).filter((b) => b.index < at).length;
+  const bothWays = attributed.some(
+    (a) =>
+      a.party &&
+      a.hit.maneuver === "LEFT" &&
+      attributed.some(
+        (b) =>
+          b.party &&
+          b.hit.maneuver === "RIGHT" &&
+          sentenceOf(a.hit.start) === sentenceOf(b.hit.start),
+      ),
+  );
+  const eitherWay = allMatches(
+    lower,
+    new RegExp(
+      `\\b${TURN_VERBS}\\s+(?:to\\s+the\\s+)?(?:a\\s+)?(?:left|right)\\s+or\\s+(?:to\\s+the\\s+)?(?:a\\s+)?(?:right|left)\\b`,
+      "g",
+    ),
+  ).some(
+    // "without turning left or right" and "couldn't turn left or right" name neither.
+    (m) => !NEGATED.test(lower.slice(Math.max(0, m.index - 24), m.index)),
+  );
+  if (correctionsIn(lower).length === 0 && (eitherWay || bothWays)) {
+    return { kind: "refusal", reason: "NO_MOVEMENT", heard: text };
+  }
   const chosen = attributed.find((a) => a.mover === "other") ?? attributed[0];
   let movement = chosen.hit.maneuver;
   evidence.push(evidenceOf(text, "maneuver", chosen.hit));
 
   let corrected = false;
-  const corrections = allMatches(lower, CORRECTION).filter((m) => m.index >= chosen.hit.end);
-  const lastCorrection = corrections[corrections.length - 1];
+  const corrections = correctionsIn(lower).filter((m) => m.index >= chosen.hit.end);
+  const latest = corrections[corrections.length - 1];
+  // A correction after someone else's own movement is theirs: in "A truck turned left. I turned
+  // right, sorry, left", the speaker corrects their own turn, not the truck's. "He" or the same
+  // word again ("a driver ... the driver") is the same road user.
+  const partyWords = (p: Evidence | undefined) => p && lower.slice(p.start, p.end);
+  const lastCorrection =
+    latest &&
+    !attributed.some(
+      (a) =>
+        a.hit.start >= chosen.hit.end &&
+        a.hit.end <= latest.index &&
+        (a.mover !== chosen.mover ||
+          (a.party !== undefined &&
+            chosen.party !== undefined &&
+            partyWords(a.party) !== partyWords(chosen.party))),
+    )
+      ? latest
+      : undefined;
+  // Where the turn's own words end: at a spoken correction when there is one.
+  const turnEnd = lastCorrection ? lastCorrection.index + lastCorrection[0].length : chosen.hit.end;
   if (lastCorrection) {
     const fixed = toManeuver(lastCorrection[1].replace(/[- ]/g, ""));
     corrected = fixed !== movement;
@@ -394,11 +657,31 @@ export function parseFinal(text: string, corner: CornerLexicon): ParseResult {
   // word placed the mover.
   let leftAfterTurn: string | undefined;
   let leftBefore: string | undefined;
+  // The street named right after a spoken correction ("left, sorry, right onto Frey").
+  let correctedTo: string | undefined;
+  const afterCorrection = (s: StreetHit, re: RegExp): boolean =>
+    lastCorrection !== undefined && s.start >= turnEnd && re.test(lower.slice(turnEnd, s.start));
+  // "From" next to the turn's own words: "made a left from Chastain", "another one from
+  // Chastain turned right", "I came from Frey then turned left".
+  let fromTurn: string | undefined;
+  const moverNamed = namedSubjectOf(lower, chosen.hit);
   for (const s of streetsHeard) {
     evidence.push({ role: "street", start: s.start, end: s.end, text: s.heard });
     const role = streetRole(lower, s);
-    if (role === "from") fromStreet ??= s.streetId;
-    else if (role === "to") toStreet ??= s.streetId;
+    if (afterCorrection(s, CORRECTED_ONTO)) correctedTo ??= s.streetId;
+    if (role === "from") {
+      const owner = namedSubjectOf(lower, s);
+      if (
+        (s.start >= chosen.hit.end && FROM_AFTER_TURN.test(lower.slice(chosen.hit.end, s.start))) ||
+        (s.end <= chosen.hit.start && FROM_BEFORE_TURN.test(lower.slice(s.end, chosen.hit.start)))
+      ) {
+        fromTurn ??= s.streetId;
+      } else if (!owner || !moverNamed || owner.mover === moverNamed.mover) {
+        // The speaker's "from" is not someone else's, nor the other way round: in "I was coming
+        // from Frey when a truck heading north on Chastain turned right", Frey is the speaker's.
+        fromStreet ??= s.streetId;
+      }
+    } else if (role === "to") toStreet ??= s.streetId;
     else if (role === "crossed") crossedStreet ??= s.streetId;
     else if (role === "off") {
       // A street left behind, only when the mover's own words say so: right after the turn
@@ -406,7 +689,10 @@ export function parseFinal(text: string, corner: CornerLexicon): ParseResult {
       // pulling out of Chastain"). Not "a lot just off Chastain", and not the speaker leaving
       // one while someone else turned ("a car turned right while I pulled out of Frey").
       const lead = lower.slice(Math.max(0, s.start - 40), s.start);
-      if (s.start >= chosen.hit.end && TURNED_OFF.test(lower.slice(chosen.hit.end, s.start))) {
+      if (
+        (s.start >= chosen.hit.end && TURNED_OFF.test(lower.slice(chosen.hit.end, s.start))) ||
+        afterCorrection(s, CORRECTED_OFF)
+      ) {
         leftAfterTurn ??= s.streetId;
       } else if (
         (chosen.mover === "self" && SELF_LEAVING.test(lead)) ||
@@ -416,25 +702,42 @@ export function parseFinal(text: string, corner: CornerLexicon): ParseResult {
       }
     } else if (role === "on" || role === "along") {
       if (s.start >= chosen.hit.end) {
-        // After the maneuver: "turning left on Frey" means onto Frey, and "going straight
-        // on Flatbush" means along it.
-        if (turning) toStreet ??= s.streetId;
-        else fromStreet ??= s.streetId;
+        // After the maneuver: "turning left on Frey" means onto Frey, and "going straight on
+        // Flatbush" means along it. A turn's street is in its own clause: in "turned left,
+        // i.e. vehicles heading west on M St", M St is not the street turned onto.
+        if (!turning) fromStreet ??= s.streetId;
+        else if (allMatches(lower.slice(chosen.hit.end, s.start), CLAUSE_BREAK).length === 0) {
+          toStreet ??= s.streetId;
+        }
       } else if (
         chosen.mover === "self" ||
-        (party !== undefined &&
-          /^\s+(?:on|along|down|up)\s+(?:the\s+)?$/.test(lower.slice(party.end, s.start)))
+        (party !== undefined && PARTY_ALONG.test(lower.slice(party.end, s.start)))
       ) {
         // Before the maneuver, the street the mover was on: "I was driving on Chastain,
-        // turning right" and "a car on Frey turned left".
+        // turning right", "a car on Frey turned left", "cars heading SE on Frey turn right".
         fromStreet ??= s.streetId;
       }
       // Otherwise it only says where the speaker was: "On Halsted, a bus turned left".
     }
   }
+  if (fromTurn) fromStreet = fromTurn;
   fromStreet ??= leftAfterTurn ?? leftBefore;
+  // A spoken correction's own street replaces the one the first words gave. A corrected turn
+  // cannot leave and enter the same street: the first words' street was the wrong one.
+  if (correctedTo && turning) {
+    toStreet = correctedTo;
+    if (fromStreet === toStreet) fromStreet = undefined;
+  }
+  // A crossing names its own approach: later words ("looking for traffic on Kansas") do not.
+  if (crossing) fromStreet = crossing.fromStreet;
   // A turning vehicle meets a walker on the street it turns onto.
-  if (!toStreet && crossedStreet && chosen.mover === "other" && turning) {
+  if (
+    !toStreet &&
+    crossedStreet &&
+    crossedStreet !== fromStreet &&
+    chosen.mover === "other" &&
+    turning
+  ) {
     toStreet = crossedStreet;
   }
 
