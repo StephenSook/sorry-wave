@@ -922,7 +922,7 @@ describe("photon thread", () => {
         if (waits) await settle(t);
         else await deliver(t, delivery(text("YES")));
         expect(replies().slice(before)).toEqual([LINES.pastItsDay]);
-        expect(back).toEqual({ lostAt: expect.any(Number) });
+        expect(back).toBe("lost");
         const thread = (await threads(t))[0]!;
         expect(thread.draft).toBeUndefined();
         expect(thread.saving).toBeUndefined();
@@ -957,8 +957,8 @@ describe("photon thread", () => {
       const before = replies().length;
       await deliver(t, delivery(text("YES")));
       expect(replies().slice(before)).toEqual([LINES.pastItsDay]);
-      // Said once: the record ends when the line is queued.
-      expect((await threads(t))[0]!.lostAt).toBeUndefined();
+      // Said once: the queued line's key is recorded, so no other turn sends it again.
+      expect((await threads(t))[0]!.lost?.key).toBeDefined();
       await deliver(t, delivery(text("YES")));
       expect(replies().slice(before)).toEqual([LINES.pastItsDay]);
     });
@@ -1144,6 +1144,68 @@ describe("photon thread", () => {
     const before = replies().length;
     await deliver(t, delivery(text("YES")));
     expect(replies().slice(before)).toEqual([LINES.pastItsDay]);
+  });
+
+  /** A held story the sweep deleted unsaved, with the hour's replies spent. */
+  async function sweptWithRepliesSpent(t: T) {
+    await seedGeorgia(t);
+    await deliver(t, delivery(text(SAID)));
+    vi.advanceTimersByTime(PHOTON_HOLD_MS + MINUTE);
+    await t.mutation(internal.photonSeats.expireHeld, { now: Date.now() });
+    for (let i = 0; i < PHOTON_REPLIES_PER_HOUR; i++)
+      await t.mutation(internal.photonData.takeReply, { spaceId: SPACE });
+  }
+
+  it("a lost story's line whose send a newer message cancelled goes out again, once", async () => {
+    const t = setup();
+    await sweptWithRepliesSpent(t);
+    const before = replies().length;
+    // The line waits to retry, so the next message cancels it.
+    messagesStatus = 503;
+    await deliver(t, delivery(text("YES")));
+    const first = (await threads(t))[0]!.lost?.key;
+    // Every request so far was that line, refused (replies() logs attempts too).
+    const tried = replies().length;
+    expect(tried).toBeGreaterThan(before);
+    expect(new Set(replies().slice(before))).toEqual(new Set([LINES.pastItsDay]));
+    messagesStatus = 202;
+    await deliver(t, delivery(text("YES")));
+    expect(replies().slice(tried)).toEqual([LINES.pastItsDay]);
+    expect(first).toBeDefined();
+    expect((await threads(t))[0]!.lost?.key).not.toBe(first);
+    // Once Photon has sent it, a further YES gets nothing past the spent budget.
+    await deliver(t, delivery(text("YES")));
+    expect(replies().slice(tried)).toEqual([LINES.pastItsDay]);
+    expect((await threads(t))[0]!.lost).toBeUndefined();
+  });
+
+  it("a correction that holds nothing keeps a lost story's notice for the next YES", async () => {
+    const t = setup();
+    await sweptWithRepliesSpent(t);
+    const before = replies().length;
+    // Reads no way out, so no draft; its own reply is past the spent budget.
+    await deliver(t, delivery(text("A car went straight from Chastain onto Frey.")));
+    await deliver(t, delivery(text("YES")));
+    expect(replies().slice(before)).toEqual([LINES.pastItsDay]);
+  });
+
+  it("a lost story's line another turn is sending is not sent again", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await deliver(t, delivery(text(SAID)));
+    const thread = (await threads(t))[0]!;
+    await t.run((ctx) =>
+      ctx.db.patch("photonThreads", thread._id, {
+        draft: undefined,
+        lost: { at: Date.now(), key: "in-flight" },
+      }),
+    );
+    const before = replies().length;
+    expect(
+      await t.mutation(internal.photonData.sendLost, { spaceId: SPACE, turnId: "turn_any" }),
+    ).toBe("skip");
+    await settle(t);
+    expect(replies().slice(before)).toEqual([]);
   });
 
   it("a YES whose reading was not yet stated gets the draft as takeDraft found it", async () => {

@@ -102,8 +102,9 @@ See [AssemblyAI documentation](https://www.assemblyai.com/docs).
    unless a correction replaced it). Photon cancels the first YES's turn, so its reply
    would not go out. When a held story's 23 hours run out unsaved (the sweep, a YES that
    finds it expired, or a save refused past that point), the thread keeps only the time it
-   ran out, no words, and the next YES is told to text the story again. That time is
-   cleared once that line is queued, when a new story starts, or on STOP. That line, "Still
+   ran out, no words, and the next YES is told to text the story again. Like a "Saved" line,
+   that line is sent again if Photon does not send it, and the record ends once Photon has
+   sent it, when a new story starts, or on STOP. That line, "Still
    saving" and "Nothing is waiting" after a wait go out even when the hour's replies are
    spent; a refusal that put the draft back does not.
    Each "Saved" line gives the story a four-digit number, worked out from its account id.

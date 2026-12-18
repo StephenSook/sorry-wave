@@ -112,8 +112,8 @@ export const respond = internalAction({
     const free = new Set<string>();
     /** The save this YES waited on, by its turn's revision: its own Saved line answers it. */
     let waitRev: number | undefined;
-    /** The held story that ran out, whose "text it again" line this turn sends (noteLostSaid). */
-    let lostAt: number | undefined;
+    /** A held story ran out: this turn's "text it again" line goes out by sendLost. */
+    let lostNotice = false;
     if (decision.act === "stop") {
       // Not gated on the revision: STOP always wins.
       await stopAndRelease(ctx, args.spaceId, RELEASE_AFTER_STOP_MS);
@@ -192,8 +192,7 @@ export const respond = internalAction({
         free.add(LINES.stillSaving);
       } else if (taken.status === "lost") {
         replies.push(LINES.pastItsDay);
-        free.add(LINES.pastItsDay);
-        lostAt = taken.at;
+        lostNotice = true;
       } else if (taken.status === "no_consent") {
         // A line that may not have reached the person goes out again before the question.
         if (taken.resend && state.consentSent) replies.push(CONSENT_LINE);
@@ -216,10 +215,7 @@ export const respond = internalAction({
           // and a refusal repeats for as long as saves are paused.
           replies.push(result.text);
           // Past its hold the draft could not go back: that is said even with the budget spent.
-          if (result.lostAt !== undefined) {
-            free.add(result.text);
-            lostAt = result.lostAt;
-          }
+          if (result.lost === true) lostNotice = true;
         }
       }
     } else {
@@ -287,6 +283,13 @@ export const respond = internalAction({
       // A YES that waited on a save is answered by that save's own Saved line once it went out:
       // not also told the save is still running, or that nothing is waiting. Another story's
       // line says nothing about this save. A lone YES with nothing waiting is answered by any.
+      // A lost story's line is claimed and queued in one transaction, outside the reply budget,
+      // and owed again if Photon does not send it (photonData.sendLost).
+      if (out.text === LINES.pastItsDay && lostNotice) {
+        const result = await ctx.runMutation(internal.photonData.sendLost, turn);
+        if (result === "stop") break;
+        continue;
+      }
       const ownLine = waitRev !== undefined && savedRevs.has(waitRev);
       if (out.text === LINES.stillSaving && ownLine) continue;
       if (
@@ -308,12 +311,6 @@ export const respond = internalAction({
         content: { type: "text", format: "plain", text: out.text },
       });
       if (!sent.queued) break;
-      // The "text it again" line is queued: the record of the story that ran out ends.
-      if (out.text === LINES.pastItsDay && lostAt !== undefined)
-        await ctx.runMutation(internal.photonData.noteLostSaid, {
-          spaceId: args.spaceId,
-          at: lostAt,
-        });
       // The reply asking for YES on the stored reading: a YES counts once it was sent.
       if (out.states && sent.idempotencyKey !== undefined) {
         await ctx.runMutation(internal.photonData.markStated, {
@@ -344,7 +341,7 @@ async function save(
   rev: number,
   room: "public" | "judge",
   draft: Draft,
-): Promise<{ text: string; saved: boolean; accountId?: Id<"accounts">; lostAt?: number }> {
+): Promise<{ text: string; saved: boolean; accountId?: Id<"accounts">; lost?: boolean }> {
   const { cornerSlug: slug, fromLeg, movement } = draft;
   const keyHash = await threadKey(spaceId);
   if (keyHash === null || !slug) {
@@ -399,8 +396,8 @@ async function save(
  */
 async function refused(ctx: ActionCtx, spaceId: string, rev: number, draft: Draft) {
   const back = await ctx.runMutation(internal.photonData.restoreDraft, { spaceId, rev, draft });
-  return typeof back === "object"
-    ? { text: LINES.pastItsDay, saved: false, lostAt: back.lostAt }
+  return back === "lost"
+    ? { text: LINES.pastItsDay, saved: false, lost: true }
     : { text: LINES.couldNotSave, saved: false };
 }
 

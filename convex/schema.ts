@@ -444,11 +444,11 @@ export default defineSchema({
       }),
     ),
     /**
-     * When a held story ended unsaved because its hold ran out (PHOTON_HOLD_MS). Holds no words.
-     * The next YES is told to text the story again; the time is cleared once a turn queues that
-     * line, when a new draft starts, and on STOP.
+     * A held story ended unsaved because its hold ran out (PHOTON_HOLD_MS): when, and the outbox
+     * key of the line telling the person to text it again once a turn queued it. Holds no words.
+     * Ends once Photon has sent that line, when a new draft starts, and on STOP.
      */
-    lostAt: v.optional(v.number()),
+    lost: v.optional(v.object({ at: v.number(), key: v.optional(v.string()) })),
     /** Accounts saved after a YES. */
     saved: v.number(),
     /**
