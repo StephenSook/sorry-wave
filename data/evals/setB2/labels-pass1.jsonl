@@ -1,0 +1,300 @@
+{"id":"dc:3955","streets":[],"gold":{"kind":"none","why":"Unidentified road and speeding only"}}
+{"id":"dc:2619","streets":[],"gold":{"kind":"none","why":"Multiple directions and no named approach"}}
+{"id":"dc:1047","streets":["E Street","Potomac Avenue"],"gold":{"kind":"none","why":"Turn direction unspecified"}}
+{"id":"dc:4960","streets":["Q Street","NH"],"gold":{"kind":"movement","fromLeg":"Q Street","movement":"left","mover":"driver"}}
+{"id":"dc:4298","streets":[],"gold":{"kind":"none","why":"Speeding without a named approach"}}
+{"id":"dc:2824","streets":[],"gold":{"kind":"none","why":"Speeding only"}}
+{"id":"dc:508","streets":[],"gold":{"kind":"none","why":"Double parking only"}}
+{"id":"dc:16164","streets":["1st St"],"gold":{"kind":"none","why":"Proposed bike path only"}}
+{"id":"dc:4964","streets":["1st street"],"gold":{"kind":"none","why":"Bike lane parking only"}}
+{"id":"dc:11746","streets":[],"gold":{"kind":"none","why":"Conflicting crossing markings only"}}
+{"id":"dc:2721","streets":[],"gold":{"kind":"none","why":"No named approach"}}
+{"id":"dc:5008","streets":["17th street"],"gold":{"kind":"none","why":"Sidewalk detour without a clear intersection movement"}}
+{"id":"dc:4563","streets":["New Hampshire","3rd St"],"gold":{"kind":"none","why":"Direction leaving New Hampshire unspecified"}}
+{"id":"dc:3242","streets":[],"gold":{"kind":"none","why":"Straight movement lacks a named approach"}}
+{"id":"dc:3129","streets":[],"gold":{"kind":"none","why":"Crosswalk blocking only"}}
+{"id":"dc:10027","streets":["North Capital St"],"gold":{"kind":"none","why":"Named street is avoided"}}
+{"id":"dc:10042","streets":["North Capital St"],"gold":{"kind":"none","why":"Named street is avoided"}}
+{"id":"dc:2645","streets":[],"gold":{"kind":"none","why":"Sidewalk obstruction and condition only"}}
+{"id":"dc:3235","streets":["Pennsylvania Avenue"],"gold":{"kind":"movement","fromLeg":"Pennsylvania Avenue","movement":"uturn","mover":"driver"}}
+{"id":"dc:14510","streets":[],"gold":{"kind":"none","why":"Crossing lacks a named approach"}}
+{"id":"dc:16036","streets":["Nevada","Morrison"],"gold":{"kind":"none","why":"Direction entering Nevada unspecified"}}
+{"id":"dc:1764","streets":["12th St"],"gold":{"kind":"none","why":"Speeding and failure to stop only"}}
+{"id":"dc:1684","streets":["H St","N Capitol"],"gold":{"kind":"none","why":"Lane changes and signal violation only"}}
+{"id":"dc:1748","streets":[],"gold":{"kind":"none","why":"Intersection blocking only"}}
+{"id":"dc:1622","streets":["Penn"],"gold":{"kind":"none","why":"Building address does not establish crossing approach"}}
+{"id":"dc:10035","streets":[],"gold":{"kind":"none","why":"Wrong-way travel on unnamed street"}}
+{"id":"dc:702","streets":["5th St SE"],"gold":{"kind":"movement","fromLeg":"5th St SE","movement":"straight","mover":"driver"}}
+{"id":"dc:9858","streets":["Riggs Rd. NE","1st St. NE"],"gold":{"kind":"movement","fromLeg":"1st St. NE","movement":"straight","mover":"pedestrian"}}
+{"id":"dc:3308","streets":["Apsen St","Sandy Spring Rd","Aspen"],"gold":{"kind":"none","why":"Approach described without subsequent movement"}}
+{"id":"dc:3607","streets":["Conn Ave"],"gold":{"kind":"none","why":"General cycling concerns and proposed cycletrack"}}
+{"id":"dc:1141","streets":["plaza road"],"gold":{"kind":"none","why":"Turn direction and approach unspecified"}}
+{"id":"dc:20353","streets":[],"gold":{"kind":"none","why":"Crossing lacks a named approach"}}
+{"id":"dc:9057","streets":[],"gold":{"kind":"none","why":"Signal violation alone"}}
+{"id":"dc:2347","streets":[],"gold":{"kind":"none","why":"Unnamed circle and unclear movements"}}
+{"id":"dc:3748","streets":["E. Capitol"],"gold":{"kind":"none","why":"Only the street being crossed is named"}}
+{"id":"dc:333","streets":["Florida Ave"],"gold":{"kind":"none","why":"Competing cycling routes"}}
+{"id":"dc:1327","streets":["Sherman"],"gold":{"kind":"none","why":"Lane positioning and passing concerns only"}}
+{"id":"dc:3447","streets":["13th st","Monroe","Spring"],"gold":{"kind":"none","why":"Proposed cycling route only"}}
+{"id":"dc:356","streets":[],"gold":{"kind":"none","why":"Left turn lacks a named approach"}}
+{"id":"dc:1882","streets":[],"gold":{"kind":"none","why":"Crossing lacks a named approach"}}
+{"id":"dc:2696","streets":["Florida Ave"],"gold":{"kind":"none","why":"Speeding and sidewalk concerns only"}}
+{"id":"dc:2708","streets":["19th street"],"gold":{"kind":"none","why":"Approach and movement through light unclear"}}
+{"id":"dc:41026","streets":["South Dakota Ave NE"],"gold":{"kind":"none","why":"Truck traffic and speeding only"}}
+{"id":"dc:6798","streets":["Yuma"],"gold":{"kind":"none","why":"Speeding and overtaking only"}}
+{"id":"dc:16006","streets":["Fairmont"],"gold":{"kind":"none","why":"Dogleg and signal behavior leave movement unclear"}}
+{"id":"dc:613","streets":["E Capitol"],"gold":{"kind":"none","why":"Speeding only"}}
+{"id":"dc:5617","streets":[],"gold":{"kind":"none","why":"Crossing lacks a named approach"}}
+{"id":"dc:2336","streets":["K","15th"],"gold":{"kind":"movement","fromLeg":"15th","movement":"right","mover":"driver"}}
+{"id":"dc:1165","streets":["15th","Harvard"],"gold":{"kind":"movement","fromLeg":"Harvard","movement":"left","mover":"cyclist"}}
+{"id":"dc:1732","streets":[],"gold":{"kind":"none","why":"No travel movement described"}}
+{"id":"dc:1085","streets":[],"gold":{"kind":"none","why":"Failure to stop without named approach"}}
+{"id":"dc:5110","streets":[],"gold":{"kind":"none","why":"Narrow sidewalk only"}}
+{"id":"dc:2840","streets":["N","Connecticut"],"gold":{"kind":"none","why":"Crosswalk blocking without an identifiable movement"}}
+{"id":"dc:398","streets":["East Capitol"],"gold":{"kind":"none","why":"Failure to stop does not establish movement"}}
+{"id":"dc:5550","streets":[],"gold":{"kind":"none","why":"Double parking only"}}
+{"id":"dc:1977","streets":[],"gold":{"kind":"none","why":"Proposed bike box without named approach"}}
+{"id":"dc:2319","streets":[],"gold":{"kind":"none","why":"U-turns lack a named approach"}}
+{"id":"dc:577","streets":["22nd Street"],"gold":{"kind":"movement","fromLeg":"22nd Street","movement":"straight","mover":"driver"}}
+{"id":"dc:15912","streets":["River Rd","Fessenden"],"gold":{"kind":"none","why":"Right turn approach unclear"}}
+{"id":"dc:684","streets":[],"gold":{"kind":"none","why":"Road surface hazards only"}}
+{"id":"dc:9765","streets":[],"gold":{"kind":"none","why":"No movement described"}}
+{"id":"dc:5122","streets":[],"gold":{"kind":"none","why":"No movement described"}}
+{"id":"dc:3292","streets":["North Capitol","R st"],"gold":{"kind":"none","why":"Competing straight movements on different streets"}}
+{"id":"dc:5231","streets":["21st"],"gold":{"kind":"none","why":"Neither crossing nor turning approach identified"}}
+{"id":"dc:4028","streets":[],"gold":{"kind":"none","why":"Vegetation maintenance only"}}
+{"id":"dc:11303","streets":["12th street","South Dakota"],"gold":{"kind":"movement","fromLeg":"South Dakota","movement":"right","mover":"driver"}}
+{"id":"dc:259","streets":["G place"],"gold":{"kind":"none","why":"Sidewalk access problem without clear movement"}}
+{"id":"dc:839","streets":["14th St."],"gold":{"kind":"none","why":"Path improvements proposed only"}}
+{"id":"dc:3923","streets":[],"gold":{"kind":"none","why":"Proposed protected bike lane only"}}
+{"id":"dc:2020","streets":[],"gold":{"kind":"none","why":"Multiple crossings around unnamed circle"}}
+{"id":"dc:4008","streets":[],"gold":{"kind":"none","why":"No movement described"}}
+{"id":"dc:12901","streets":[],"gold":{"kind":"none","why":"Blocked entrance only"}}
+{"id":"dc:5548","streets":[],"gold":{"kind":"none","why":"Passing conflict without named approach"}}
+{"id":"dc:16004","streets":[],"gold":{"kind":"none","why":"Unspecified sign violations"}}
+{"id":"dc:1991","streets":[],"gold":{"kind":"none","why":"No identifiable movement or named approach"}}
+{"id":"dc:3949","streets":[],"gold":{"kind":"none","why":"Turns lack a named approach"}}
+{"id":"dc:1668","streets":["Warder"],"gold":{"kind":"none","why":"Stop violations alone leave movement unclear"}}
+{"id":"dc:27393","streets":["Ohio Drive"],"gold":{"kind":"none","why":"Narrow bike path only"}}
+{"id":"dc:34209","streets":[],"gold":{"kind":"none","why":"Multiple possible turns and unnamed approaches"}}
+{"id":"dc:23","streets":[],"gold":{"kind":"none","why":"Left turns lack a named approach"}}
+{"id":"dc:3960","streets":[],"gold":{"kind":"none","why":"Double parking only"}}
+{"id":"dc:7092","streets":[],"gold":{"kind":"none","why":"Speeding on unnamed block"}}
+{"id":"dc:886","streets":["Maine Ave","12th St.","9th St."],"gold":{"kind":"none","why":"Proposed crossing and multiple detour movements"}}
+{"id":"dc:3530","streets":["Hamilton","Galloway","South Dakota"],"gold":{"kind":"none","why":"Both left and right turns described"}}
+{"id":"dc:2762","streets":[],"gold":{"kind":"none","why":"Crashes without identifiable movements"}}
+{"id":"dc:3043","streets":[],"gold":{"kind":"none","why":"Crosswalk improvement proposed only"}}
+{"id":"dc:5121","streets":[],"gold":{"kind":"none","why":"Lane markings unclear and road unnamed"}}
+{"id":"dc:5493","streets":[],"gold":{"kind":"none","why":"Missing stop sign only"}}
+{"id":"dc:2120","streets":[],"gold":{"kind":"none","why":"Proposed four-way stop only"}}
+{"id":"dc:3653","streets":["Scott Circle"],"gold":{"kind":"none","why":"No named approach through circle"}}
+{"id":"dc:2958","streets":["K St","Conn","Conn Ave"],"gold":{"kind":"movement","fromLeg":"K St","movement":"right","mover":"driver"}}
+{"id":"dc:715","streets":[],"gold":{"kind":"none","why":"Illegal parking only"}}
+{"id":"dc:355","streets":["G Street"],"gold":{"kind":"none","why":"Missing crossing infrastructure only"}}
+{"id":"dc:16050","streets":["University Terrace NW","Loughboro","MacArthur","University"],"gold":{"kind":"none","why":"Cut-through route without a specific intersection movement"}}
+{"id":"dc:36","streets":["I St"],"gold":{"kind":"movement","fromLeg":"I St","movement":"straight","mover":"driver"}}
+{"id":"dc:556","streets":[],"gold":{"kind":"none","why":"Sidewalk cycling without named approach"}}
+{"id":"dc:1120","streets":[],"gold":{"kind":"none","why":"Proposed lane markings only"}}
+{"id":"dc:364","streets":[],"gold":{"kind":"none","why":"Traffic backup and blocking only"}}
+{"id":"dc:5629","streets":["Bladensburg road"],"gold":{"kind":"none","why":"Multiple destinations and unnamed approach"}}
+{"id":"dc:1031","streets":[],"gold":{"kind":"none","why":"Crosswalk blocking during drop-offs only"}}
+{"id":"dc:34167","streets":[],"gold":{"kind":"none","why":"Attempted right turns lack named approach"}}
+{"id":"dc:2128","streets":["20th","L"],"gold":{"kind":"movement","fromLeg":"20th","movement":"right","mover":"driver"}}
+{"id":"dc:24835","streets":[],"gold":{"kind":"none","why":"Road surface hazards only"}}
+{"id":"dc:4632","streets":[],"gold":{"kind":"none","why":"Unspecified detours and proposed cycletrack"}}
+{"id":"dc:313","streets":["Mount Olivet Rd","Holbrook"],"gold":{"kind":"movement","fromLeg":"Holbrook","movement":"left","mover":"driver"}}
+{"id":"dc:19697","streets":["M St"],"gold":{"kind":"none","why":"Turn originates from unnamed alley"}}
+{"id":"dc:11955","streets":[],"gold":{"kind":"none","why":"Signal violations in both directions"}}
+{"id":"dc:53894","streets":["17th","Constitution NE"],"gold":{"kind":"none","why":"Speeding and signal violations only"}}
+{"id":"dc:663","streets":["Georgia","Otis NW"],"gold":{"kind":"none","why":"Crossing direction unspecified"}}
+{"id":"dc:22913","streets":["17th street"],"gold":{"kind":"none","why":"Wrong-way travel without specific intersection movement"}}
+{"id":"dc:8116","streets":[],"gold":{"kind":"none","why":"Missing markings and sign only"}}
+{"id":"dc:3562","streets":["South Dakota","Kennedy"],"gold":{"kind":"movement","fromLeg":"Kennedy","movement":"straight","mover":"pedestrian"}}
+{"id":"dc:15960","streets":["Wisconsin Avenue"],"gold":{"kind":"none","why":"Speeding in both directions"}}
+{"id":"dc:3268","streets":["South Carolina","14th Street SE"],"gold":{"kind":"none","why":"Missing crosswalk without described movement"}}
+{"id":"dc:3020","streets":[],"gold":{"kind":"none","why":"Multiple competing movements and unnamed approach"}}
+{"id":"dc:2678","streets":["11th St SE","East Capitol St"],"gold":{"kind":"movement","fromLeg":"11th St SE","movement":"right","mover":"driver"}}
+{"id":"dc:2374","streets":[],"gold":{"kind":"none","why":"Delivery trucks blocking traffic only"}}
+{"id":"dc:16168","streets":["Oneida St NE"],"gold":{"kind":"none","why":"Walking along road without intersection movement"}}
+{"id":"dc:2818","streets":["Potomac","19th St"],"gold":{"kind":"movement","fromLeg":"Potomac","movement":"left","mover":"driver"}}
+{"id":"dc:2765","streets":[],"gold":{"kind":"none","why":"Collision without identifiable movement"}}
+{"id":"dc:175","streets":[],"gold":{"kind":"none","why":"Pavement hazards without named approach"}}
+{"id":"dc:4209","streets":["Crittenden","3rd Street"],"gold":{"kind":"none","why":"Multiple crossings with unclear approaches"}}
+{"id":"dc:34468","streets":[],"gold":{"kind":"none","why":"Bus congestion and blocking only"}}
+{"id":"dc:257","streets":["9th"],"gold":{"kind":"none","why":"Proposed crosswalk only"}}
+{"id":"dc:3944","streets":["New York Ave"],"gold":{"kind":"none","why":"Speeding only"}}
+{"id":"dc:2668","streets":[],"gold":{"kind":"none","why":"Left turns lack a named approach"}}
+{"id":"dc:12257","streets":[],"gold":{"kind":"none","why":"Street width only"}}
+{"id":"dc:2639","streets":["F Street"],"gold":{"kind":"none","why":"Turn direction and approach unspecified"}}
+{"id":"dc:34161","streets":["Kansas NW","13th","Georgia"],"gold":{"kind":"none","why":"Proposed bike lanes without clear movement"}}
+{"id":"dc:11617","streets":[],"gold":{"kind":"none","why":"Crossing infrastructure lacks named approach"}}
+{"id":"dc:16056","streets":[],"gold":{"kind":"none","why":"No named approach"}}
+{"id":"dc:33202","streets":["Maryland"],"gold":{"kind":"none","why":"Signal violation and blocking only"}}
+{"id":"dc:6192","streets":[],"gold":{"kind":"none","why":"Proposed crosswalk only"}}
+{"id":"dc:940","streets":[],"gold":{"kind":"none","why":"Sidewalk condition only"}}
+{"id":"dc:3365","streets":[],"gold":{"kind":"none","why":"Park maintenance concerns only"}}
+{"id":"dc:5714","streets":[],"gold":{"kind":"none","why":"Unnamed alley and unclear exit direction"}}
+{"id":"dc:1997","streets":[],"gold":{"kind":"none","why":"Failure to yield without named approach"}}
+{"id":"dc:3626","streets":["RI Ave","15th St"],"gold":{"kind":"none","why":"Traffic backup and signal violations only"}}
+{"id":"dc:4976","streets":[],"gold":{"kind":"none","why":"Multiple directions and signal violations only"}}
+{"id":"dc:32260","streets":[],"gold":{"kind":"none","why":"Narrow sidewalks only"}}
+{"id":"dc:3658","streets":[],"gold":{"kind":"none","why":"No named street approach"}}
+{"id":"dc:14507","streets":["Otis Pl.","18th Street","Perry St."],"gold":{"kind":"none","why":"Crossing approach unspecified"}}
+{"id":"dc:3114","streets":[],"gold":{"kind":"none","why":"Left turns lack a named approach"}}
+{"id":"dc:3238","streets":[],"gold":{"kind":"none","why":"No named approach or turn direction"}}
+{"id":"dc:5837","streets":[],"gold":{"kind":"none","why":"U-turns lack a named approach"}}
+{"id":"dc:5892","streets":["Franklin","Vista"],"gold":{"kind":"none","why":"Cut-through approach and movement unclear"}}
+{"id":"dc:1940","streets":["R Street"],"gold":{"kind":"none","why":"Multiple movers and stop violations only"}}
+{"id":"dc:828","streets":[],"gold":{"kind":"none","why":"No named approach"}}
+{"id":"dc:3180","streets":["MacArthur"],"gold":{"kind":"none","why":"Proposed signs only"}}
+{"id":"dc:3148","streets":["Blair"],"gold":{"kind":"none","why":"Speeding only"}}
+{"id":"dc:53253","streets":[],"gold":{"kind":"none","why":"Unnamed approach and reversing maneuver"}}
+{"id":"dc:5753","streets":[],"gold":{"kind":"none","why":"Proposed stop light only"}}
+{"id":"dc:5259","streets":[],"gold":{"kind":"none","why":"Road shoulder hazards only"}}
+{"id":"dc:10047","streets":["6th Street"],"gold":{"kind":"none","why":"Speeding and proposed bike lane only"}}
+{"id":"dc:5650","streets":[],"gold":{"kind":"none","why":"Right turns lack a named approach"}}
+{"id":"dc:2987","streets":["Massachusetts Ave SE","15th","17th Sts SE"],"gold":{"kind":"none","why":"Bus speeding in both directions"}}
+{"id":"dc:16172","streets":[],"gold":{"kind":"none","why":"Bike rack damage only"}}
+{"id":"dc:3592","streets":["Conn Ave"],"gold":{"kind":"none","why":"General cycling concerns and proposed cycletrack"}}
+{"id":"dc:35777","streets":["17th Street"],"gold":{"kind":"none","why":"Multiple intersections without a specific movement"}}
+{"id":"dc:2111","streets":["20th street"],"gold":{"kind":"none","why":"Missing bicycle facilities only"}}
+{"id":"dc:2790","streets":[],"gold":{"kind":"none","why":"Proposed bike lanes and speeding concerns"}}
+{"id":"dc:6206","streets":["FL","VT"],"gold":{"kind":"none","why":"Competing straight and turning movements"}}
+{"id":"dc:1173","streets":[],"gold":{"kind":"none","why":"Bus unloading without named approach"}}
+{"id":"dc:4211","streets":[],"gold":{"kind":"none","why":"Unnamed approach and unspecified turns"}}
+{"id":"dc:15855","streets":["MLK","11th Street Bridge","Good Hope Road"],"gold":{"kind":"none","why":"Pedestrian approach before crossing unclear"}}
+{"id":"dc:2343","streets":["5th","Sheridan"],"gold":{"kind":"movement","fromLeg":"Sheridan","movement":"straight","mover":"pedestrian"}}
+{"id":"dc:62867","streets":[],"gold":{"kind":"none","why":"Turn direction and approach unspecified"}}
+{"id":"dc:3085","streets":["M street"],"gold":{"kind":"none","why":"Only the street being crossed is named"}}
+{"id":"dc:57089","streets":["9th St."],"gold":{"kind":"none","why":"Attempted U-turn approach unspecified"}}
+{"id":"dc:4193","streets":["5th","webster"],"gold":{"kind":"none","why":"Approach from circle unclear"}}
+{"id":"dc:466","streets":["Pennsylvania Ave"],"gold":{"kind":"none","why":"Signal delays without a specific movement"}}
+{"id":"dc:1676","streets":[],"gold":{"kind":"none","why":"Lighting concern only"}}
+{"id":"dc:5838","streets":[],"gold":{"kind":"none","why":"Proposed bike lane markings only"}}
+{"id":"dc:1683","streets":["Eastern Avenue","16th St NE","Crittenden NE"],"gold":{"kind":"none","why":"Speeding and stop violations at multiple intersections"}}
+{"id":"dc:593","streets":[],"gold":{"kind":"none","why":"Right turns lack a named approach"}}
+{"id":"dc:15973","streets":["Belt Road","Fort Reno"],"gold":{"kind":"none","why":"Opposing traffic on narrow road"}}
+{"id":"dc:1862","streets":["North Capitol St","Michigan Ave"],"gold":{"kind":"none","why":"Alley route without a specified turn direction"}}
+{"id":"dc:1318","streets":["15th street"],"gold":{"kind":"none","why":"Exit from unnamed alley"}}
+{"id":"dc:2299","streets":["Crittenden"],"gold":{"kind":"none","why":"Violating drivers' approach unspecified"}}
+{"id":"dc:7105","streets":["Thomas Circle"],"gold":{"kind":"none","why":"No movement described"}}
+{"id":"dc:6207","streets":[],"gold":{"kind":"none","why":"Speeding only"}}
+{"id":"dc:5275","streets":[],"gold":{"kind":"none","why":"Mid-block crossing lacks named approach"}}
+{"id":"dc:1023","streets":["K Street"],"gold":{"kind":"none","why":"Proposed crosswalk only"}}
+{"id":"dc:4272","streets":["Connecticut","Windom Place"],"gold":{"kind":"none","why":"Crosswalk blocking does not establish movement"}}
+{"id":"dc:5235","streets":["Nebraska"],"gold":{"kind":"none","why":"Alley exit and cyclist movement unclear"}}
+{"id":"dc:3546","streets":["South Dakota Ave"],"gold":{"kind":"none","why":"No specific intersection movement"}}
+{"id":"dc:3683","streets":[],"gold":{"kind":"none","why":"Left turns lack a named approach"}}
+{"id":"dc:37109","streets":[],"gold":{"kind":"none","why":"Crossing lacks a named approach"}}
+{"id":"dc:1620","streets":[],"gold":{"kind":"none","why":"Intersection blocking only"}}
+{"id":"dc:770","streets":[],"gold":{"kind":"none","why":"Signal violations only"}}
+{"id":"dc:7459","streets":[],"gold":{"kind":"none","why":"Sidewalk obstruction only"}}
+{"id":"dc:2711","streets":["Constitution Avenue","Tennessee"],"gold":{"kind":"none","why":"Signal violation alone leaves movement unclear"}}
+{"id":"dc:4877","streets":["7th St SE"],"gold":{"kind":"none","why":"Left turn approach unnamed"}}
+{"id":"dc:53896","streets":["D street","13th"],"gold":{"kind":"none","why":"Proposed bike lane extension only"}}
+{"id":"dc:3283","streets":[],"gold":{"kind":"none","why":"Left turns lack a named approach"}}
+{"id":"dc:5615","streets":["Maryland"],"gold":{"kind":"none","why":"Mid-block crossing lacks named approach"}}
+{"id":"dc:11939","streets":[],"gold":{"kind":"none","why":"Pedestrian signal delay only"}}
+{"id":"dc:23873","streets":["Penn Ave","Potomac","Penn","Potomac Ave"],"gold":{"kind":"none","why":"Multiple crossings and competing traffic approaches"}}
+{"id":"dc:3429","streets":[],"gold":{"kind":"none","why":"Walking along unnamed street"}}
+{"id":"dc:3224","streets":[],"gold":{"kind":"none","why":"Failure to yield without named approach"}}
+{"id":"bos:241","streets":[],"gold":{"kind":"none","why":"Crossing lacks named approach"}}
+{"id":"bos:479","streets":[],"gold":{"kind":"none","why":"Unspecified turn and unnamed approach"}}
+{"id":"bos:623","streets":["Florence St","Blakemore"],"gold":{"kind":"none","why":"Turn direction unspecified"}}
+{"id":"bos:102","streets":["Day st.","Bynner St."],"gold":{"kind":"none","why":"Rolling stops without a clear approach"}}
+{"id":"bos:369","streets":["Holbrook St","Centre St","Holbrook","Dunster","Dane","South St","Eliot St"],"gold":{"kind":"none","why":"Multiple possible pedestrian approaches"}}
+{"id":"bos:327","streets":[],"gold":{"kind":"none","why":"No named approach"}}
+{"id":"bos:285","streets":[],"gold":{"kind":"none","why":"Bike lane visibility only"}}
+{"id":"bos:564","streets":["Washington St","Oak Sq","Bigelow St"],"gold":{"kind":"movement","fromLeg":"Washington St","movement":"right","mover":"driver"}}
+{"id":"bos:346","streets":["Albany","Mass Ave"],"gold":{"kind":"none","why":"Both right and left turns described"}}
+{"id":"bos:144","streets":["brookline Ave","Longwood"],"gold":{"kind":"movement","fromLeg":"brookline Ave","movement":"left","mover":"driver"}}
+{"id":"bos:264","streets":["Peter parley"],"gold":{"kind":"none","why":"School location does not establish approach"}}
+{"id":"bos:653","streets":["Comm Ave"],"gold":{"kind":"none","why":"Bike lane harassment without intersection movement"}}
+{"id":"bos:552","streets":["Columbus Ave","Ruggles"],"gold":{"kind":"none","why":"Lane condition and positioning only"}}
+{"id":"bos:309","streets":["Lincoln Street"],"gold":{"kind":"none","why":"Speeding and proposed traffic calming only"}}
+{"id":"bos:74","streets":["Huntington Ave","Huntington","Forsyth"],"gold":{"kind":"movement","fromLeg":"Forsyth","movement":"straight","mover":"pedestrian"}}
+{"id":"bos:200","streets":["Hyde Park Ave","Washington Street","Blakemore","Firth","Florence"],"gold":{"kind":"none","why":"Multiple crossing locations without clear approach"}}
+{"id":"bos:149","streets":["Humphrey","Wendover Street"],"gold":{"kind":"none","why":"Speeding and proposed speed bumps only"}}
+{"id":"bos:284","streets":[],"gold":{"kind":"none","why":"Double parking and merging on unnamed street"}}
+{"id":"bos:261","streets":[],"gold":{"kind":"none","why":"Digital advertising concerns only"}}
+{"id":"bos:139","streets":["Faneuil Street","Fairbanks St","Faneuil St","Brooks St"],"gold":{"kind":"none","why":"Exit direction unspecified"}}
+{"id":"bos:281","streets":[],"gold":{"kind":"none","why":"Crossing lacks named approach"}}
+{"id":"bos:422","streets":["Temple Place","Franklin Street"],"gold":{"kind":"none","why":"Competing through and right-turn paths"}}
+{"id":"bos:519","streets":[],"gold":{"kind":"none","why":"Signal violation without named approach"}}
+{"id":"bos:461","streets":["Commonwealth Ave","Chestnut Hill Ave"],"gold":{"kind":"none","why":"Street being crossed unspecified"}}
+{"id":"bos:213","streets":["Tremont St"],"gold":{"kind":"none","why":"Named street is destination only"}}
+{"id":"bos:534","streets":["Faneuil Street","Parsons St","Oak Square"],"gold":{"kind":"none","why":"Speeding without a specific intersection movement"}}
+{"id":"bos:635","streets":[],"gold":{"kind":"none","why":"Right turns lack a named approach"}}
+{"id":"bos:371","streets":[],"gold":{"kind":"none","why":"Crossing lacks named approach"}}
+{"id":"bos:86","streets":["Shawmut ave","I 90","Massachusetts Ave","Tremont","I-90","Washington Ave","Columbus Ave","Shawmut"],"gold":{"kind":"none","why":"Proposed bike route without specific movement"}}
+{"id":"bos:332","streets":[],"gold":{"kind":"none","why":"Crossing lacks named street approach"}}
+{"id":"bos:27","streets":["South Huntington Ave","Huntington Ave"],"gold":{"kind":"none","why":"Failure to stop at transit stops"}}
+{"id":"bos:405","streets":["Mass","Albany"],"gold":{"kind":"none","why":"Straight movement lacks a clear named approach"}}
+{"id":"bos:547","streets":[],"gold":{"kind":"none","why":"Bike lane condition only"}}
+{"id":"bos:193","streets":["Tremont St"],"gold":{"kind":"none","why":"Speeding and failure to yield only"}}
+{"id":"bos:440","streets":["arborway"],"gold":{"kind":"none","why":"Bike lane conditions without intersection movement"}}
+{"id":"bos:243","streets":[],"gold":{"kind":"none","why":"Digital advertising concerns only"}}
+{"id":"bos:373","streets":[],"gold":{"kind":"none","why":"Greenway policy concern only"}}
+{"id":"bos:66","streets":[],"gold":{"kind":"none","why":"Crossing lacks a named approach"}}
+{"id":"bos:140","streets":["Brooks St","Nonantum Rd"],"gold":{"kind":"none","why":"Multiple maneuvers and unclear crossing approach"}}
+{"id":"bos:269","streets":["clancy road","gallivan","washington"],"gold":{"kind":"none","why":"Bidirectional cut-through traffic without specific movement"}}
+{"id":"bos:32","streets":[],"gold":{"kind":"none","why":"Bypassing traffic without named approach"}}
+{"id":"bos:550","streets":["MLK Jr Blvd"],"gold":{"kind":"none","why":"Speeding only"}}
+{"id":"bos:138","streets":["Brooks St","Faneuil street"],"gold":{"kind":"movement","fromLeg":"Brooks St","movement":"right","mover":"driver"}}
+{"id":"bos:15","streets":[],"gold":{"kind":"none","why":"Bike lane hazards only"}}
+{"id":"bos:507","streets":[],"gold":{"kind":"none","why":"Proposed bike lane without specific movement"}}
+{"id":"bos:456","streets":[],"gold":{"kind":"none","why":"No named approach or clear turn direction"}}
+{"id":"bos:111","streets":[],"gold":{"kind":"none","why":"Sidewalk conditions without named street approach"}}
+{"id":"bos:342","streets":["Baker Street","Spring Street","Centre Street","Ansonia Road"],"gold":{"kind":"movement","fromLeg":"Baker Street","movement":"straight","mover":"driver"}}
+{"id":"bos:510","streets":["Charles Street"],"gold":{"kind":"none","why":"Turn direction and approach unspecified"}}
+{"id":"bos:434","streets":[],"gold":{"kind":"none","why":"Proposed bike infrastructure only"}}
+{"id":"bos:548","streets":["Amory Street","School Street"],"gold":{"kind":"none","why":"Crossing approach unspecified"}}
+{"id":"bos:147","streets":[],"gold":{"kind":"none","why":"Crossing lacks a named approach"}}
+{"id":"bos:198","streets":["Belvidere Street","Mass Ave"],"gold":{"kind":"none","why":"Signal violations and blocking only"}}
+{"id":"bos:255","streets":[],"gold":{"kind":"none","why":"Digital advertising concerns only"}}
+{"id":"bos:190","streets":["D.st","C","West Seventh","Orton Marotta","Joyce Heyes Way"],"gold":{"kind":"none","why":"Multiple cut-through approaches and unspecified movements"}}
+{"id":"bos:541","streets":["Richmond Street"],"gold":{"kind":"none","why":"Speeding and stop violations only"}}
+{"id":"bos:631","streets":[],"gold":{"kind":"none","why":"No named approach"}}
+{"id":"bos:153","streets":["Mass","Cass"],"gold":{"kind":"none","why":"Citywide signal violations without identifiable movement"}}
+{"id":"bos:583","streets":[],"gold":{"kind":"none","why":"Unclear right of way without movement"}}
+{"id":"bos:370","streets":[],"gold":{"kind":"none","why":"Speeding and intimidation without named approach"}}
+{"id":"bos:249","streets":[],"gold":{"kind":"none","why":"Digital advertising concerns only"}}
+{"id":"bos:80","streets":["DORCHESTER AVE","FULLER STREET","DORCHESTER AVENUE"],"gold":{"kind":"none","why":"Direction turning onto Fuller Street unspecified"}}
+{"id":"bos:410","streets":["Ruggles Street","Ruggles lower busway"],"gold":{"kind":"none","why":"Signal violations in both directions"}}
+{"id":"bos:464","streets":[],"gold":{"kind":"none","why":"Crossing lacks named street approach"}}
+{"id":"bos:469","streets":[],"gold":{"kind":"none","why":"Unnamed approach and unspecified turns"}}
+{"id":"bos:585","streets":[],"gold":{"kind":"none","why":"Looking direction does not establish movement"}}
+{"id":"bos:39","streets":[],"gold":{"kind":"none","why":"No named street approach"}}
+{"id":"bos:307","streets":["Mass Ave"],"gold":{"kind":"none","why":"Bike lane obstruction and misuse only"}}
+{"id":"bos:658","streets":["Perkins St","Ashcroft St"],"gold":{"kind":"none","why":"Speeding on multiple streets"}}
+{"id":"bos:581","streets":["Route 28","Rte 28"],"gold":{"kind":"none","why":"Competing movements and unnamed parking exit"}}
+{"id":"bos:617","streets":["Washington","Ukraine"],"gold":{"kind":"none","why":"Competing right and left turns"}}
+{"id":"bos:105","streets":["Centre Street","Huntington Ave","Jackson square"],"gold":{"kind":"none","why":"Attempted passing without intersection movement"}}
+{"id":"bos:30","streets":["Arborway","Centre St"],"gold":{"kind":"none","why":"Lane change without a clear intersection movement"}}
+{"id":"bos:659","streets":[],"gold":{"kind":"none","why":"Potholes and lane conditions only"}}
+{"id":"bos:277","streets":["congress"],"gold":{"kind":"none","why":"Proposed street closure without identifiable movement"}}
+{"id":"bos:134","streets":["Berkeley","Arlington"],"gold":{"kind":"movement","fromLeg":"Arlington","movement":"right","mover":"driver"}}
+{"id":"bos:517","streets":["comm ave","linden street"],"gold":{"kind":"movement","fromLeg":"comm ave","movement":"right","mover":"driver"}}
+{"id":"bos:421","streets":["Washington","School Street"],"gold":{"kind":"none","why":"Left turn approach unspecified"}}
+{"id":"bos:545","streets":["Cambridge St."],"gold":{"kind":"none","why":"Bike lane blocking only"}}
+{"id":"bos:553","streets":["Dartmouth St","Stuart St","Columbus"],"gold":{"kind":"none","why":"Proposed bike lanes only"}}
+{"id":"bos:499","streets":[],"gold":{"kind":"none","why":"Double parking only"}}
+{"id":"bos:566","streets":[],"gold":{"kind":"none","why":"Lane merging without named approach"}}
+{"id":"bos:594","streets":["Columbus","Clarendon","Camden St"],"gold":{"kind":"none","why":"Bike lane markings and pavement only"}}
+{"id":"bos:471","streets":[],"gold":{"kind":"none","why":"Crossing lacks named approach"}}
+{"id":"bos:24","streets":["Walk Hill","American Legion"],"gold":{"kind":"none","why":"Turn direction unspecified"}}
+{"id":"bos:418","streets":["Dorchester Ave"],"gold":{"kind":"none","why":"Traffic calming request without specific movement"}}
+{"id":"bos:13","streets":[],"gold":{"kind":"none","why":"Crossing lacks named approach"}}
+{"id":"bos:53","streets":["Centre St"],"gold":{"kind":"none","why":"Speeding and close passing only"}}
+{"id":"bos:591","streets":["Walk Hill Street"],"gold":{"kind":"none","why":"Only the street being crossed is named"}}
+{"id":"bos:538","streets":[],"gold":{"kind":"none","why":"Proposed redesign without identifiable movement"}}
+{"id":"bos:625","streets":["Allston Street","Commonwealth Ave"],"gold":{"kind":"none","why":"Speeding on unnamed connecting block"}}
+{"id":"bos:508","streets":[],"gold":{"kind":"none","why":"Proposed protected bike lane only"}}
+{"id":"bos:666","streets":["Cambridge St"],"gold":{"kind":"none","why":"Proposed crossing without named approach"}}
+{"id":"bos:178","streets":[],"gold":{"kind":"none","why":"Median design concerns only"}}
+{"id":"bos:318","streets":[],"gold":{"kind":"none","why":"Crossing lacks named approach"}}
+{"id":"bos:233","streets":[],"gold":{"kind":"none","why":"Speeding only"}}
+{"id":"bos:347","streets":["Longwood Ave","Riverway","Longwood"],"gold":{"kind":"none","why":"Competing cyclist crossing and driver left turn"}}
+{"id":"bos:52","streets":[],"gold":{"kind":"none","why":"Crossing lacks named approach"}}
+{"id":"bos:161","streets":[],"gold":{"kind":"none","why":"Bike lane parking only"}}
+{"id":"bos:295","streets":["Riverway","Longwood Ave"],"gold":{"kind":"movement","fromLeg":"Longwood Ave","movement":"straight","mover":"cyclist"}}
