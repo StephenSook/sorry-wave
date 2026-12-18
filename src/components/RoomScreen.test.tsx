@@ -215,5 +215,23 @@ describe("RoomScreen", () => {
     setLive(null, 0, null);
     render(<RoomScreen corner="chi-halsted-roosevelt" room="nope" />);
     expect(screen.getByText("This room is gone.")).toBeVisible();
+    expect(screen.getByTestId("room-screen")).toHaveAttribute("data-room", "gone");
+  });
+
+  it("marks what it knows of its room: loading, its kind, ended or gone", () => {
+    const state = () => screen.getByTestId("room-screen").getAttribute("data-room");
+    delete queries["corners:live"];
+    const { rerender } = render(<RoomScreen corner="chi-halsted-roosevelt" room="room1" />);
+    expect(state()).toBe("loading");
+    setJudge(null, "");
+    rerender(<RoomScreen corner="chi-halsted-roosevelt" room="room1" />);
+    expect(state()).toBe("judge");
+    setLive(null);
+    rerender(<RoomScreen corner="chi-halsted-roosevelt" room="room1" />);
+    expect(state()).toBe("public");
+    setLive(null, 4, { _id: "room1", kind: "judge", expired: true, live: null });
+    rerender(<RoomScreen corner="chi-halsted-roosevelt" room="room1" />);
+    expect(state()).toBe("ended");
+    expect(screen.getByText("This room has ended.")).toBeVisible();
   });
 });

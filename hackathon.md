@@ -41,6 +41,12 @@ The log below is history, newest first; an older entry can describe something th
 
 ## Log
 
+### 2026-12-18 - the pages read stored counts, and each deploy checks a judge room
+Written 16:36 EST.
+- `corners.live` and `proof.summary` read every crash record of a corner on every call, though the shown records change only when a seed finishes. `seed:finishRecords` now writes each corner's counts in the same transaction (`convex/tallies.ts`), and the judge door's points in a second document, so `/proof` still runs the real kernel on them beside a plain recount. Bytes read per call, measured in `convex-test` with all four snapshots seeded: `proof.summary` 483,076 to 25,444; `corners.live` on Halsted x Roosevelt 177,992 to 2,233, on Atlantic x Flatbush 221,307 to 1,544, on Chastain x Frey 58,082 to 1,075, and on Frey x Skipspann 25,695 to 1,009. `corners.pile` is unchanged: it returns the records. A tally from another snapshot or version is never read; the pages count the records instead. `scripts/deploy.sh` runs `seed:backfillTallies` after each backend deploy.
+- A room code that is no room's id (a link cut short, a typo) now reads as a gone room. Before, the room queries failed validation, the page said the room did not load, and Sentry got an error.
+- Each deploy's smoke run now also opens a real judge room's screen at the judge door (`e2e-live/room.spec.ts`): it must render with no console error or failed request, and the page must send no mutation or action, so no heartbeat and no story. 15 tests per deploy instead of 14. The room expires on its own after a day.
+
 ### 2026-12-18 - one frame over the timing cut on a CI runner
 Written 15:52 EST. At 20:37 UTC the push run of #126 (d7bdecf) failed `e2e/timing.spec.ts`, "the pile lights within 100 ms of the land, with no long frame during the loop motions": one frame of 52.4 ms against the 50 ms cut. The same commit passed that test in its pull request run and 3 of 3 times locally, and the test had not failed in main's last 30 CI runs. The commit's only CSS change took out seven rules that no element uses. One re-run passed. The cut stays at 50 ms; another failure like it gets looked into as a regression, not re-run.
 

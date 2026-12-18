@@ -107,11 +107,14 @@ async function check(page: Page) {
   for (const code of ["stylecheckgone", roomId.slice(0, -1), String(recordId)]) {
     await page.goto(`${origin}/c/${SLUG}/r/${code}`);
     await expect(page.getByText("This room is gone.")).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId("room-screen")).toHaveAttribute("data-room", "gone");
     await expect(page.getByText("This room did not load.")).toHaveCount(0);
   }
-  // A real room still loads: its screen shows, with no gone or failed line.
+  // A real room still loads: its query answers with the public room, and no gone or failed line.
   await page.goto(`${origin}/c/${SLUG}/r/${roomId}`);
-  await expect(page.getByTestId("room-screen")).toBeAttached({ timeout: 20_000 });
+  await expect(page.getByTestId("room-screen")).toHaveAttribute("data-room", "public", {
+    timeout: 20_000,
+  });
   await expect(page.getByText(/^This room (is gone|did not load)\.$/)).toHaveCount(0);
 
   await page.waitForTimeout(2_000);

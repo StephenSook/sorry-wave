@@ -65,8 +65,18 @@ export function RoomScreen({ corner, room }: { corner: CornerSlug; room: string 
   const line =
     roomView === null ? "This room is gone." : roomView?.expired ? "This room has ended." : null;
 
+  // What the screen knows of its room, for tests that cannot see an idle room's empty screen.
+  const state =
+    roomView === undefined
+      ? "loading"
+      : roomView === null
+        ? "gone"
+        : roomView.expired
+          ? "ended"
+          : roomView.kind;
+
   const aside = (
-    <div data-testid="room-screen" className="flex flex-col gap-4">
+    <div data-testid="room-screen" data-room={state} className="flex flex-col gap-4">
       {line && <p className={ROOM_TEXT}>{line}</p>}
       {landed && (
         <div role="status" className="flex flex-col items-start gap-4">
