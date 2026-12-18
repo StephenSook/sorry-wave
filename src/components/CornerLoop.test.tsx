@@ -145,7 +145,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const SCREEN_LINE = "Your arrow appears on the big screen. Your words stay on this phone.";
+const SCREEN_LINE = "Your arrow appears on the big screen. Your words do not.";
 const JUDGE_SCREEN_LINE = "Spoken and drawn words appear on the big screen.";
 
 /** A stand-in for the tab window.open gives the page. */

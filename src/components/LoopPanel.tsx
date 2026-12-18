@@ -158,7 +158,7 @@ const LOOP_LINES = {
   notReady: "The corner is still loading. Try again in a moment.",
   saveFailed: "Could not save. Try again.",
   replayFailed: "The recorded example did not load.",
-  screen: "Your arrow appears on the big screen. Your words stay on this phone.",
+  screen: "Your arrow appears on the big screen. Your words do not.",
   judgeScreen: "Spoken and drawn words appear on the big screen.",
   screenFailed: "The big screen did not open.",
   takenBack: "Taken back. It no longer counts, and its words are deleted.",

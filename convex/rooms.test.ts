@@ -26,9 +26,9 @@ function setup() {
 type T = ReturnType<typeof setup>;
 
 /** The judge-door corner with its four legs (data/corners/chi-halsted-roosevelt.json), no rows. */
-async function seedCorner(t: T, finish = true) {
+async function seedCorner(t: T, finish = true, slug = SLUG) {
   await t.mutation(internal.seed.upsertCorner, {
-    slug: SLUG,
+    slug,
     city: "Chicago, IL",
     radiusM: 40,
     legs: [
@@ -46,7 +46,7 @@ async function seedCorner(t: T, finish = true) {
   });
   if (!finish) return;
   await t.mutation(internal.seed.finishRecords, {
-    slug: SLUG,
+    slug,
     snapshotSha256: SHA,
     sourceKeys: [],
   });
@@ -382,7 +382,9 @@ describe("rooms.pushPartial", () => {
     expect(await t.query(api.corners.judgeWords, { slug: SLUG, roomId })).toEqual({
       words: "[time] at [time] a car on Roosevelt turning left",
     });
-    // Another corner's slug, or the room past its end, reads nothing.
+    // Another corner's slug, a real one, or the room past its end, reads nothing.
+    await seedCorner(t, true, "ga-chastain-frey");
+    expect(await t.query(api.corners.judgeWords, { slug: "ga-chastain-frey", roomId })).toBeNull();
     expect(await t.query(api.corners.judgeWords, { slug: "nowhere", roomId })).toBeNull();
     vi.setSystemTime(NOW + ROOM_TTL_MS + 1000);
     expect(await t.query(api.corners.judgeWords, { slug: SLUG, roomId })).toBeNull();

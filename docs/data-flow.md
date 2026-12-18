@@ -172,10 +172,12 @@ See [AssemblyAI documentation](https://www.assemblyai.com/docs).
   re-scrubs words saved before a rule existed. Private and held stories stay out of the public
   count.
 - Nobody's words are public. No public query or HTTP route returns a person's words, whatever
-  the consent: a story on a corner shows its arrow, its movement and its month. The owner sees
-  their words in the receipt after Save. `convex/publicWords.test.ts` walks the return
-  validator of every public function and lists every HTTP route, and fails on a words field
-  outside the owner's room read and the judge room's Big screen.
+  the consent: a story on a corner shows its arrow, its movement and its month, and
+  `accounts.matches` also returns who moved, the other party and how it was told. The owner's
+  page or app keeps their words on the receipt after Save. `convex/publicWords.test.ts` lists every string each public
+  function can return, read by hand, and every HTTP route. It fails on a new function, a
+  missing one, a new string path, or a words field outside the owner's room read and the judge
+  room's Big screen.
 
 See [Convex documentation](https://docs.convex.dev/).
 

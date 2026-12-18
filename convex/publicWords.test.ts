@@ -43,6 +43,82 @@ const OWNER_PATHS: Readonly<Record<string, readonly string[]>> = {
 const MIN_PUBLIC_FUNCTIONS = 25;
 
 /**
+ * Every public function, and every path at which it can return a string, each read by hand.
+ * A new function, a missing one (a module the walk no longer loads) or a new string path
+ * fails the test until it is read and listed here. Read on 2026-12-18: the only strings that
+ * hold what a person said are the two OWNER_PATHS. The rest are ids, slugs, leg and street
+ * names, dates and hashes from the seeded crash records, months, tokens for the caller, and
+ * fixed server text.
+ */
+const REVIEWED_STRINGS: Readonly<Record<string, readonly string[]>> = {
+  "accounts:add": ["fromLeg"],
+  "accounts:matches": ["[].monthBucket"],
+  "accounts:removeMine": [],
+  "clerk:demoRefusal": [
+    "revoked.body.error",
+    "revoked.validation",
+    "scoped.body.error",
+    "scoped.validation",
+  ],
+  "clerkData:recent": [],
+  "clerkData:status": [],
+  "corners:judgeWords": ["words"],
+  "corners:list": ["[].city", "[].slug", "[].title", "[].windowEnd", "[].windowStart"],
+  "corners:live": ["byMovement{key}", "latestMovement", "room.live.fromLeg"],
+  "corners:pile": [
+    "corner.attribution[]",
+    "corner.city",
+    "corner.eraNotes",
+    "corner.legs[].legId",
+    "corner.legs[].name",
+    "corner.retrievedAt",
+    "corner.slug",
+    "corner.snapshotSha256",
+    "corner.title",
+    "corner.windowEnd",
+    "corner.windowStart",
+    "records[].collisionType",
+    "records[].date",
+    "records[].movementKey",
+    "records[].vehicles[].leg",
+  ],
+  "gateway:check": ["fromStreet"],
+  "gateway:status": [],
+  "geo:nearestCorner": ["slug", "title"],
+  "health:status": [],
+  "kernel:selfTest": ["buildSha256"],
+  "mastraEvals:latest": ["runId"],
+  "photon:proof": [],
+  "photon:status": [],
+  "photonSeats:optIn": ["line"],
+  "presence:heartbeat": [],
+  "presence:hereNow": [],
+  "presence:leave": [],
+  "proof:kernelParity": ["kernelHash", "keys[]", "slug"],
+  "proof:summary": [
+    "corners[].attribution[]",
+    "corners[].city",
+    "corners[].retrievedAt",
+    "corners[].slug",
+    "corners[].snapshotSha256",
+    "corners[].title",
+    "corners[].windowEnd",
+    "corners[].windowStart",
+    "kernelHash",
+    "kernelParity.slug",
+    "whatIsReal[].items[]",
+  ],
+  "rooms:current": ["cornerSlug", "live.fromLeg", "live.words"],
+  "rooms:open": [],
+  "rooms:pushPartial": [],
+  "rooms:stop": [],
+  "speech:mintToken": ["model", "token"],
+  "speech:usage": [],
+  "timings:p50": [],
+  "timings:record": [],
+};
+
+/**
  * Every HTTP route, each read for what it returns. A new route fails the test until it is
  * read and listed here.
  */
@@ -100,10 +176,59 @@ function freeTextPaths(validator: Validator | null, path: string, out: string[])
   }
 }
 
+/**
+ * Every path a validator can return a string at: a plain string, an "any", or a record's keys.
+ * A literal is a fixed value and is left out.
+ */
+function stringPaths(validator: Validator | null, path: string, out: Set<string>): void {
+  const at = path || "(returns)";
+  if (validator === null) return void out.add(`${at}: no return validator`);
+  switch (validator.type) {
+    case "string":
+      return void out.add(at);
+    case "any":
+      return void out.add(`${at}: any`);
+    case "object":
+      for (const [name, field] of Object.entries(
+        validator.value as Record<string, { fieldType: Validator }>,
+      ))
+        stringPaths(field.fieldType, path ? `${path}.${name}` : name, out);
+      return;
+    case "union":
+      for (const member of validator.value as Validator[]) stringPaths(member, path, out);
+      return;
+    case "array":
+      return stringPaths(validator.value as Validator, `${path}[]`, out);
+    case "record":
+      stringPaths(validator.keys as Validator, `${path}{key}`, out);
+      return stringPaths(
+        (validator.values as { fieldType: Validator }).fieldType,
+        `${path}{}`,
+        out,
+      );
+    default:
+      return;
+  }
+}
+
+/**
+ * Whether a field's own value can be a string: directly, or in a list, a record or a union.
+ * An object's fields are checked by their own names.
+ */
 function containsString(validator: Validator): boolean {
-  if (validator.type === "string" || validator.type === "any") return true;
-  if (validator.type === "union") return (validator.value as Validator[]).some(containsString);
-  return false;
+  switch (validator.type) {
+    case "string":
+    case "any":
+      return true;
+    case "union":
+      return (validator.value as Validator[]).some(containsString);
+    case "array":
+      return containsString(validator.value as Validator);
+    case "record":
+      return containsString((validator.values as { fieldType: Validator }).fieldType);
+    default:
+      return false;
+  }
 }
 
 async function publicFunctions(): Promise<Map<string, Registered>> {
@@ -151,6 +276,26 @@ describe("no public function returns a person's words", () => {
     expect(leaks).toEqual([]);
   });
 
+  it("returns strings only where they were read, from exactly the functions read", async () => {
+    const found: Record<string, string[]> = {};
+    for (const [name, fn] of await publicFunctions()) {
+      const paths = new Set<string>();
+      stringPaths(JSON.parse(fn.exportReturns?.() ?? "null") as Validator | null, "", paths);
+      found[name] = [...paths].sort();
+    }
+    expect(Object.keys(found).sort()).toEqual(Object.keys(REVIEWED_STRINGS).sort());
+    for (const [name, paths] of Object.entries(found))
+      expect(paths, name).toEqual([...REVIEWED_STRINGS[name]].sort());
+  });
+
+  it("loads every module in convex/, so none can hide from the walk", async () => {
+    const { readdirSync } = await import("node:fs");
+    const others = readdirSync(new URL(".", import.meta.url), { recursive: true })
+      .map(String)
+      .filter((f) => !f.startsWith("_generated") && /\.(?:js|mjs|cjs|mts|cts|jsx|tsx)$/.test(f));
+    expect(others).toEqual([]);
+  });
+
   it("serves only HTTP routes read for what they return", async () => {
     const { default: http } = await import("./http");
     const routes = http.getRoutes().map(([path, method]) => `${method} ${path}`);
@@ -191,5 +336,6 @@ describe("no public function returns a person's words", () => {
     expect(planted(null)).toEqual(["(returns): no return validator"]);
     expect(planted(obj({ extra: { type: "any" } }))).toEqual(["extra: any"]);
     expect(planted(obj({ slug: str, count: { type: "float64" } }))).toEqual([]);
+    expect(planted(obj({ words: { type: "array", value: str } }))).toEqual(["words"]);
   });
 });

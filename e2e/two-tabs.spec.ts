@@ -155,7 +155,7 @@ test("the page: both screens count a published story and only the owner sees the
     await tab.waitForURL(new RegExp(`/c/${SLUG}/r/[A-Za-z0-9]+$`), { timeout: 15_000 });
     const roomPath = new URL(tab.url()).pathname;
     expect(await tab.evaluate(() => window.opener === null)).toBe(true);
-    const notice = "Your arrow appears on the big screen. Your words stay on this phone.";
+    const notice = "Your arrow appears on the big screen. Your words do not.";
     await expect(ownerPage.getByText(notice)).toBeVisible();
     await expect(
       ownerPage.getByRole("button", { name: "Tell what happened" }),
