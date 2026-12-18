@@ -2,7 +2,7 @@ name: Live
 
 # Monitors the deployed site through the judging window (docs/monitors.md). Needs no
 # secrets. Daily: the whole live suite, including the typed path end to end, the health
-# route and the timed checks. Weekly: one paid model check through the site's own route,
+# route and the timed checks, from the commit the site serves (its /status.json). Weekly: one paid model check through the site's own route,
 # which proves the AssemblyAI account behind voice is still funded. Every deploy runs the
 # same daily suite itself (scripts/deploy.sh). On demand: `gh workflow run live.yml`, and
 # `-f live_url=<wrong URL>` proves the suite goes red.
@@ -54,8 +54,34 @@ jobs:
           else
             echo "active=true" >> "$GITHUB_OUTPUT"
           fi
+      # Tests the commit the site serves, never main's newest: after a merge that skipped the
+      # deploy (scripts/deploy-paths.sh), while a deploy runs, or after one failed, main's files
+      # differ from the live release's, and the suite would fail on a difference that is no
+      # fault of the site. The site's /status.json names its release.
+      - name: Find the live release
+        if: steps.window.outputs.active == 'true'
+        id: release
+        shell: bash
+        env:
+          LIVE_URL: ${{ inputs.live_url || 'https://moonlit-salmon-276.convex.site' }}
+        # Runs before the checkout, so the steps are here and not in a script of the repo.
+        run: |
+          status="$RUNNER_TEMP/status.json"
+          if ! curl -fsS --max-time 30 -o "$status" "$LIVE_URL/status.json"; then
+            echo "The live site's /status.json did not answer, so there is no release to test." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          sha="$(grep -oE '"sha" *: *"[0-9a-f]{40}"' "$status" | grep -oE '[0-9a-f]{40}' || true)"
+          if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "The live site's /status.json names no full commit SHA." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "Testing release $sha, the commit the live site serves." | tee -a "$GITHUB_STEP_SUMMARY"
       - if: steps.window.outputs.active == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ steps.release.outputs.sha }}
       - if: steps.window.outputs.active == 'true'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
