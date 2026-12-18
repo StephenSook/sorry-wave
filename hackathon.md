@@ -41,6 +41,9 @@ The log below is history, newest first; an older entry can describe something th
 
 ## Log
 
+### 2026-12-18 - one frame over the timing cut on a CI runner
+Written 15:52 EST. At 20:37 UTC the push run of #126 (d7bdecf) failed `e2e/timing.spec.ts`, "the pile lights within 100 ms of the land, with no long frame during the loop motions": one frame of 52.4 ms against the 50 ms cut. The same commit passed that test in its pull request run and 3 of 3 times locally, and the test had not failed in main's last 30 CI runs. The commit's only CSS change took out seven rules that no element uses. One re-run passed. The cut stays at 50 ms; another failure like it gets looked into as a regression, not re-run.
+
 ### 2026-12-18 - smoke runs and docs merges stop spending the free backend reads
 Written 14:37 EST, updated 15:25 EST. Convex's free plan caps database I/O and data egress at 1 GB a month each, and both were about a quarter used two days into the month. Most of it is reads, and our own deploy smoke runs are the likely main reader (an estimate: there were 42 deploys in a day). Three changes, and a data note:
 - Each deploy's smoke run now loads each kind of page once: 14 tests instead of 27 (25 functional and 2 timed). One of the 14 opens no page: it fetches every corner's road file through the map the deployed scripts use and checks each equals that corner's file in `data/corners`, so a broken upload of a corner nobody opened still fails the deploy. The timed checks (six loads of one corner) and the repeat loads (three more corners, every stories page, two more widths of the home page) run only in the daily Live run, which runs all 27.
