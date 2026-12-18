@@ -5,7 +5,10 @@ import { api } from "../../../convex/_generated/api";
 import { getFunctionName, type FunctionReturnType } from "convex/server";
 import gateway from "../../../data/evals/gateway/setB-result.json";
 import setBManifest from "../../../data/evals/setB/manifest.json";
+import beforeTuning from "../../../data/evals/setB/before-tuning.json";
 import result from "../../../data/evals/setB/result.json";
+import heldOutManifest from "../../../data/evals/setB2/manifest.json";
+import heldOut from "../../../data/evals/setB2/result.json";
 import manifest from "../../../data/snapshots/chi-halsted-roosevelt/manifest.json";
 import { KERNEL_SHA256 } from "../../kernel/artifact";
 import { ALLOWED } from "../../telemetry";
@@ -143,14 +146,33 @@ it("shows a step with one sample as one try, never as a median", () => {
   expect(speed).not.toHaveTextContent(/median of 1\b/);
 });
 
-it("shows the pinned set B score, interval, label status and missing set A", () => {
+it("leads with held-out set B2, then shows set B as the comments the grammar was tuned on", () => {
   render(<ProofPage summary={summary} />);
   const section = screen.getByRole("region", { name: "Drawn right" });
+  const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
+  const since = (now: number, before: number) =>
+    now > before ? "up from" : now < before ? "down from" : "the same as";
+  const b = heldOut.before;
   expect(section).toHaveTextContent(
-    `Drawn right ${result.right} of ${result.n} real comments (${result.confidence}% interval ${(result.lo * 100).toFixed(1)}% to ${(result.hi * 100).toFixed(1)}%), set B, ${result.labelStatus}.`,
+    `Drawn right ${heldOut.right} of ${heldOut.n} real comments (${heldOut.confidence}% interval ${pct(heldOut.lo)} to ${pct(heldOut.hi)}), set B2, which we never used to tune the grammar. Before tuning it drew ${b.right} of ${b.n} right; each grammar scored it once. ${heldOut.labelStatus}.`,
   );
   expect(section).toHaveTextContent(
-    `Drew an arrow on ${result.falseDraws} of ${result.noneN} comments without one clear movement from a named street (${result.confidence}% interval ${(result.falseLo * 100).toFixed(1)}% to ${(result.falseHi * 100).toFixed(1)}%).`,
+    `Drew an arrow on ${heldOut.falseDraws} of ${heldOut.noneN} comments without one clear movement from a named street (${heldOut.confidence}% interval ${pct(heldOut.falseLo)} to ${pct(heldOut.falseHi)}), ${since(heldOut.falseDraws, b.falseDraws)} ${b.falseDraws} before tuning.`,
+  );
+  expect(section).toHaveTextContent(`sha256 ${heldOut.sha256}`);
+  expect(within(section).getByRole("link", { name: "set B2" })).toHaveAttribute(
+    "href",
+    "https://github.com/StephenSook/sorry-wave/blob/main/data/evals/setB2/items.jsonl",
+  );
+  // Set B, in its own part after the held-out score, says it measures the tuning.
+  const tuned = within(section).getByRole("heading", {
+    level: 3,
+    name: "The comments we tuned the grammar on",
+  });
+  const text = section.textContent!;
+  expect(text.indexOf("set B2")).toBeLessThan(text.indexOf(tuned.textContent!));
+  expect(section).toHaveTextContent(
+    `Drawn right ${result.right} of ${result.n} real comments (${result.confidence}% interval ${pct(result.lo)} to ${pct(result.hi)}), set B, ${since(result.right, beforeTuning.right)} ${beforeTuning.right} before tuning, and an arrow on ${result.falseDraws} of ${result.noneN} comments without one clear movement, ${since(result.falseDraws, beforeTuning.falseDraws)} ${beforeTuning.falseDraws}. We changed the grammar while reading these comments, so they show the tuning, not how it reads new ones. ${result.labelStatus}.`,
   );
   expect(section).toHaveTextContent(`sha256 ${result.sha256}`);
   expect(within(section).getByRole("link", { name: "set B" })).toHaveAttribute(
@@ -195,7 +217,7 @@ it("shows the model check against the grammar on set B", () => {
     `A second reader, off on the live site: ${gateway.model} through AssemblyAI's LLM Gateway, kept only when every word it quotes was said.`,
   );
   expect(block).toHaveTextContent(
-    `changed ${t.changed} of ${m.n + m.noneN} answers: ${t.fixedFromRefused + t.fixedFromWrong} became right, ${t.broke} went from right to wrong, and it added ${t.falseDrawsAdded} arrows to comments without one clear movement from a named street.`,
+    `changed ${t.changed} of ${m.n + m.noneN} answers: ${t.fixedFromRefused + t.fixedFromWrong} became right, ${t.broke} went from right to wrong, and it added ${t.falseDrawsAdded} ${t.falseDrawsAdded === 1 ? "arrow" : "arrows"} to comments without one clear movement from a named street.`,
   );
   expect(block).toHaveTextContent(
     `Drawn right ${m.right} of ${m.n} (${result.confidence}% interval ${pct(m.lo)} to ${pct(m.hi)}), against the grammar's ${gateway.grammar.right}.`,
@@ -519,11 +541,16 @@ describe("the scorecard at the top", () => {
       "225 of 228generated speech at our corners, turn read correctly, scored daily",
     );
     expect(cell("#proof-drawn")).toHaveTextContent(
-      `${result.right} of ${result.n}real comments from DC and Boston drawn right`,
+      `${heldOut.right} of ${heldOut.n}real comments from DC and Boston drawn right, never used to tune the grammar`,
     );
     expect(cell("#proof-drawn")).toHaveTextContent(
-      `${result.refusals} drew no arrow, ${result.wrong} drew the wrong one; ${result.confidence}% interval ${(result.lo * 100).toFixed(1)}% to ${(result.hi * 100).toFixed(1)}%`,
+      `${heldOut.before.right} of ${heldOut.before.n} before tuning; ${heldOut.refusals} drew no arrow, ${heldOut.wrong} drew the wrong one`,
     );
+    // The cell names set B2's two sources.
+    expect(Object.values(heldOutManifest.sources).map((s) => s.name)).toEqual([
+      "Washington DC Vision Zero Safety, Open Data DC",
+      "Boston Vision Zero Safety Concerns (current), City of Boston",
+    ]);
     expect(cell("#proof-parity")).toHaveTextContent("Counts match");
     expect(cell("#proof-speed")).toHaveTextContent("304 ms");
     expect(cell("#proof-speed")).toHaveTextContent("median of 12");
@@ -536,10 +563,10 @@ describe("the scorecard at the top", () => {
     expect(Object.keys(setBManifest.sources)).toEqual(["dc", "bos"]);
   });
 
-  it("keeps set B in the strip with no scoring run, and marks the run as live", () => {
+  it("keeps set B2 in the strip with no scoring run, and marks the run as live", () => {
     const view = render(<ProofPage summary={summary} daily={null} />);
     expect(within(strip()).queryByRole("link", { name: /generated speech/ })).toBeNull();
-    expect(cell("#proof-drawn")).toHaveTextContent(`${result.right} of ${result.n}`);
+    expect(cell("#proof-drawn")).toHaveTextContent(`${heldOut.right} of ${heldOut.n}`);
     view.rerender(<ProofPage summary={summary} daily={daily} scoring={<Scoring run={daily} />} />);
     expect(cell("#proof-scoring").closest("[data-live]")).not.toBeNull();
     expect(cell("#proof-drawn").closest("[data-live]")).toBeNull();

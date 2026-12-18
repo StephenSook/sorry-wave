@@ -258,6 +258,22 @@ const VENDOR_EXCEPTIONS = [
       "Identifies who labeled the public evaluation comments. The app runs the local grammar.",
   },
   {
+    file: "docs/FACTS.md",
+    name: "Codex",
+    phrase:
+      "**Set B2 (held out) labels**: labelled blind by two AI models, Codex and Claude, which agreed on movement or none for 289 of 300; a third Claude read settled the 12 comments where they disagreed",
+    reason:
+      "Identifies who labeled the held-out evaluation comments. The app runs the local grammar.",
+  },
+  {
+    file: "docs/FACTS.md",
+    name: "Claude",
+    phrase:
+      "**Set B2 (held out) labels**: labelled blind by two AI models, Codex and Claude, which agreed on movement or none for 289 of 300; a third Claude read settled the 12 comments where they disagreed",
+    reason:
+      "Identifies who labeled the held-out evaluation comments. The app runs the local grammar.",
+  },
+  {
     file: "hackathon.md",
     name: "Firecrawl",
     phrase:

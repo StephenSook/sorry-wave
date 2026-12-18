@@ -148,6 +148,81 @@ function textFacts() {
       `${file} falseHi as a percent`,
     ),
     sourced(`${label} sha256`, result.sha256, `${file} sha256`),
+    ...beforeTuning(
+      `${label} before the grammar was tuned on it`,
+      "data/evals/setB/before-tuning.json",
+    ),
+  ];
+}
+
+/** A set's score with the grammar from before the tuning: right, refused, wrong, false draws. */
+function beforeTuning(label, file, at = "") {
+  const r = at ? json(file)[at] : json(file);
+  const field = (name) => `${file} ${at ? `${at}.` : ""}${name}`;
+  return [
+    sourced(`${label}: drawn right`, r.right, field("right")),
+    sourced(`${label}: refusals`, r.refusals, field("refusals")),
+    sourced(`${label}: wrong answers`, r.wrong, field("wrong")),
+    sourced(
+      `${label}: arrows drawn on comments with no movement`,
+      r.falseDraws,
+      field("falseDraws"),
+    ),
+  ];
+}
+
+/** Held-out set B2, scored once before the tuning and once after it. */
+function heldOutFacts() {
+  const file = "data/evals/setB2/result.json";
+  const manifest = "data/evals/setB2/manifest.json";
+  const r = json(file);
+  const label = "Set B2 (held out)";
+  return [
+    sourced(`${label} labels`, r.labelStatus, `${file} labelStatus`),
+    sourced(`${label} sample size`, r.sampleSize, `${file} sampleSize`),
+    sourced(
+      `${label} labels both passes agreed on`,
+      json(manifest).passes.agreement.kind,
+      `${manifest} passes.agreement.kind`,
+    ),
+    sourced(
+      `${label} labels settled by a third read`,
+      json(manifest).passes.adjudicated,
+      `${manifest} passes.adjudicated`,
+    ),
+    sourced(`${label} comments with a movement`, r.n, `${file} n`),
+    sourced(`${label} drawn right (approach street and movement)`, r.right, `${file} right`),
+    sourced(`${label} refusals`, r.refusals, `${file} refusals`),
+    sourced(`${label} wrong answers`, r.wrong, `${file} wrong`),
+    measured(
+      `${label} lower bound (%)`,
+      Number((100 * r.lo).toFixed(1)),
+      `${file} lo as a percent`,
+    ),
+    measured(
+      `${label} upper bound (%)`,
+      Number((100 * r.hi).toFixed(1)),
+      `${file} hi as a percent`,
+    ),
+    sourced(`${label} comments with no movement`, r.noneN, `${file} noneN`),
+    sourced(
+      `${label} arrows drawn on comments with no movement`,
+      r.falseDraws,
+      `${file} falseDraws`,
+    ),
+    measured(
+      `${label} false draw lower bound (%)`,
+      Number((100 * r.falseLo).toFixed(1)),
+      `${file} falseLo as a percent`,
+    ),
+    measured(
+      `${label} false draw upper bound (%)`,
+      Number((100 * r.falseHi).toFixed(1)),
+      `${file} falseHi as a percent`,
+    ),
+    sourced(`${label} scorings recorded`, r.runs.length, `${file} runs, counted`),
+    sourced(`${label} sha256`, r.sha256, `${file} sha256`),
+    ...beforeTuning(`${label} before tuning`, file, "before"),
   ];
 }
 
@@ -509,6 +584,7 @@ async function generate() {
     total,
     ...(await speechFacts()),
     ...textFacts(),
+    ...heldOutFacts(),
     ...gatewayFacts(),
     ...partnerFacts(),
     ...otherFacts(),

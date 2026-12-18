@@ -234,6 +234,150 @@
     "source": "data/evals/setB/result.json sha256"
   },
   {
+    "name": "Set B before the grammar was tuned on it: drawn right",
+    "value": 7,
+    "tag": "SOURCED",
+    "source": "data/evals/setB/before-tuning.json right"
+  },
+  {
+    "name": "Set B before the grammar was tuned on it: refusals",
+    "value": 16,
+    "tag": "SOURCED",
+    "source": "data/evals/setB/before-tuning.json refusals"
+  },
+  {
+    "name": "Set B before the grammar was tuned on it: wrong answers",
+    "value": 8,
+    "tag": "SOURCED",
+    "source": "data/evals/setB/before-tuning.json wrong"
+  },
+  {
+    "name": "Set B before the grammar was tuned on it: arrows drawn on comments with no movement",
+    "value": 29,
+    "tag": "SOURCED",
+    "source": "data/evals/setB/before-tuning.json falseDraws"
+  },
+  {
+    "name": "Set B2 (held out) labels",
+    "value": "labelled blind by two AI models, Codex and Claude, which agreed on movement or none for 289 of 300; a third Claude read settled the 12 comments where they disagreed",
+    "tag": "SOURCED",
+    "source": "data/evals/setB2/result.json labelStatus"
+  },
+  {
+    "name": "Set B2 (held out) sample size",
+    "value": 300,
+    "tag": "SOURCED",
+    "source": "data/evals/setB2/result.json sampleSize"
+  },
+  {
+    "name": "Set B2 (held out) labels both passes agreed on",
+    "value": 289,
+    "tag": "SOURCED",
+    "source": "data/evals/setB2/manifest.json passes.agreement.kind"
+  },
+  {
+    "name": "Set B2 (held out) labels settled by a third read",
+    "value": 12,
+    "tag": "SOURCED",
+    "source": "data/evals/setB2/manifest.json passes.adjudicated"
+  },
+  {
+    "name": "Set B2 (held out) comments with a movement",
+    "value": 22,
+    "tag": "SOURCED",
+    "source": "data/evals/setB2/result.json n"
+  },
+  {
+    "name": "Set B2 (held out) drawn right (approach street and movement)",
+    "value": 6,
+    "tag": "SOURCED",
+    "source": "data/evals/setB2/result.json right"
+  },
+  {
+    "name": "Set B2 (held out) refusals",
+    "value": 10,
+    "tag": "SOURCED",
+    "source": "data/evals/setB2/result.json refusals"
+  },
+  {
+    "name": "Set B2 (held out) wrong answers",
+    "value": 6,
+    "tag": "SOURCED",
+    "source": "data/evals/setB2/result.json wrong"
+  },
+  {
+    "name": "Set B2 (held out) lower bound (%)",
+    "value": 13.2,
+    "tag": "MEASURED",
+    "source": "data/evals/setB2/result.json lo as a percent"
+  },
+  {
+    "name": "Set B2 (held out) upper bound (%)",
+    "value": 48.2,
+    "tag": "MEASURED",
+    "source": "data/evals/setB2/result.json hi as a percent"
+  },
+  {
+    "name": "Set B2 (held out) comments with no movement",
+    "value": 278,
+    "tag": "SOURCED",
+    "source": "data/evals/setB2/result.json noneN"
+  },
+  {
+    "name": "Set B2 (held out) arrows drawn on comments with no movement",
+    "value": 37,
+    "tag": "SOURCED",
+    "source": "data/evals/setB2/result.json falseDraws"
+  },
+  {
+    "name": "Set B2 (held out) false draw lower bound (%)",
+    "value": 9.8,
+    "tag": "MEASURED",
+    "source": "data/evals/setB2/result.json falseLo as a percent"
+  },
+  {
+    "name": "Set B2 (held out) false draw upper bound (%)",
+    "value": 17.8,
+    "tag": "MEASURED",
+    "source": "data/evals/setB2/result.json falseHi as a percent"
+  },
+  {
+    "name": "Set B2 (held out) scorings recorded",
+    "value": 1,
+    "tag": "SOURCED",
+    "source": "data/evals/setB2/result.json runs, counted"
+  },
+  {
+    "name": "Set B2 (held out) sha256",
+    "value": "0519f1eca7113ba99afd780386fb4032906a01a75aa85e873667ed626d53ed4b",
+    "tag": "SOURCED",
+    "source": "data/evals/setB2/result.json sha256"
+  },
+  {
+    "name": "Set B2 (held out) before tuning: drawn right",
+    "value": 4,
+    "tag": "SOURCED",
+    "source": "data/evals/setB2/result.json before.right"
+  },
+  {
+    "name": "Set B2 (held out) before tuning: refusals",
+    "value": 12,
+    "tag": "SOURCED",
+    "source": "data/evals/setB2/result.json before.refusals"
+  },
+  {
+    "name": "Set B2 (held out) before tuning: wrong answers",
+    "value": 6,
+    "tag": "SOURCED",
+    "source": "data/evals/setB2/result.json before.wrong"
+  },
+  {
+    "name": "Set B2 (held out) before tuning: arrows drawn on comments with no movement",
+    "value": 30,
+    "tag": "SOURCED",
+    "source": "data/evals/setB2/result.json before.falseDraws"
+  },
+  {
     "name": "Model check on set B: model",
     "value": "gemini-2.5-flash-lite",
     "tag": "SOURCED",

@@ -84,6 +84,54 @@ Partner counts include each shipped file once per partner, including type import
 
 - **Set B sha256**: 5f62dc9a11c20f37b0645cc1e01ecbdcd7fb2f7484c3baaf3578f01c57c2c7ea (SOURCED). `data/evals/setB/result.json sha256`
 
+- **Set B before the grammar was tuned on it: drawn right**: 7 (SOURCED). `data/evals/setB/before-tuning.json right`
+
+- **Set B before the grammar was tuned on it: refusals**: 16 (SOURCED). `data/evals/setB/before-tuning.json refusals`
+
+- **Set B before the grammar was tuned on it: wrong answers**: 8 (SOURCED). `data/evals/setB/before-tuning.json wrong`
+
+- **Set B before the grammar was tuned on it: arrows drawn on comments with no movement**: 29 (SOURCED). `data/evals/setB/before-tuning.json falseDraws`
+
+- **Set B2 (held out) labels**: labelled blind by two AI models, Codex and Claude, which agreed on movement or none for 289 of 300; a third Claude read settled the 12 comments where they disagreed (SOURCED). `data/evals/setB2/result.json labelStatus`
+
+- **Set B2 (held out) sample size**: 300 (SOURCED). `data/evals/setB2/result.json sampleSize`
+
+- **Set B2 (held out) labels both passes agreed on**: 289 (SOURCED). `data/evals/setB2/manifest.json passes.agreement.kind`
+
+- **Set B2 (held out) labels settled by a third read**: 12 (SOURCED). `data/evals/setB2/manifest.json passes.adjudicated`
+
+- **Set B2 (held out) comments with a movement**: 22 (SOURCED). `data/evals/setB2/result.json n`
+
+- **Set B2 (held out) drawn right (approach street and movement)**: 6 (SOURCED). `data/evals/setB2/result.json right`
+
+- **Set B2 (held out) refusals**: 10 (SOURCED). `data/evals/setB2/result.json refusals`
+
+- **Set B2 (held out) wrong answers**: 6 (SOURCED). `data/evals/setB2/result.json wrong`
+
+- **Set B2 (held out) lower bound (%)**: 13.2 (MEASURED). `data/evals/setB2/result.json lo as a percent`
+
+- **Set B2 (held out) upper bound (%)**: 48.2 (MEASURED). `data/evals/setB2/result.json hi as a percent`
+
+- **Set B2 (held out) comments with no movement**: 278 (SOURCED). `data/evals/setB2/result.json noneN`
+
+- **Set B2 (held out) arrows drawn on comments with no movement**: 37 (SOURCED). `data/evals/setB2/result.json falseDraws`
+
+- **Set B2 (held out) false draw lower bound (%)**: 9.8 (MEASURED). `data/evals/setB2/result.json falseLo as a percent`
+
+- **Set B2 (held out) false draw upper bound (%)**: 17.8 (MEASURED). `data/evals/setB2/result.json falseHi as a percent`
+
+- **Set B2 (held out) scorings recorded**: 1 (SOURCED). `data/evals/setB2/result.json runs, counted`
+
+- **Set B2 (held out) sha256**: 0519f1eca7113ba99afd780386fb4032906a01a75aa85e873667ed626d53ed4b (SOURCED). `data/evals/setB2/result.json sha256`
+
+- **Set B2 (held out) before tuning: drawn right**: 4 (SOURCED). `data/evals/setB2/result.json before.right`
+
+- **Set B2 (held out) before tuning: refusals**: 12 (SOURCED). `data/evals/setB2/result.json before.refusals`
+
+- **Set B2 (held out) before tuning: wrong answers**: 6 (SOURCED). `data/evals/setB2/result.json before.wrong`
+
+- **Set B2 (held out) before tuning: arrows drawn on comments with no movement**: 30 (SOURCED). `data/evals/setB2/result.json before.falseDraws`
+
 - **Model check on set B: model**: gemini-2.5-flash-lite (SOURCED). `data/evals/gateway/setB-result.json model`
 
 - **Model check on set B: runs**: 1 (SOURCED). `data/evals/gateway/setB-result.json runs`

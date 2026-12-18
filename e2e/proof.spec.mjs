@@ -45,13 +45,25 @@ test("the browser shows only documented numbers on the proof page", async ({ pag
 });
 
 test("the proof page links the labeled comments and shows the movement score", async ({ page }) => {
+  const heldOut = JSON.parse(readFileSync("data/evals/setB2/result.json", "utf8"));
   const score = JSON.parse(readFileSync("data/evals/setB/result.json", "utf8"));
   await page.goto("/proof");
   const section = page.getByRole("region", { name: "Drawn right" });
+  // The held-out set leads; set B follows as the comments the grammar was tuned on.
+  await expect(section).toContainText(`Drawn right ${heldOut.right} of ${heldOut.n} real comments`);
+  await expect(section).toContainText(heldOut.labelStatus);
+  await expect(section).toContainText(heldOut.sha256);
+  await expect(section.getByRole("link", { name: "set B2", exact: true })).toHaveAttribute(
+    "href",
+    /\/data\/evals\/setB2\/items\.jsonl$/,
+  );
+  await expect(
+    section.getByRole("heading", { level: 3, name: "The comments we tuned the grammar on" }),
+  ).toBeVisible();
   await expect(section).toContainText(`Drawn right ${score.right} of ${score.n} real comments`);
   await expect(section).toContainText(score.labelStatus);
   await expect(section).toContainText(score.sha256);
-  await expect(section.getByRole("link", { name: "set B" })).toHaveAttribute(
+  await expect(section.getByRole("link", { name: "set B", exact: true })).toHaveAttribute(
     "href",
     /\/data\/evals\/setB\/items\.jsonl$/,
   );
