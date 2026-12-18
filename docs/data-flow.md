@@ -165,6 +165,12 @@ See [AssemblyAI documentation](https://www.assemblyai.com/docs).
   `accounts.add` clears the live words and saves the movement, month and consent.
   It keeps scrubbed words only with permission. Private and held stories stay out
   of the public count.
+- The Stories page reads `stories.list`: a corner's published stories from the public room,
+  newest first, a page of at most 50 at a time. Each comes with its month, its approach, its
+  turn and the kind of party that moved, never a day, a time, a device key or a room. Judge-room,
+  pending, held, private and taken-back stories are never read. A story's kept words come back
+  only while the deployment's `SW_STORY_WORDS` is 1 and the story's consent stores words; no
+  person reads them before the clerk publishes them.
 
 See [Convex documentation](https://docs.convex.dev/).
 

@@ -1,21 +1,142 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
-import { whatIsReal } from "../../../data/proof";
+// The stories page over a mocked list. Every story below is TEST DATA written for these tests.
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { Id } from "../../../convex/_generated/dataModel";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { api } from "../../../convex/_generated/api";
 import { StoriesPage } from "./StoriesPage";
+import { storyMonth, storySentence, STORIES_PER_PAGE, type Story } from "./storyWords";
+
+const { paginated } = vi.hoisted(() => ({ paginated: vi.fn() }));
+vi.mock("convex/react", () => ({ usePaginatedQuery: paginated }));
+
+const CHI = "chi-halsted-roosevelt";
+const story = (id: string, extra: Partial<Story> = {}): Story => ({
+  id: id as Id<"accounts">,
+  monthBucket: "2026-12",
+  fromLeg: "roosevelt-w",
+  movement: "LEFT",
+  ...extra,
+});
+const loadMore = vi.fn();
+function list(results: Story[], status: string) {
+  paginated.mockReturnValue({ results, status, loadMore, isLoading: false });
+}
+
+beforeEach(() => {
+  paginated.mockReset();
+  loadMore.mockReset();
+});
+afterEach(() => vi.restoreAllMocks());
 
 describe("StoriesPage", () => {
-  it("names the frame in US spelling, for readers in Georgia", () => {
-    render(<StoriesPage corner="ga-chastain-frey" />);
-    expect(screen.getByText("Neighbors' stories")).toBeInTheDocument();
+  it("asks for the corner's stories, a page at a time", async () => {
+    list([], "Exhausted");
+    render(<StoriesPage corner={CHI} connected />);
+    await waitFor(() => expect(paginated).toHaveBeenCalled());
+    expect(paginated).toHaveBeenCalledWith(
+      api.stories.list,
+      { cornerSlug: CHI },
+      { initialNumItems: STORIES_PER_PAGE },
+    );
+  });
+
+  it("lists each story with its month and its arrow in words, newest first as given", async () => {
+    list(
+      [
+        story("b", { otherParty: "vehicle", wordsKept: "TEST DATA kept words" }),
+        story("a", { movement: "STRAIGHT", fromLeg: "halsted-n", monthBucket: "2026-11" }),
+      ],
+      "Exhausted",
+    );
+    render(<StoriesPage corner={CHI} connected />);
+    const items = await screen.findAllByRole("listitem");
+    expect(items.map((li) => li.dataset.story)).toEqual(["b", "a"]);
+    expect(items[0]).toHaveTextContent("December 2026");
+    expect(items[0]).toHaveTextContent(
+      "A vehicle coming from the west on Roosevelt Rd, turning left.",
+    );
+    expect(items[0]).toHaveTextContent("TEST DATA kept words");
+    expect(items[1]).toHaveTextContent("November 2026");
+    expect(items[1]).toHaveTextContent("Coming from the north on Halsted St, going straight.");
+    // No words came back for this story, so none are shown.
+    expect(items[1].querySelector("blockquote")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
+  });
+
+  it("says plainly when no story is public yet, and links back to tell one", async () => {
+    list([], "Exhausted");
+    render(<StoriesPage corner={CHI} connected />);
+    expect(
+      await screen.findByText(
+        "No stories are public here yet. When someone chooses to share theirs, it shows up here.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Tell what happened" })).toHaveAttribute(
+      "href",
+      `/c/${CHI}`,
+    );
+    expect(document.body.textContent).not.toMatch(/not built yet/i);
+  });
+
+  it("says how a story becomes public, in US spelling", async () => {
+    list([], "Exhausted");
+    render(<StoriesPage corner="ga-chastain-frey" connected />);
+    await screen.findByText(/No stories are public/);
+    expect(document.body).toHaveTextContent(
+      'A story shows here once the person who told it ticks "Show it on the public corner"',
+    );
     expect(document.body.textContent).not.toMatch(/neighbour/i);
   });
 
-  it("is listed as not built yet on /proof only while it is still a frame", () => {
-    const { container } = render(<StoriesPage corner="ga-chastain-frey" />);
-    const frame = container.querySelector("[data-pending]");
-    const unbuilt = whatIsReal(1, true).find((row) => row.status === "not built yet")?.items;
-    // When this page is built, remove its row from data/proof.ts in the same change.
-    expect(frame?.textContent).toContain("Neighbors' stories");
-    expect(unbuilt).toEqual(["Neighbors' stories page"]);
+  it("reads the next page with Show more, and waits while it loads", async () => {
+    list([story("a")], "CanLoadMore");
+    const { rerender } = render(<StoriesPage corner={CHI} connected />);
+    fireEvent.click(await screen.findByRole("button", { name: "Show more" }));
+    expect(loadMore).toHaveBeenCalledWith(STORIES_PER_PAGE);
+    list([story("a")], "LoadingMore");
+    rerender(<StoriesPage corner={CHI} connected />);
+    expect(screen.getByRole("button", { name: "Loading..." })).toBeDisabled();
+  });
+
+  it("shows that it is loading before the first page arrives", async () => {
+    list([], "LoadingFirstPage");
+    render(<StoriesPage corner={CHI} connected />);
+    await waitFor(() => expect(paginated).toHaveBeenCalled());
+    expect(screen.getByRole("status")).toHaveTextContent("Loading stories...");
+    expect(screen.queryByText(/No stories are public/)).toBeNull();
+  });
+
+  it("asks for nothing in a build with no backend", () => {
+    render(<StoriesPage corner={CHI} connected={false} />);
+    expect(paginated).not.toHaveBeenCalled();
+    expect(
+      screen.getByText("This build has no backend, so it has no stories to list."),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps the page when the list fails to load", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    paginated.mockImplementation(() => {
+      throw new Error("TEST DATA: the query failed");
+    });
+    render(<StoriesPage corner={CHI} connected />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("The stories did not load.");
+    expect(screen.getByRole("heading", { level: 1, name: "Stories" })).toBeInTheDocument();
+  });
+});
+
+describe("story words", () => {
+  it("names the month, never a day", () => {
+    expect(storyMonth("2026-01")).toBe("January 2026");
+    expect(storyMonth("not a month")).toBe("not a month");
+  });
+
+  it("names each party and each turn", () => {
+    expect(storySentence(CHI, story("a", { otherParty: "cyclist", movement: "RIGHT" }))).toBe(
+      "A cyclist coming from the west on Roosevelt Rd, turning right.",
+    );
+    expect(storySentence(CHI, story("a", { otherParty: "walker", movement: "U_TURN" }))).toBe(
+      "Someone walking coming from the west on Roosevelt Rd, making a U-turn.",
+    );
   });
 });

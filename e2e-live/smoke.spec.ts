@@ -86,6 +86,13 @@ test("deep links serve the app", async ({ page }) => {
   await expect(page.getByTestId("corner-label")).toHaveText(
     "That corner: Atlantic Ave x and Flatbush Ave",
   );
+  // The stories list loads from this deployment: real stories, or its plain empty line.
+  await expect(
+    page
+      .locator("[data-story]")
+      .first()
+      .or(page.getByText(/^No stories are public here yet\./)),
+  ).toBeVisible();
 });
 
 test("/stats opens the R crash report", async ({ page }) => {

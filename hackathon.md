@@ -32,11 +32,21 @@ The log below is history, newest first; an older entry can describe something th
 - The street check through AssemblyAI's LLM Gateway is on in production. It reserves its cost against the same daily cap as speech.
 - `npm run seed:prod -- --deployment moonlit-salmon-276` loads the corner snapshots into production.
 - A saved story can be taken back from the page right after it saves. A story saved by text is taken back by replying TAKE BACK with the number its Saved message gives.
+- Each corner's Stories tab lists its published public stories, newest first, without their words: `SW_STORY_WORDS` is not set in production.
 - In production the corner clerk runs as a WorkOS Agent Auth agent (`SW_CLERK_MODE=agent`) in the WorkOS staging (test) environment, since 2026-12-17. `SW_CLERK_MODE=workos` falls back to the organization API key.
 - The partner counts in `docs/FACTS.md` come from `npm run facts`, which reads the shipped code: imports, and calls to each partner's hosts.
 - "See the years" has an optional crash-density haze, off until someone ticks "Where crash reports pile up". It shows where records cluster and rates nothing; older entries that say "no heatmap" predate it.
 
 ## Log
+
+### 2026-12-18 - the Stories tab lists real stories (N3)
+Each corner's Stories tab was an empty frame that said "Not built yet". It now lists the stories people chose to show there.
+- `stories.list` (`convex/stories.ts`) reads a corner's published stories from the public room, newest first, at most 50 a page, through a new `by_corner_pile_status` index. Judge-room, pending, held, private and taken-back stories are never read. Each story comes back with its month, its approach, its turn and the kind of party that moved: no day, time, device key or room.
+- The page says each story in words ("A vehicle coming from the west on Roosevelt Rd, turning left.") beside a small arrow, with "Show more" for the next page. With none yet it says "No stories are public here yet. When someone chooses to share theirs, it shows up here." and links back to tell one. One line says how a story gets there: the person ticks "Show it on the public corner" and a check takes out names and other details.
+- A story's kept words show only while the deployment's `SW_STORY_WORDS` is 1 and the story's consent stores words. It is not set in production: the words were checked by the person who told them and scrubbed by rule, but no person reads them before the clerk publishes them, and the call to show them is Stephen's.
+- The list and its paged query load as their own chunk, so core JS stays 184.4 KB of 185.
+- /proof's "not built yet" row is gone, since nothing on the site is an empty frame now; the live smoke and console checks fail if "Not built yet" appears on any page.
+- Tests: seven in `convex/stories.test.ts` (what is listed and in what order, what comes back, the words switch both ways, paging, the page cap, an unknown corner); four planted faults (oldest first, any switch value, words without consent, no cap) each turn one red. The page tests cover the list, the empty line, loading, Show more, a build with no backend and a failed load. `e2e/stories.spec.ts` saves a story to the public corner at Chastain x Frey on the local backend, finds it on Stories without its words, takes it back and sees it leave without a reload.
 
 ### 2026-12-18 - the time view's crash-density haze (T506), off by default
 Stephen lifted the plan's heatmap bar on 2026-12-17 (an excerpt of his words, with other items cut): "you can absolutely do all the stuff that we don't need for real users, which is: ... the heat map." Risk scores, rankings and "safe" or "dangerous" stay barred.

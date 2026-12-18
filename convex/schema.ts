@@ -280,6 +280,8 @@ export default defineSchema({
       "fromLeg",
       "movement",
     ])
+    // The stories page: a corner's published stories, newest first (convex/stories.ts).
+    .index("by_corner_pile_status", ["cornerId", "pile", "status"])
     .index("by_status", ["status"])
     .index("by_status_sweeps", ["status", "clerkSweeps"])
     /** The text line's saves, counted on /proof (convex/photon.ts proof). */
