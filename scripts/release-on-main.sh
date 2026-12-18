@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Checks that the commit the live site names in its /status.json is on main, then checks it out,
 # so the daily Live run (.github/workflows/live.yml) tests the release the site serves with that
-# release's own suite. A commit that is not on main never runs: not one from an unmerged branch,
-# not one from a fork (GitHub serves a fork's commits from the parent repository by SHA), not a
-# made-up SHA. So a wrong or forged /status.json can only fail the run, never pick its code.
+# release's own suite. Only a commit on main's first-parent line runs: one that main pointed at,
+# as every deploy is. Never one from an unmerged branch, nor a commit inside a merged pull request
+# (an ancestor of main that main never pointed at, often with older tests), nor one from a fork
+# (GitHub serves a fork's commits from the parent repository by SHA), nor a made-up SHA. So a
+# wrong or forged /status.json can only fail the run, never pick its code.
 #
 # live.yml checks out main with its full history first, so this file is main's copy.
 #
@@ -19,15 +21,17 @@ on_main() {
     echo "status.json names \"$sha\", which is not a full commit SHA." >&2
     return 1
   fi
-  if ! git cat-file -e "$sha^{commit}" 2>/dev/null ||
-    ! git merge-base --is-ancestor "$sha" "$main" 2>/dev/null; then
+  local line
+  # main's first-parent line, read whole before matching: no pipe can cut it short.
+  if ! line="$(git rev-list --first-parent "$main" 2>/dev/null)" ||
+    [[ $'\n'"$line"$'\n' != *$'\n'"$sha"$'\n'* ]]; then
     echo "status.json names $sha, which is not on main." >&2
     return 1
   fi
 }
 
 selftest() {
-  local repo fails=0 base main branch made_up
+  local repo fails=0 base main branch made_up inside merged
   repo=$(mktemp -d)
   (
     cd "$repo"
@@ -41,10 +45,17 @@ selftest() {
     git checkout -q -b unmerged
     git commit -q --allow-empty -m unmerged
     git checkout -q main
+    git checkout -q -b pull
+    git commit -q --allow-empty -m "inside a pull request"
+    git commit -q --allow-empty -m "pull request head"
+    git checkout -q main
+    git merge -q --no-ff -m "merge the pull request" pull
   )
   base=$(git -C "$repo" rev-parse main~1)
   main=$(git -C "$repo" rev-parse main)
   branch=$(git -C "$repo" rev-parse unmerged)
+  inside=$(git -C "$repo" rev-parse pull~1)
+  merged=$(git -C "$repo" rev-parse pull)
   made_up=$(printf '%040d' 7)
 
   # expect <want exit: 0 or 1> <sha> <what it proves>
@@ -58,9 +69,11 @@ selftest() {
       fails=$((fails + 1))
     fi
   }
-  expect 0 "$main" "main's newest commit passes"
-  expect 0 "$base" "an older commit on main passes"
+  expect 0 "$main" "main's newest commit (a merge) passes"
+  expect 0 "$base" "an older commit on main's first-parent line passes"
   expect 1 "$branch" "a commit on an unmerged branch fails"
+  expect 1 "$inside" "a commit inside a merged pull request fails"
+  expect 1 "$merged" "a merged pull request's own head, which main never pointed at, fails"
   expect 1 "$made_up" "a made-up 40-character SHA fails"
   expect 1 "${main:0:12}" "a short SHA fails"
   expect 1 "" "no SHA fails"
