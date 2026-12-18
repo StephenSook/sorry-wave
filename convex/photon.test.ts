@@ -659,7 +659,11 @@ describe("photon thread", () => {
         since,
       });
     // A YES sent before both lines went out: the consent line is not yet sent for it.
-    expect(await take(Date.now() - 60_000)).toEqual({ status: "no_consent", resend: false });
+    expect(await take(Date.now() - 60_000)).toEqual({
+      status: "no_consent",
+      resend: false,
+      cornerSlug: "ga-chastain-frey",
+    });
     expect((await threads(t))[0]!.draft).toEqual(thread.draft);
     expect(await take(Date.now() + 60_000)).toMatchObject({ status: "taken" });
   });
@@ -839,6 +843,79 @@ describe("photon thread", () => {
       expect((await threads(t))[0]!.saving).toBeUndefined();
     });
 
+    /** Every word any message row still holds. */
+    const heldWords = async (t: T) =>
+      (await t.run((ctx) => ctx.db.query("photonMessages").collect()))
+        .map((r) => r.words)
+        .filter((w) => w !== undefined);
+
+    it("a Saved line that lands before the second YES is read answers it alone", async () => {
+      const t = setup();
+      const first = await firstYesTakes(t);
+      const before = replies().length;
+      await t.fetch("/photon/webhook", delivery(text("YES")));
+      const line = "Saved for Chastain and Frey. Reply TAKE BACK 1234 to remove it.";
+      await t.mutation(internal.photonData.noteSaved, {
+        spaceId: SPACE,
+        text: line,
+        since: 0,
+        rev: first.rev,
+      });
+      await settle(t);
+      expect(replies().slice(before)).toEqual([line]);
+      expect(await heldWords(t)).toEqual([]);
+    });
+
+    it("a Saved line owed when the wait ends answers the YES without 'Still saving'", async () => {
+      const t = setup();
+      await firstYesTakes(t);
+      const before = replies().length;
+      // Recorded without ending the mark: the save's line lands as the last check runs.
+      const line = "Saved for Chastain and Frey. Reply TAKE BACK 1234 to remove it.";
+      await t.mutation(internal.photonData.noteSaved, { spaceId: SPACE, text: line, since: 0 });
+      await deliver(t, delivery(text("YES")));
+      expect(replies().slice(before)).toEqual([line]);
+    });
+
+    it("a correction that clears the reading is not undone by the first save's refusal", async () => {
+      const t = setup();
+      const first = await firstYesTakes(t);
+      await deliver(t, delivery(text("A car went straight from Chastain onto Frey.")));
+      expect(replies().at(-1)).toBe(LINES.noExit);
+      expect((await threads(t))[0]!.draft).toBeUndefined();
+      await t.mutation(internal.photonData.restoreDraft, { spaceId: SPACE, ...first });
+      expect((await threads(t))[0]!.draft).toBeUndefined();
+      await deliver(t, delivery(text("YES")));
+      expect(replies().at(-1)).toBe(LINES.nothingWaiting);
+      expect(await accounts(t)).toEqual([]);
+    });
+
+    it("answers a taken story even when the hour's replies are spent", async () => {
+      const t = setup();
+      const first = await firstYesTakes(t);
+      for (let i = 0; i < PHOTON_REPLIES_PER_HOUR; i++)
+        await t.mutation(internal.photonData.takeReply, { spaceId: SPACE });
+      const before = replies().length;
+      await secondYesArrives(t);
+      // Its own save fails too (the thread key is missing), after the first one is refused.
+      vi.stubEnv("SW_PHOTON_HMAC_KEY", "");
+      await t.mutation(internal.photonData.restoreDraft, { spaceId: SPACE, ...first });
+      await settle(t);
+      expect(replies().slice(before)).toEqual([LINES.couldNotSave]);
+      expect((await threads(t))[0]!.draft).toMatchObject({ step: "yes" });
+      // A first save still running when the wait ends is answered the same way.
+      vi.stubEnv("SW_PHOTON_HMAC_KEY", "test-hmac-secret");
+      await t.mutation(internal.photonData.takeDraft, {
+        spaceId: SPACE,
+        rev: (await threads(t))[0]!.rev,
+        messageIds: [],
+        since: Date.now() + MINUTE,
+      });
+      await deliver(t, delivery(text("YES")));
+      expect(replies().slice(before)).toEqual([LINES.couldNotSave, LINES.stillSaving]);
+      expect(await heldWords(t)).toEqual([]);
+    });
+
     it("waits at most 20 seconds, once a second, even if the first save never ends", async () => {
       const t = setup();
       await firstYesTakes(t);
@@ -861,6 +938,8 @@ describe("photon thread", () => {
       ).filter((f) => f.name.includes("photonTurn"));
       expect(reruns).toHaveLength(SAVE_WAIT_MS / SAVE_POLL_MS);
       expect(reruns.filter((f) => f.state.kind !== "success")).toEqual([]);
+      // The YES's own words are dropped once it is answered.
+      expect(await heldWords(t)).toEqual([]);
     });
 
     it("a first turn that died is waited on once, then no longer", async () => {
@@ -884,6 +963,28 @@ describe("photon thread", () => {
       const after = (await threads(t))[0]!;
       expect(after.draft).toEqual(corrected);
       expect(after.saving).toBeUndefined();
+    });
+  });
+
+  it("a YES whose reading was not yet stated gets the draft as takeDraft found it", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await deliver(t, delivery(text(SAID)));
+    const thread = (await threads(t))[0]!;
+    await t.run((ctx) =>
+      ctx.db.patch("photonThreads", thread._id, {
+        draft: { ...thread.draft!, statedKey: undefined },
+      }),
+    );
+    const taken = await t.mutation(internal.photonData.takeDraft, {
+      spaceId: SPACE,
+      rev: thread.rev,
+      messageIds: [],
+      since: Date.now() + MINUTE,
+    });
+    expect(taken).toMatchObject({
+      status: "unstated",
+      draft: { step: "yes", fromLeg: "chastain-e" },
     });
   });
 

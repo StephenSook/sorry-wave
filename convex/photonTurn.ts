@@ -102,6 +102,12 @@ export const respond = internalAction({
     let savedAt: number | null = null;
     /** This YES found nothing left after waiting on an earlier YES's save. */
     let afterSave = false;
+    /**
+     * Replies that end a save (refused, still running, gone after a wait): sent even when the
+     * hour's reply budget is spent, like Saved lines, so a taken story never goes unanswered.
+     * Only a turn that took a draft or waited on a save's mark adds one.
+     */
+    const free = new Set<string>();
     if (decision.act === "stop") {
       // Not gated on the revision: STOP always wins.
       await stopAndRelease(ctx, args.spaceId, RELEASE_AFTER_STOP_MS);
@@ -139,11 +145,13 @@ export const respond = internalAction({
         });
         return null;
       }
-      if (taken.status === "unstated" && state.draft) {
+      // The re-ask outcomes carry the draft as takeDraft found it: an earlier YES's refused
+      // save may have put it back after this turn read the thread.
+      if (taken.status === "unstated") {
         // The reading was not sent before this YES: it is stated again, with the side and turn
         // already picked, and waits for a YES to that reply. Words that read otherwise now, or
         // a draft without a turn, are read again (decide).
-        const again = await decideFor(state.draft, true);
+        const again = await decideFor(taken.draft, true);
         const kept = await ctx.runMutation(internal.photonData.commit, {
           spaceId: args.spaceId,
           rev: state.rev,
@@ -154,15 +162,30 @@ export const respond = internalAction({
         replies.push(...again.replies);
         stating = again.draft?.step === "yes";
       } else replies.push(...decision.replies);
+      // An answer that ends here: the YES's own words are no longer needed.
+      if (
+        taken.status === "nothing" ||
+        taken.status === "saving" ||
+        taken.status === "no_consent"
+      ) {
+        const kept = await ctx.runMutation(internal.photonData.commit, {
+          spaceId: args.spaceId,
+          rev: state.rev,
+          messageIds,
+        });
+        if (!kept) return await done();
+      }
       // After waiting on an earlier YES's save, its Saved line answers this YES (owed below).
       if (taken.status === "nothing") afterSave = waited > 0 || state.saving;
       if (taken.status === "nothing" && !afterSave) replies.push(LINES.nothingWaiting);
-      else if (taken.status === "saving") replies.push(LINES.stillSaving);
-      else if (taken.status === "no_consent" && state.draft?.cornerSlug) {
+      else if (taken.status === "saving") {
+        replies.push(LINES.stillSaving);
+        free.add(LINES.stillSaving);
+      } else if (taken.status === "no_consent") {
         // A line that may not have reached the person goes out again before the question.
         if (taken.resend && state.consentSent) replies.push(CONSENT_LINE);
         // The consent line goes out first (above); then the same reading asks again.
-        replies.push(yesPrompt(state.draft.cornerSlug));
+        replies.push(yesPrompt(taken.cornerSlug));
       } else if (taken.status === "taken") {
         const result = await save(ctx, args.spaceId, state.rev, state.room, taken.draft);
         // A saved story's line is recorded on the thread, so a newer turn sends it if this one
@@ -175,7 +198,10 @@ export const respond = internalAction({
             rev: state.rev,
             ...(result.accountId ? { accountId: result.accountId } : {}),
           });
-        } else replies.push(result.text);
+        } else {
+          replies.push(result.text);
+          free.add(result.text);
+        }
       }
     } else {
       const kept = await ctx.runMutation(internal.photonData.commit, {
@@ -197,9 +223,19 @@ export const respond = internalAction({
       decision.act === "stop"
         ? []
         : await ctx.runMutation(internal.photonData.savedOwed, { spaceId: args.spaceId });
-    // Nothing owed after the wait: the earlier save left no line to send (taken back, or
-    // stopped), so this YES is told nothing is waiting.
-    if (afterSave && owed.length === 0) replies.push(LINES.nothingWaiting);
+    if (owed.length > 0) {
+      // A Saved line going out answers a lone YES: it is not also told nothing is waiting, or
+      // that the save is still running.
+      for (const line of [LINES.stillSaving, LINES.nothingWaiting]) {
+        const at = replies.indexOf(line);
+        if (at >= 0 && (line === LINES.stillSaving || state.draft === null)) replies.splice(at, 1);
+      }
+    } else if (afterSave) {
+      // Nothing owed after the wait: the earlier save left no line to send (taken back, or
+      // stopped), so this YES is told nothing is waiting.
+      replies.push(LINES.nothingWaiting);
+      free.add(LINES.nothingWaiting);
+    }
     const lead = replies[0] === CONSENT_LINE ? 1 : 0;
     const outgoing: { text: string; savedAt?: number; states?: boolean }[] = [
       ...replies.slice(0, lead).map((text) => ({ text })),
@@ -222,7 +258,11 @@ export const respond = internalAction({
         if (result === "stop") break;
         continue;
       }
-      if (!(await ctx.runMutation(internal.photonData.takeReply, { spaceId: args.spaceId }))) break;
+      if (
+        !free.has(out.text) &&
+        !(await ctx.runMutation(internal.photonData.takeReply, { spaceId: args.spaceId }))
+      )
+        break;
       const sent = await photon.sendMessage(ctx, {
         ...turn,
         content: { type: "text", format: "plain", text: out.text },

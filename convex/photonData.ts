@@ -702,8 +702,13 @@ export const commit = internalMutation({
   handler: async (ctx, { spaceId, rev, messageIds, draft: next }) => {
     const thread = await threadOf(ctx, spaceId);
     if (thread === null || thread.rev !== rev || thread.stopped) return false;
+    // A newer turn that sets or clears the draft is a correction: it also ends a running
+    // save's mark, so a refused save can no longer put the older story back (restoreDraft).
     if (next !== undefined)
-      await ctx.db.patch("photonThreads", thread._id, { draft: next ?? undefined });
+      await ctx.db.patch("photonThreads", thread._id, {
+        draft: next ?? undefined,
+        saving: undefined,
+      });
     await dropWords(ctx, spaceId, messageIds);
     return true;
   },
@@ -777,8 +782,8 @@ export const takeDraft = internalMutation({
     v.object({ status: v.literal("taken"), draft }),
     v.object({ status: v.literal("superseded") }),
     v.object({ status: v.literal("nothing") }),
-    v.object({ status: v.literal("no_consent"), resend: v.boolean() }),
-    v.object({ status: v.literal("unstated") }),
+    v.object({ status: v.literal("no_consent"), resend: v.boolean(), cornerSlug: v.string() }),
+    v.object({ status: v.literal("unstated"), draft }),
     v.object({ status: v.literal("saving") }),
   ),
   handler: async (ctx, { spaceId, rev, messageIds, since }) => {
@@ -796,15 +801,21 @@ export const takeDraft = internalMutation({
     const delivered = await consentDelivered(ctx, thread);
     if (typeof delivered !== "number") {
       if (delivered !== "waiting") await clearConsent(ctx, thread);
-      return { status: "no_consent" as const, resend: delivered !== "waiting" };
+      return {
+        status: "no_consent" as const,
+        resend: delivered !== "waiting",
+        cornerSlug: held.cornerSlug,
+      };
     }
     // Sent, but after the person said YES: the YES came before they could read it.
-    if (delivered > since) return { status: "no_consent" as const, resend: false };
+    if (delivered > since)
+      return { status: "no_consent" as const, resend: false, cornerSlug: held.cornerSlug };
     // A YES confirms only a reading the person was sent before they said it: not one still
     // being sent, one a newer message cancelled, or one from before replies were tracked.
     // "Sent" is Photon accepting the reply; Photon does not report delivery to the phone.
     const stated = await lineDelivered(ctx, spaceId, held.statedKey);
-    if (typeof stated !== "number" || stated > since) return { status: "unstated" as const };
+    if (typeof stated !== "number" || stated > since)
+      return { status: "unstated" as const, draft: held };
     await ctx.db.patch("photonThreads", thread._id, {
       draft: undefined,
       saving: { rev, at: Date.now() },
