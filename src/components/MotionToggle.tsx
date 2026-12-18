@@ -1,5 +1,5 @@
 import { useMotion } from "../prefs/motion";
-import { STATE_WORD, TOGGLE, stateWord } from "./toggleStyle";
+import { LABEL_WORD, STATE_WORD, TOGGLE, stateWord } from "./toggleStyle";
 
 /** A block with three trails when motion is full, the block at rest on a line when it is reduced. */
 function MotionIcon({ reduced }: { reduced: boolean }) {
@@ -32,7 +32,7 @@ function MotionIcon({ reduced }: { reduced: boolean }) {
 /**
  * Starts from the system's reduced-motion setting. The reader can switch it
  * either way, and that choice is saved on this device. Like the sound toggle, its
- * name is the words it shows ("Motion Full", WCAG 2.5.3 label in name), and
+ * name is "Motion" in both states, the label word it shows (WCAG 2.5.3), and
  * pressed means on: full motion.
  */
 export function MotionToggle() {
@@ -46,9 +46,8 @@ export function MotionToggle() {
       className={TOGGLE}
     >
       <MotionIcon reduced={reduced} />
-      <span className="sr-only sm:not-sr-only">Motion</span>{" "}
-      {/* Part of the name ("Motion Full"): on a phone this word is all that shows (WCAG 2.5.3). */}
-      <span className={`min-w-[5.6em] ${STATE_WORD} ${stateWord(reduced)}`}>
+      <span className={LABEL_WORD}>Motion</span>
+      <span aria-hidden="true" className={`min-w-[5.6em] ${STATE_WORD} ${stateWord(reduced)}`}>
         {reduced ? "Reduced" : "Full"}
       </span>
     </button>

@@ -25,7 +25,7 @@ function mockReducedMotion(reduce: boolean) {
   };
 }
 
-const button = () => screen.getByRole("button", { name: /^Motion\b/ });
+const button = () => screen.getByRole("button", { name: "Motion" });
 
 describe("MotionToggle", () => {
   it("starts reduced when the system asks for reduced motion", () => {
@@ -44,12 +44,13 @@ describe("MotionToggle", () => {
     expect(document.documentElement.dataset.motion).toBe("full");
   });
 
-  it("is named by every word it shows, the state included (WCAG 2.5.3)", () => {
+  it("keeps one name in both states; aria-pressed alone says which", () => {
     mockReducedMotion(false);
     render(<MotionToggle />);
-    expect(button()).toHaveAccessibleName("Motion Full");
+    expect(button()).toHaveAccessibleName("Motion");
     fireEvent.click(button());
-    expect(button()).toHaveAccessibleName("Motion Reduced");
+    expect(button()).toHaveAccessibleName("Motion");
+    expect(button()).toHaveAttribute("aria-pressed", "false");
   });
 
   it("starts full when the browser has no matchMedia", () => {

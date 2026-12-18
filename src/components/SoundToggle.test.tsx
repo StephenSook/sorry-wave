@@ -5,55 +5,44 @@ import { SoundToggle } from "./SoundToggle";
 describe("SoundToggle", () => {
   it("is off by default", () => {
     render(<SoundToggle />);
-    const button = screen.getByRole("button", { name: /^Sound\b/ });
+    const button = screen.getByRole("button", { name: "Sound" });
     expect(button).toHaveAttribute("aria-pressed", "false");
     expect(button).toHaveTextContent("Off");
   });
 
-  it("is named by every word it shows, the state included (WCAG 2.5.3)", () => {
+  it("keeps one name in both states; aria-pressed alone says which", () => {
     render(<SoundToggle />);
-    const button = screen.getByRole("button", { name: /^Sound\b/ });
-    expect(button).toHaveAccessibleName("Sound Off");
+    const button = screen.getByRole("button", { name: "Sound" });
+    expect(button).toHaveAccessibleName("Sound");
     fireEvent.click(button);
-    expect(button).toHaveAccessibleName("Sound On");
+    expect(button).toHaveAccessibleName("Sound");
+    expect(button).toHaveAttribute("aria-pressed", "true");
   });
 
   it("turns on with a press and keeps the choice", () => {
     const first = render(<SoundToggle />);
-    fireEvent.click(screen.getByRole("button", { name: /^Sound\b/ }));
-    expect(screen.getByRole("button", { name: /^Sound\b/ })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    expect(screen.getByRole("button", { name: /^Sound\b/ })).toHaveTextContent("On");
+    fireEvent.click(screen.getByRole("button", { name: "Sound" }));
+    expect(screen.getByRole("button", { name: "Sound" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Sound" })).toHaveTextContent("On");
     expect(window.localStorage.getItem("sw:sound")).toBe("on");
 
     first.unmount();
     render(<SoundToggle />);
-    expect(screen.getByRole("button", { name: /^Sound\b/ })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    expect(screen.getByRole("button", { name: "Sound" })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("turns off again and keeps that too", () => {
     window.localStorage.setItem("sw:sound", "on");
     render(<SoundToggle />);
-    fireEvent.click(screen.getByRole("button", { name: /^Sound\b/ }));
-    expect(screen.getByRole("button", { name: /^Sound\b/ })).toHaveAttribute(
-      "aria-pressed",
-      "false",
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Sound" }));
+    expect(screen.getByRole("button", { name: "Sound" })).toHaveAttribute("aria-pressed", "false");
     expect(window.localStorage.getItem("sw:sound")).toBe("off");
   });
 
   it("stays off when the stored value is not one it wrote", () => {
     window.localStorage.setItem("sw:sound", "yes please");
     render(<SoundToggle />);
-    expect(screen.getByRole("button", { name: /^Sound\b/ })).toHaveAttribute(
-      "aria-pressed",
-      "false",
-    );
+    expect(screen.getByRole("button", { name: "Sound" })).toHaveAttribute("aria-pressed", "false");
   });
 
   it("still works when storage refuses writes", () => {
@@ -63,11 +52,8 @@ describe("SoundToggle", () => {
     };
     try {
       render(<SoundToggle />);
-      fireEvent.click(screen.getByRole("button", { name: /^Sound\b/ }));
-      expect(screen.getByRole("button", { name: /^Sound\b/ })).toHaveAttribute(
-        "aria-pressed",
-        "true",
-      );
+      fireEvent.click(screen.getByRole("button", { name: "Sound" }));
+      expect(screen.getByRole("button", { name: "Sound" })).toHaveAttribute("aria-pressed", "true");
     } finally {
       Storage.prototype.setItem = setItem;
     }

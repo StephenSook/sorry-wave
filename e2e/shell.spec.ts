@@ -173,12 +173,12 @@ test.describe("on a short screen", () => {
 
 test("sound is off at first, and the choice survives a reload", async ({ page }) => {
   await page.goto("/");
-  const sound = page.getByRole("button", { name: /^Sound\b/ });
+  const sound = page.getByRole("button", { name: "Sound", exact: true });
   await expect(sound).toHaveAttribute("aria-pressed", "false");
   await sound.click();
   await expect(sound).toHaveAttribute("aria-pressed", "true");
   await page.reload();
-  await expect(page.getByRole("button", { name: /^Sound\b/ })).toHaveAttribute(
+  await expect(page.getByRole("button", { name: "Sound", exact: true })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
@@ -188,7 +188,7 @@ test("motion starts from the system setting, and the reader can override it", as
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   // Named by the word it shows, pressed when motion is full (like the sound toggle).
-  const motion = page.getByRole("button", { name: /^Motion\b/ });
+  const motion = page.getByRole("button", { name: "Motion", exact: true });
   await expect(motion).toHaveAttribute("aria-pressed", "false");
   await expect(page.locator("html")).toHaveAttribute("data-motion", "reduce");
   await motion.click();
