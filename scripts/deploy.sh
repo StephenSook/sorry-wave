@@ -54,8 +54,11 @@ npx sentry release deploy "$SENTRY_ORG/$release" production
 # workflow too. The run fails if it finds no tests.
 export LIVE_URL="${LIVE_URL:-https://moonlit-salmon-276.convex.site}"
 # The release just deployed: tests that compare the site with committed files first check the
-# site serves it (e2e-live/release.ts).
+# site serves it (e2e-live/release.ts). The upload can take a few seconds to reach every edge,
+# so the suite starts only once /status.json names it (retries for about a minute), and tests
+# this release, never the one before.
 export RELEASE_SHA="$release"
+SHA="$release" bash scripts/check-live-status.sh
 npm run e2e:live -- --grep-invert "@perf|@weekly|@daily"
 
 echo "Deployed release $release; live smoke suite passed."
