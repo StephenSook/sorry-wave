@@ -1474,7 +1474,9 @@ describe("photon voice notes", () => {
     await deliver(t, delivery(voiceNote("att_v18")));
     expect(sent.some((s) => s.path.endsWith("/content"))).toBe(false);
     expect(toAssembly()).toEqual([]);
-    expect((await rows(t)).find((r) => r.kind === "voice")).toMatchObject({ voiceState: "busy" });
+    expect((await rows(t)).find((r) => r.kind === "voice")).toMatchObject({
+      voiceState: "stopped",
+    });
   });
 
   it("with texting switched off, a voice note already held is not heard", async () => {
@@ -1485,7 +1487,30 @@ describe("photon voice notes", () => {
     await settle(t);
     expect(toAssembly()).toEqual([]);
     expect(sent.some((s) => s.path.includes("/attachments/"))).toBe(false);
-    expect((await rows(t)).find((r) => r.kind === "voice")).toMatchObject({ voiceState: "busy" });
+    expect((await rows(t)).find((r) => r.kind === "voice")).toMatchObject({
+      voiceState: "stopped",
+    });
+  });
+
+  it("texting switched off while a note is being transcribed keeps none of its words", async () => {
+    const t = setup();
+    await consented(t);
+    spoken = "Turning left I was nearly hit";
+    transcriptStatus = "processing";
+    await deliver(t, delivery(voiceNote("att_v20")));
+    expect(toAssembly().some((s) => s.method === "POST")).toBe(true);
+    const before = replies().length;
+    const revBefore = (await threads(t))[0]!.rev;
+    vi.stubEnv("SW_PHOTON", "");
+    transcriptStatus = "completed";
+    await settle(t);
+    const voice = (await rows(t)).find((r) => r.kind === "voice")!;
+    expect(voice).toMatchObject({ voiceState: "stopped" });
+    expect(voice.words).toBeUndefined();
+    expect(await everything(t)).not.toContain("nearly hit");
+    expect((await threads(t))[0]!.rev).toBe(revBefore);
+    expect(replies()).toHaveLength(before);
+    expect(toAssembly().some((s) => s.method === "DELETE")).toBe(true);
   });
 
   it("a thread sent the older consent line is sent this one before a voice note is heard", async () => {

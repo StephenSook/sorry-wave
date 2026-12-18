@@ -19,7 +19,7 @@ import {
 import { savedUnder, takeBackAccount } from "./accounts";
 import { getKernel } from "./kernel";
 import { PHOTON_HOLD_MS, rateLimiter, SAVED_LINE_MS, SPEND_PERIOD_MS } from "./limits";
-import { photon } from "./photon";
+import { photon, photonOn } from "./photon";
 import { intentOf, isStart, takeBackCode } from "./photonText";
 import { placeMovement } from "../src/kernel/place";
 import type { Movement } from "./parse/grammar";
@@ -331,7 +331,8 @@ async function messageOf(ctx: QueryCtx, messageId: string) {
 /**
  * Settles a voice note being heard and queues it for a turn as the thread's newest message.
  * Heard words join any typed beside the note and are held from when the note arrived, so
- * they keep the consent line's day. In a stopped thread nothing is kept or queued.
+ * they keep the consent line's day. In a stopped thread, or with texting switched off, nothing
+ * is kept or queued: the words are dropped here.
  */
 async function settleVoice(
   ctx: MutationCtx,
@@ -341,7 +342,7 @@ async function settleVoice(
 ) {
   if (!hearing(row)) return;
   const thread = await threadOf(ctx, row.spaceId);
-  if (thread === null || thread.stopped) {
+  if (thread === null || thread.stopped || !photonOn()) {
     await ctx.db.patch("photonMessages", row._id, {
       voiceState: "stopped",
       held: undefined,
