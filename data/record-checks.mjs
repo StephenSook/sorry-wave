@@ -8,7 +8,7 @@
 // Plain JavaScript, so the seed script runs it without a build step; types in record-checks.d.mts.
 
 /** How each corner's records are drawn: arrows need vehicles placed on legs; dots have none. */
-export const SOURCE_KINDS = Object.freeze({
+export const SOURCE_KINDS = /* @__PURE__ */ Object.freeze({
   "nyc-atlantic-flatbush": "arrows",
   "chi-halsted-roosevelt": "arrows",
   "ga-chastain-frey": "dots",
@@ -16,7 +16,7 @@ export const SOURCE_KINDS = Object.freeze({
 });
 
 /** Which open dataset each corner's records come from. */
-export const SOURCES = Object.freeze({
+export const SOURCES = /* @__PURE__ */ Object.freeze({
   "nyc-atlantic-flatbush": "nyc",
   "chi-halsted-roosevelt": "chicago",
   "ga-chastain-frey": "gdot",
@@ -24,7 +24,7 @@ export const SOURCES = Object.freeze({
 });
 
 /** Every maneuver a vehicle may carry, in the order of `maneuver` in convex/schema.ts. */
-export const MANEUVERS = Object.freeze([
+export const MANEUVERS = /* @__PURE__ */ Object.freeze([
   "STRAIGHT",
   "LEFT",
   "RIGHT",
@@ -37,7 +37,7 @@ export const MANEUVERS = Object.freeze([
 ]);
 
 /** The fields of a snapshot row, in the order of snapshotRecord in convex/seed.ts. */
-export const RECORD_FIELDS = Object.freeze([
+export const RECORD_FIELDS = /* @__PURE__ */ Object.freeze([
   "sourceKey",
   "date",
   "x",
@@ -48,7 +48,7 @@ export const RECORD_FIELDS = Object.freeze([
 ]);
 
 /** The fields of a vehicle, in the order of `vehicle` in convex/schema.ts. onRed is optional. */
-export const VEHICLE_FIELDS = Object.freeze(["leg", "maneuver", "onRed"]);
+export const VEHICLE_FIELDS = /* @__PURE__ */ Object.freeze(["leg", "maneuver", "onRed"]);
 
 /** A crash time as written in records.json: UTC, to the second. */
 export const UTC_SECOND = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
@@ -136,13 +136,13 @@ export async function keyListSha256(keys) {
 }
 
 /** The fields of a leg, in the order of `leg` in convex/schema.ts. */
-export const LEG_FIELDS = Object.freeze(["legId", "name", "bearingDeg"]);
+export const LEG_FIELDS = /* @__PURE__ */ Object.freeze(["legId", "name", "bearingDeg"]);
 
 /**
  * The arguments seed:upsertCorner accepts, in the order of upsertCornerArgs in convex/seed.ts.
  * convex/corners.test.ts fails when the two drift.
  */
-export const CORNER_ARG_FIELDS = Object.freeze([
+export const CORNER_ARG_FIELDS = /* @__PURE__ */ Object.freeze([
   "slug",
   "city",
   "radiusM",
@@ -165,7 +165,7 @@ export const CORNER_ARG_FIELDS = Object.freeze([
  * holds no corner values, or undefined.
  * @type {ReadonlyArray<{ name: string, problem: (corner: Record<string, unknown>) => string | undefined }>}
  */
-export const CORNER_CHECKS = Object.freeze([
+export const CORNER_CHECKS = /* @__PURE__ */ Object.freeze([
   {
     // The argument validator refuses any field it does not name, before the handler runs.
     name: "fields",
