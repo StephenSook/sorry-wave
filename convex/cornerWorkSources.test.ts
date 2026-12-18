@@ -231,6 +231,68 @@ describe("quotedIn", () => {
       expect(quotedIn(quote, page), page).toBe(false);
   });
 
+  it("starts a sentence only where the page's own sentence starts, past abbreviations", () => {
+    expect(
+      quotedIn(
+        "Work will begin this fall.",
+        "The city denies that Halsted St. work will begin this fall.",
+      ),
+    ).toBe(false);
+    expect(
+      quotedIn(
+        "Work starts at 8 a.m.",
+        "Work starts at 8 a.m. Monday only if the permit is issued.",
+      ),
+    ).toBe(false);
+    expect(
+      quotedIn(
+        "Lanes reopen on Halsted St.",
+        "Lanes reopen on Halsted St. Louis Avenue stays closed until 2028.",
+      ),
+    ).toBe(false);
+    expect(
+      quotedIn("Louis Avenue stays closed.", "Crews move to St. Louis Avenue stays closed."),
+    ).toBe(false);
+    // A sentence after an ordinary word's period still counts.
+    expect(
+      quotedIn("Work starts Monday.", "The permit was issued. Work starts Monday. Expect delays."),
+    ).toBe(true);
+  });
+
+  it("follows markdown's own blocks: quotes, numbered items, code and tables", () => {
+    expect(quotedIn("Work will begin this fall.", "> No\n> work will begin this fall.")).toBe(
+      false,
+    );
+    expect(
+      quotedIn(
+        "The bridge will stay open through June",
+        "The bridge will stay open through June\n15. Repairs start June 16.",
+      ),
+    ).toBe(false);
+    for (const page of [
+      "```\n# No\n# work will begin this fall.\n```",
+      "Intro text.\n\n    # No\n    # work will begin this fall.",
+    ])
+      expect(quotedIn("Work will begin this fall.", page), page).toBe(false);
+    expect(
+      quotedIn(
+        "Work will begin this fall.",
+        "Claim | Verdict\n--- | ---\nThe road will close. | False.\nWork will begin this fall. (See plan.) | False",
+      ),
+    ).toBe(false);
+    expect(
+      quotedIn(
+        "Work will begin this fall",
+        "Work will begin this fall\n-=-\nonly if funds arrive.",
+      ),
+    ).toBe(false);
+    // A real numbered list, a block quote of its own and a blank line still split blocks.
+    expect(
+      quotedIn("Repairs start June 16.", "Steps:\n\n1. Close the lane.\n2. Repairs start June 16."),
+    ).toBe(true);
+    expect(quotedIn("Work begins in 2027.", "> Work begins in 2027.")).toBe(true);
+  });
+
   it("never matches text that sits only inside a link address", () => {
     expect(quotedIn("Atlantic Avenue", "[Read more](https://x.test/Atlantic Avenue)")).toBe(false);
   });
@@ -245,6 +307,17 @@ describe("titleOn", () => {
     expect(titleOn("Fast Buses", "", "Fast Buses | NYC.gov")).toBe(true);
     expect(titleOn("Fast", "", "Fast Buses - NYC DOT")).toBe(false);
     expect(titleOn("Bus Lanes", "## Fast Bus Lanes Plan\n", "")).toBe(false);
+    // Words after the title in the page title can change it: only a site name may follow.
+    expect(titleOn("Frey Road Widening", "", "Frey Road Widening - Cancelled | County DOT")).toBe(
+      false,
+    );
+    expect(titleOn("Frey Road Widening", "", "Frey Road Widening - Cancelled")).toBe(false);
+    expect(titleOn("Frey Road Widening", "", "Frey Road Widening | Cobb County")).toBe(true);
+    // A heading nested in a list item is its own block.
+    expect(titleOn("Frey Road Widening", "- ## Frey Road Widening\n  Cancelled", "")).toBe(true);
+    expect(quotedIn("Frey Road Widening Cancelled", "- ## Frey Road Widening\n  Cancelled")).toBe(
+      false,
+    );
     // The site's own name after the dash is not a project's title.
     expect(titleOn("NYC DOT", "", "Fast Buses - NYC DOT")).toBe(false);
     // A list item or a closed heading is a whole line too.

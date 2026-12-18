@@ -197,10 +197,18 @@ export function plainText(markdown: string): string {
     .trim();
 }
 
-/** A line that starts a block of its own: a list item, a numbered item, a heading or a quote. */
-const BLOCK_MARK = /^[ \t]*(?:[-*+\u2022][ \t]+|\d{1,3}[.)][ \t]+|#{1,6}[ \t]+|>+[ \t]*)/;
-/** A rule line (---, ***, ===) ends a block and is not text. */
-const RULE_LINE = /^[ \t]*(?:[-=*_][ \t]*){3,}$/;
+// Markdown's block marks, after CommonMark. Joining two lines is the safe mistake here: it only
+// makes the checks below stricter. Splitting where the page does not is what lets a quote drop a
+// "No" or a caveat, so a line starts a new block only on a mark markdown itself would honour.
+const FENCE = /^[ \t]{0,3}(?:```|~~~)/;
+const QUOTE_MARK = /^[ \t]{0,3}>[ \t]?/;
+const HEADING = /^[ \t]{0,3}#{1,6}(?:[ \t]+|$)/;
+const BULLET = /^[ \t]{0,3}[-*+\u2022][ \t]+/;
+const NUMBERED = /^[ \t]{0,3}(\d{1,9})[.)][ \t]+/;
+const THEMATIC = /^[ \t]{0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/;
+const SETEXT = /^[ \t]{0,3}(?:=+|-+)[ \t]*$/;
+const INDENTED = /^(?: {4}|\t)/;
+const TABLE_DELIMITER = /^[ \t]*\|?[ \t]*:?-{3,}:?[ \t]*(?:\|[ \t]*:?-{3,}:?[ \t]*)+\|?[ \t]*$/;
 
 /** Text for comparing: emphasis marks gone, plain quotes and dashes, one space. Case kept. */
 function flatten(text: string): string {
@@ -218,75 +226,165 @@ function lower(text: string): string {
   return text.replace(/[A-Z]/g, (c) => c.toLowerCase());
 }
 
+/** A heading's text: its closing marks gone. */
+function headingText(rest: string): string {
+  return rest.replace(/(?:^|[ \t]+)#+[ \t]*$/, "");
+}
+
 /**
  * The page's blocks as a reader sees them, each flattened: a paragraph (its lines joined, since
  * one line break in markdown or in a PDF's text is a wrap inside a sentence), a list item with
- * its indented lines, a heading, or a table row. A blank line or a rule line ends a block.
+ * its following lines, a heading, or a table row. A table row is kept between bars, so no
+ * sentence opens or closes at a cell's edge. Code (fenced, or indented after a blank line) is
+ * not text. A block quote's marks are dropped and its lines read as text.
  */
 function blocks(markdown: string): string[] {
   const out: string[] = [];
   let current: string[] = [];
+  type Kind = "none" | "para" | "item" | "table";
+  let kind: Kind = "none";
+  let numbered = false;
+  // The kind of the block that ended last, read through a function since end() sets it.
+  let lastKind: Kind = "none";
+  const afterItem = () => lastKind === "item";
+  let fenced = false;
   const end = () => {
     const block = flatten(current.join(" "));
     if (block) out.push(block);
     current = [];
+    if (kind !== "none") lastKind = kind;
+    kind = "none";
   };
-  for (const line of visible(markdown).split("\n")) {
-    if (!line.trim() || RULE_LINE.test(line)) {
+  const row = (line: string) => {
+    const cells = flatten(line.replace(/^[ \t]*\|/, "").replace(/\|[ \t]*$/, ""));
+    out.push(`| ${cells} |`);
+  };
+  for (const raw of visible(markdown).split("\n")) {
+    if (FENCE.test(raw)) {
+      end();
+      fenced = !fenced;
+      continue;
+    }
+    if (fenced) continue;
+    let line = raw;
+    while (QUOTE_MARK.test(line)) line = line.replace(QUOTE_MARK, "");
+    if (!line.trim()) {
       end();
       continue;
     }
-    if (/^[ \t]*\|/.test(line)) {
-      end();
-      current.push(line);
+    if (kind === "table") {
+      if (line.includes("|")) {
+        row(line);
+        continue;
+      }
+      kind = "none";
+    }
+    if (kind === "none" && INDENTED.test(line) && !afterItem()) continue;
+    if (kind === "para" && current.length === 1 && TABLE_DELIMITER.test(line)) {
+      if (current[0]!.includes("|")) {
+        row(current[0]!);
+        current = [];
+        kind = "table";
+        continue;
+      }
+    }
+    if (THEMATIC.test(line) || (kind === "para" && SETEXT.test(line))) {
       end();
       continue;
     }
-    const mark = BLOCK_MARK.exec(line);
-    if (!mark) {
-      current.push(line);
+    const heading = HEADING.exec(line);
+    if (heading) {
+      end();
+      current.push(headingText(line.slice(heading[0].length)));
+      end();
       continue;
     }
-    end();
-    const rest = line.slice(mark[0].length);
-    if (mark[0].includes("#")) {
-      // A heading is one line: what follows starts a new block.
-      current.push(rest.replace(/[ \t]+#+[ \t]*$/, ""));
+    const bullet = BULLET.exec(line);
+    const number = NUMBERED.exec(line);
+    // A numbered line breaks a paragraph only as "1.", or as the next item of a numbered list,
+    // so "through June\n15. Repairs" stays one sentence.
+    const item: RegExpExecArray | null =
+      bullet ??
+      (number && (current.length === 0 || number[1] === "1" || (kind === "item" && numbered))
+        ? number
+        : null);
+    if (item) {
       end();
-    } else current.push(rest);
+      numbered = item === number;
+      const rest = line.slice(item[0].length);
+      const nested = HEADING.exec(rest);
+      if (nested) {
+        current.push(headingText(rest.slice(nested[0].length)));
+        kind = "item";
+        end();
+        continue;
+      }
+      current.push(rest);
+      kind = "item";
+      continue;
+    }
+    if (kind === "none") kind = "para";
+    current.push(line);
   }
   end();
   return out;
 }
 
-/** The words a model returned, as one block: a list or heading mark it copied is dropped. */
+/** The words a model returned, as one block: a quote, list or heading mark it copied is dropped. */
 function quoteText(words: string): string {
   return flatten(
-    visible(words)
-      .replace(BLOCK_MARK, "")
-      .replace(/[ \t]+#+[ \t]*$/, ""),
+    headingText(
+      visible(words).replace(
+        /^(?:[ \t]{0,3}>[ \t]?)*(?:[ \t]{0,3}(?:[-*+\u2022]|\d{1,9}[.)])[ \t]+)?(?:#{1,6}[ \t]+)?/,
+        "",
+      ),
+    ),
   );
+}
+
+/** Words whose period never ends a sentence: streets, titles, months, days, a.m. and the like. */
+const ABBREVIATIONS = new Set(
+  (
+    "st rd ave av blvd dr ln hwy pkwy pky ct pl sq mt ft ste rte expy fwy jct cir ter trl " +
+    "no nos vs etc approx dept inc co corp ltd jr sr mr mrs ms prof gov sen rep gen hon " +
+    "jan feb mar apr jun jul aug sep sept oct nov dec mon tue tues wed thu thur thurs fri sat sun " +
+    "a.m p.m u.s u.s.a e.g i.e ne nw se sw est fig"
+  ).split(" "),
+);
+
+/** True when the period at `dot` closes an abbreviation or an initial, not a sentence. */
+function abbreviationAt(text: string, dot: number): boolean {
+  const word = /([A-Za-z]+(?:\.[A-Za-z]+)*)$/.exec(text.slice(0, dot))?.[1];
+  return word !== undefined && (word.length === 1 || ABBREVIATIONS.has(lower(word)));
 }
 
 /**
  * True when the words are one or more whole sentences of the page, word for word, or a whole
- * block (a heading, a list item, a line of its own). The quote starts at a block's start, or
- * after a sentence's end (. ! or ? and a space), with a capital or a digit. It ends at the
- * block's end, or with its own . ! or ? followed by a space and a capital or a digit, so a
- * period in "St." or "$1.5" never ends it. So "approved" never matches inside "disapproved",
- * "Work will begin" never drops the "No" before it, and "Myth:" or a table cell never vouches
- * for the words after it.
+ * block (a heading, a list item, a paragraph). The quote starts at a block's start, or where the
+ * page's own sentence starts: after . ! or ? and a space, at a capital or a digit on the page,
+ * and never after an abbreviation's period ("St.", "a.m."). It ends at the block's end, or with
+ * its own . ! or ? followed by a space and a capital or a digit, never at an abbreviation's
+ * period or a number's point. So "approved" never matches inside "disapproved", "Work will
+ * begin" never drops the "No" before it, and "Myth:" or a table cell never vouches for the
+ * words after it.
  */
 export function quotedIn(words: string, page: string): boolean {
   const quote = quoteText(words);
   if (!/^["'(]?[A-Z0-9]/.test(quote)) return false;
   const want = lower(quote);
-  const ownEnd = /[.!?]["')]?$/.test(quote);
+  const stop = /([.!?])["')]?$/.exec(quote);
+  const ownEnd =
+    stop !== null && !(stop[1] === "." && abbreviationAt(quote, quote.length - stop[0].length));
   for (const block of blocks(page)) {
     const text = lower(block);
     for (let i = text.indexOf(want); i >= 0; i = text.indexOf(want, i + 1)) {
       const after = i + want.length;
-      const opens = i === 0 || /[.!?]["')]? $/.test(block.slice(Math.max(0, i - 3), i));
+      const before = /([.!?])["')]? $/.exec(block.slice(Math.max(0, i - 3), i));
+      const opens =
+        i === 0 ||
+        (before !== null &&
+          /^["'(]?[A-Z0-9]/.test(block.slice(i, i + 2)) &&
+          !(before[1] === "." && abbreviationAt(block, i - before[0].length)));
       const closes =
         after === block.length ||
         (ownEnd && /^ ["'(]?[A-Z0-9]/.test(block.slice(after, after + 3)));
@@ -296,16 +394,22 @@ export function quotedIn(words: string, page: string): boolean {
   return false;
 }
 
+/** Words that name a site in a page's title, after its last " - " or " | ". */
+const SITE_NAME =
+  /\b(?:dot|gov|city|county|department|transportation|commission|regional|university|kennesaw|ksu|chicago|nyc|new york|georgia|cobb|portal|vision zero)\b|\.(?:gov|org|edu|com|us)\b/i;
+
 /**
- * True when the title is a whole block of the page (a heading, a list item, a line of its own),
- * or the page's own title before its site name.
+ * True when the title is a whole block of the page (a heading, a list item, a paragraph), or the
+ * page's own title, alone or followed by one site name ("Fast Buses - NYC DOT"). Words after the
+ * title that are not a site name ("- Cancelled") may change it, so they refuse it.
  */
 export function titleOn(title: string, markdown: string, pageTitle: string): boolean {
   const want = lower(quoteText(title));
   if (!want) return false;
   if (blocks(markdown).some((block) => lower(block) === want)) return true;
-  const [first] = lower(flatten(pageTitle)).split(/ [-|] /);
-  return first === want;
+  const parts = lower(flatten(pageTitle)).split(/ [-|] /);
+  if (parts[0] !== want) return false;
+  return parts.length === 1 || (parts.length === 2 && SITE_NAME.test(parts[1]!));
 }
 
 /** Credits per search of up to 10 results (Firecrawl billing, read 2026-12-18). */
