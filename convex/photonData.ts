@@ -360,12 +360,16 @@ async function settleVoice(
   const words =
     row.words && heard && intentOf(joined).kind === "takeBack" ? `${joined} [voice]` : joined;
   const rev = thread.rev + 1;
-  // A message that came in after the note: the note joins as newest, but was said before it.
+  // A message that reached us after the note was sent (by Photon's send time): the note joins
+  // as newest, but may have been said before it, so its YES must not confirm a newer draft.
+  // Judged by the note's send time, not its arrival, since a voice webhook can land after a
+  // text sent later. A message sent just before the note can count too: that only costs a YES.
   const later = await ctx.db
     .query("photonMessages")
     .withIndex("by_space_receivedAt", (q) =>
-      q.eq("spaceId", row.spaceId).gt("receivedAt", row.receivedAt),
+      q.eq("spaceId", row.spaceId).gt("receivedAt", row.voiceSentAt ?? row.receivedAt),
     )
+    .filter((q) => q.neq(q.field("_id"), row._id))
     .first();
   await ctx.db.patch("photonMessages", row._id, {
     voiceState: state,

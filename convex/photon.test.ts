@@ -1455,6 +1455,26 @@ describe("photon voice notes", () => {
     ]);
   });
 
+  it("a spoken YES whose webhook lands after a text sent later confirms nothing", async () => {
+    const t = setup();
+    await consented(t);
+    await deliver(t, delivery(text(SAID)));
+    spoken = "Yes.";
+    transcriptStatus = "completed";
+    // Photon gets the spoken YES first; its webhook is slow.
+    const yes = voiceNote("att_v19");
+    vi.advanceTimersByTime(5000);
+    // A newer account is sent after the YES, and its webhook lands first.
+    await deliver(t, delivery(text(SAID)));
+    await deliver(t, delivery(yes));
+    expect((await rows(t)).find((r) => r.kind === "voice")).toMatchObject({
+      voiceState: "heard",
+      voiceLate: true,
+    });
+    expect((await threads(t))[0]!.saved).toBe(0);
+    expect(replies()).toContain(LINES.voiceLate);
+  });
+
   it("STOP while a voice note's file is being checked means it is never downloaded", async () => {
     const t = setup();
     await consented(t);
