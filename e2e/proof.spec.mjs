@@ -22,10 +22,19 @@ test("the browser shows only documented numbers on the proof page", async ({ pag
   const scanned = await main.evaluate((root, digests) => {
     for (const el of root.querySelectorAll("[data-live]")) el.style.display = "none";
     let kept = 0;
+    let hid = 0;
     for (const item of root.querySelectorAll('[data-testid^="proof-"]')) {
       if (digests.includes(item.querySelector("code")?.textContent ?? "")) kept++;
-      else item.style.display = "none";
+      else {
+        item.style.display = "none";
+        hid++;
+      }
     }
+    // The scorecard adds every corner up, so with test data on the page its total is test
+    // data too. With only committed snapshots it is checked like any other number.
+    const total = root.querySelector('a[href="#proof-records"]');
+    if (!total) throw Error("No crash records total in the scorecard");
+    if (hid) total.style.display = "none";
     return kept;
   }, committed);
   // The two public city snapshots are always seeded, so a scan that kept fewer read nothing.

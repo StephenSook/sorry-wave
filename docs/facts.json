@@ -108,6 +108,12 @@
     "source": "data/snapshots/nyc-atlantic-flatbush/manifest.json window_end"
   },
   {
+    "name": "Crash records at all corners",
+    "value": 1382,
+    "tag": "SOURCED",
+    "source": "sum of \"chi-halsted-roosevelt crash records\", \"ga-chastain-frey crash records\", \"ga-frey-skipspann crash records\", \"nyc-atlantic-flatbush crash records\""
+  },
+  {
     "name": "Generated speech, not human recordings: takes",
     "value": 228,
     "tag": "MEASURED",
