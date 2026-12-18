@@ -11,6 +11,8 @@
 import type * as accounts from "../accounts.js";
 import type * as clerk from "../clerk.js";
 import type * as clerkData from "../clerkData.js";
+import type * as cornerWork from "../cornerWork.js";
+import type * as cornerWorkSources from "../cornerWorkSources.js";
 import type * as corners from "../corners.js";
 import type * as crons from "../crons.js";
 import type * as gateway from "../gateway.js";
@@ -60,6 +62,8 @@ declare const fullApi: ApiFromModules<{
   accounts: typeof accounts;
   clerk: typeof clerk;
   clerkData: typeof clerkData;
+  cornerWork: typeof cornerWork;
+  cornerWorkSources: typeof cornerWorkSources;
   corners: typeof corners;
   crons: typeof crons;
   gateway: typeof gateway;
@@ -132,4 +136,5 @@ export declare const components: {
   photon: import("@photon-ai/convex/_generated/component.js").ComponentApi<"photon">;
   geospatial: import("@convex-dev/geospatial/_generated/component.js").ComponentApi<"geospatial">;
   presence: import("@convex-dev/presence/_generated/component.js").ComponentApi<"presence">;
+  firecrawl: import("@firecrawl/firecrawl-convex/_generated/component.js").ComponentApi<"firecrawl">;
 };
