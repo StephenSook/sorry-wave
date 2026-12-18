@@ -165,12 +165,21 @@ const WITNESS = /\b(?:i\s+saw|i\s+watched|i\s+seen|we\s+saw)\b/g;
 const ME_OBJECT =
   /\b(?:hit|clipped|clip|ran\s+over|run\s+over|missed|almost\s+got|nearly\s+got)\s+(?:me|us)\b|\b(?:front\s+of|right\s+at|into)\s+(?:me|us|my)\b|\bi\s+(?:was|got)\s+(?:almost|nearly)\b/g;
 
+/** A street abbreviation or a lone initial, whose period may sit inside a sentence. */
+const ABBREVIATION = "\\b(?:[a-z]|st|ave|av|rd|blvd|dr|ln|pl|ct|sq|pkwy|hwy|mass|conn|penn|mt|ft)";
+/** Words that open a new sentence after such a period: "Frey Rd. They turned". */
+const NEW_SUBJECT =
+  "\\s+(?:i|we|they|he|she|it|you|the|a|an|there|then|my|our|his|her|their|this|that)\\b";
+
 /**
  * Words and punctuation that end a clause when looking back for a subject. The period of a
- * street abbreviation or a lone initial ("N. Capitol", "1st St. NE", "Mass. Ave") is not one.
+ * street abbreviation or a lone initial ("N. Capitol", "1st St. NE", "Mass. Ave") is not one,
+ * unless a new subject follows it ("on Frey Rd. They turned right").
  */
-const CLAUSE_BREAK =
-  /[,;!?]|(?<!\b(?:[a-z]|st|ave|av|rd|blvd|dr|ln|pl|ct|sq|pkwy|hwy|mass|conn|penn|mt|ft|jr|sr|mr|mrs|ms|vs))\.|\b(?:when|while|as|but|because|then|so)\b/g;
+const CLAUSE_BREAK = new RegExp(
+  `[,;!?]|(?<!${ABBREVIATION})\\.|(?<=${ABBREVIATION})\\.(?=${NEW_SUBJECT})|\\b(?:when|while|as|but|because|then|so)\\b`,
+  "g",
+);
 
 /** Spoken corrections ("sorry, right"), not counting a sign's name ("no right on red"). */
 function correctionsIn(lower: string): RegExpExecArray[] {

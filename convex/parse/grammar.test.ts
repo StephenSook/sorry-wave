@@ -371,6 +371,17 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
     expect(m.fromStreet).toBe("halsted");
   });
 
+  it("ends the sentence at an abbreviation's period when a new subject follows", () => {
+    const m = movement(
+      parseFinal(
+        "I was driving on Frey Rd. They turned right from Chastain and hit me.",
+        CHASTAIN_FREY,
+      ),
+    );
+    expect(m.mover).toBe("other");
+    expect(m.fromStreet).toBe("chastain");
+  });
+
   it("reads plural road users as the party", () => {
     const m = movement(
       parseFinal("Cyclists heading north on Halsted turn left without looking", HALSTED_ROOSEVELT),
