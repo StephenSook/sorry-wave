@@ -1,0 +1,114 @@
+import { useQuery } from "convex/react";
+import { useId, useLayoutEffect, useMemo, useRef } from "react";
+import { api } from "../../convex/_generated/api";
+import type { Maneuver } from "../../convex/parse/grammar";
+import { OSM_CREDIT } from "../../data/attribution";
+import { moveFor } from "../corner/arrow";
+import { roadPaths, type Pt } from "../corner/geometry";
+import { useGeometry } from "../corner/useGeometry";
+import { TURN } from "../kernel/api";
+import { splitMovementKey } from "../kernel/movements";
+import { useKernel } from "../kernel/useKernel";
+import { playPileLight } from "../motion/timeline";
+import { motionMode } from "../prefs/motion";
+import { cornerStreets, type CornerSlug } from "../routes/corners";
+import { stageLabel } from "./count";
+import { CreditLine } from "./CreditLine";
+import { HOME_CORNER_CAPTION, HOME_CORNER_FIGURE, HOME_CORNER_SQUARE } from "./homeCornerLayout";
+import { RecordLayer, type RecordLayerHandle } from "./RecordLayer";
+import { RoadLayer } from "./RoadLayer";
+import { VoiceArrow } from "./VoiceArrow";
+
+export const NO_STORIES_LINE = "No stories yet";
+
+function isManeuver(value: string): value is Maneuver {
+  return Object.hasOwn(TURN, value);
+}
+
+/**
+ * Home's live corner: the corner's streets and every crash on file (corners.pile), with the
+ * newest public story's arrow and the crashes that went its way lit (corners.live without a
+ * room: its public pile never holds a judge room's stories). With no public story it shows the
+ * crashes only and says so; it never draws an arrow nobody told. Loaded lazily, after the page.
+ */
+export default function HomeCorner({ corner }: { corner: CornerSlug }) {
+  const pile = useQuery(api.corners.pile, { slug: corner });
+  const live = useQuery(api.corners.live, { slug: corner });
+  const kernel = useKernel();
+  const geometry = useGeometry(corner);
+  const ready = geometry !== undefined && geometry !== "failed" ? geometry : null;
+  const roads = useMemo(() => (ready ? roadPaths(ready) : []), [ready]);
+  const radiusM = pile?.corner.radiusM ?? ready?.radius_m ?? 40;
+
+  const records = pile?.rowsHidden === true ? undefined : pile?.records;
+  const points = useMemo<Pt[]>(() => (records ?? []).map((r) => [r.x, r.y] as const), [records]);
+  const latest = live?.latestMovement ?? null;
+  const legs = pile?.corner.legs ?? null;
+
+  const move = useMemo(() => {
+    const split = latest ? splitMovementKey(latest) : null;
+    if (!kernel || !legs || !split || !isManeuver(split.maneuver)) return null;
+    try {
+      return moveFor(kernel, legs, split.legId, split.maneuver);
+    } catch {
+      return null;
+    }
+  }, [kernel, legs, latest]);
+
+  // Only a corner drawn with arrows has records with a movement to light.
+  const matching = useMemo(() => {
+    if (latest === null || pile?.corner.sourceKind !== "arrows" || !records) return null;
+    return records.map((r) => "movementKey" in r && r.movementKey === latest);
+  }, [latest, pile, records]);
+
+  const painter = useRef<RecordLayerHandle>(null);
+  useLayoutEffect(() => {
+    if (!painter.current || points.length === 0) return;
+    if (matching === null) {
+      painter.current.settle();
+      return;
+    }
+    const run = playPileLight(motionMode(), (frame) => painter.current?.light(frame));
+    return () => run.kill();
+  }, [points, matching]);
+
+  const total = pile && live ? live.recordsTotal : null;
+  const captionId = useId();
+  const credits = [pile?.corner.attribution[0], ready ? OSM_CREDIT : undefined].filter(
+    (line): line is string => Boolean(line),
+  );
+
+  return (
+    <figure className={HOME_CORNER_FIGURE}>
+      <div
+        data-testid="home-corner"
+        role="group"
+        aria-labelledby={captionId}
+        className={`reticle border border-line bg-bg ${HOME_CORNER_SQUARE}`}
+      >
+        <div className="@container relative aspect-square w-full">
+          {ready && (
+            <div className="absolute inset-0">
+              <RoadLayer roads={roads} radiusM={radiusM} />
+            </div>
+          )}
+          <RecordLayer ref={painter} points={points} matching={matching} />
+          {move && <VoiceArrow moves={[move]} look="landed" engine="story" />}
+        </div>
+      </div>
+      <figcaption className={HOME_CORNER_CAPTION}>
+        <span id={captionId} className="text-label text-ink">
+          {stageLabel(cornerStreets(corner), total, radiusM)}
+        </span>
+        {live && live.neighboursPublic === 0 && (
+          <span className="font-display text-label text-ink uppercase">{NO_STORIES_LINE}</span>
+        )}
+        {credits.map((line) => (
+          <span key={line} className="block">
+            <CreditLine text={line} />
+          </span>
+        ))}
+      </figcaption>
+    </figure>
+  );
+}

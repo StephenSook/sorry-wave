@@ -1,0 +1,145 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { getFunctionName } from "convex/server";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import chicagoFile from "../../data/corners/chi-halsted-roosevelt.json";
+import { SorryKernel } from "../kernel/api";
+import { HomePage } from "../routes/pages/HomePage";
+import HomeCorner from "./HomeCorner";
+
+// TEST DATA: the records and counts below are made up for this test. They are not real crashes.
+
+const queries: Record<string, unknown> = {};
+const asked: { name: string; args: unknown }[] = [];
+
+vi.mock("convex/react", () => ({
+  useQuery: (ref: unknown, args: unknown) => {
+    const name = getFunctionName(ref as never);
+    asked.push({ name, args });
+    return queries[name];
+  },
+}));
+
+// The real kernel, handed out the way useKernel does: null until it loads, or when it fails.
+const kernelState = vi.hoisted(() => ({
+  loaded: null as SorryKernel | null,
+  shown: null as SorryKernel | null,
+}));
+vi.mock("../kernel/useKernel", () => ({ useKernel: () => kernelState.shown }));
+
+beforeAll(async () => {
+  const bytes = await readFile(join(process.cwd(), "convex/kernel/sorry_kernel.wasm"));
+  const { instance } = await WebAssembly.instantiate(bytes, {});
+  kernelState.loaded = new SorryKernel(instance);
+});
+
+const RECORDS = [
+  { _id: "r0", x: -20, y: -3, movementKey: "roosevelt-w:LEFT", collisionType: "ANGLE" },
+  { _id: "r1", x: -18, y: -3, movementKey: "roosevelt-w:LEFT", collisionType: "ANGLE" },
+  { _id: "r2", x: 10, y: 20, movementKey: "halsted-n:STRAIGHT", collisionType: "ANGLE" },
+];
+
+function setQueries(live: Record<string, unknown>) {
+  queries["corners:pile"] = {
+    corner: {
+      _id: "c1",
+      _creationTime: 0,
+      slug: "chi-halsted-roosevelt",
+      title: "Test corner",
+      city: "Test city",
+      sourceKind: "arrows",
+      radiusM: 40,
+      legs: chicagoFile.legs,
+      snapshotSha256: "0".repeat(64),
+      windowStart: "2024-01-01",
+      windowEnd: "2026-11-30",
+      attribution: ["Crash data: test credit."],
+      judgeDoor: true,
+    },
+    rowsHidden: false,
+    records: RECORDS,
+  };
+  queries["corners:live"] = { recordsTotal: 3, byMovement: {}, ...live };
+}
+
+beforeEach(() => {
+  asked.length = 0;
+  kernelState.shown = kernelState.loaded;
+  for (const key of Object.keys(queries)) delete queries[key];
+});
+
+describe("HomeCorner", () => {
+  it("draws the corner's crashes and the newest public story's arrow, lighting its way", async () => {
+    setQueries({ neighboursPublic: 2, latestMovement: "roosevelt-w:LEFT" });
+    render(<HomeCorner corner="chi-halsted-roosevelt" />);
+    const arrow = await screen.findByTestId("voice-arrow");
+    expect(arrow).toHaveAttribute("data-engine", "story");
+    expect(arrow).toHaveAttribute("data-look", "landed");
+    expect(arrow).toHaveTextContent("Newest story");
+    await waitFor(() =>
+      expect(screen.getByTestId("record-layer")).toHaveAttribute("data-lit", "2"),
+    );
+    expect(screen.getByTestId("home-corner")).toHaveAccessibleName(
+      "Halsted St and Roosevelt Rd. 3 crashes on file within 40 m.",
+    );
+    expect(screen.queryByText("No stories yet")).toBeNull();
+  });
+
+  it("with no public story, shows the crashes only and says so", async () => {
+    setQueries({ neighboursPublic: 0 });
+    render(<HomeCorner corner="chi-halsted-roosevelt" />);
+    expect(await screen.findByText("No stories yet")).toBeVisible();
+    await waitFor(() => expect(screen.getByTestId("record-layer")).toHaveAttribute("data-records"));
+    expect(screen.queryByTestId("voice-arrow")).toBeNull();
+    expect(screen.getByTestId("record-layer")).not.toHaveAttribute("data-lit");
+  });
+
+  it("asks for the public counts only, never a room's", () => {
+    setQueries({ neighboursPublic: 2, latestMovement: "roosevelt-w:LEFT" });
+    render(<HomeCorner corner="chi-halsted-roosevelt" />);
+    const live = asked.filter((a) => a.name === "corners:live");
+    expect(live.length).toBeGreaterThan(0);
+    for (const call of live) expect(call.args).toEqual({ slug: "chi-halsted-roosevelt" });
+  });
+
+  it("keeps the crashes when the kernel cannot load, and draws no arrow", async () => {
+    kernelState.shown = null;
+    setQueries({ neighboursPublic: 2, latestMovement: "roosevelt-w:LEFT" });
+    render(<HomeCorner corner="chi-halsted-roosevelt" />);
+    await waitFor(() => expect(screen.getByTestId("record-layer")).toHaveAttribute("data-records"));
+    expect(screen.queryByTestId("voice-arrow")).toBeNull();
+  });
+
+  it("draws no arrow for a movement it cannot place", async () => {
+    setQueries({ neighboursPublic: 1, latestMovement: "no-such-leg:LEFT" });
+    render(<HomeCorner corner="chi-halsted-roosevelt" />);
+    await waitFor(() => expect(screen.getByTestId("record-layer")).toHaveAttribute("data-records"));
+    expect(screen.queryByTestId("voice-arrow")).toBeNull();
+  });
+});
+
+describe("HomePage", () => {
+  it("says what happens in one line and opens the judge room from Tell yours", () => {
+    render(<HomePage health={{ kind: "not-configured" }} />);
+    expect(
+      screen.getByText(
+        "Nearly got hit crossing? Say what happened. Watch it land on the real corner, next to every crash on file.",
+      ),
+    ).toBeVisible();
+    expect(screen.getByRole("link", { name: "Tell yours" })).toHaveAttribute(
+      "href",
+      "/c/chi-halsted-roosevelt?judge",
+    );
+  });
+
+  it("loads the live corner only with a backend", async () => {
+    setQueries({ neighboursPublic: 0 });
+    const view = render(<HomePage health={{ kind: "not-configured" }} />);
+    expect(screen.queryByTestId("home-corner")).toBeNull();
+    expect(asked).toEqual([]);
+    view.unmount();
+    render(<HomePage health={{ kind: "ok" }} />);
+    expect(await screen.findByTestId("home-corner")).toBeInTheDocument();
+  });
+});

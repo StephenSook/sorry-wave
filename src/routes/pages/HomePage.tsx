@@ -1,29 +1,46 @@
 import { Component, lazy, Suspense, useState, type ReactNode } from "react";
 import { Feedback } from "../../components/Feedback";
 import { CornerName } from "../../components/CornerName";
+import {
+  HOME_CORNER_CAPTION,
+  HOME_CORNER_FIGURE,
+  HOME_CORNER_SQUARE,
+} from "../../components/homeCornerLayout";
 import { Page } from "../../components/Page";
 import { Eyebrow, PageHeading } from "../../components/PageHeading";
 import { HealthStatus, type Health } from "../../HealthStatus";
 import { CORNER_SLUGS, cornerRegion } from "../corners";
+import { JUDGE_ROOM_CORNER, judgeRoomPath } from "../judgeRoom";
 import { Link } from "../Link";
 import { paths } from "../match";
 
-// The map and its drawing load only when someone opens it, never with the core page.
+// The map and the live corner load after the page, never with the core page.
 const NearestMap = lazy(() => import("../../components/NearestMap"));
+const HomeCorner = lazy(() => import("../../components/HomeCorner"));
 
-/** A map chunk that fails to load, or a query that throws, takes only the map away. */
-class MapBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+/** A chunk that fails to load, or a query that throws, takes only its own part away. */
+class PartBoundary extends Component<{ children: ReactNode; failed: string }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() {
     return { failed: true };
   }
   render() {
     return this.state.failed ? (
-      <p className="text-body text-ink-dim">The map did not load.</p>
+      <p className="text-body text-ink-dim">{this.props.failed}</p>
     ) : (
       this.props.children
     );
   }
+}
+
+/** Holds the live corner's place while its chunk loads. */
+function CornerFrame() {
+  return (
+    <div aria-hidden="true" className={HOME_CORNER_FIGURE}>
+      <div className={`aspect-square border border-line ${HOME_CORNER_SQUARE}`} />
+      <div className={HOME_CORNER_CAPTION} />
+    </div>
+  );
 }
 
 function MapPicker() {
@@ -39,11 +56,11 @@ function MapPicker() {
         {open ? "Hide the map" : "Or pick a point on the map"}
       </button>
       {open ? (
-        <MapBoundary>
+        <PartBoundary failed="The map did not load.">
           <Suspense fallback={null}>
             <NearestMap />
           </Suspense>
-        </MapBoundary>
+        </PartBoundary>
       ) : null}
     </div>
   );
@@ -66,20 +83,40 @@ function Arrow() {
 
 export function HomePage({ health }: { health: Health }) {
   return (
-    <Page className="min-h-full justify-between gap-12 lg:justify-end">
-      <div className="grid items-end gap-x-inset gap-y-12 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
-        <div className="flex flex-col gap-6">
+    <Page className="min-h-full justify-between gap-12">
+      {/* A phone reads the live corner, then the title, then the list. A wide screen puts the
+          title on the left and the live corner above the list on the right. */}
+      <div className="grid gap-x-inset gap-y-8 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:grid-rows-[auto_1fr]">
+        {health.kind !== "not-configured" ? (
+          <div className="lg:col-start-2 lg:row-start-1">
+            <PartBoundary failed="The live corner did not load.">
+              <Suspense fallback={<CornerFrame />}>
+                <HomeCorner corner={JUDGE_ROOM_CORNER} />
+              </Suspense>
+            </PartBoundary>
+          </div>
+        ) : null}
+        <div className="flex flex-col gap-6 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:self-end">
           <span aria-hidden="true" className="h-0.5 w-inset bg-accent" />
           <PageHeading className="-ml-[0.04em] text-hero">
             <span className="block">Sorry</span> <span className="block">Wave</span>
           </PageHeading>
           <p className="max-w-[34ch] text-body text-balance text-ink-body">
-            Tell how you almost got hit, and watch it land on the real corner, beside the crashes on
-            record there.
+            Nearly got hit crossing? Say what happened. Watch it land on the real corner, next to
+            every crash on file.
           </p>
+          <Link
+            to={judgeRoomPath()}
+            className="inline-flex min-h-12 items-center self-start rounded-full border-2 border-accent bg-accent px-5 font-display text-button tracking-wider text-on-accent uppercase"
+          >
+            Tell yours
+          </Link>
         </div>
 
-        <nav aria-label="Corners" className="flex flex-col gap-4">
+        <nav
+          aria-label="Corners"
+          className="flex flex-col gap-4 lg:col-start-2 lg:row-start-2 lg:self-end"
+        >
           <Eyebrow>Pick a corner</Eyebrow>
           <ul className="border-b border-line">
             {CORNER_SLUGS.map((corner) => (
