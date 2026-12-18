@@ -5,18 +5,14 @@ import { CornerName } from "./CornerName";
 import { MotionToggle } from "./MotionToggle";
 import { SoundToggle } from "./SoundToggle";
 
-/** A crossing seen from above: four kerb corners, and one arrow going through. */
+/**
+ * The waving hand, the same file as the brand mark. A plain image, so its paths stay out of
+ * the script bundle. The link around it carries the name.
+ */
+const MARK_SRC = `${import.meta.env.BASE_URL}brand/sorry-wave-mark.svg`;
+
 function Mark() {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 20 20" className="size-5 shrink-0" fill="none">
-      <path
-        d="M1 6.5h5.5V1M13.5 1v5.5H19M19 13.5h-5.5V19M6.5 19v-5.5H1"
-        stroke="var(--color-kerb)"
-        strokeWidth="1.5"
-      />
-      <path d="M10 16V5M7 8l3-3 3 3" stroke="var(--color-accent)" strokeWidth="1.5" />
-    </svg>
-  );
+  return <img src={MARK_SRC} alt="" width={20} height={20} className="size-5 shrink-0" />;
 }
 
 const NAV_LINK =
