@@ -400,6 +400,13 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
       expect(parseFinal(text, CHASTAIN_FREY).kind).toBe("movement");
     }
   });
+
+  it("does not take a street in a later clause as the street turned onto", () => {
+    const m = movement(
+      parseFinal("A car turned left, and I was waiting on Roosevelt", HALSTED_ROOSEVELT),
+    );
+    expect(m.toStreet).toBeUndefined();
+  });
 });
 
 describe("parsePartial", () => {

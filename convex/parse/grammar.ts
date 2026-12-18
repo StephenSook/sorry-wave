@@ -451,10 +451,13 @@ export function parseFinal(text: string, corner: CornerLexicon): ParseResult {
       }
     } else if (role === "on" || role === "along") {
       if (s.start >= chosen.hit.end) {
-        // After the maneuver: "turning left on Frey" means onto Frey, and "going straight
-        // on Flatbush" means along it.
-        if (turning) toStreet ??= s.streetId;
-        else fromStreet ??= s.streetId;
+        // After the maneuver: "turning left on Frey" means onto Frey, and "going straight on
+        // Flatbush" means along it. A turn's street is in its own clause: in "turned left,
+        // i.e. vehicles heading west on M St", M St is not the street turned onto.
+        if (!turning) fromStreet ??= s.streetId;
+        else if (allMatches(lower.slice(chosen.hit.end, s.start), CLAUSE_BREAK).length === 0) {
+          toStreet ??= s.streetId;
+        }
       } else if (
         chosen.mover === "self" ||
         (party !== undefined && PARTY_ALONG.test(lower.slice(party.end, s.start)))
