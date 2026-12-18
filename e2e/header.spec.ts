@@ -183,15 +183,16 @@ async function bigFont(page: Page) {
   });
 }
 
-// A reader who sets a bigger default font in the browser still gets no sideways scroll from the
-// header. The home page is left out: its corner list is wider than 320 px at this font size on main
-// too, which is a page fix of its own.
+// A reader who sets a bigger default font in the browser still gets no sideways scroll, from the
+// header or the page. The home page's corner list puts each region tag on its own line when the
+// list is too narrow for the tag, the name and the arrow side by side.
 test("at 320 px with a 20 px browser font the header fits on every kind of page", async ({
   page,
 }) => {
   await bigFont(page);
   await ready(page, "/c/chi-halsted-roosevelt?judge");
   for (const path of [
+    "/",
     "/c/chi-halsted-roosevelt",
     "/c/chi-halsted-roosevelt/stories",
     "/proof",
