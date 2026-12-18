@@ -8,11 +8,15 @@
 #
 # The base is the release in the live site's /status.json, not the commit before: when a code
 # merge's own deploy was skipped because a docs merge landed on top of it, the code is still in
-# the range and deploys. Anything that cannot be read (the live release, its commit, the diff)
+# the range and deploys. That base holds only when the last deploy attempt succeeded and is that
+# release: a deploy pushes the backend before it uploads the site, so a failed or stopped deploy
+# can leave a newer backend behind an older status.json (scripts/last-deploy.mjs reads the
+# attempt). Anything that cannot be read (the attempt, the live release, its commit, the diff)
 # means deploy.
 #
 # Usage:
-#   bash scripts/deploy-paths.sh live <live-url> <sha>   last line: deploy=true or deploy=false
+#   bash scripts/deploy-paths.sh live <live-url> <sha> "<last attempt>"
+#       <last attempt> is what scripts/last-deploy.mjs prints. Last line: deploy=true or false.
 #   bash scripts/deploy-paths.sh files < changed-paths   the same decision for a list of paths
 #   bash scripts/deploy-paths.sh --selftest
 set -euo pipefail
@@ -21,7 +25,9 @@ self="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]
 
 # Shell patterns; `*` also matches `/`. Test files never enter a bundle: Vite builds only what
 # the app imports, and Convex skips any file whose name has more than one dot
-# (node_modules/convex/dist/cjs/bundler/index.js, "contains multiple dots").
+# (node_modules/convex/dist/cjs/bundler/index.js, "contains multiple dots"). The test patterns
+# name their folders: Vite copies public/ whole, whatever the names. .gitignore is not listed:
+# Tailwind skips ignored files when it scans for class names, so it can change the CSS.
 NEVER_DEPLOYED=(
   'docs/*'
   'android/*'
@@ -38,14 +44,16 @@ NEVER_DEPLOYED=(
   'AGENTS.md'
   'SECURITY.md'
   'LICENSE'
-  '*.test.ts'
-  '*.test.tsx'
+  'src/*.test.ts'
+  'src/*.test.tsx'
+  'convex/*.test.ts'
+  'kernel/*.test.ts'
+  'data/*.test.ts'
   'eslint.config.js'
   '.prettierrc.json'
   '.prettierignore'
   '.gitleaks.toml'
   '.gitleaksignore'
-  '.gitignore'
   'playwright.config.ts'
   'vitest.config.ts'
   'vite.config.test.ts'
@@ -104,7 +112,7 @@ status_sha() {
 
 # Compares the live site's release with <sha>.
 live() {
-  local url="$1" sha="$2" body served files
+  local url="$1" sha="$2" last="$3" body served files
   if ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
     echo "\"$sha\" is not a full 40-character commit sha." >&2
     return 2
@@ -121,6 +129,11 @@ live() {
     return 0
   fi
   echo "The live site serves $served."
+  if [ "$last" != "$served success" ]; then
+    echo "The last deploy attempt is \"$last\", not a success of $served: deploying."
+    echo "deploy=true"
+    return 0
+  fi
   if ! git cat-file -e "$served^{commit}" 2>/dev/null &&
     ! git fetch -q --depth=1 origin "$served" 2>/dev/null; then
     echo "Could not fetch $served: deploying."
@@ -168,6 +181,10 @@ selftest() {
   expect_decision true "the deploy workflow alone" $'.github/workflows/deploy.yml'
   expect_decision true "a Markdown file inside src" $'src/notes.md'
   expect_decision true "a folder nobody listed" $'newfolder/thing.txt'
+  expect_decision true "a file in public/ named like a test (Vite copies public/ whole)" \
+    $'public/demo.test.ts'
+  expect_decision true "the gitignore (Tailwind skips ignored files when it builds the CSS)" \
+    $'.gitignore'
   expect_decision true "no changed files" ''
 
   local sample='{"sha":"0123456789abcdef0123456789abcdef01234567","builtAt":"x"}'
@@ -217,9 +234,11 @@ printf '%s' "$STUB_BODY"
 STUB
   chmod +x "$bin/curl"
   expect_live() {
-    local want="$1" label="$2" body="$3" fail="${4:-}" head="${5:-$docs_sha}" got
+    local want="$1" label="$2" body="$3" fail="${4:-}" head="${5:-$docs_sha}" last="${6:-}" got
+    # Unless a case says otherwise, the last deploy attempt succeeded and is the live release.
+    [ -n "$last" ] || last="$(printf '%s' "$body" | status_sha) success"
     got="$(cd "$repo" && PATH="$bin:$PATH" STUB_BODY="$body" STUB_FAIL="$fail" \
-      bash "$self" live https://example.invalid "$head" | tail -1)"
+      bash "$self" live https://example.invalid "$head" "$last" | tail -1)"
     if [ "$got" = "deploy=$want" ]; then
       echo "ok: live: $label"
     else
@@ -238,6 +257,16 @@ STUB
   local moved_sha
   moved_sha="$(cd "$repo" && git mv convex/b.ts docs/b.ts && git commit -qm move && git rev-parse HEAD)"
   expect_live true "a site file moved into docs" "{\"sha\":\"$docs_sha\"}" "" "$moved_sha"
+  # A deploy pushes the backend before it uploads the site, so after a failed or stopped deploy
+  # the backend can be newer than status.json says. A revert plus docs then diffs as docs only.
+  expect_live true "the last attempt was the live release, and it failed" \
+    "{\"sha\":\"$code_sha\"}" "" "$docs_sha" "$code_sha failure"
+  expect_live true "a later deploy attempt was stopped after the live release" \
+    "{\"sha\":\"$code_sha\"}" "" "$docs_sha" "$moved_sha cancelled"
+  expect_live true "a later deploy attempt succeeded but status.json is older" \
+    "{\"sha\":\"$code_sha\"}" "" "$docs_sha" "$moved_sha success"
+  expect_live true "no deploy attempt in the recent runs" "{\"sha\":\"$code_sha\"}" "" "$docs_sha" "none"
+  expect_live true "the deploy history cannot be read" "{\"sha\":\"$code_sha\"}" "" "$docs_sha" "unreadable"
   python3 -c 'import shutil,sys; [shutil.rmtree(d) for d in sys.argv[1:]]' "$repo" "$bin"
 
   # Every pattern still matches a tracked file, so none is a typo that never fires.
@@ -274,8 +303,8 @@ STUB
 
 case "${1:-}" in
   live)
-    [ $# -eq 3 ] || { echo "usage: $0 live <live-url> <sha>" >&2; exit 2; }
-    live "$2" "$3"
+    [ $# -eq 4 ] || { echo "usage: $0 live <live-url> <sha> <last deploy attempt>" >&2; exit 2; }
+    live "$2" "$3" "$4"
     ;;
   files) decide ;;
   --selftest) selftest ;;

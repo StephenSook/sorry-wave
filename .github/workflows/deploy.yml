@@ -13,6 +13,8 @@ on:
 
 permissions:
   contents: read
+  # scripts/last-deploy.mjs reads this workflow's earlier runs to find the last deploy attempt.
+  actions: read
 
 concurrency:
   # One deploy at a time, and a running deploy is never cancelled halfway.
@@ -56,6 +58,7 @@ jobs:
         env:
           SHA: ${{ github.event.workflow_run.head_sha }}
           LIVE_URL: https://moonlit-salmon-276.convex.site
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           git fetch --depth=1 origin main
@@ -65,7 +68,11 @@ jobs:
             echo "Not deploying $SHA: main is now at $tip, whose own CI run deploys it." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          decision="$(bash scripts/deploy-paths.sh live "$LIVE_URL" "$SHA")"
+          # A failed or stopped deploy may have pushed its backend without the site, so the
+          # comparison below holds only after a deploy that succeeded. Unreadable means deploy.
+          attempt="$(node scripts/last-deploy.mjs)" || attempt="unreadable"
+          echo "Last deploy attempt: $attempt"
+          decision="$(bash scripts/deploy-paths.sh live "$LIVE_URL" "$SHA" "$attempt")"
           printf '%s\n' "$decision"
           last="$(printf '%s\n' "$decision" | tail -1)"
           case "$last" in
