@@ -35,7 +35,7 @@ const STEP_LABELS: Record<TimingName, string> = {
   "stt.first_partial": "First words back",
   "stt.end_of_turn": "First sentence finished",
   "parse.movement": "Movement read",
-  "convex.save_account": "Story saved",
+  "convex.save_account": "Save answered",
   "corner.voice": "Whole voice session",
 };
 

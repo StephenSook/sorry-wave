@@ -139,7 +139,7 @@ function createRoomClient(
     }
   };
 
-  /** One "Story saved" time per save, from the tap to the answer, retry included. */
+  /** One "Save answered" time per save, from the tap to the answer (saved or refused), retry included. */
   const save = (args: AddArgs): Promise<AddResult> =>
     timeStep("convex.save_account", () => saveOnce(args));
 
