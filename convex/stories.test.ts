@@ -135,27 +135,18 @@ it("returns the month, the arrow and the other party, and nothing finer", async 
   ]);
 });
 
-it("keeps every story's words back while SW_STORY_WORDS is not 1", async () => {
-  for (const value of [undefined, "0", "true", " 1"]) {
-    if (value !== undefined) vi.stubEnv("SW_STORY_WORDS", value);
-    const { t } = await plant([{ words: "planted words A", storeWords: true }]);
-    const json = JSON.stringify(
-      await t.query(api.stories.list, { cornerSlug: CHI, paginationOpts: first(5) }),
-    );
-    expect(json, String(value)).not.toContain("planted words");
-    vi.unstubAllEnvs();
-  }
-});
-
-it("with SW_STORY_WORDS at 1, shows words only where the consent stores them", async () => {
+it("never returns a story's words, even where the consent stores them", async () => {
+  // A stale switch from before the words were cut must not bring them back.
   vi.stubEnv("SW_STORY_WORDS", "1");
   const { t } = await plant([
-    { words: "planted words A", storeWords: true },
-    { words: "planted words B", storeWords: false },
-    { words: "planted words C", storeWords: null },
+    { words: "planted words, on Monday at noon", storeWords: true },
+    { words: "planted words, kept private", storeWords: false },
   ]);
-  const { page } = await t.query(api.stories.list, { cornerSlug: CHI, paginationOpts: first(5) });
-  expect(page.map((s) => s.wordsKept)).toEqual([undefined, undefined, "planted words A"]);
+  const json = JSON.stringify(
+    await t.query(api.stories.list, { cornerSlug: CHI, paginationOpts: first(5) }),
+  );
+  expect(json).not.toContain("planted words");
+  expect(json).not.toContain("wordsKept");
 });
 
 it("pages through the list with the cursor it returns", async () => {
@@ -171,13 +162,23 @@ it("pages through the list with the cursor it returns", async () => {
   expect(two.isDone).toBe(true);
 });
 
-it(`reads at most ${STORIES_PAGE_MAX} stories a page, whatever the caller asks`, async () => {
+it(`asks for at most ${STORIES_PAGE_MAX} stories in a new page, whatever the caller asks`, async () => {
   const { t } = await plant(
     Array.from({ length: STORIES_PAGE_MAX + 3 }, (_, i) => ({ words: `w${i}` })),
   );
   const big = await t.query(api.stories.list, { cornerSlug: CHI, paginationOpts: first(10_000) });
   expect(big.page).toHaveLength(STORIES_PAGE_MAX);
   expect(big.isDone).toBe(false);
+});
+
+it("keeps a loaded page's range when the client pins its end, as reactive paging does", async () => {
+  const { t, ids } = await plant([{ words: "a" }, { words: "b" }, { words: "c" }, { words: "d" }]);
+  const loaded = await t.query(api.stories.list, { cornerSlug: CHI, paginationOpts: first(2) });
+  const again = await t.query(api.stories.list, {
+    cornerSlug: CHI,
+    paginationOpts: { numItems: 1, cursor: null, endCursor: loaded.continueCursor },
+  });
+  expect(again.page.map((s) => s.id)).toEqual([ids[3], ids[2]]);
 });
 
 it("has no stories for a corner that does not exist", async () => {

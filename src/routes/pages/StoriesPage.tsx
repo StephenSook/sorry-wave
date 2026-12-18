@@ -38,8 +38,8 @@ export function StoriesPage({ corner, connected }: { corner: CornerSlug; connect
       </div>
       <CornerNav corner={corner} current="stories" />
       <p className="max-w-prose text-ink-body">
-        A story shows here once the person who told it ticks "Show it on the public corner" and a
-        check takes out names and other details. Only the month is kept.
+        A story shows here after the person who told it agrees to share it and the corner clerk
+        publishes it. Each one shows the month, never the day, and none of the words.
       </p>
       {connected ? (
         <ListBoundary key={corner}>

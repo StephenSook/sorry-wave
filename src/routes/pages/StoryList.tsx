@@ -37,11 +37,6 @@ function StoryItem({ corner, story }: { corner: CornerSlug; story: Story }) {
           {storyMonth(story.monthBucket)}
         </p>
         <p className="text-ink">{storySentence(corner, story)}</p>
-        {story.wordsKept ? (
-          <blockquote className="max-w-prose text-ink-body">
-            <p>{story.wordsKept}</p>
-          </blockquote>
-        ) : null}
       </div>
     </li>
   );
@@ -55,7 +50,8 @@ export default function StoryList({ corner }: { corner: CornerSlug }) {
     { initialNumItems: STORIES_PER_PAGE },
   );
   if (status === "LoadingFirstPage") return <Loading />;
-  if (results.length === 0) {
+  // Only an exhausted list is empty: a loaded range can empty out while older stories remain.
+  if (results.length === 0 && status === "Exhausted") {
     return (
       <div className="flex flex-col gap-4">
         <p className="max-w-prose text-ink">
@@ -69,11 +65,13 @@ export default function StoryList({ corner }: { corner: CornerSlug }) {
   }
   return (
     <div className="flex flex-col gap-4">
-      <ol aria-label="Stories, newest first" className="border-b border-line">
-        {results.map((story) => (
-          <StoryItem key={story.id} corner={corner} story={story} />
-        ))}
-      </ol>
+      {results.length > 0 ? (
+        <ol aria-label="Stories, newest first" className="border-b border-line">
+          {results.map((story) => (
+            <StoryItem key={story.id} corner={corner} story={story} />
+          ))}
+        </ol>
+      ) : null}
       {status === "Exhausted" ? null : (
         <button
           type="button"

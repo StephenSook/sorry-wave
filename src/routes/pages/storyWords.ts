@@ -12,8 +12,9 @@ export type Story = FunctionReturnType<typeof api.stories.list>["page"][number];
 
 const PARTY: Readonly<Record<NonNullable<Story["otherParty"]>, string>> = {
   vehicle: "A vehicle",
-  cyclist: "A cyclist",
-  walker: "Someone walking",
+  // The grammar files a scooter rider under cyclist and a runner under walker.
+  cyclist: "Someone on a bike or scooter",
+  walker: "Someone on foot",
 };
 
 const TURN: Readonly<Record<Story["movement"], string>> = {
@@ -23,7 +24,7 @@ const TURN: Readonly<Record<Story["movement"], string>> = {
   U_TURN: "making a U-turn",
 };
 
-/** "2026-12" as "December 2026". The month is the finest time a story keeps. */
+/** "2026-12" as "December 2026". The month is the finest time this page shows. */
 export function storyMonth(bucket: string): string {
   const [year, month] = bucket.split("-").map(Number);
   if (!year || !month) return bucket;

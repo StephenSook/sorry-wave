@@ -3,20 +3,13 @@ import { v } from "convex/values";
 import { query } from "./_generated/server";
 import { partyKind, turnClass } from "./schema";
 
-declare const process: { env: Record<string, string | undefined> };
-
-/** Most stories one page of the list reads, whatever the caller asks for. */
+/** Most stories a new page asks for, whatever the caller asks for. */
 export const STORIES_PAGE_MAX = 50;
 
 /**
- * Exactly 1 shows a published story's kept words on the stories page. Any other value lists
- * the stories without words. The words were scrubbed by rule and checked by the person who
- * told the story, but no person reads them before they are published.
+ * What the stories page gets for each story. Never the words: the scrub keeps some days and
+ * times of day ("on Monday at noon"), and this page promises the month only.
  */
-function wordsShown(): boolean {
-  return process.env.SW_STORY_WORDS === "1";
-}
-
 const storyView = v.object({
   id: v.id("accounts"),
   /** "YYYY-MM": the month only. A finer time could identify a story. */
@@ -24,13 +17,16 @@ const storyView = v.object({
   fromLeg: v.string(),
   movement: turnClass,
   otherParty: v.optional(partyKind),
-  wordsKept: v.optional(v.string()),
 });
 
 /**
  * A corner's published stories in the public room, newest first, a page at a time. Judge-room
- * stories, pending, held, private and removed ones are never read. Words are returned only
- * while SW_STORY_WORDS is 1 and the story's consent stores them. An unknown corner has none.
+ * stories, pending, held, private and removed ones are never read. An unknown corner has none.
+ *
+ * A new page asks for at most STORIES_PAGE_MAX. A page the client has already loaded keeps its
+ * range (endCursor) and can grow past that as stories are published into it: that is how
+ * usePaginatedQuery keeps pages from gapping or overlapping. Every row it reads is a published
+ * public story, which anyone can page through anyway.
  */
 export const list = query({
   args: { cornerSlug: v.string(), paginationOpts: paginationOptsValidator },
@@ -48,29 +44,19 @@ export const list = query({
       )
       .order("desc")
       .paginate({
-        ...paginationOpts,
+        cursor: paginationOpts.cursor,
+        endCursor: paginationOpts.endCursor,
         numItems: Math.max(1, Math.min(paginationOpts.numItems, STORIES_PAGE_MAX)),
       });
-    const words = wordsShown();
-    const page = await Promise.all(
-      result.page.map(async (a) => {
-        const given = words
-          ? await ctx.db
-              .query("consents")
-              .withIndex("by_account", (q) => q.eq("accountId", a._id))
-              .first()
-          : null;
-        const showWords = given?.storeWords === true && a.wordsKept !== undefined;
-        return {
-          id: a._id,
-          monthBucket: a.monthBucket,
-          fromLeg: a.fromLeg,
-          movement: a.movement,
-          ...(a.otherParty === undefined ? {} : { otherParty: a.otherParty }),
-          ...(showWords ? { wordsKept: a.wordsKept } : {}),
-        };
-      }),
-    );
-    return { ...result, page };
+    return {
+      ...result,
+      page: result.page.map((a) => ({
+        id: a._id,
+        monthBucket: a.monthBucket,
+        fromLeg: a.fromLeg,
+        movement: a.movement,
+        ...(a.otherParty === undefined ? {} : { otherParty: a.otherParty }),
+      })),
+    };
   },
 });

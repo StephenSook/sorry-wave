@@ -43,7 +43,7 @@ describe("StoriesPage", () => {
   it("lists each story with its month and its arrow in words, newest first as given", async () => {
     list(
       [
-        story("b", { otherParty: "vehicle", wordsKept: "TEST DATA kept words" }),
+        story("b", { otherParty: "vehicle" }),
         story("a", { movement: "STRAIGHT", fromLeg: "halsted-n", monthBucket: "2026-11" }),
       ],
       "Exhausted",
@@ -55,11 +55,8 @@ describe("StoriesPage", () => {
     expect(items[0]).toHaveTextContent(
       "A vehicle coming from the west on Roosevelt Rd, turning left.",
     );
-    expect(items[0]).toHaveTextContent("TEST DATA kept words");
     expect(items[1]).toHaveTextContent("November 2026");
     expect(items[1]).toHaveTextContent("Coming from the north on Halsted St, going straight.");
-    // No words came back for this story, so none are shown.
-    expect(items[1].querySelector("blockquote")).toBeNull();
     expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
   });
 
@@ -83,7 +80,7 @@ describe("StoriesPage", () => {
     render(<StoriesPage corner="ga-chastain-frey" connected />);
     await screen.findByText(/No stories are public/);
     expect(document.body).toHaveTextContent(
-      'A story shows here once the person who told it ticks "Show it on the public corner"',
+      "A story shows here after the person who told it agrees to share it and the corner clerk publishes it.",
     );
     expect(document.body.textContent).not.toMatch(/neighbour/i);
   });
@@ -96,6 +93,15 @@ describe("StoriesPage", () => {
     list([story("a")], "LoadingMore");
     rerender(<StoriesPage corner={CHI} connected />);
     expect(screen.getByRole("button", { name: "Loading..." })).toBeDisabled();
+  });
+
+  it("keeps Show more, not the empty line, when a loaded range empties out but more remain", async () => {
+    list([], "CanLoadMore");
+    render(<StoriesPage corner={CHI} connected />);
+    fireEvent.click(await screen.findByRole("button", { name: "Show more" }));
+    expect(loadMore).toHaveBeenCalledWith(STORIES_PER_PAGE);
+    expect(screen.queryByText(/No stories are public/)).toBeNull();
+    expect(screen.queryByRole("list")).toBeNull();
   });
 
   it("shows that it is loading before the first page arrives", async () => {
@@ -133,10 +139,10 @@ describe("story words", () => {
 
   it("names each party and each turn", () => {
     expect(storySentence(CHI, story("a", { otherParty: "cyclist", movement: "RIGHT" }))).toBe(
-      "A cyclist coming from the west on Roosevelt Rd, turning right.",
+      "Someone on a bike or scooter coming from the west on Roosevelt Rd, turning right.",
     );
     expect(storySentence(CHI, story("a", { otherParty: "walker", movement: "U_TURN" }))).toBe(
-      "Someone walking coming from the west on Roosevelt Rd, making a U-turn.",
+      "Someone on foot coming from the west on Roosevelt Rd, making a U-turn.",
     );
   });
 });

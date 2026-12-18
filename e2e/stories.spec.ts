@@ -30,7 +30,7 @@ test("a story shown on the public corner is listed on Stories, and leaves when t
     const story = page.locator(`[data-story="${accountId}"]`);
     await expect(story).toBeVisible({ timeout: 15_000 });
     await expect(story).toContainText("Coming from the east on Chastain Rd, turning right.");
-    // SW_STORY_WORDS is not set on this backend, so the kept words stay back.
+    // The stories page never shows a story's words.
     await expect(story).not.toContainText("crosswalk");
     // Taken back, it leaves the list without a reload.
     expect(await removeAccount(page, accountId)).toBe(true);
