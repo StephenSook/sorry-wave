@@ -76,9 +76,10 @@ export const respond = internalAction({
       }
       return await done();
     }
-    const decideFor = async (draft: typeof state.draft) =>
+    const decideFor = async (draft: typeof state.draft, restate = false) =>
       await decide({
         draft,
+        restate,
         messages: state.messages,
         // A draft's day runs from when its first words arrived, not from when the turn ran.
         now: state.receivedAt,
@@ -123,9 +124,10 @@ export const respond = internalAction({
       });
       if (taken.status === "superseded") return await done();
       if (taken.status === "unstated" && state.draft) {
-        // The reading was not sent before this YES: it is read and stated again, and waits
-        // for a YES to that reply. A draft without a turn is always read again (decide).
-        const again = await decideFor({ ...state.draft, movement: undefined });
+        // The reading was not sent before this YES: it is stated again, with the side and turn
+        // already picked, and waits for a YES to that reply. Words that read otherwise now, or
+        // a draft without a turn, are read again (decide).
+        const again = await decideFor(state.draft, true);
         const kept = await ctx.runMutation(internal.photonData.commit, {
           spaceId: args.spaceId,
           rev: state.rev,

@@ -344,7 +344,8 @@ export default defineSchema({
     voiceSentAt: v.optional(v.number()),
     /**
      * When the person sent it, by Photon's clock, never later than it arrived here. A YES
-     * confirms only replies sent before this (photonData.takeDraft). Missing on older rows.
+     * confirms only replies sent before this (photonData.takeDraft). Photon's docs do not mark
+     * createdAt required; without it, the arrival time stands in. Missing on older rows.
      */
     sentAt: v.optional(v.number()),
     /** Heard after a newer message came in: its YES was said before that message and counts for nothing. */

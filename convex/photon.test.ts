@@ -754,6 +754,28 @@ describe("photon thread", () => {
     expect(await accounts(t)).toHaveLength(1);
   });
 
+  it("a YES sent before the picked side was stated keeps that side and asks again", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await deliver(t, delivery(text("A car turned right and almost hit me.")));
+    await deliver(t, delivery(text("1")));
+    expect(replies().at(-1)).toMatch(/Which way were they coming\? 1 From the /);
+    const second = (await threads(t))[0]!.draft!.legOptions![1]!;
+    // Typed before the reply that states the picked side went out.
+    const early = text("YES");
+    await deliver(t, delivery(text("2")));
+    const stated = replies().at(-1)!;
+    expect(stated).toMatch(
+      /^A car was turning right from the .+\. Reply YES to put it on Chastain and Frey\.$/,
+    );
+    await deliver(t, delivery(early));
+    expect(await accounts(t)).toEqual([]);
+    expect(replies().slice(-2)).toEqual([LINES.readAgain, stated]);
+    expect((await threads(t))[0]!.draft).toMatchObject({ step: "yes", fromLeg: second });
+    await deliver(t, delivery(text("YES")));
+    expect((await accounts(t)).map((a) => a.fromLeg)).toEqual([second]);
+  });
+
   it("STOP deletes held words and releases the seat", async () => {
     const t = setup();
     await seedGeorgia(t);

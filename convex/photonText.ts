@@ -442,6 +442,11 @@ export async function decide(input: {
   now: number;
   place: (slug: string, parsed: ParseResult) => Promise<Placement>;
   legLabel: (slug: string, legId: string) => string;
+  /**
+   * The YES came before its reading was sent (photonData.takeDraft): the reading is said
+   * again, the picked side and turn kept, and nothing is saved.
+   */
+  restate?: boolean;
 }): Promise<Decision> {
   const { draft, messages, now, place, legLabel } = input;
   if (messages.length === 0) return { replies: [] };
@@ -476,7 +481,12 @@ export async function decide(input: {
     // A YES confirms the approach and turn its reply stated. Words that read otherwise now
     // (the grammar changed since), or a draft from before readings were kept, save nothing:
     // they are read again and the new reading waits for its own YES.
-    if (await stillReads(draft)) return { replies: extra, act: "publish" };
+    if (await stillReads(draft)) {
+      if (input.restate !== true) return { replies: extra, act: "publish" };
+      const kept: Draft = { ...draft };
+      delete kept.statedKey;
+      return { replies: [...extra, LINES.readAgain, stating(kept)], draft: kept };
+    }
     const again = await read(draft.words, draft.cornerSlug, draft.heldSince);
     return { ...again, replies: [...extra, LINES.readAgain, ...again.replies] };
   }
@@ -525,6 +535,15 @@ export async function decide(input: {
     const placed = await place(cornerSlug, result);
     if (placed.status === "placed") return placed.fromLeg === fromLeg;
     return placed.status === "options" && placed.options.includes(fromLeg);
+  }
+
+  /** The reply a waiting reading is confirmed by: its turn and side, then the YES prompt. */
+  function stating(held: Draft): string {
+    const slug = held.cornerSlug!;
+    const result = readAt(held.words, slug);
+    const side = held.fromLeg !== undefined ? legLabel(slug, held.fromLeg) : undefined;
+    const heard = result !== null && result.kind !== "refusal" ? heardLine(result, slug, side) : "";
+    return `${heard} ${yesPrompt(slug)}`.trim();
   }
 
   function withExtra(d: Decision): Decision {
