@@ -922,6 +922,20 @@ describe("photon thread", () => {
     return code;
   }
 
+  it("STOP after taking back the newer of two stories still says one stays", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await deliver(t, delivery(text(SAID)));
+    await deliver(t, delivery(text("YES")));
+    await deliver(t, delivery(text(SAID)));
+    await deliver(t, delivery(text("YES")));
+    expect(await accounts(t)).toHaveLength(2);
+    await deliver(t, delivery(text(`TAKE BACK ${await numberOf(t, 1)}`)));
+    const before = replies().length;
+    await deliver(t, delivery(text("STOP")));
+    expect(replies().slice(before)).toEqual([LINES.stoppedSaved]);
+  });
+
   it("TAKE BACK with the number from the Saved line takes that story back", async () => {
     const t = setup();
     await seedGeorgia(t);

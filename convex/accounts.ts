@@ -432,24 +432,16 @@ export async function savedUnder(ctx: QueryCtx, keyHash: string) {
   return saved;
 }
 
-/** The newest account saved from any room of `keyHash`, with its room. */
-export async function newestSaved(ctx: QueryCtx, keyHash: string) {
-  let newest: { account: Doc<"accounts">; room: Doc<"rooms"> } | null = null;
-  for (const one of await savedUnder(ctx, keyHash)) {
-    if (newest === null || one.account._creationTime > newest.account._creationTime) newest = one;
-  }
-  return newest;
-}
-
 /**
- * Whether the newest story saved under `keyHash` is on the corner or waiting to be checked
- * for it: not removed, and not held (a held story never shows).
+ * Whether any story saved under `keyHash` is on the corner or waiting to be checked for it:
+ * not removed, and not held (a held story never shows). Any, not the newest: taking back the
+ * newest leaves an older one up, and STOP's reply must still say so.
  */
 export const storyUp = internalQuery({
   args: { keyHash: v.string() },
   returns: v.boolean(),
-  handler: async (ctx, { keyHash }) => {
-    const status = (await newestSaved(ctx, keyHash))?.account.status;
-    return status === "pending" || status === "scrubbed" || status === "published";
-  },
+  handler: async (ctx, { keyHash }) =>
+    (await savedUnder(ctx, keyHash)).some(({ account: { status } }) =>
+      ["pending", "scrubbed", "published"].includes(status),
+    ),
 });
