@@ -54,8 +54,7 @@ fun Tell(
         Subscription({ repo.matches(corner.slug, saved, kind) }) { stories ->
             stories.orEmpty().mapNotNull { it.wordsKept }.take(5).forEach { Text(it) }
         }
-        OutlinedButton(onClick = { notice = null; onSaved(null) }) { Text("Tell another story") }
-        OutlinedButton(enabled = !busy, onClick = {
+        SavedActions(busy, onAnother = { notice = null; onSaved(null) }, onTakeBack = {
             busy = true
             scope.launch {
                 try {
@@ -71,7 +70,7 @@ fun Tell(
                     busy = false
                 }
             }
-        }) { Text("Take it back") }
+        })
         return
     }
 
@@ -204,4 +203,12 @@ internal fun ReviewSheet(
             }
         }
     }
+}
+
+// The receipt is the only way to retry a removal: starting another story while a removal is
+// pending would drop it, so both buttons wait for the removal to finish.
+@Composable
+internal fun SavedActions(busy: Boolean, onAnother: () -> Unit, onTakeBack: () -> Unit) {
+    OutlinedButton(enabled = !busy, onClick = onAnother) { Text("Tell another story") }
+    OutlinedButton(enabled = !busy, onClick = onTakeBack) { Text("Take it back") }
 }
