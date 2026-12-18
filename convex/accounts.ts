@@ -234,8 +234,13 @@ async function addAccount(ctx: MutationCtx, args: AddArgs): Promise<Infer<typeof
     if (args.words !== undefined && !onlyRemoves(scrubbed, args.words)) {
       refuse("EDIT_NOT_A_REMOVAL");
     }
-    // One pass above, as the page showed it; the stored words get every pass.
+    // One pass above, as the page showed it; the stored words get every pass. An edit that
+    // takes out the cue a later pass needs ("[time]-my" before "name is maria") must still
+    // store no word the full scrub of the telling would remove.
     const kept = scrubKept(args.words ?? args.text, { corner: lexicon });
+    if (args.words !== undefined && !onlyRemoves(scrubKept(args.text, { corner: lexicon }), kept)) {
+      refuse("EDIT_NOT_A_REMOVAL");
+    }
     wordsKept = kept.trim() === "" ? undefined : kept;
   }
 

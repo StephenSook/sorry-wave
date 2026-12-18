@@ -896,6 +896,28 @@ describe("accounts.add: what is stored", () => {
     expect(await everyRow(t)).not.toContain("555-0147");
   });
 
+  it("refuses an edit that takes out the cue a later pass needs to find a name", async () => {
+    const t = setup();
+    await seedChicago(t);
+    const roomId = await openRoom(t);
+    // TEST DATA. One pass leaves the name: "42-my" reads as one word. The full scrub finds it.
+    const text =
+      "at 8:42-my name is maria lopez and a car on Roosevelt turning left onto Halsted almost hit me.";
+    // Taking out "[time]-my" is a removal from what the page showed, but it also takes out
+    // "my", so scrubbing the edit no longer sees "my name is".
+    const words =
+      "at name is maria lopez and a car on Roosevelt turning left onto Halsted almost hit me.";
+    await claim(t, roomId, "roosevelt-w", "LEFT");
+    expect(await refusal(add(t, roomId, text, KEEP_WORDS, { words }))).toBe("EDIT_NOT_A_REMOVAL");
+    expect(await everyRow(t)).not.toContain("maria");
+
+    // Taken whole, the same telling stores its words with the name out.
+    await add(t, roomId, text, KEEP_WORDS);
+    expect((await accountRows(t))[0].wordsKept).toBe(
+      "at [time]-my name is [name] and a car on Roosevelt turning left onto Halsted almost hit me.",
+    );
+  });
+
   it("keeps a month bucket only, never a day or minute", async () => {
     const t = setup();
     await seedChicago(t);

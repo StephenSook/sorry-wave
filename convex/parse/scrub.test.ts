@@ -469,6 +469,41 @@ describe("scrub", () => {
     ["on Friday road work started", "on [time] road work started"],
     ["at night street lights were out", "at [time] street lights were out"],
     ["Monday morning lane closures", "[time] lane closures"],
+    // A day of the month with no month: with the month shown, it is the exact day.
+    ["The 17th was cold", "[time] was cold"],
+    ["on 17th a car turned", "on [time] a car turned"],
+    ["on the 17 a car turned", "on [time] a car turned"],
+    ["it happened the seventeenth, a car", "it happened [time], a car"],
+    ["on the 3rd of the month a car", "on [time] a car"],
+    ["on 12-17", "on [time]"],
+    ["on 12.17", "on [time]"],
+    ["on 17.12 a car", "on [time] a car"],
+    ["on may fifth when a car", "on [time] when a car"],
+    ["on march third a truck", "on [time] a truck"],
+    ["it was may the fourth and", "it was [time] and"],
+    ["on Xmas eve", "on [time]"],
+    ["on St. Patrick's Day", "on St. [time]"],
+    ["on Cinco de Mayo", "on [time]"],
+    ["on MLK Day", "on [time]"],
+    ["on Presidents Day", "on [time]"],
+    // Clock times and times of day said still other ways.
+    ["around 730", "around [time]"],
+    ["around 7 15", "around [time]"],
+    ["5 or 6 pm", "[time]"],
+    ["quarter of seven", "[time]"],
+    ["at twenty of six", "at [time]"],
+    ["around seven thirty-ish", "around [time]"],
+    ["noonish", "[time]"],
+    ["during my lunch hour", "during my [time]"],
+    ["at 5p", "at [time]"],
+    ["Sat night", "[time]"],
+    ["Wed night", "[time]"],
+    ["seven at night", "[time] at [time]"],
+    ["at nineteen thirty", "at [time]"],
+    ["at eighteen hundred", "at [time]"],
+    ["in the wee hours", "[time]"],
+    ["early a.m.", "[time]"],
+    ["in the a.m.", "[time]"],
   ])("removes the day or time in %s", (input, expected) => {
     const { kept, removed } = scrub(input);
     expect(kept).toBe(expected);
@@ -500,6 +535,13 @@ describe("scrub", () => {
     "the sun was in my eyes",
     "I sat at the light",
     "since 2020 the light has been short",
+    "The third car hit me",
+    "on 3rd and Main",
+    "this sun was bright",
+    "sunset blvd was busy",
+    "there were about two or so cars",
+    "he was doing about ten when he hit the bike",
+    "we drove past two and then turned",
   ])("keeps the story's words in %s", (input) => {
     expect(scrub(input)).toEqual({ kept: input, removed: [] });
   });
@@ -512,6 +554,31 @@ describe("scrub", () => {
     ["My friend Sunday Smith was walking", "My friend [name] was walking"],
   ])("removes the whole name next to a day word in %s", (input, expected) => {
     expect(scrub(input).kept).toBe(expected);
+  });
+
+  // "Way", "Court" and the other title suffixes are also ordinary words and surnames. They
+  // shield a day word only after the name, plate and phone rules have run, so they never keep
+  // one of those, in ALL CAPS or not. Each output is the one the scrub gave before the day rules.
+  it.each([
+    ["MY NAME IS ANA WAY", "MY NAME IS [name]"],
+    ["my friend Gerard Way crossed on Frey", "my friend [name] crossed on Frey"],
+    ["Margaret Court was walking on Frey", "[name] was walking on Frey"],
+    ["HIS PLATE WAS KJH4821 WAY TOO FAST", "HIS [plate] [name] FAST"],
+    ["CALL ME AT 404-555-0142 WAY LATER", "CALL ME AT [phone] [name]"],
+    ["ON DECEMBER 17TH WAY TOO FAST", "ON [time] [name] FAST"],
+    ["at 7:30 Way too fast a car turned", "at [time] Way too fast a car turned"],
+    ["with Sunday Adams Sunday Court we crossed", "with [name] Sunday Court we crossed"],
+    ["IT WAS FRIDAY WAY.", "IT WAS [time] WAY."],
+  ])("removes what a title suffix stands next to in %s", (input, expected) => {
+    expect(scrub(input).kept).toBe(expected);
+    expect(scrubKept(input)).toBe(expected);
+  });
+
+  // "at 730" is a clock time run together, but "at 555.0142" is a phone: a run-together time
+  // never ends at a point with more digits after it.
+  it("keeps a phone whole when its first digits could read as a clock time", () => {
+    expect(scrub("text me at 555.0142").kept).toBe("text me at [phone]");
+    expect(scrub("at 730. A car turned").kept).toBe("at [time]. A car turned");
   });
 
   // One pass can leave a name a removal label uncovers: "42-my" reads as one word, so the
