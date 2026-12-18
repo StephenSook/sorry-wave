@@ -9,7 +9,7 @@ import { internalMutation, internalQuery, query } from "./_generated/server";
 import { getKernel } from "./kernel";
 import { CORNER_LEXICONS } from "./parse/corners";
 import { parseFinal } from "./parse/grammar";
-import type { CornerLexicon } from "./parse/lexicon";
+import { findStreets, type CornerLexicon } from "./parse/lexicon";
 import type { SorryKernel } from "../src/kernel/api";
 import { placeMovement, type PlaceLeg } from "../src/kernel/place";
 import { EXPECTED, type SpeechRow } from "../data/evals/speech/expected";
@@ -21,7 +21,10 @@ export const MAX_MISSES = 20;
 const reading = v.object({
   /** The turn the parser read, or null when it refused the transcript. */
   movement: v.union(v.string(), v.null()),
-  /** Every corner street the parser found in the transcript, sorted. */
+  /**
+   * Every corner street found in the transcript, sorted: the parser's own street finder, so a
+   * transcript that names both streets but no turn still counts as naming both.
+   */
   streets: v.array(v.string()),
   /** The kernel's placement status, or "refused" when the parser refused. */
   status: v.string(),
@@ -55,10 +58,9 @@ export function readTranscript(
   lexicon: CornerLexicon,
   heard: string,
 ): Reading {
+  const streets = [...new Set(findStreets(heard, lexicon).map((hit) => hit.streetId))].sort();
   const parsed = parseFinal(heard, lexicon);
-  if (parsed.kind === "refusal")
-    return { movement: null, streets: [], status: "refused", pairs: [] };
-  const streets = [...new Set(parsed.streetsHeard.map((hit) => hit.streetId))].sort();
+  if (parsed.kind === "refusal") return { movement: null, streets, status: "refused", pairs: [] };
   const placed = placeMovement(kernel, legs, parsed);
   const moves =
     placed.status === "placed"
@@ -120,13 +122,20 @@ export const fixtures = internalQuery({
   },
 });
 
-/** Records one finished scoring run. A run that scored no rows is refused, not recorded. */
+/**
+ * Records one finished scoring run, after Mastra reported it succeeded. A run must have scored
+ * every fixture row this code bundles with every scorer, each count a whole number from 0 to n.
+ */
 export const record = internalMutation({
   args: { runId: v.string(), fixtures: v.number(), scores, misses: v.array(miss) },
   returns: v.null(),
   handler: async (ctx, args) => {
     const counts = Object.values(args.scores);
-    if (args.fixtures < 1 || counts.some((s) => s.n !== args.fixtures)) {
+    const whole = (x: number) => Number.isInteger(x) && x >= 0;
+    if (
+      args.fixtures !== SPEECH_ROWS.length ||
+      counts.some((s) => s.n !== args.fixtures || !whole(s.right) || s.right > s.n)
+    ) {
       throw new Error("a scoring run must score every fixture row with every scorer");
     }
     await ctx.db.insert("mastraEvalRuns", {

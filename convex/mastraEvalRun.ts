@@ -1,11 +1,13 @@
 "use node";
 /**
  * Our street and movement scorers, run as a Mastra workflow over the generated-speech fixtures.
- * Three steps: read every fixture with the deployed parser and kernel (convex/mastraEvals.ts),
- * score each row with three Mastra scorers, and record the run. The scorers are plain functions
- * (no model call, nothing billed). Run state goes through `ctx` to an internal mutation
- * (convex/mastraStorage.ts), so no admin key and no public storage function exist. Telemetry to
- * Mastra is off before any Mastra code runs: Mastra reads the switch when it would send.
+ * Two steps: read every fixture with the deployed parser and kernel (convex/mastraEvals.ts), then
+ * score each row with three Mastra scorers. The scorers are plain functions (no model call,
+ * nothing billed). The action records a score only when Mastra's store holds the run as a
+ * success, and records the result Mastra saved, so a run whose state did not save shows no score. Run state goes through `ctx` to an
+ * internal mutation (convex/mastraStorage.ts), so no admin key and no public storage function
+ * exist. Mastra's usage telemetry switch is set below, before this code calls any Mastra function;
+ * Mastra reads it each time it would send.
  */
 process.env.MASTRA_TELEMETRY_DISABLED = "1";
 
@@ -139,15 +141,6 @@ function mastraFor(ctx: ActionCtx) {
     outputSchema: summarySchema,
     execute: async ({ inputData }) => await scoreRows(inputData.rows),
   });
-  const record = createStep({
-    id: "record",
-    inputSchema: summarySchema,
-    outputSchema: summarySchema,
-    execute: async ({ inputData, runId }) => {
-      await ctx.runMutation(internal.mastraEvals.record, { runId, ...inputData });
-      return inputData;
-    },
-  });
   const workflow = createWorkflow({
     id: "speech-evals",
     inputSchema: z.object({}),
@@ -155,7 +148,6 @@ function mastraFor(ctx: ActionCtx) {
   })
     .then(read)
     .then(score)
-    .then(record)
     .commit();
   const storage = new ConvexStore({ id: "convex-in-process", client: inProcessClient(ctx) });
   return new Mastra({ storage, workflows: { [WORKFLOW]: workflow }, scorers: SCORERS });
@@ -166,7 +158,8 @@ export const run = internalAction({
   args: {},
   returns: v.object({ runId: v.string(), status: v.string() }),
   handler: async (ctx): Promise<{ runId: string; status: string }> => {
-    const run = await mastraFor(ctx).getWorkflow(WORKFLOW).createRun();
+    const workflow = mastraFor(ctx).getWorkflow(WORKFLOW);
+    const run = await workflow.createRun();
     const result = await run.start({ inputData: {} });
     if (result.status !== "success") {
       const error = "error" in result ? result.error : undefined;
@@ -177,6 +170,16 @@ export const run = internalAction({
           : String(error ?? "no error");
       throw new Error(`Mastra scoring run ${run.runId} ended ${result.status}: ${cause}`);
     }
+    // A save that fails makes start() throw, but a save lost while answering that it worked
+    // still reports success. So read the run back from Mastra's store: only a run saved as a
+    // success records a score, and the counts recorded are the ones Mastra saved.
+    const stored = await workflow.getWorkflowRunById(run.runId, { fields: ["result"] });
+    if (stored === null || stored.isFromInMemory === true || stored.status !== "success") {
+      const read = stored === null ? "missing" : stored.isFromInMemory ? "unsaved" : stored.status;
+      throw new Error(`Mastra scoring run ${run.runId} finished, but its saved state is ${read}`);
+    }
+    const summary = summarySchema.parse(stored.result);
+    await ctx.runMutation(internal.mastraEvals.record, { runId: run.runId, ...summary });
     return { runId: run.runId, status: result.status };
   },
 });

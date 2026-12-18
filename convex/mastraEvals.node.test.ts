@@ -16,7 +16,27 @@ import { cornerSlugs, loadCorner, parseSeedArgs } from "../scripts/seed-core.mjs
 const CORNERS = [...new Set(SPEECH_ROWS.map((row) => row.corner))];
 const opts = parseSeedArgs(["--dry-run"]);
 
-// The run makes no network call: no Mastra telemetry, no model, storage in process.
+// Mastra's storage handler, with its run-state saves counted. One save can be made to fail, or
+// to be lost while answering that it worked: the ways to test a run whose state did not save.
+const storage = vi.hoisted(() => ({ saves: 0, failAt: 0, loseAt: 0 }));
+vi.mock("@mastra/convex/server", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@mastra/convex/server")>();
+  type Handler = (ctx: unknown, request: unknown) => Promise<unknown>;
+  const handler = (real.mastraStorage as unknown as { _handler: Handler })._handler;
+  const counted: Handler = async (ctx, request) => {
+    const r = request as { op?: string; request?: { op?: string; record?: { run_id?: string } } };
+    // A run-state save: a snapshot written under the run's ownership fence.
+    if (r.op === "fenced" && r.request?.op === "insert" && r.request.record?.run_id) {
+      storage.saves += 1;
+      if (storage.saves === storage.failAt) throw new Error("planted storage failure");
+      if (storage.saves === storage.loseAt) return { ok: true, result: null };
+    }
+    return await handler(ctx, request);
+  };
+  return { ...real, mastraStorage: { _handler: counted } };
+});
+
+// The run calls no fetch: no Mastra telemetry, no model, storage in process.
 let fetchSpy: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   fetchSpy = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("no network in this test"));
@@ -133,6 +153,8 @@ it("a transcript that loses a street or the turn is scored down from the reading
   const none = await scoreRows(silent);
   expect(none.scores.movementMatch.right).toBe(fixtures.length - 1);
   expect(none.scores.legMatch.right).toBe(fixtures.length - 1);
+  // Both streets are still named, so the street score stays whole.
+  expect(none.scores.streetResolved.right).toBe(fixtures.length);
 });
 
 it("refuses to record a run that scored no rows, or a scorer short of the rest", async () => {
@@ -155,6 +177,57 @@ it("refuses to record a run that scored no rows, or a scorer short of the rest",
       misses: [],
     }),
   ).rejects.toThrow(/every fixture row/);
+  const n = SPEECH_ROWS.length;
+  for (const [fixtures, tally] of [
+    [n - 1, { right: n - 1, n: n - 1 }],
+    [n, { right: n + 1, n }],
+    [n, { right: 0.5, n }],
+    [n, { right: -1, n }],
+  ] as const) {
+    await expect(
+      t.mutation(internal.mastraEvals.record, {
+        runId: "r",
+        fixtures,
+        scores: { legMatch: tally, movementMatch: tally, streetResolved: tally },
+        misses: [],
+      }),
+    ).rejects.toThrow(/every fixture row/);
+  }
+  expect(await t.query(api.mastraEvals.latest, {})).toBeNull();
+});
+
+/** How many run-state saves one clean run makes. */
+async function savesPerRun() {
+  storage.saves = 0;
+  await (await seeded()).action(internal.mastraEvalRun.run, {});
+  expect(storage.saves).toBeGreaterThan(1);
+  return storage.saves;
+}
+
+it("records nothing when Mastra's last save of the finished run fails", async () => {
+  const saves = await savesPerRun();
+  const t = await seeded();
+  storage.saves = 0;
+  storage.failAt = saves;
+  try {
+    await expect(t.action(internal.mastraEvalRun.run, {})).rejects.toThrow();
+  } finally {
+    storage.failAt = 0;
+  }
+  expect(storage.saves).toBe(saves);
+  expect(await t.query(api.mastraEvals.latest, {})).toBeNull();
+});
+
+it("records nothing when the last save is lost, so the store does not hold a success", async () => {
+  const saves = await savesPerRun();
+  const t = await seeded();
+  storage.saves = 0;
+  storage.loseAt = saves;
+  try {
+    await expect(t.action(internal.mastraEvalRun.run, {})).rejects.toThrow(/saved state is/);
+  } finally {
+    storage.loseAt = 0;
+  }
   expect(await t.query(api.mastraEvals.latest, {})).toBeNull();
 });
 

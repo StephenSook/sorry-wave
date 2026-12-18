@@ -244,8 +244,9 @@ Mastra workflow. It reads only the speech fixtures bundled with the code (genera
 human) and the stored legs of their corners. It reads no story, text, voice note or visitor
 data. The scorers are plain functions with no model call. Mastra's run state goes to the
 `mastra_workflow_snapshots` and `mastra_documents` tables through an internal mutation, and the
-result goes to `mastraEvalRuns`, whose newest row /proof shows. Mastra's usage telemetry is
-switched off before any Mastra code runs, and the tests fail on any network call during a run.
+result goes to `mastraEvalRuns`, whose newest row /proof shows, only after Mastra's store holds
+the run as a success. Mastra's usage telemetry switch is set before this code calls any Mastra
+function, and Mastra reads it each time it would send. The tests fail if a run calls `fetch`.
 
 ## Limits of this review
 
