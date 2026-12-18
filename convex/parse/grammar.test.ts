@@ -647,6 +647,52 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
     }
   });
 
+  it("reads a turn 'only inches' away, but not 'took a left turn lane'", () => {
+    const inches = movement(
+      parseFinal(
+        "I was crossing Chastain at Frey when a car turned left only inches from me",
+        CHASTAIN_FREY,
+      ),
+    );
+    expect(inches.movement).toBe("LEFT");
+    expect(inches.otherParty?.label).toBe("car");
+    const lane = movement(
+      parseFinal("A driver took a left turn lane and went straight from Frey", CHASTAIN_FREY),
+    );
+    expect(lane.movement).toBe("STRAIGHT");
+    expect(lane.fromStreet).toBe("frey");
+  });
+
+  it("refuses 'turn to the left or right', but not 'without turning left or right'", () => {
+    expect(parseFinal("Drivers turn to the left or right from Frey", CHASTAIN_FREY)).toMatchObject({
+      kind: "refusal",
+      reason: "NO_MOVEMENT",
+    });
+    const m = movement(
+      parseFinal("The car went straight from Frey without turning left or right", CHASTAIN_FREY),
+    );
+    expect(m.movement).toBe("STRAIGHT");
+  });
+
+  it("does not read a quoted sign or a missing signal as a correction", () => {
+    for (const [text, move] of [
+      ['A car turned right from Frey past a "No Left Turn" sign', "RIGHT"],
+      ["A car went straight from Frey with no left turn signal", "STRAIGHT"],
+    ] as const) {
+      const m = movement(parseFinal(text, CHASTAIN_FREY));
+      expect(m.movement).toBe(move);
+      expect(m.corrected).toBe(false);
+    }
+  });
+
+  it("reads 'sorry, no, right on red' as a correction, not a sign", () => {
+    const m = movement(
+      parseFinal("a car made a left sorry no right on red from frey", CHASTAIN_FREY),
+    );
+    expect(m.movement).toBe("RIGHT");
+    expect(m.corrected).toBe(true);
+  });
+
   it("reads 'turned to the left' as a turn", () => {
     const m = movement(
       parseFinal(

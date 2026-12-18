@@ -82,8 +82,14 @@ const TURN_VERBS =
   "(?:turn(?:s|ing|ed)?|mak(?:e|es|ing)|made|hang(?:s|ing)?|hung|tak(?:e|es|ing)|took|swing(?:s|ing)?|swung|hook(?:s|ed|ing)?|whip(?:s|ped|ping)?)";
 const MODIFIER = "(?:(?:a|an)\\s+)?(?:(?:hard|quick|sharp|fast|wide|sudden)\\s+)?";
 
-/** After "left turn": words that make it a road feature, not a movement ("left turn lane"). */
-const NOT_A_TURN = "(?!\\s+(?:lanes?|signals?|arrows?|only|bays?|pockets?)\\b)";
+/**
+ * After "left" or "left turn": words that make it a road feature, not a movement ("left turn
+ * lane", "a left turn only lane"). The optional "turn" stops a shorter match ("took a left")
+ * from slipping past "turn lane". "Only" counts only before a lane, a sign or the end of a
+ * phrase, so "turned left only inches from me" is still a turn.
+ */
+const NOT_A_TURN =
+  "(?!(?:\\s+turn)?\\s+(?:(?:lanes?|signals?|arrows?|bays?|pockets?)\\b|only(?:\\s+(?:lanes?|signs?)\\b|\\s*(?:[.,;:!?)\"']|$))))";
 
 function turnPatterns(side: "right" | "left"): RegExp[] {
   return [
@@ -120,7 +126,7 @@ const MANEUVER_PATTERNS: [Maneuver, RegExp[]][] = [
  * U-turn"), since "a left, no, right turn" is a spoken correction.
  */
 const SIGN_NAME =
-  /\bno[- ](?:right|left|turns?)[- ]on[- ]red\b|\b(?:a|the|there's|theres|there\s+is|there\s+are|despite|says|posted)\s+no[- ](?:(?:right|left)[- ]turns?|u[- ]?turns?|turns?)\b|\bno[- ](?:(?:right|left)[- ]turns?|u[- ]?turns?|turns?)(?=\s+signs?\b)/g;
+  /(?<!\b(?:sorry|actually|wait|oops|i\s+mean|i\s+meant)[\s,]*)\bno[- ](?:right|left|turns?)[- ]on[- ]red\b|\b(?:a|the|there's|theres|there\s+is|there\s+are|despite|says|posted)\s+["'\u2018\u201c]?no[- ](?:(?:right|left)[- ]turns?|u[- ]?turns?|turns?)\b|\bno[- ](?:(?:right|left)[- ]turns?|u[- ]?turns?|turns?)(?=["'\u2019\u201d]?\s+signs?\b)/g;
 
 const CORRECTION =
   /\b(?:sorry|no|nope|wait|actually|correction|i\s+mean|i\s+meant)\b[\s,]*(?:it\s+was\s+|they\s+were\s+|he\s+was\s+|she\s+was\s+|i\s+mean\s+|i\s+meant\s+|my\s+)?(?:a\s+)?(?:turning\s+|going\s+|making\s+a\s+)?(left|right|straight|u[- ]?turn)\b/g;
@@ -185,7 +191,12 @@ const CLAUSE_BREAK = new RegExp(
 function correctionsIn(lower: string): RegExpExecArray[] {
   const signs = allMatches(lower, SIGN_NAME);
   return allMatches(lower, CORRECTION).filter(
-    (c) => !signs.some((s) => s.index <= c.index && c.index < s.index + s[0].length),
+    (c) =>
+      !signs.some((s) => s.index <= c.index && c.index < s.index + s[0].length) &&
+      // "with no left turn signal" names a missing signal, not a correction.
+      !/^(?:\s+turn)?\s+(?:lanes?|signals?|arrows?|bays?|pockets?|signs?)\b/.test(
+        lower.slice(c.index + c[0].length),
+      ),
   );
 }
 
@@ -476,9 +487,19 @@ export function parseFinal(text: string, corner: CornerLexicon): ParseResult {
   // a right"), but not "looking left or right". A spoken correction ("left, sorry, right") is
   // one movement, not two.
   const named = new Set(attributed.filter((a) => a.party).map((a) => a.hit.maneuver));
-  const eitherWay = new RegExp(
-    `\\b${TURN_VERBS}\\s+(?:a\\s+)?(?:left|right)\\s+or\\s+(?:a\\s+)?(?:right|left)\\b`,
-  ).test(lower);
+  const eitherWay = allMatches(
+    lower,
+    new RegExp(
+      `\\b${TURN_VERBS}\\s+(?:to\\s+the\\s+)?(?:a\\s+)?(?:left|right)\\s+or\\s+(?:to\\s+the\\s+)?(?:a\\s+)?(?:right|left)\\b`,
+      "g",
+    ),
+  ).some(
+    // "without turning left or right" names neither.
+    (m) =>
+      !/\b(?:without|not|never|didn't|didnt|don't|dont|wasn't|wasnt)\s+$/.test(
+        lower.slice(Math.max(0, m.index - 12), m.index),
+      ),
+  );
   if (
     correctionsIn(lower).length === 0 &&
     (eitherWay || (named.has("LEFT") && named.has("RIGHT")))
