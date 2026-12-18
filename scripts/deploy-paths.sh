@@ -51,9 +51,19 @@ NEVER_DEPLOYED=(
   'vite.config.test.ts'
 )
 
+# Paths inside a NEVER_DEPLOYED pattern that still deploy. The deploy workflow builds and ships
+# the site (its build env, its smoke step, its deploy key name), so a change to it alone must
+# show on the live site at once, not at the next code merge.
+ALWAYS_DEPLOYED=(
+  '.github/workflows/deploy.yml'
+)
+
 # Succeeds when the path never reaches the deployed site.
 never_deployed() {
   local p
+  for p in "${ALWAYS_DEPLOYED[@]}"; do
+    if [ "$1" = "$p" ]; then return 1; fi
+  done
   for p in "${NEVER_DEPLOYED[@]}"; do
     # shellcheck disable=SC2053 # the right side is a pattern on purpose
     if [[ "$1" == $p ]]; then return 0; fi
@@ -117,7 +127,9 @@ live() {
     echo "deploy=true"
     return 0
   fi
-  if ! files="$(git diff --name-only "$served" "$sha")"; then
+  # --no-renames lists a moved file at both paths: a site file moved into docs/ is a change to
+  # the site, and with rename detection only its new path, under docs/, would be listed.
+  if ! files="$(git diff --name-only --no-renames "$served" "$sha")"; then
     echo "Could not compare $served with $sha: deploying."
     echo "deploy=true"
     return 0
@@ -153,6 +165,7 @@ selftest() {
   expect_decision true "the Convex app config (two dots, not a test)" $'convex/convex.config.ts'
   expect_decision true "a live smoke test" $'e2e-live/console.spec.ts'
   expect_decision true "the deploy script" $'scripts/deploy.sh'
+  expect_decision true "the deploy workflow alone" $'.github/workflows/deploy.yml'
   expect_decision true "a Markdown file inside src" $'src/notes.md'
   expect_decision true "a folder nobody listed" $'newfolder/thing.txt'
   expect_decision true "no changed files" ''
@@ -204,9 +217,9 @@ printf '%s' "$STUB_BODY"
 STUB
   chmod +x "$bin/curl"
   expect_live() {
-    local want="$1" label="$2" body="$3" fail="${4:-}" got
+    local want="$1" label="$2" body="$3" fail="${4:-}" head="${5:-$docs_sha}" got
     got="$(cd "$repo" && PATH="$bin:$PATH" STUB_BODY="$body" STUB_FAIL="$fail" \
-      bash "$self" live https://example.invalid "$docs_sha" | tail -1)"
+      bash "$self" live https://example.invalid "$head" | tail -1)"
     if [ "$got" = "deploy=$want" ]; then
       echo "ok: live: $label"
     else
@@ -221,6 +234,10 @@ STUB
   expect_live true "status.json names no commit" '{"ok":true}'
   expect_live true "the live release is not in this repo and cannot be fetched" \
     '{"sha":"0123456789abcdef0123456789abcdef01234567"}'
+  # A site file moved into docs/ removes it from the site, so it deploys.
+  local moved_sha
+  moved_sha="$(cd "$repo" && git mv convex/b.ts docs/b.ts && git commit -qm move && git rev-parse HEAD)"
+  expect_live true "a site file moved into docs" "{\"sha\":\"$docs_sha\"}" "" "$moved_sha"
   python3 -c 'import shutil,sys; [shutil.rmtree(d) for d in sys.argv[1:]]' "$repo" "$bin"
 
   # Every pattern still matches a tracked file, so none is a typo that never fires.
@@ -240,7 +257,13 @@ STUB
       fails=$((fails + 1))
     fi
   done
-  echo "checked ${#NEVER_DEPLOYED[@]} patterns against $(printf '%s\n' "$tracked" | wc -l | tr -d ' ') tracked files"
+  for p in "${ALWAYS_DEPLOYED[@]}"; do
+    if ! printf '%s\n' "$tracked" | grep -qxF "$p"; then
+      echo "FAIL: always-deployed path '$p' is not a tracked file" >&2
+      fails=$((fails + 1))
+    fi
+  done
+  echo "checked ${#NEVER_DEPLOYED[@]} patterns and ${#ALWAYS_DEPLOYED[@]} exceptions against $(printf '%s\n' "$tracked" | wc -l | tr -d ' ') tracked files"
 
   if [ "$fails" -gt 0 ]; then
     echo "deploy-paths selftest: $fails failed" >&2
