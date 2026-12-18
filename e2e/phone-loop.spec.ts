@@ -88,6 +88,32 @@ test("street buttons that come late leave focus where the person moved it", asyn
   await expect(elsewhere).toBeFocused();
 });
 
+test("a typed telling drawn before the drawing loads leaves focus where the person moved it", async ({
+  page,
+}) => {
+  // As above, the geometry fails once and its retry is held, here behind Draw it.
+  let loads = 0;
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\.wasm(?:\?|$)/, async (route) => {
+    if (route.request().resourceType() !== "fetch") return route.continue();
+    if (++loads === 1) return route.fulfill({ status: 503, body: "" });
+    await held;
+    await route.continue();
+  });
+  await page.goto("/c/chi-halsted-roosevelt?nointro");
+  await expect.poll(() => loads).toBe(1);
+  await page.getByRole("button", { name: "Type it" }).click();
+  await page.getByRole("textbox", { name: "Type what happened" }).fill(TEXT);
+  await page.getByRole("button", { name: "Draw it" }).click();
+  await expect.poll(() => loads).toBe(2);
+  const elsewhere = page.getByRole("link", { name: "Proof" });
+  await elsewhere.focus();
+  release();
+  await expect(page.getByRole("button", { name: WEST_ON_ROOSEVELT })).toBeVisible();
+  await expect(elsewhere).toBeFocused();
+});
+
 test("Tap it brings the street buttons on screen too", async ({ page }) => {
   await openCorner(page, "&judge");
   await page.getByRole("button", { name: "Tap it" }).click();

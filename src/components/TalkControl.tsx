@@ -69,8 +69,12 @@ export interface TalkHandle {
   stopVoice(): void;
   /** Moves focus to the line that says what landed ("Same way as 6 on file"). */
   focusNotice(): void;
-  /** Moves focus to the first way to tell: Tell what happened, or Type it when voice is off. */
-  focusStart(): void;
+  /**
+   * Moves focus to the start of a new telling: Tell what happened, Type it, or the typed box
+   * when voice is off. Given the words of the control that had focus before these controls were
+   * rebuilt, it goes back to that control instead, if it is still there.
+   */
+  focusStart(like?: string | null): void;
 }
 
 function serverNotice(stamp: ServerStamp): Notice {
@@ -133,13 +137,24 @@ export function TalkControl({
   useEffect(() => listenForSpeech(store), [store]);
   const noticeRef = useRef<HTMLDivElement>(null);
   const startRow = useRef<HTMLDivElement>(null);
+  const boxRef = useRef<HTMLTextAreaElement>(null);
   useImperativeHandle(
     ref,
     () => ({
       stopVoice: () => store.stop(),
       focusNotice: () => noticeRef.current?.focus(),
-      focusStart: () =>
-        startRow.current?.querySelector<HTMLButtonElement>("button:enabled")?.focus(),
+      focusStart: (like) => {
+        const buttons = [
+          ...(startRow.current?.querySelectorAll<HTMLButtonElement>("button:enabled") ?? []),
+        ];
+        const box = boxRef.current?.disabled === false ? boxRef.current : undefined;
+        const target =
+          (like ? buttons.find((button) => button.textContent?.trim() === like) : undefined) ??
+          buttons.find((button) => button.dataset.start !== undefined) ??
+          box ??
+          buttons[0];
+        target?.focus();
+      },
     }),
     [store],
   );
@@ -176,6 +191,7 @@ export function TalkControl({
           <button
             type="button"
             disabled={disabled}
+            data-start=""
             aria-describedby={describedBy}
             onClick={() => {
               setDismissed(stamp);
@@ -199,6 +215,7 @@ export function TalkControl({
           <button
             type="button"
             disabled={disabled}
+            data-start=""
             onClick={() => store.openTyped()}
             className="inline-flex min-h-11 cursor-pointer items-center px-2 font-display text-button text-ink-body uppercase underline-offset-4 hover:text-ink hover:underline"
           >
@@ -223,6 +240,7 @@ export function TalkControl({
           </label>
           {!checking && sharingNotice}
           <textarea
+            ref={boxRef}
             id={inputId}
             aria-describedby={describedBy}
             disabled={disabled}

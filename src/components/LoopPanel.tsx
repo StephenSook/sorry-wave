@@ -83,6 +83,21 @@ interface Told {
   heard: string;
   movement: Movement;
   typedScreen?: RoomScreen;
+  /** What had focus when the telling was given: its step can open later, after a download. */
+  focusAt?: Element | null;
+}
+
+/** Focuses an open step's first button: a turn, or a street (a suggested one first). */
+function focusStepButtons(host: HTMLElement, turns: HTMLElement | null, turnStep: boolean) {
+  if (turnStep) {
+    turns?.querySelector<HTMLButtonElement>("button:enabled")?.focus();
+    return;
+  }
+  const streets = host.querySelector('[data-testid="leg-picker"]');
+  const first =
+    streets?.querySelector<HTMLButtonElement>("button[data-suggested]") ??
+    streets?.querySelector<HTMLButtonElement>("button");
+  first?.focus({ preventScroll: true });
 }
 
 type Step =
@@ -255,6 +270,9 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
   const talk = useRef<TalkHandle>(null);
   /** Bumped to start the talk control over, so a taken-back story's words leave the page. */
   const [talkGen, setTalkGen] = useState(0);
+  // Each successful take-back, and the words of the control that had focus as it succeeded.
+  const [takeBackEnded, setTakeBackEnded] = useState<object | null>(null);
+  const refocus = useRef<string | null>(null);
   const removeMine = useMutation(api.accounts.removeMine);
   /**
    * A take-back this page started; it outlives the landing, so a failure is always shown. Done
@@ -493,6 +511,7 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
       heard,
       movement,
       typedScreen: engine === "typed" && screen && checkTab() ? screen : undefined,
+      focusAt: document.activeElement,
     });
 
   const onTurn = (fromLeg: string, turn: Maneuver) => {
@@ -668,6 +687,10 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
     removeMine({ accountId, keyHash }).then(
       () => {
         if (!mounted.current) return;
+        // The take-back removes or rebuilds controls; focus is put back after the render.
+        const had = document.activeElement;
+        refocus.current = had instanceof HTMLElement ? had.textContent?.trim() || null : null;
+        setTakeBackEnded({});
         const now = stepNow.current;
         if (now.kind === "landed" && now.accountId === accountId) {
           // The link no longer names the movement, so the page does not read it as shared.
@@ -696,14 +719,6 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
     takeBack && !(step.kind === "landed" && step.accountId && step.accountId !== takeBack.accountId)
       ? takeBack
       : null;
-  // Taking a story back removes the Take it back button, and focus would fall to the page
-  // itself (WCAG 2.4.3). Move it to the start of a new telling. Focus elsewhere stays.
-  const takenBackAt = shownTakeBack?.state === "done" ? shownTakeBack.at : null;
-  useEffect(() => {
-    if (takenBackAt === null) return;
-    const active = document.activeElement;
-    if (active === null || active === document.body) talk.current?.focusStart();
-  }, [takenBackAt]);
   const takeBackFor =
     shownTakeBack && shownTakeBack.state !== "done"
       ? shownTakeBack.accountId
@@ -741,10 +756,12 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
   const focusedFor = useRef<object | null>(null);
   const openedFrom = useRef<{ step: object; active: Element | null } | null>(null);
   const turns = useRef<HTMLDivElement>(null);
+  // Where focus was when the telling was given, for a pick that opens after a download.
+  const toldFrom = step.kind === "pick" ? step.told.focusAt : undefined;
   useEffect(() => {
     if (!stepOpened || focusedFor.current === stepOpened) return;
     if (openedFrom.current?.step !== stepOpened) {
-      openedFrom.current = { step: stepOpened, active: document.activeElement };
+      openedFrom.current = { step: stepOpened, active: toldFrom ?? document.activeElement };
     }
     if (!shown || !host) return;
     focusedFor.current = stepOpened;
@@ -752,21 +769,29 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
     const movedOn =
       active !== null && active !== document.body && active !== openedFrom.current.active;
     if (movedOn || typing()) return;
-    if (turnStep) {
-      turns.current?.querySelector<HTMLButtonElement>("button:enabled")?.focus();
-      return;
+    if (!turnStep) {
+      const box = host.getBoundingClientRect();
+      if (box.top < 0 || box.bottom > window.innerHeight) {
+        const reduce = document.documentElement.dataset.motion === "reduce";
+        host.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
+      }
     }
-    const box = host.getBoundingClientRect();
-    if (box.top < 0 || box.bottom > window.innerHeight) {
-      const reduce = document.documentElement.dataset.motion === "reduce";
-      host.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
-    }
-    const streets = host.querySelector('[data-testid="leg-picker"]');
-    const first =
-      streets?.querySelector<HTMLButtonElement>("button[data-suggested]") ??
-      streets?.querySelector<HTMLButtonElement>("button");
-    first?.focus({ preventScroll: true });
-  }, [stepOpened, shown, host, turnStep]);
+    focusStepButtons(host, turns.current, turnStep);
+  }, [stepOpened, shown, host, turnStep, toldFrom]);
+
+  // A take-back that succeeds removes its button, and may rebuild the telling controls; focus
+  // would fall to the page itself (WCAG 2.4.3). It goes back to the control the person was on,
+  // or to the buttons of the step now open, or to the start of a new telling. Focus that is
+  // still somewhere stays.
+  const refocusedFor = useRef<object | null>(null);
+  useEffect(() => {
+    if (takeBackEnded === null || refocusedFor.current === takeBackEnded) return;
+    refocusedFor.current = takeBackEnded;
+    const active = document.activeElement;
+    if (active !== null && active !== document.body) return;
+    if (stepOpened && shown && host) focusStepButtons(host, turns.current, turnStep);
+    else talk.current?.focusStart(refocus.current);
+  }, [takeBackEnded, stepOpened, shown, host, turnStep]);
 
   const saving = step.kind === "saving";
   const prompt =

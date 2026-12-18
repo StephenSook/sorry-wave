@@ -245,6 +245,55 @@ describe("CornerLoop: typed", () => {
     expect(screen.queryByDisplayValue(SENTENCE)).toBeNull();
   });
 
+  it("after a take-back, focus stays on the control the person moved to while it was answered", async () => {
+    let done!: () => void;
+    handlers["accounts:removeMine"].mockImplementationOnce(
+      () =>
+        new Promise<null>((resolve) => {
+          done = () => resolve(null);
+        }),
+    );
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="judge" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    await typeIt(SENTENCE);
+    fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
+    await save(false);
+    await screen.findByText("Same way as 2 on file");
+    fireEvent.click(screen.getByRole("button", { name: "Take it back" }));
+    // The take-back resets the telling controls, which rebuilds the Big screen button.
+    screen.getByRole("button", { name: "Big screen" }).focus();
+    await act(async () => done());
+    await screen.findByText("Taken back. It no longer counts, and its words are deleted.");
+    expect(screen.getByRole("button", { name: "Big screen" })).toHaveFocus();
+  });
+
+  it("after a retried take-back succeeds on a newer telling, focus goes to that telling's buttons", async () => {
+    handlers["accounts:removeMine"].mockImplementationOnce(async () => {
+      throw new Error("offline");
+    });
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="judge" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    await typeIt(SENTENCE);
+    fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
+    await save(false);
+    await screen.findByText("Same way as 2 on file");
+    fireEvent.click(screen.getByRole("button", { name: "Take it back" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tap it" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Could not take it back. Try again.",
+    );
+    // The retry goes from the keyboard; its button leaves when it succeeds.
+    const retry = screen.getByRole("button", { name: "Take it back" });
+    retry.focus();
+    fireEvent.click(retry);
+    await waitFor(() => expect(handlers["accounts:removeMine"]).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Take it back" })).toBeNull());
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+    expect(screen.getByTestId("leg-picker")).toContainElement(
+      document.activeElement as HTMLElement,
+    );
+  });
+
   it("still shows a failed take-back after a new telling starts", async () => {
     let fail!: (error: Error) => void;
     handlers["accounts:removeMine"].mockImplementationOnce(
