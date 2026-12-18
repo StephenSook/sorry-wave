@@ -51,5 +51,7 @@ for (const route of ROUTES) {
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await page.waitForLoadState("networkidle");
     expect(problems).toEqual([]);
+    // Every part a judge can reach is built: no page shows an empty "Not built yet" frame.
+    await expect(page.getByText(/not built yet/i)).toHaveCount(0);
   });
 }

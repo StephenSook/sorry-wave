@@ -114,7 +114,7 @@ export const summary = query({
     kernelParity: v.union(v.null(), v.object({ slug: v.string(), matches: v.boolean() })),
     whatIsReal: v.array(
       v.object({
-        status: v.union(v.literal("real"), v.literal("replayed"), v.literal("not built yet")),
+        status: v.union(v.literal("real"), v.literal("replayed")),
         items: v.array(v.string()),
       }),
     ),

@@ -65,7 +65,6 @@ it("recounts every visible snapshot, including private files when seeded, and ru
   expect(result.whatIsReal).toEqual([
     { status: "real", items: ["Crash counts", "Kernel parity"] },
     { status: "replayed", items: ["Generated speech transcripts"] },
-    { status: "not built yet", items: ["Neighbors' stories page"] },
   ]);
   const visible = snapshots.filter((s) => s.records);
   expect(visible.length).toBeGreaterThan(0);

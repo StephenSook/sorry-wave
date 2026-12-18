@@ -114,6 +114,9 @@ const REVIEWED_STRINGS: Readonly<Record<string, readonly string[]>> = {
   "rooms:stop": [],
   "speech:mintToken": ["model", "token"],
   "speech:usage": [],
+  // The month the server computed, the leg accounts.add picked from the corner's legs, and
+  // Convex's opaque paging cursors (e2e/stories.spec.ts reads one: no id, no creation time).
+  "stories:list": ["continueCursor", "page[].fromLeg", "page[].monthBucket", "splitCursor"],
   "timings:p50": [],
   "timings:record": [],
 };

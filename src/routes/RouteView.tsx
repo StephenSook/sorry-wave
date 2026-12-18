@@ -24,7 +24,7 @@ export function RouteView({ route, health }: { route: Route; health: Health }) {
         />
       );
     case "stories":
-      return <StoriesPage corner={route.corner} />;
+      return <StoriesPage corner={route.corner} connected={health.kind !== "not-configured"} />;
     case "proof":
       return health.kind === "not-configured" ? (
         <ProofPage summary={null} />
