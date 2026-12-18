@@ -1,4 +1,4 @@
-import { expect, test, type CDPSession, type Page } from "@playwright/test";
+import { devices, expect, test, type Browser, type CDPSession, type Page } from "@playwright/test";
 
 // Lab timings for the judge door corner, on the deployed site (LIVE_URL picks the target).
 // Each test starts a fresh browser context, so nothing is cached. It prints FCP, LCP, CLS,
@@ -6,7 +6,9 @@ import { expect, test, type CDPSession, type Page } from "@playwright/test";
 //   laptop (no throttling): core-ready under 2.0 s, FCP at most 1.0 s, LCP at most 1.5 s,
 //   CLS at most 0.02, canvas work at most 6 ms a frame, under 1 MB moved;
 //   Fast 4G with 4x CPU slowdown: core-ready under 3.5 s.
-// These are lab numbers from one machine and one run, not field data.
+// Each test loads the page three times, each in a fresh context, and checks the median of
+// each number: one slow load on a shared runner is noise, a slow median is not. The budgets
+// are the same as for one load. These are lab numbers from one machine, not field data.
 // Both tests carry the @perf tag: scripts/deploy.sh runs them after the functional live checks,
 // so the first cold request to a just-uploaded deployment is not the one timed.
 
@@ -95,6 +97,51 @@ async function openJudgeDoor(page: Page, cdp: CDPSession): Promise<Numbers> {
   return { ...inPage, httpBytes: moved.http, socketBytes: moved.socket };
 }
 
+/** How many loads each test times. Odd, so the median is one of the loads. */
+const LOADS = 3;
+
+/** The middle value. */
+function median(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)]!;
+}
+
+/**
+ * Opens the judge door LOADS times, each in a fresh context with the project's device and
+ * target (nothing cached), after `prepare` sets that load's conditions. Reports each load and
+ * fails on any that measured nothing; returns the median of each number.
+ */
+async function medianLoad(
+  browser: Browser,
+  label: string,
+  prepare: (cdp: CDPSession) => Promise<void> = async () => {},
+): Promise<Numbers> {
+  const runs: Numbers[] = [];
+  for (let i = 1; i <= LOADS; i++) {
+    const context = await browser.newContext({
+      ...devices["Desktop Chrome"],
+      baseURL: test.info().project.use.baseURL,
+    });
+    try {
+      const page = await context.newPage();
+      const cdp = await context.newCDPSession(page);
+      await prepare(cdp);
+      const n = await openJudgeDoor(page, cdp);
+      report(`${label} load ${i}`, n);
+      expectMeasured(n);
+      runs.push(n);
+    } finally {
+      await context.close();
+    }
+  }
+  const keys = Object.keys(runs[0]!) as (keyof Numbers)[];
+  const middle = Object.fromEntries(
+    keys.map((k) => [k, median(runs.map((r) => r[k]))]),
+  ) as unknown as Numbers;
+  report(`${label} median`, middle);
+  return middle;
+}
+
 /** A run that measured nothing must fail, not pass on zeros: LCP, FCP and canvas frames exist. */
 function expectMeasured(n: Numbers): void {
   expect(n.fcpMs, "FCP was measured").toBeGreaterThan(0);
@@ -114,11 +161,9 @@ function report(label: string, n: Numbers): void {
   test.info().annotations.push({ type: label, description: line });
 }
 
-test("judge door on a laptop profile", { tag: "@perf" }, async ({ page }) => {
-  const cdp = await page.context().newCDPSession(page);
-  const n = await openJudgeDoor(page, cdp);
-  report("laptop", n);
-  expectMeasured(n);
+test("judge door on a laptop profile", { tag: "@perf" }, async ({ browser }) => {
+  test.setTimeout(LOADS * 45_000);
+  const n = await medianLoad(browser, "laptop");
   expect(n.coreReadyMs).toBeLessThan(2000);
   expect(n.fcpMs).toBeLessThanOrEqual(1000);
   expect(n.lcpMs).toBeLessThanOrEqual(1500);
@@ -127,13 +172,12 @@ test("judge door on a laptop profile", { tag: "@perf" }, async ({ page }) => {
   expect(n.httpBytes + n.socketBytes).toBeLessThan(1024 * 1024);
 });
 
-test("judge door on Fast 4G with a 4x slower CPU", { tag: "@perf" }, async ({ page }) => {
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send("Network.enable");
-  await cdp.send("Network.emulateNetworkConditions", FAST_4G);
-  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
-  const n = await openJudgeDoor(page, cdp);
-  report("fast-4g-4x-cpu", n);
-  expectMeasured(n);
+test("judge door on Fast 4G with a 4x slower CPU", { tag: "@perf" }, async ({ browser }) => {
+  test.setTimeout(LOADS * 60_000);
+  const n = await medianLoad(browser, "fast-4g-4x-cpu", async (cdp) => {
+    await cdp.send("Network.enable");
+    await cdp.send("Network.emulateNetworkConditions", FAST_4G);
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+  });
   expect(n.coreReadyMs).toBeLessThan(3500);
 });
