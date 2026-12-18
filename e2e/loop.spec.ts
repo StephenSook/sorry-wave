@@ -140,25 +140,34 @@ test("mic denied: MIC BLOCKED shows, the typed path still lands, nothing goes to
   expect(partner).toEqual([]);
 });
 
-/** Pixels of the record layer's 2D canvas in the accent yellow (#ffd21f, at any alpha). */
-async function accentPixels(page: Page): Promise<number> {
+/** Pixels of the record layer's 2D canvas: the accent yellow (#ffd21f), and white ink. */
+async function markPixels(page: Page): Promise<{ accent: number; ink: number }> {
   return page.getByTestId("record-layer").evaluate((canvas: HTMLCanvasElement) => {
     const g = canvas.getContext("2d")!;
     const d = g.getImageData(0, 0, canvas.width, canvas.height).data;
-    let n = 0;
+    let accent = 0;
+    let ink = 0;
     for (let i = 0; i < d.length; i += 4) {
       const [r, g2, b, a] = [d[i]!, d[i + 1]!, d[i + 2]!, d[i + 3]!];
-      if (a > 0 && r > 200 && g2 > 170 && g2 < 235 && b < 120) n++;
+      if (a > 0 && r > 200 && g2 > 170 && g2 < 235 && b < 120) accent++;
+      else if (a > 0 && r > 200 && g2 > 200 && b > 200) ink++;
     }
-    return n;
+    return { accent, ink };
   });
 }
+const accentPixels = async (page: Page) => (await markPixels(page)).accent;
 
-test("after a land, the matching marks are solid with one accent ring each", async ({ page }) => {
+// The fill and the ring count (unit tests in RecordLayer.test.tsx): this checks that the accent
+// reaches the real canvas only after a land.
+test("after a land, the record layer shows the accent on the matching marks, and none before", async ({
+  page,
+}) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await openCorner(page, "&judge");
   await expect(page.getByTestId("record-layer")).toHaveAttribute("data-spots", /^[1-9]/);
-  // Before a story lands, the marks are white rings: no accent on the record layer.
+  // Before a story lands, the marks are white rings (drawn, so the canvas is not blank) with
+  // no accent.
+  await expect.poll(async () => (await markPixels(page)).ink).toBeGreaterThan(100);
   expect(await accentPixels(page)).toBe(0);
   await typeAndDraw(page, TEXT);
   await page.getByRole("button", { name: WEST_ON_ROOSEVELT }).click();

@@ -35,8 +35,6 @@ const MAX_DPR = 2;
 const GLOW_WIDTH = 3;
 /** --color-accent, the colour kept for a person's story, for the ring around each match. */
 const ACCENT = "#ffd21f";
-/** The accent ring sits this far outside a matching mark, in CSS px. */
-const ACCENT_GAP_PX = 2.5;
 const NO_STREETS: readonly LegLabel[] = [];
 
 /** The record layer's handle: the painter, plus how many marks the drop animates. */
@@ -86,8 +84,10 @@ function ring(g: CanvasRenderingContext2D, spot: Spot, scale: number, radius: nu
 /**
  * Draws a pile.light frame: the rest dimmed, each match filled solid (so it differs from the
  * hollow rest by shape, not by brightness alone), the glow added over the matches, then one
- * accent ring round each match. The ring draws round as the pile lights; in reduced motion it
- * fades in whole instead.
+ * accent ring on each match's own edge, so it takes no room a mark does not already take. The
+ * fill and the ring follow the light's own progress, so they add no motion and nothing shows
+ * before the light starts: the fill fades in, and the ring goes round (in reduced motion it
+ * fades in whole instead).
  */
 function renderLit(
   g: CanvasRenderingContext2D,
@@ -100,25 +100,26 @@ function renderLit(
   g.globalAlpha = frame.rest;
   for (const spot of lit.rest) ring(g, spot, scale, radius);
   g.globalAlpha = frame.match;
+  for (const spot of lit.match) ring(g, spot, scale, radius);
+  if (frame.glow <= 0) return;
+  const drawn = Math.min(1, frame.glow / PILE_LIGHT.glowAlpha);
+  g.globalAlpha = frame.match * drawn;
   g.fillStyle = "#ffffff";
   for (const spot of lit.match) {
     circle(g, spot, scale, radius);
     g.fill();
   }
-  if (frame.glow <= 0) return;
   g.globalCompositeOperation = "lighter";
   g.globalAlpha = frame.glow;
   g.lineWidth = MARK_LINE_PX * dpr * GLOW_WIDTH;
   for (const spot of lit.match) ring(g, spot, scale, radius);
-  // The ring follows the light's own progress, so it adds no motion of its own.
-  const drawn = Math.min(1, frame.glow / PILE_LIGHT.glowAlpha);
   const reduce = document.documentElement.dataset.motion === "reduce";
   g.globalCompositeOperation = "source-over";
   g.globalAlpha = reduce ? drawn : 1;
   g.strokeStyle = ACCENT;
   g.lineWidth = MARK_LINE_PX * dpr;
   for (const spot of lit.match) {
-    circle(g, spot, scale, radius + ACCENT_GAP_PX * dpr, reduce ? 1 : drawn);
+    circle(g, spot, scale, radius, reduce ? 1 : drawn);
     g.stroke();
   }
 }

@@ -190,20 +190,28 @@ describe("RecordLayer pile light", () => {
     [25, -30],
   ];
   const SAME = [true, true, false];
-  type Mark = { alpha: number; op: string; style: string; sweep: number };
+  type Mark = { alpha: number; op: string; style: string; sweep: number; radius: number };
   let strokes: Mark[] = [];
   let fills: Mark[] = [];
+  // A real canvas keeps one context, and its state, from frame to frame.
+  const contexts = new WeakMap<HTMLCanvasElement, CanvasRenderingContext2D>();
 
   beforeEach(() => {
     strokes = [];
     fills = [];
-    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function () {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (
+      this: HTMLCanvasElement,
+    ) {
+      const kept = contexts.get(this);
+      if (kept) return kept;
       let sweep = 0;
+      let radius = 0;
       const mark = (style: string): Mark => ({
         alpha: g.globalAlpha,
         op: g.globalCompositeOperation,
         style,
         sweep: Math.round((sweep / (2 * Math.PI)) * 100) / 100,
+        radius,
       });
       const g = {
         globalAlpha: 1,
@@ -214,8 +222,9 @@ describe("RecordLayer pile light", () => {
         setTransform() {},
         clearRect() {},
         beginPath() {},
-        arc(_x: number, _y: number, _r: number, from: number, to: number) {
+        arc(_x: number, _y: number, r: number, from: number, to: number) {
           sweep = to - from;
+          radius = r;
         },
         stroke() {
           strokes.push(mark(g.strokeStyle));
@@ -224,6 +233,7 @@ describe("RecordLayer pile light", () => {
           fills.push(mark(g.fillStyle));
         },
       };
+      contexts.set(this, g as unknown as CanvasRenderingContext2D);
       return g as unknown as CanvasRenderingContext2D;
     });
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(400);
@@ -242,17 +252,26 @@ describe("RecordLayer pile light", () => {
     act(() => painter.current!.light(lightAt(pileLightMs("full"), "full")));
     expect(screen.getByTestId("record-layer")).toHaveAttribute("data-lit", "2");
     // Solid against hollow, so a match does not differ by brightness alone (WCAG 1.4.1).
+    const mark = fills[0]!.radius;
     expect(fills).toEqual([
-      { alpha: 1, op: "source-over", style: "#ffffff", sweep: 1 },
-      { alpha: 1, op: "source-over", style: "#ffffff", sweep: 1 },
+      { alpha: 1, op: "source-over", style: "#ffffff", sweep: 1, radius: mark },
+      { alpha: 1, op: "source-over", style: "#ffffff", sweep: 1, radius: mark },
     ]);
     const ink = strokes.filter((s) => s.style === "#ffffff");
-    expect(ink.filter((s) => s.op === "source-over").map((s) => s.alpha)).toEqual([0.08]);
+    expect(ink.filter((s) => s.op === "source-over").map((s) => s.alpha)).toEqual([0.08, 1, 1]);
     expect(ink.filter((s) => s.op === "lighter").map((s) => s.alpha)).toEqual([0.18, 0.18]);
+    // One ring per match, on the mark's own edge: it takes no room the mark does not.
     expect(strokes.filter((s) => s.style === "#ffd21f")).toEqual([
-      { alpha: 1, op: "source-over", style: "#ffd21f", sweep: 1 },
-      { alpha: 1, op: "source-over", style: "#ffd21f", sweep: 1 },
+      { alpha: 1, op: "source-over", style: "#ffd21f", sweep: 1, radius: mark },
+      { alpha: 1, op: "source-over", style: "#ffd21f", sweep: 1, radius: mark },
     ]);
+    // Settled again, every mark is a white ring: no accent or fill is left behind.
+    strokes = [];
+    fills = [];
+    act(() => painter.current!.settle());
+    expect(fills).toEqual([]);
+    expect(strokes.length).toBeGreaterThan(0);
+    expect(strokes.every((s) => s.style === "#ffffff" && s.op === "source-over")).toBe(true);
   });
 
   it("draws the accent ring as the pile lights, or fades it in whole in reduced motion", () => {
@@ -261,11 +280,17 @@ describe("RecordLayer pile light", () => {
     act(() => painter.current!.settle());
     const accent = () => strokes.filter((s) => s.style === "#ffd21f");
     strokes = [];
+    fills = [];
+    // Before the light starts, the pile looks as it did: no fill, no ring.
     act(() => painter.current!.light(lightAt(0, "full")));
     expect(accent()).toEqual([]);
+    expect(fills).toEqual([]);
     strokes = [];
-    act(() => painter.current!.light(lightAt(PILE_LIGHT.tauMs, "full")));
+    fills = [];
+    const tau = lightAt(PILE_LIGHT.tauMs, "full");
+    act(() => painter.current!.light(tau));
     expect(accent().map((s) => s.sweep)).toEqual([0.63, 0.63]);
+    for (const fill of fills) expect(fill.alpha).toBeCloseTo(tau.match * (tau.glow / 0.18), 6);
     document.documentElement.dataset.motion = "reduce";
     try {
       strokes = [];
