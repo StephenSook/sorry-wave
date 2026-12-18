@@ -38,7 +38,7 @@ import { countSameMovements, type MovementRecord } from "../kernel/movements";
 import type { SorryKernel } from "../kernel/api";
 import { streetOfLeg, type PlaceLeg, type PlacedMove } from "../kernel/place";
 import { useKernelLoader } from "../kernel/useKernel";
-import { useLandSignal } from "../corner/useLandSignal";
+import { signalTakenBack, useLandSignal } from "../corner/useLandSignal";
 import { cornerPath, parseMovement, replaceMovement } from "../corner/urlState";
 import { deviceKeyHash, type RoomKind } from "../room/device";
 import { refusalCode, useRoomClient, type RoomRef } from "../room/useRoomClient";
@@ -660,6 +660,8 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
         if (!mounted.current) return;
         const now = stepNow.current;
         if (now.kind === "landed" && now.accountId === accountId) {
+          // A view that selected this arrow (the years) lets it go.
+          signalTakenBack(corner, `${now.move.fromLeg}:${now.movement}`);
           // The link no longer names the movement, so the page does not read it as shared.
           replaceMovement(cornerPath(corner, legs ?? [], null));
           const start: Step = { kind: "idle" };

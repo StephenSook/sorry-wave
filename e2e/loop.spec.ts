@@ -1,5 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
-import { openCorner, removeAccount, save, TEXT, typeAndDraw, WEST_ON_ROOSEVELT } from "./loop-page";
+import {
+  CHI,
+  openCorner,
+  removeAccount,
+  save,
+  TEXT,
+  typeAndDraw,
+  WEST_ON_ROOSEVELT,
+} from "./loop-page";
 
 // The loop on the corner page: a refused microphone, and the timing of a land. These save in
 // a public room off the public corner, or in a judge room, so they never move the public
@@ -140,12 +148,21 @@ test("Take it back removes the story this page just saved", async ({ page }) => 
   await expect(page.getByTestId("voice-arrow")).toHaveAttribute("data-look", "landed");
   const accountId = await page.getByTestId("loop").getAttribute("data-account");
   expect(accountId).not.toBeNull();
+  // The years view keeps the landed arrow selected until it hears the arrow was taken back.
+  await page.evaluate(() => {
+    const heard: unknown[] = [];
+    (window as unknown as { __takenBack: unknown[] }).__takenBack = heard;
+    window.addEventListener("bb:arrow-taken-back", (e) => heard.push((e as CustomEvent).detail));
+  });
 
   await page.getByRole("button", { name: "Take it back" }).click();
   await expect(
     page.getByText("Taken back. It no longer counts, and its words are deleted."),
   ).toBeVisible();
   await expect(page.getByTestId("loop")).not.toHaveAttribute("data-account");
+  expect(
+    await page.evaluate(() => (window as unknown as { __takenBack: unknown[] }).__takenBack),
+  ).toEqual([{ slug: CHI, movementKey: expect.stringMatching(/^.+:.+$/) }]);
   // The server already removed it: a second removal changes nothing.
   expect(await removeAccount(page, accountId!)).toBe(false);
 });

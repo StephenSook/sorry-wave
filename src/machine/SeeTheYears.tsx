@@ -77,11 +77,19 @@ export function SeeTheYears({ corner }: { corner: CornerSlug }) {
             }
           });
     if (!ready) observer?.observe({ type: "mark", buffered: true });
+    // A taken-back arrow is no longer selected, so the panel stops counting its matches.
+    function takenBack(event: Event) {
+      const detail = (event as CustomEvent<{ slug: string; movementKey: string }>).detail;
+      if (detail?.slug !== corner) return;
+      setLand((last) => (last?.key === detail.movementKey ? undefined : last));
+    }
     window.addEventListener("bb:arrow-land", landed);
+    window.addEventListener("bb:arrow-taken-back", takenBack);
     return () => {
       delay?.kill();
       observer?.disconnect();
       window.removeEventListener("bb:arrow-land", landed);
+      window.removeEventListener("bb:arrow-taken-back", takenBack);
     };
   }, [corner, available]);
 
