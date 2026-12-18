@@ -26,7 +26,7 @@ afterEach(() => {
 });
 
 function pressSound() {
-  fireEvent.click(screen.getByRole("button", { name: "Sound" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Sound\b/ }));
 }
 
 function turnOn(): FakeAudio {
@@ -78,7 +78,7 @@ it("creates one context on the Sound press and follows each land and first lit f
 it("never opens a context on reload, a preference update or a visibility change", () => {
   setSound(true);
   render(<UnconfiguredApp />);
-  expect(screen.getByRole("button", { name: "Sound" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("button", { name: /^Sound\b/ })).toHaveAttribute("aria-pressed", "true");
   act(() => setSound(false));
   act(() => setSound(true));
   document.dispatchEvent(new Event("visibilitychange"));

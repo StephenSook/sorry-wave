@@ -45,10 +45,9 @@ export function SoundToggle() {
   return (
     <button type="button" aria-pressed={on} onClick={toggle} className={TOGGLE}>
       <SoundIcon on={on} />
-      <span className="sr-only sm:not-sr-only">Sound</span>
-      <span aria-hidden="true" className={`min-w-[2.2em] ${STATE_WORD} ${stateWord(on)}`}>
-        {on ? "On" : "Off"}
-      </span>
+      <span className="sr-only sm:not-sr-only">Sound</span>{" "}
+      {/* Part of the name ("Sound Off"): on a phone this word is all that shows (WCAG 2.5.3). */}
+      <span className={`min-w-[2.2em] ${STATE_WORD} ${stateWord(on)}`}>{on ? "On" : "Off"}</span>
     </button>
   );
 }
