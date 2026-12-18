@@ -480,26 +480,34 @@ export default defineSchema({
 
   /**
    * Every page the corner panel paid to read, kept or not, so no page is paid for twice. `kept`
-   * lists the corners it was kept for; `reason` says why it was not, for the others.
+   * lists the corners it was kept for; `reason` says why it was not, for the others. `failures`
+   * counts reads that failed; such a page is read again until it fails twice.
    */
   cornerWorkPages: defineTable({
     url: v.string(),
     checkedAt: v.number(),
     kept: v.array(v.string()),
     reason: v.string(),
+    failures: v.optional(v.number()),
   }).index("by_url", ["url"]),
 
-  /** One row per refresh: its credit budget, what it spent, and how it ended. */
+  /**
+   * One row per refresh, written when it starts: the credits it reserved, then what it spent and
+   * how it ended. A row with no `finishedAt` is a run still going, or one that died.
+   */
   cornerWorkRuns: defineTable({
     startedAt: v.number(),
-    finishedAt: v.number(),
+    finishedAt: v.optional(v.number()),
     budget: v.number(),
+    reserved: v.number(),
     spent: v.number(),
     searches: v.number(),
     pagesRead: v.number(),
     kept: v.number(),
     outcome: v.union(
+      v.literal("running"),
       v.literal("done"),
+      v.literal("busy"),
       v.literal("budget"),
       v.literal("week cap"),
       v.literal("paused"),

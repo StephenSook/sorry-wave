@@ -5,11 +5,13 @@ import {
   KNOWN_PAGES,
   SEARCHES,
   agencyFor,
-  inPage,
+  PDF_PAGES,
+  READ_COST,
   namesCorner,
-  normalize,
-  readCost,
+  plainText,
+  quotedIn,
   searchHit,
+  titleOn,
 } from "./cornerWorkSources";
 
 describe("agencyFor", () => {
@@ -113,33 +115,79 @@ describe("searchHit", () => {
   });
 });
 
-describe("normalize and inPage", () => {
-  it("matches the page's own words through markdown, case, quotes, dashes and line breaks", () => {
+describe("quotedIn", () => {
+  it("finds a whole sentence through markdown, case, quotes, dashes and soft line breaks", () => {
     const page =
-      "## Fast Buses\n\nNYC DOT **today** began rebuilding [Flatbush Avenue](https://x.test)\nwith center‑running bus lanes – and “new” islands.";
-    expect(inPage("NYC DOT today began rebuilding Flatbush Avenue with center-running", page)).toBe(
-      true,
-    );
-    expect(inPage('bus lanes - and "new" islands.', page)).toBe(true);
-    expect(normalize("  A\n\tB  ")).toBe("a b");
+      "## Fast Buses\n\nIt opens in May. NYC DOT **today** began rebuilding [Flatbush Avenue](https://x.test)\nwith center\u2011running bus lanes \u2013 and \u201cnew\u201d islands.";
+    expect(
+      quotedIn(
+        'NYC DOT today began rebuilding Flatbush Avenue with center-running bus lanes - and "new" islands.',
+        page,
+      ),
+    ).toBe(true);
+    expect(quotedIn("Fast Buses", page)).toBe(true);
+    expect(quotedIn("It opens in May.", page)).toBe(true);
+    expect(quotedIn("- KSU has a plan.", "Intro.\n- KSU has a plan.\n- More.")).toBe(true);
+    expect(quotedIn("KSU has a plan.", "Intro.\n- KSU has a plan.\n- More.")).toBe(true);
   });
 
-  it("refuses words the page does not have, and empty text", () => {
+  it("refuses part of a word, part of a sentence, and words the page does not have", () => {
+    expect(
+      quotedIn("approved the bus lane proposal.", "The city disapproved the bus lane proposal."),
+    ).toBe(false);
+    expect(quotedIn("Work will begin this fall.", "No work will begin this fall.")).toBe(false);
+    expect(
+      quotedIn("Work will begin this fall", "Work will begin this fall unless funding fails."),
+    ).toBe(false);
     const shell = "- [Projects](https://www.dot.ga.gov/x#)\n- [Bridges](https://www.dot.ga.gov/y#)";
-    expect(inPage("Frey Road and Skip Spann Connector Intersection Improvement", shell)).toBe(
+    expect(quotedIn("Frey Road and Skip Spann Connector Intersection Improvement", shell)).toBe(
       false,
     );
-    expect(inPage("", shell)).toBe(false);
-    expect(inPage("   ", shell)).toBe(false);
+    expect(quotedIn("", shell)).toBe(false);
+    expect(quotedIn("   ", shell)).toBe(false);
+  });
+
+  it("never matches text that sits only inside a link address", () => {
+    expect(quotedIn("Atlantic Avenue", "[Read more](https://x.test/Atlantic Avenue)")).toBe(false);
+  });
+});
+
+describe("titleOn", () => {
+  it("takes a title from a heading line or the page title before its site name", () => {
+    expect(
+      titleOn("Frey Road Framework Agreement", "# News\n\n## Frey Road Framework Agreement\n", ""),
+    ).toBe(true);
+    expect(titleOn("Fast Buses", "", "Fast Buses - NYC DOT")).toBe(true);
+    expect(titleOn("Fast Buses", "", "Fast Buses | NYC.gov")).toBe(true);
+    expect(titleOn("Fast", "", "Fast Buses - NYC DOT")).toBe(false);
+    expect(titleOn("Bus Lanes", "## Fast Bus Lanes Plan\n", "")).toBe(false);
+  });
+});
+
+describe("plainText", () => {
+  it("keeps the words a reader sees: link text, never link addresses or marks", () => {
+    expect(
+      plainText("Rebuilding [Flatbush Avenue](https://x.test/a) **now**,\n  see https://x.test"),
+    ).toBe("Rebuilding Flatbush Avenue now, see");
+    expect(plainText("## Plan\n> Speeds > 25 mph drop.")).toBe("Plan Speeds > 25 mph drop.");
   });
 });
 
 describe("namesCorner", () => {
-  it("needs both of the corner's streets on the page", () => {
-    expect(namesCorner("nyc-atlantic-flatbush", "Flatbush Avenue at Atlantic Avenue")).toBe(true);
+  it("needs both of the corner's streets, named as streets, in the words a reader sees", () => {
+    expect(namesCorner("nyc-atlantic-flatbush", "Flatbush Avenue at Atlantic Ave.")).toBe(true);
     expect(namesCorner("nyc-atlantic-flatbush", "Flatbush Avenue from Grand Army Plaza")).toBe(
       false,
     );
+    expect(namesCorner("nyc-atlantic-flatbush", "Atlantic Ocean. Flatbush neighborhood.")).toBe(
+      false,
+    );
+    expect(
+      namesCorner(
+        "nyc-atlantic-flatbush",
+        "Flatbush Avenue work. [More](https://x.test/atlantic-avenue)",
+      ),
+    ).toBe(false);
     expect(
       namesCorner(
         "ga-frey-skipspann",
@@ -155,13 +203,12 @@ describe("namesCorner", () => {
     expect(namesCorner("chi-halsted-roosevelt", "Halsted Street Viaduct at Chicago Avenue")).toBe(
       false,
     );
+    expect(namesCorner("chi-halsted-roosevelt", "Roosevelt Road at Halsted St")).toBe(true);
   });
 });
 
-describe("readCost", () => {
-  it("prices a page read at its worst case: a web page 5 credits, a PDF 7", () => {
-    expect(readCost("https://www.nyc.gov/html/dot/html/pr2026/x.shtml")).toBe(5);
-    expect(readCost("https://www.nyc.gov/html/dot/downloads/pdf/study-2016.pdf")).toBe(7);
-    expect(readCost("https://www.nyc.gov/html/dot/downloads/pdf/study-2016.PDF?x=1")).toBe(7);
+describe("READ_COST", () => {
+  it("prices every read at its worst case, a two-page PDF, since a PDF need not end in .pdf", () => {
+    expect(READ_COST).toBe(1 + 4 + PDF_PAGES);
   });
 });

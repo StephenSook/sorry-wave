@@ -79,17 +79,32 @@ export function agencyFor(url: string): string | null {
   return null;
 }
 
-/** Each corner's streets as the pages write them. A page must name every one. */
-export const CORNER_STREETS: Readonly<Record<string, readonly RegExp[]>> = {
+// The corners' street names, as words: enough for a search result to be worth reading.
+const STREET_WORDS: Readonly<Record<string, readonly RegExp[]>> = {
   "chi-halsted-roosevelt": [/\bhalsted\b/i, /\broosevelt\b/i],
   "nyc-atlantic-flatbush": [/\batlantic\b/i, /\bflatbush\b/i],
   "ga-chastain-frey": [/\bchastain\b/i, /\bfrey\b/i],
   "ga-frey-skipspann": [/\bfrey\b/i, /\bskip\s+spann\b/i],
 };
 
-/** True when the text names every one of the corner's streets. */
-export function namesCorner(slug: string, text: string): boolean {
+/**
+ * Each corner's streets, named as streets ("Atlantic Avenue", "Frey Rd"), so "Atlantic Ocean"
+ * or "the Flatbush neighborhood" does not count. A kept page must name every one.
+ */
+export const CORNER_STREETS: Readonly<Record<string, readonly RegExp[]>> = {
+  "chi-halsted-roosevelt": [/\bhalsted\s+(?:street|st)\b/i, /\broosevelt\s+(?:road|rd)\b/i],
+  "nyc-atlantic-flatbush": [
+    /\batlantic\s+(?:avenue|ave|av)\b/i,
+    /\bflatbush\s+(?:avenue|ave|av)\b/i,
+  ],
+  "ga-chastain-frey": [/\bchastain\s+(?:road|rd)\b/i, /\bfrey\s+(?:road|rd)\b/i],
+  "ga-frey-skipspann": [/\bfrey\s+(?:road|rd)\b/i, /\bskip\s+spann\b/i],
+};
+
+/** True when the words a reader sees on the page name every one of the corner's streets. */
+export function namesCorner(slug: string, markdown: string): boolean {
   const streets = CORNER_STREETS[slug];
+  const text = visible(markdown);
   return Boolean(streets?.length) && streets.every((s) => s.test(text));
 }
 
@@ -163,30 +178,93 @@ export function searchHit(
 ): boolean {
   if (!result.url || !agencyFor(result.url)) return false;
   const text = `${result.title ?? ""} ${result.description ?? ""} ${result.url}`;
-  return search.corners.some((slug) => (CORNER_STREETS[slug] ?? []).some((s) => s.test(text)));
+  return search.corners.some((slug) => (STREET_WORDS[slug] ?? []).some((s) => s.test(text)));
+}
+
+/** Markdown as a reader sees it: links as their words, link and bare addresses gone. */
+function visible(markdown: string): string {
+  return markdown
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/<?https?:\/\/[^\s<>]+>?/g, " ");
+}
+
+/** The visible words with marks gone and spacing folded, for storing and showing. */
+export function plainText(markdown: string): string {
+  return visible(markdown)
+    .replace(/^[ \t]*(?:#{1,6}|>+)[ \t]*/gm, "")
+    .replace(/[*_`\\]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 /**
- * Text for a word-for-word comparison: markdown links kept as their words, emphasis and
- * heading marks gone, quotes and dashes made plain, case and spacing folded.
+ * Visible text folded for comparing: lower case, plain quotes and dashes, emphasis and heading
+ * marks gone, spaces collapsed. Line breaks stay, as "\n", since a line edge is a sentence edge.
  */
-export function normalize(text: string): string {
-  return text
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/[*_`#>\\|]/g, " ")
+function fold(text: string): string {
+  return visible(text)
+    .replace(/^[ \t]*(?:#{1,6}|>+)[ \t]*/gm, "")
+    .replace(/[*_`\\]/g, "")
     .replace(/[\u2018\u2019\u201A\u2032]/g, "'")
     .replace(/[\u201C\u201D\u201E\u2033]/g, '"')
     .replace(/[\u2010-\u2015\u2212]/g, "-")
-    .replace(/\u00A0/g, " ")
-    .replace(/\s+/g, " ")
+    .replace(/[^\S\n]+/g, " ")
+    .replace(/ ?\n[\s]*/g, "\n")
     .trim()
     .toLowerCase();
 }
 
-/** True when the words are the page's own: found in its text, word for word. */
-export function inPage(words: string, page: string): boolean {
-  const needle = normalize(words);
-  return needle.length > 0 && normalize(page).includes(needle);
+const OPENS = ".!?:;|\"'(";
+const CLOSES = ".!?:;|";
+
+// The words before index i end a sentence or a line, or are a list mark at a line's start.
+function opensAt(page: string, i: number): boolean {
+  let j = i - 1;
+  while (j >= 0 && page[j] === " ") j--;
+  if (j < 0 || page[j] === "\n" || OPENS.includes(page[j])) return true;
+  if (page[j] !== "-" && page[j] !== "+") return false;
+  let k = j - 1;
+  while (k >= 0 && page[k] === " ") k--;
+  return k < 0 || page[k] === "\n";
+}
+
+// The quote ends a sentence itself, or what follows it ends one or ends the line.
+function closesAt(page: string, end: number, quote: string): boolean {
+  if (/[.!?]["')]?$/.test(quote)) return true;
+  let j = end;
+  while (j < page.length && page[j] === " ") j++;
+  return j >= page.length || page[j] === "\n" || CLOSES.includes(page[j]);
+}
+
+/**
+ * True when the words are one whole sentence, line or list item of the page, word for word: the
+ * quote starts where a sentence or line starts and ends where one ends, so "approved" never
+ * matches inside "disapproved" and "Work will begin" never drops the "No" before it.
+ */
+export function quotedIn(words: string, page: string): boolean {
+  const quote = fold(words).replace(/\n/g, " ");
+  if (!quote) return false;
+  const lines = fold(page);
+  const flat = lines.replace(/\n/g, " ");
+  for (let i = flat.indexOf(quote); i >= 0; i = flat.indexOf(quote, i + 1)) {
+    if (opensAt(lines, i) && closesAt(lines, i + quote.length, quote)) return true;
+  }
+  return false;
+}
+
+/** True when the title is a whole line of the page, or the page's own title before its site name. */
+export function titleOn(title: string, markdown: string, pageTitle: string): boolean {
+  const want = fold(title);
+  if (!want) return false;
+  if (
+    fold(markdown)
+      .split("\n")
+      .some((line) => line.trim() === want)
+  )
+    return true;
+  return fold(pageTitle)
+    .split(/ [-|] /)
+    .some((part) => part.trim() === want);
 }
 
 /** Credits per search of up to 10 results (Firecrawl billing, read 2026-12-18). */
@@ -195,7 +273,8 @@ export const SEARCH_LIMIT = 10;
 /** A PDF is read up to this many pages, each 1 more credit. */
 export const PDF_PAGES = 2;
 
-/** The most one page read can cost: 1 credit, 4 for the JSON reading, 1 per PDF page. */
-export function readCost(url: string): number {
-  return /\.pdf(?:$|[?#])/i.test(url) ? 5 + PDF_PAGES : 5;
-}
+/**
+ * The most one page read can cost: 1 credit, 4 for the JSON reading, 1 per PDF page. Every read
+ * is priced as a PDF, since a PDF need not have a .pdf address.
+ */
+export const READ_COST = 1 + 4 + PDF_PAGES;
