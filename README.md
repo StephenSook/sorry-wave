@@ -118,8 +118,11 @@ npm run check:bundle   # after a build: core JS at most 185 KB gzip, no 3D code 
                        # both fonts present, whole woff2 files and at most 63,964 bytes
 ```
 
-A separate workflow (`.github/workflows/live.yml`) runs the smoke suite against the deployed site
-every day and on demand.
+A merge to main deploys itself (`.github/workflows/deploy.yml`), unless nothing it changed since
+the live release reaches the site: docs, tests and tooling skip the deploy, and
+`scripts/deploy-paths.sh` keeps that list. Each deploy's smoke run loads each kind of page once.
+A separate workflow (`.github/workflows/live.yml`) runs the whole smoke suite against the
+deployed site every day and on demand, with the timed checks and the repeat page loads.
 
 ## Architecture
 

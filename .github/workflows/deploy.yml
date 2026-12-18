@@ -48,21 +48,40 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
-      - name: Skip when a newer commit is already on main
+      # Skips when a newer commit is already on main, or when nothing changed since the live
+      # release reaches the site (docs, tests, tooling: scripts/deploy-paths.sh keeps that list).
+      # Each skipped deploy saves a deploy's backend reads on Convex's free plan.
+      - name: Skip when a newer commit is on main or nothing deployable changed
         id: fresh
         env:
           SHA: ${{ github.event.workflow_run.head_sha }}
+          LIVE_URL: https://moonlit-salmon-276.convex.site
         run: |
           set -euo pipefail
           git fetch --depth=1 origin main
           tip="$(git rev-parse FETCH_HEAD)"
-          if [ "$tip" = "$SHA" ]; then
-            echo "deploy=true" >> "$GITHUB_OUTPUT"
-            echo "Deploying $SHA, the tip of main."
-          else
+          if [ "$tip" != "$SHA" ]; then
             echo "deploy=false" >> "$GITHUB_OUTPUT"
             echo "Not deploying $SHA: main is now at $tip, whose own CI run deploys it." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
           fi
+          decision="$(bash scripts/deploy-paths.sh live "$LIVE_URL" "$SHA")"
+          printf '%s\n' "$decision"
+          last="$(printf '%s\n' "$decision" | tail -1)"
+          case "$last" in
+            deploy=true)
+              echo "deploy=true" >> "$GITHUB_OUTPUT"
+              echo "Deploying $SHA, the tip of main."
+              ;;
+            deploy=false)
+              echo "deploy=false" >> "$GITHUB_OUTPUT"
+              echo "Not deploying $SHA: nothing changed since the live release reaches the site." | tee -a "$GITHUB_STEP_SUMMARY"
+              ;;
+            *)
+              echo "scripts/deploy-paths.sh gave no decision: $last" >&2
+              exit 1
+              ;;
+          esac
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         if: steps.fresh.outputs.deploy == 'true'
         with:

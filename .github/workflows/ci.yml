@@ -31,6 +31,8 @@ jobs:
       - run: npm run typecheck
       - run: node scripts/check-workflows.mjs --selftest
       - run: node scripts/check-workflows.mjs
+      # Which merges deploy: docs and tests skip, anything else deploys (deploy.yml uses it).
+      - run: bash scripts/deploy-paths.sh --selftest
 
   unit:
     name: Unit tests
