@@ -40,6 +40,11 @@ The log below is history, newest first; an older entry can describe something th
 
 ## Log
 
+### 2026-12-18 - the signature check gets one retry
+Written 2026-12-18 05:11 EST. Twice on 2026-12-18 (09:52 and 10:04 UTC) the Unit tests job failed in `npm audit signatures` with EMISSINGSIGNATUREKEY: "@testing-library/jest-dom@8.0.0 has attestations but no corresponding public key(s) can be found". The same lockfile passed locally (446 packages with verified registry signatures, 167 with verified attestations), on main in between and on the next run, and the registry's key list showed the same two keys on four uncached reads.
+- `scripts/audit-signatures.sh` runs the check, and once more after 30 s if it fails. The job fails when both runs fail, and both runs' output stays in the log. npm is not pinned, and the check is never skipped.
+- `--selftest` runs it against a fake npm: two failed runs fail with both in the log, a failed run then a passing one passes, a passing run runs once. A copy with no retry, and one that passes after two failures, each fail the self-test. CI runs the self-test before the check.
+
 ### 2026-12-18 - frame timing runs on a production build
 Written 2026-12-18 05:01 EST. The frame-timing tests ran on the Vite dev server, whose React checks add 50 to 90 ms to the frame in which an arrow lands. Nobody who opens the site gets that build. Even after the scrub fix, a dev-server frame check failed 2 of 19 CI runs (the years view's "warm sweep, no long frames").
 - `playwright.config.ts` has a "timing" project: `vite build` into `dist-e2e/`, served by `vite preview`. It runs `e2e/timing.spec.ts` after every other spec, one test at a time, in the same CI job, so the check names do not change. `e2e/loop.spec.ts` and `e2e/machine.spec.ts` keep what the page does on the dev server, with no timing.
