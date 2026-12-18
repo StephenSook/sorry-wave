@@ -3,6 +3,7 @@ import {
   CHI,
   landInJudgeRoom,
   landToLit,
+  LOOP_MOTIONS,
   loopMotionsEnded,
   openCorner,
   removeAccount,
@@ -197,7 +198,10 @@ test("a land lights the pile and runs every loop motion to its end", async ({ pa
   // Timed on a production build in e2e/timing.spec.ts; here only that the pile lit after it.
   expect(await landToLit(page)).toBeGreaterThanOrEqual(0);
   await expect(page.getByTestId("record-layer")).toHaveAttribute("data-lit", /^[1-9]\d*$/);
-  expect(await loopMotionsEnded(page)).toHaveLength(3);
+  // By name, not by count: on a slow machine the follow from "Draw it" can end before the
+  // street is picked, and then the list holds two arrow.follow runs.
+  const ran = await loopMotionsEnded(page);
+  expect([...new Set(ran.map((m) => m.name))].sort()).toEqual([...LOOP_MOTIONS].sort());
 });
 
 test("reduced motion: the arrow lands with a fade, the ring stays clear and the pile lights", async ({

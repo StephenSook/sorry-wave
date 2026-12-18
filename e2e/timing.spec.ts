@@ -9,8 +9,15 @@ import { canvas, open as openYears, settled } from "./machine-page";
 // other test shares the CPU. They save in a judge room, which never moves the public count. The
 // words typed are TEST DATA.
 
-/** The longest frame allowed during the loop motions and the years view's tilt, in ms. */
-const CUT_MS = 100;
+/**
+ * The longest frame allowed during the loop motions and the years view's tilt, in ms. Set from
+ * CI on 2026-12-18: in 25 runs of a land on a production build, the longest gap between two
+ * animation frames during the loop motions was 16.7 to 33.4 ms (p95 33.4 ms), and no long
+ * animation frame was reported. That p95 plus one 60 Hz frame (16.7 ms) is 50.1 ms. The cut is
+ * 50 ms, the line above which the browser reports a long animation frame at all. In 11 more runs
+ * with this cut, no frame went over it, in the loop or in the tilt.
+ */
+const CUT_MS = 50;
 
 /** Records each long animation frame (over 50 ms) from the start of the page. */
 async function recordLongFrames(page: Page): Promise<void> {
@@ -223,7 +230,10 @@ test("a drag's snap to a month lands soon after the pointer lets go", async ({ p
   await page.mouse.up();
   // The snap is a 160 ms tween. Timed with the page's own clock (pointerup to the first
   // data-snapped="true"), not with Playwright's polling, whose round trip adds its own delay.
-  const snapBoundMs = process.env.CI ? 400 : 250;
+  // In 12 CI runs on a production build it took 150 to 167 ms (p95 167 ms). The bound adds one
+  // late frame as the loop measured it (33.4 ms): 200 ms. On the dev server the bound was 400 ms
+  // on CI and 250 ms locally.
+  const snapBoundMs = 200;
   let upToSnapMs: number | null;
   try {
     await expect(handle).toHaveAttribute("data-snapped", "true", { timeout: 2000 });
