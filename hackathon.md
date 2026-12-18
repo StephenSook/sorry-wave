@@ -212,7 +212,7 @@ Two rounds of second-model review shaped this. The first version sent the line o
 The deploy of #82 was cancelled twice at its 4-minute limit, both times inside the Sentry source-map upload, after the backend push and before the site upload. Sentry CLI v4 waits in CI for up to five minutes until Sentry has processed the upload, and that processing had slowed. `scripts/sentry-sourcemaps.sh` now passes `--no-wait`: the step returns once Sentry accepts the files, Sentry still processes them, and a rejected upload still fails the deploy. The next deploy uploaded in about 5 seconds and passed the live smoke suite.
 
 ### 2026-12-17 - Agent Auth live, and the second claims audit
-The corner clerk runs as a WorkOS Agent Auth agent in production. After #81 deployed, production got `SW_CLERK_BLUEPRINT_ID`, `SW_CLERK_BLUEPRINT_SCOPED` and `SW_CLERK_MODE=agent`, and these checks ran against it, all in the WorkOS staging (test) environment:
+Sorry Wave's production deployment runs the corner clerk as a WorkOS Agent Auth agent, in the WorkOS staging (test) environment. After #81 deployed, Sorry Wave's production got `SW_CLERK_BLUEPRINT_ID`, `SW_CLERK_BLUEPRINT_SCOPED` and `SW_CLERK_MODE=agent`, and these checks ran against it, all in the WorkOS staging (test) environment:
 - A token minted from the clerk's blueprint, sent to `/api/clerk/scrub` for an unknown story, answered 404 `story_not_found`: WorkOS validated it and the route reached the story check.
 - `not-a-key` at `/api/clerk/publish` answered 403 `invalid_agent_access_token`. The same session, revoked, then answered 403 `session_revoked`.
 - The /proof refusal demo answered the live revoke and the scrub-only agent's `missing story:publish`.

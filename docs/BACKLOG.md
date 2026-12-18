@@ -36,3 +36,15 @@ Known defects held back on purpose. Each says where it is, what happens, and why
   forward. The fix, if wanted: compare the deploy step's `started_at` across runs and deploy
   when two are equal or one is missing. It costs up to 30 more API calls for each decision.
 - Found in the #126 review.
+
+## The corner clerk stays in the WorkOS staging (test) environment
+
+- Where: the clerk's WorkOS organization, blueprint, permissions and audit log
+  (`convex/clerk.ts`), and the WorkOS settings of Sorry Wave's production deployment.
+- What happens: the clerk mints, validates and revokes its agent tokens and records its audit
+  events in the WorkOS staging (test) environment. /proof, the README, SECURITY.md,
+  docs/data-flow.md and hackathon.md say so.
+- Why it waits: outside staging, WorkOS bills Audit Logs: $99 a month for 1 to 1 million events
+  stored at month-end, with no free tier (WorkOS, by email, 2026-12-18). Moving with audit
+  logging off would drop the clerk's audit trail. Moving waits on paying for Audit Logs.
+- Decided 2026-12-18.
