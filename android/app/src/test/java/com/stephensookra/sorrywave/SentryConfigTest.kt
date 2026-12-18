@@ -24,6 +24,7 @@ class SentryConfigTest {
         // Story text and speech stay out of Sentry: no replay or log capture.
         assertFalse(meta.containsKey("io.sentry.session-replay.session-sample-rate"))
         assertFalse(meta.containsKey("io.sentry.logs.enabled"))
-        assertEquals("debug", meta.getString("io.sentry.environment"))
+        assertFalse(meta.getBoolean("io.sentry.auto-session-tracking.enable", true))
+        assertEquals(if (BuildConfig.DEBUG) "debug" else "release", meta.getString("io.sentry.environment"))
     }
 }

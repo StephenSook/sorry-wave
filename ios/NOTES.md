@@ -11,7 +11,7 @@
 - On 2026-12-17 the simulator build ran on a Revyl cloud iOS device (iPhone 18 Pro Max, iOS 27.0). Chastain Rd & Frey Rd showed 226 crashes and Halsted St & Roosevelt Rd showed 384, both from the production deployment. Run: https://app.revyl.ai/sessions/report?sessionId=503fc7ee-781e-40c5-b908-8f32f923cb3d . Screenshots: research/build/native-2026-12-17/ios-01 to ios-03.
 - A typed judge-room story with sharing off went through Review, the approach choice, consent and Save, then Take it back removed the story card. Sentry also received its test error from this build. Run: https://app.revyl.ai/sessions/report?sessionId=4280e36a-d8d6-48d6-bc30-fa2c337e0002 . Screenshots: ios-04 to ios-09.
 - Sentry: two test events (one per launch) reached project sorry-wave-ios (issue SORRY-WAVE-IOS-1, events 145f2032df7646eb8d1bf12a039f06fa and 029aa9e41aad485499c5a3282e879550), then the issue was resolved. The test call was removed before commit.
-- Unit tests: 22 passed on the iPhone 18 Pro simulator after the Sentry, Take it back and spoken-title changes (the run before the spoken-title test: 21).
+- Unit tests: 23 passed on the iPhone 18 Pro simulator after the Sentry, Take it back, spoken-title and session-tracking changes.
 
 ## NOT VERIFIED
 

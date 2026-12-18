@@ -1,3 +1,4 @@
+import Sentry
 import XCTest
 @testable import SorryWave
 
@@ -49,5 +50,15 @@ final class TellTests: XCTestCase {
         XCTAssertEqual("Chastain Rd x Frey Rd".spokenCornerTitle, "Chastain Rd and Frey Rd")
         XCTAssertEqual("Halsted St x Roosevelt Rd".spokenCornerTitle, "Halsted St and Roosevelt Rd")
         XCTAssertEqual("Xavier Ave".spokenCornerTitle, "Xavier Ave")
+    }
+
+    func testSentryOnlySendsErrorsAndNoSessions() {
+        let options = Options()
+        SentrySetup.configure(options)
+        XCTAssertFalse(options.enableAutoSessionTracking)
+        XCTAssertFalse(options.sendDefaultPii)
+        XCTAssertFalse(options.attachScreenshot)
+        XCTAssertEqual(options.tracesSampleRate?.doubleValue, 0)
+        XCTAssertTrue(options.dsn?.hasSuffix("/4512620619694080") == true)
     }
 }
