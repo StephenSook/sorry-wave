@@ -72,17 +72,20 @@ it("offers the haze only where it draws, labels it, and never rates the corner",
   act(() => scene().setHaze({ corner: "ga-chastain-frey", state: "ready" }));
   const box = screen.getByRole("checkbox", { name: HAZE_WORDS.label });
   expect(box).not.toBeChecked();
-  expect(screen.queryByText(HAZE_WORDS.note)).toBeNull();
+  expect(screen.getByText(HAZE_WORDS.note)).not.toBeVisible();
+  // A screen reader hears "not a safety rating" with the box, before and after ticking it.
+  expect(box).toHaveAccessibleDescription(HAZE_WORDS.note);
   fireEvent.click(box);
   expect(box).toBeChecked();
   expect(scene().haze).toBe(true);
   expect(screen.getByText(HAZE_WORDS.note)).toBeVisible();
+  expect(box).toHaveAccessibleDescription(HAZE_WORDS.note);
   expect(document.body.textContent).not.toMatch(RATING_WORDS);
   // The color never stands alone: the canvas says what the gold haze is.
   expect(scene()).toHaveProperty("summary", expect.stringContaining("Haze: where crash reports"));
   fireEvent.click(box);
   expect(scene().haze).toBe(false);
-  expect(screen.queryByText(HAZE_WORDS.note)).toBeNull();
+  expect(screen.getByText(HAZE_WORDS.note)).not.toBeVisible();
   // Another corner's GPU check never shows this corner's switch.
   rerender(<TimeMachine corner="chi-halsted-roosevelt" fail={fail} />);
   expect(screen.queryByRole("checkbox")).toBeNull();

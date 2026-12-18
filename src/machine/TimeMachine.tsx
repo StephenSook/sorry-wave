@@ -1,4 +1,12 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Eras, Neighbours, Records } from "./a11y";
 import { type Driver, type HazeState, driver } from "./driver";
@@ -103,6 +111,7 @@ function History({ pile, live, ...props }: Props & { pile: HistoryPile; live: Li
   const [hazeCorner, setHazeCorner] = useState<{ corner: CornerSlug; state: HazeState }>();
   const hazeState = hazeCorner?.corner === props.corner ? hazeCorner.state : undefined;
   const hazeShown = hazeOn && hazeState === "ready";
+  const hazeNote = useId();
   const [pick, setPick] = useState<{ glyph: Glyph | null; landId?: number; count: number }>();
   const picked =
     pick && pick.landId === props.land?.id && pick.count === live.neighboursPublic
@@ -348,6 +357,7 @@ function History({ pile, live, ...props }: Props & { pile: HistoryPile; live: Li
                 type="checkbox"
                 className="size-4 accent-accent"
                 checked={hazeOn}
+                aria-describedby={hazeNote}
                 onChange={(e) => setHazeOn(e.currentTarget.checked)}
               />
               <span
@@ -358,7 +368,12 @@ function History({ pile, live, ...props }: Props & { pile: HistoryPile; live: Li
             </label>
           )}
         </p>
-        {hazeShown && <p className="text-sm text-ink-body">{HAZE_WORDS.note}</p>}
+        {/* Hidden until ticked, yet it still describes the box, so it is heard first. */}
+        {hazeState === "ready" && (
+          <p id={hazeNote} hidden={!hazeShown} className="text-sm text-ink-body">
+            {HAZE_WORDS.note}
+          </p>
+        )}
         {hazeState === "lost" && (
           <p role="status" className="text-sm text-ink-body">
             {HAZE_WORDS.lost}
