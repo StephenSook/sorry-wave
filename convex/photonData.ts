@@ -16,10 +16,11 @@ import {
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server";
+import { savedUnder, takeBackAccount } from "./accounts";
 import { getKernel } from "./kernel";
 import { PHOTON_HOLD_MS, rateLimiter, SAVED_LINE_MS, SPEND_PERIOD_MS } from "./limits";
 import { photon } from "./photon";
-import { intentOf, isStart } from "./photonText";
+import { intentOf, isStart, takeBackCode } from "./photonText";
 import { placeMovement } from "../src/kernel/place";
 import type { Movement } from "./parse/grammar";
 
@@ -352,7 +353,11 @@ async function settleVoice(
   const heard = outcome === "heard" ? (heardWords ?? "").trim() : "";
   const state = outcome === "heard" && heard === "" ? "failed" : outcome;
   const expireAt = row.receivedAt + PHOTON_HOLD_MS;
-  const words = [row.words ?? "", heard].join(" ").trim();
+  const joined = [row.words ?? "", heard].join(" ").trim();
+  // A typed caption and a heard note are two inputs: together they are never a TAKE BACK,
+  // which must come whole from one.
+  const words =
+    row.words && heard && intentOf(joined).kind === "takeBack" ? `${joined} [voice]` : joined;
   const rev = thread.rev + 1;
   // A message that came in after the note: the note joins as newest, but was said before it.
   const later = await ctx.db
@@ -519,17 +524,29 @@ export const takeReply = internalMutation({
  * nothing from before a STOP goes out after it.
  */
 export const noteSaved = internalMutation({
-  args: { spaceId: v.string(), text: v.string(), since: v.number() },
+  args: {
+    spaceId: v.string(),
+    text: v.string(),
+    since: v.number(),
+    accountId: v.optional(v.id("accounts")),
+  },
   returns: v.union(v.number(), v.null()),
-  handler: async (ctx, { spaceId, text, since }) => {
+  handler: async (ctx, { spaceId, text, since, accountId }) => {
     const thread = await threadOf(ctx, spaceId);
     if (thread === null || thread.stopped) return null;
+    // A story taken back before its line is recorded gets no line.
+    if (accountId !== undefined) {
+      const account = await ctx.db.get("accounts", accountId);
+      if (account === null || account.status === "removed") return null;
+    }
     if (thread.stoppedAt !== undefined && thread.stoppedAt >= since) return null;
     const now = Date.now();
     const lines = (thread.savedLines ?? []).filter((l) => now - l.at <= SAVED_LINE_MS);
     // Distinct even if two saves land in the same millisecond.
     const at = Math.max(now, (lines.at(-1)?.at ?? 0) + 1);
-    await ctx.db.patch("photonThreads", thread._id, { savedLines: [...lines, { text, at }] });
+    await ctx.db.patch("photonThreads", thread._id, {
+      savedLines: [...lines, { text, at, ...(accountId ? { accountId } : {}) }],
+    });
     return at;
   },
 });
@@ -556,7 +573,7 @@ export const savedOwed = internalMutation({
       ? await ctx.runQuery(components.photon.outbox.list, { spaceId, limit: SEND_LOOKBACK })
       : [];
     const now = Date.now();
-    const keep: { text: string; at: number; key?: string }[] = [];
+    const keep: typeof lines = [];
     const owed: { text: string; at: number }[] = [];
     for (const line of lines) {
       if (now - line.at > SAVED_LINE_MS) continue;
@@ -568,7 +585,12 @@ export const savedOwed = internalMutation({
           continue;
         }
       }
-      keep.push({ text: line.text, at: line.at });
+      // The send is forgotten, so the line goes out again; it stays linked to its story.
+      keep.push({
+        text: line.text,
+        at: line.at,
+        ...(line.accountId ? { accountId: line.accountId } : {}),
+      });
       owed.push({ text: line.text, at: line.at });
     }
     await ctx.db.patch("photonThreads", thread._id, {
@@ -594,6 +616,17 @@ export const sendSaved = internalMutation({
     const lines = thread.savedLines ?? [];
     const line = lines.find((l) => l.at === at);
     if (line === undefined || line.key !== undefined) return "skip";
+    // A line whose story was taken back, here or on the corner, is dropped unsent.
+    if (line.accountId !== undefined) {
+      const account = await ctx.db.get("accounts", line.accountId);
+      if (account === null || account.status === "removed") {
+        const rest = lines.filter((l) => l.at !== at);
+        await ctx.db.patch("photonThreads", thread._id, {
+          savedLines: rest.length > 0 ? rest : undefined,
+        });
+        return "skip";
+      }
+    }
     if (!(await rateLimiter.limit(ctx, "photonReplies", { key: spaceId })).ok) return "stop";
     const sent = await photon.sendMessage(ctx, {
       spaceId,
@@ -629,6 +662,52 @@ export const commit = internalMutation({
       await ctx.db.patch("photonThreads", thread._id, { draft: next ?? undefined });
     await dropWords(ctx, spaceId, messageIds);
     return true;
+  },
+});
+
+/**
+ * TAKE BACK with a story's number, in one transaction with the turn's revision check: takes
+ * back the story saved under `keyHash` (the thread's stand-in for a device key) whose number
+ * (takeBackCode) each code names, as the site's removeMine does, and drops any line still owed
+ * saying it saved. Only this thread's stories can match. A number two of them share takes
+ * neither. One result per code, in order.
+ */
+export const takeBack = internalMutation({
+  args: {
+    spaceId: v.string(),
+    rev: v.number(),
+    messageIds: v.array(v.string()),
+    keyHash: v.string(),
+    codes: v.array(v.string()),
+  },
+  returns: v.union(
+    v.literal("superseded"),
+    v.array(
+      v.union(v.literal("removed"), v.literal("already"), v.literal("shared"), v.literal("none")),
+    ),
+  ),
+  handler: async (ctx, { spaceId, rev, messageIds, keyHash, codes }) => {
+    const thread = await threadOf(ctx, spaceId);
+    if (thread === null || thread.rev !== rev || thread.stopped) return "superseded";
+    await dropWords(ctx, spaceId, messageIds);
+    const mine = await savedUnder(ctx, keyHash);
+    // Lines from before lines named their story could be about any story, so none is sent.
+    let lines = (thread.savedLines ?? []).filter((l) => l.accountId !== undefined);
+    const results: ("removed" | "already" | "shared" | "none")[] = [];
+    for (const code of codes) {
+      const named = mine.filter((m) => takeBackCode(m.account._id) === code);
+      if (named.length !== 1) {
+        results.push(named.length === 0 ? "none" : "shared");
+        continue;
+      }
+      const { account, room } = named[0]!;
+      lines = lines.filter((l) => l.accountId !== account._id);
+      results.push((await takeBackAccount(ctx, account, room)) ? "removed" : "already");
+    }
+    await ctx.db.patch("photonThreads", thread._id, {
+      savedLines: lines.length > 0 ? lines : undefined,
+    });
+    return results;
   },
 });
 

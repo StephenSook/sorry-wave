@@ -99,12 +99,14 @@ function userIds(user: unknown): Json | undefined {
 export function sanitizeMessage(message: Json): Sanitized {
   const content = obj(message.content);
   const parts = partsOf(content);
-  const text = parts
+  const whole = parts
     .filter((p) => str(p.type) === "text")
     .map((p) => str(p.text) ?? "")
     .join(" ")
-    .trim()
-    .slice(0, MAX_THREAD_TEXT);
+    .trim();
+  // A text cut to fit is marked first, so what is left of it can never read as a command.
+  const text =
+    whole.length > MAX_THREAD_TEXT ? `[cut] ${whole.slice(0, MAX_THREAD_TEXT - 6)}` : whole;
   const voice = parts.find(isVoice);
   const voiceAttachmentId = voice ? str(voice.attachmentId) : undefined;
   const kind: MessageKind = voiceAttachmentId
@@ -157,6 +159,34 @@ export function voiceKeyterms(): string[] {
 
 /** An email address, or a web address, anywhere in a text. */
 const CONTACT = /\S+@\S+\.\S+|\bhttps?:\/\/\S+|\bwww\.\S+/gi;
+/**
+ * The TAKE BACK command, when a text is that alone (any case, punctuation, spacing), with the
+ * story's number if it gives one: "TAKE BACK 4821", "undo #4821", "take back". Null otherwise.
+ */
+function takeBackOf(text: string): { code?: string } | null {
+  const t = text
+    .toLowerCase()
+    .replace(/[.!?#]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const m = /^(?:take ?back|undo)(?: (\d{4}))?$/.exec(t);
+  if (m === null) return null;
+  return m[1] === undefined ? {} : { code: m[1] };
+}
+
+/**
+ * The number a saved story's line gives for TAKE BACK: four digits worked out from the
+ * account's id, so nothing more is stored. Two stories of one thread can share one, rarely;
+ * then TAKE BACK takes neither (photonData.takeBack).
+ */
+export function takeBackCode(accountId: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < accountId.length; i++) {
+    h ^= accountId.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return String(1000 + (h % 9000));
+}
 /** A run of 7 or more digits, with the separators people write numbers with: any phone number. */
 const LONG_NUMBER = /\+?\d[\d\s().-]{5,}\d/g;
 
@@ -166,14 +196,23 @@ const LONG_NUMBER = /\+?\d[\d\s().-]{5,}\d/g;
  * are found by pattern, so this removes the ones it can spot, not every one.
  */
 export function scrubThread(text: string): string {
+  // The TAKE BACK command alone: in capitals it looks like a name to the scrub, and it holds
+  // nothing personal, so it is kept as the command, with its number.
+  const command = takeBackOf(text);
+  if (command !== null) return command.code ? `take back ${command.code}` : "take back";
   const kept = scrub(text.slice(0, MAX_THREAD_TEXT), { corner: ALL_CORNERS }).kept;
-  return kept.replace(CONTACT, " ").replace(LONG_NUMBER, " ").replace(/\s+/g, " ").trim();
+  const cut = kept.replace(CONTACT, " ").replace(LONG_NUMBER, " ").replace(/\s+/g, " ").trim();
+  // Only the command itself is the command: a text that reads as it once something was cut
+  // out ("take www.example.com back", "take back 12345678.") is marked, so it is not.
+  return takeBackOf(cut) !== null ? `${cut} [removed]` : cut;
 }
 
 /** What a scrubbed text asks for, before it is read as an account. */
 export type Intent =
   | { kind: "stop" }
   | { kind: "yes" }
+  /** With no number, it only says how; a number names exactly one saved story. */
+  | { kind: "takeBack"; code?: string }
   | { kind: "pick"; index: number }
   | { kind: "words"; text: string };
 
@@ -183,6 +222,8 @@ export function intentOf(scrubbed: string): Intent {
     .toLowerCase()
     .replace(/[.!]+$/, "");
   if (/^(stop|stopall|unsubscribe|cancel|end|quit)$/.test(t)) return { kind: "stop" };
+  const command = takeBackOf(scrubbed);
+  if (command !== null) return { kind: "takeBack", ...command };
   // Only the word the thread asks for. "y" or "yeah" is read as words, not as consent.
   if (t === "yes") return { kind: "yes" };
   const pick = /^([1-9])\)?$/.exec(t);
@@ -273,6 +314,11 @@ export function heardLine(result: Exclude<ParseResult, { kind: "refusal" }>, slu
 // words, never the words themselves (the component's outbox keeps each reply).
 export const LINES = {
   stopped: "Stopped. Your held words are deleted and this line will be released.",
+  stoppedSaved:
+    "Stopped. Your held words are deleted and this line will be released. Stopping does not take back your saved story.",
+  takeBackHow:
+    "To take a story back, reply TAKE BACK and the number from its Saved message, like TAKE BACK 1234.",
+  couldNotTakeBack: "That did not take it back. Try again in a few minutes.",
   nothingWaiting: "Nothing is waiting for a YES. Text what happened at the corner.",
   typeIt: "Type what happened at the corner.",
   askTurn: "Which way did they go: straight, left, right or a U-turn?",
@@ -284,15 +330,35 @@ export const LINES = {
   voiceBusy: "I can't listen to voice notes right now. Type what happened.",
   voiceFailed: "I could not hear that voice note. Type what happened, or send it again.",
   voiceLate: "That voice note came before your newer messages, so its YES did not count.",
+  oneAtATime: "Send YES or TAKE BACK on its own.",
   restart: "You stopped this thread. Reply START to begin again.",
 } as const;
 
+/** How TAKE BACK went for one number. */
+export type TakeBackResult = "removed" | "already" | "shared" | "none";
+
+/**
+ * The one reply for a TAKE BACK turn, naming each number with how it went, so a spent reply
+ * budget cannot leave a person with half the answer.
+ */
+export function takeBackLine(results: { code: string; result: TakeBackResult }[]): string {
+  const said = (code: string, result: TakeBackResult) =>
+    ({
+      removed: `Taken back ${code}. It no longer counts.`,
+      already: `${code} is already off the corner.`,
+      shared: `Two of your stories have the number ${code}, so I did not take either back.`,
+      none: `None of your saved stories here has the number ${code}.`,
+    })[result];
+  return results.map(({ code, result }) => said(code, result)).join(" ");
+}
+
 /** The reply after a YES saves the account. It shows once the corner clerk checks it. */
-export function savedLine(slug: string, link: string, held: boolean): string {
+export function savedLine(slug: string, link: string, held: boolean, code: string): string {
   const label = THREAD_CORNERS.find((c) => c.slug === slug)?.label ?? "the corner";
+  const takeBack = `Reply TAKE BACK ${code} to remove it.`;
   return held
-    ? `Saved, but ${label} is busy right now, so it will not show. ${link}`
-    : `Saved for ${label}. It shows there once it is checked: ${link}`;
+    ? `Saved, but ${label} is busy right now, so it will not show. ${takeBack} ${link}`
+    : `Saved for ${label}. ${takeBack} It shows there once it is checked: ${link}`;
 }
 
 /** "Reply YES to put it on Chastain and Frey." */
@@ -342,7 +408,7 @@ export interface Decision {
   replies: string[];
   /** The next draft; null clears it; undefined leaves it as it was. */
   draft?: Draft | null;
-  act?: "publish" | "stop";
+  act?: "publish" | "stop" | "takeBack";
 }
 
 /**
@@ -358,7 +424,8 @@ export async function decide(input: {
 }): Promise<Decision> {
   const { draft, messages, now, place, legLabel } = input;
   if (messages.length === 0) return { replies: [] };
-  // A YES heard late was said before newer messages, so it confirms nothing.
+  // A YES heard late was said before newer messages, so it confirms nothing. A TAKE BACK
+  // names its story by number, so when it is heard does not matter.
   const lateYes = (m: TurnMessage) => m.late === true && intentOf(m.words).kind === "yes";
   // Typed words count whatever the message kind: a voice note sent with typed STOP is a STOP.
   const texts = messages.filter((m) => m.words.trim() !== "" && !lateYes(m));
@@ -378,6 +445,9 @@ export async function decide(input: {
     const ask = draft?.step === "yes" && draft.cornerSlug ? [yesPrompt(draft.cornerSlug)] : [];
     return { replies: [...extra, ...ask] };
   }
+  // TAKE BACK, like YES, counts only when it is all the turn says. The turn takes back the
+  // thread's newest saved story and says how it went.
+  if (intents.every((i) => i.kind === "takeBack")) return { replies: extra, act: "takeBack" };
   // YES counts only when it is all the turn says: words beside it are a correction, and a
   // correction is read and confirmed again.
   if (intents.every((i) => i.kind === "yes")) {
@@ -400,9 +470,13 @@ export async function decide(input: {
     }
   }
 
-  // New words, with any YES left out. While the thread is still asking, they add to what it
-  // holds and keep its first time; after a reading waits for YES, they replace it.
-  const fresh = texts.filter((_, i) => intents[i]!.kind !== "yes").map((m) => m.words);
+  // New words, with any YES or TAKE BACK left out. While the thread is still asking, they add
+  // to what it holds and keep its first time; after a reading waits for YES, they replace it.
+  const fresh = texts
+    .filter((_, i) => intents[i]!.kind !== "yes" && intents[i]!.kind !== "takeBack")
+    .map((m) => m.words);
+  // YES beside TAKE BACK, and nothing else: neither is done, and the reading stays as it was.
+  if (fresh.length === 0) return withExtra({ replies: [LINES.oneAtATime] });
   const adding = draft !== null && draft.step !== "yes";
   const words = [adding ? draft.words : "", ...fresh].join(" ").trim().slice(0, MAX_THREAD_TEXT);
   return withExtra(

@@ -12,7 +12,9 @@ import {
   LINES,
   normalizeHandle,
   sanitizeMessage,
+  savedLine,
   scrubThread,
+  takeBackCode,
   THREAD_CORNERS,
   type TurnMessage,
 } from "./photonText";
@@ -130,7 +132,38 @@ describe("intentOf", () => {
     ["yep", { kind: "words", text: "yep" }],
     ["2", { kind: "pick", index: 2 }],
     ["yes a car turned left", { kind: "words", text: "yes a car turned left" }],
+    ["TAKE BACK", { kind: "takeBack" }],
+    ["take   back.", { kind: "takeBack" }],
+    ["Takeback", { kind: "takeBack" }],
+    ["UNDO!", { kind: "takeBack" }],
+    ["TAKE BACK 4821", { kind: "takeBack", code: "4821" }],
+    ["undo #4821.", { kind: "takeBack", code: "4821" }],
+    ["Take back 4821!", { kind: "takeBack", code: "4821" }],
+    ["take back 48", { kind: "words", text: "take back 48" }],
+    ["take back 48210", { kind: "words", text: "take back 48210" }],
+    ["take it back", { kind: "words", text: "take it back" }],
+    ["undo that left turn", { kind: "words", text: "undo that left turn" }],
   ])("reads %j", (text, want) => expect(intentOf(text)).toEqual(want));
+});
+
+describe("takeBackCode", () => {
+  it("is four digits, the same for the same id, and spread across ids", () => {
+    const ids = Array.from({ length: 2000 }, (_, i) => `k57${i.toString(36).padStart(6, "0")}`);
+    const codes = ids.map(takeBackCode);
+    expect(codes.every((c) => /^[1-9]\d{3}$/.test(c))).toBe(true);
+    expect(takeBackCode(ids[7]!)).toBe(codes[7]);
+    expect(new Set(codes).size).toBeGreaterThan(1500);
+  });
+});
+
+describe("savedLine", () => {
+  it("gives the story's number for TAKE BACK, whether it shows or is held", () => {
+    for (const held of [false, true]) {
+      const line = savedLine("ga-chastain-frey", "https://x/c/ga-chastain-frey", held, "4821");
+      expect(line).toContain("Reply TAKE BACK 4821 to remove it.");
+      expect(line).toMatch(/https:\/\/x\/c\/ga-chastain-frey$/);
+    }
+  });
 });
 
 describe("scrubThread", () => {
@@ -145,6 +178,30 @@ describe("scrubThread", () => {
     const kept = scrubThread(text);
     expect(kept).not.toContain(gone);
     expect(kept).not.toMatch(E164_ANYWHERE);
+  });
+
+  it.each(["TAKE BACK", "Take Back!", "UNDO"])(
+    "keeps the command %j, which the name scrub would take",
+    (cmd) => {
+      expect(intentOf(scrubThread(cmd))).toEqual({ kind: "takeBack" });
+      expect(intentOf(scrubThread(`${cmd} 4821`))).toEqual({ kind: "takeBack", code: "4821" });
+    },
+  );
+
+  it.each([
+    "take https://example.com back",
+    "take 404 555 0123 back",
+    "undo www.example.com",
+    "undo www.example.com !",
+    "take back 12345678.",
+  ])("never turns %j into the command by cutting out a link or number", (said) => {
+    const kept = scrubThread(said);
+    expect(intentOf(kept)).toMatchObject({ kind: "words" });
+    expect(kept).not.toMatch(/example\.com|0123/);
+  });
+
+  it("still scrubs a name beside the words take back", () => {
+    expect(scrubThread("take back what John Smith said")).not.toMatch(/John Smith/);
   });
 
   it("keeps street words and short numbers", () => {
@@ -182,6 +239,39 @@ describe("decide", () => {
         act: "stop",
       });
     }
+  });
+
+  it("TAKE BACK alone asks to take back, leaving any reading as it was", async () => {
+    expect(await turn(waiting, text("TAKE BACK"), text("undo"))).toEqual({
+      replies: [],
+      act: "takeBack",
+    });
+  });
+
+  it("TAKE BACK beside other words takes nothing back, and the words are read without it", async () => {
+    const d = await turn(null, text("take back"), text("a car on Chastain turned right onto Frey"));
+    expect(d.act).toBeUndefined();
+    expect(d.draft?.words).toBe("a car on Chastain turned right onto Frey");
+  });
+
+  it("YES beside TAKE BACK does neither and leaves the reading waiting", async () => {
+    expect(await turn(waiting, text("yes"), text("undo"))).toEqual({
+      replies: [LINES.oneAtATime],
+    });
+  });
+
+  it("a TAKE BACK voice note heard late still counts: its number names its story", async () => {
+    const late: TurnMessage = {
+      kind: "voice",
+      words: "take back 4821",
+      voice: "heard",
+      late: true,
+    };
+    expect((await turn(waiting, late)).act).toBe("takeBack");
+  });
+
+  it("STOP beside TAKE BACK still stops", async () => {
+    expect((await turn(waiting, text("take back"), text("stop"))).act).toBe("stop");
   });
 
   it("YES alone with a reading waiting saves it", async () => {

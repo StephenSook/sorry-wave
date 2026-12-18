@@ -18,7 +18,15 @@ import {
   PHOTON_VOICE_MAX_MS,
   SAVED_LINE_MS,
 } from "./limits";
-import { CONSENT_LINE, E164_ANYWHERE, LINES } from "./photonText";
+import {
+  CONSENT_LINE,
+  E164_ANYWHERE,
+  handleKey,
+  intentOf,
+  LINES,
+  scrubThread,
+  takeBackCode,
+} from "./photonText";
 import schema from "./schema";
 import { modules } from "./test.setup";
 
@@ -762,7 +770,8 @@ describe("photon thread", () => {
     cancelled.mockRestore();
 
     expect(await accounts(t)).toHaveLength(1);
-    expect(replies().slice(before)).toEqual([LINES.stopped]);
+    // STOP does not take the story back, and its reply says so.
+    expect(replies().slice(before)).toEqual([LINES.stoppedSaved]);
     expect((await threads(t))[0]).toMatchObject({ stopped: true });
     expect((await threads(t))[0]!.savedLines).toBeUndefined();
     await deliver(t, delivery(text("hello")));
@@ -890,6 +899,267 @@ describe("photon thread", () => {
     cancelled.mockRestore();
     expect(replies().slice(before)).toEqual([]);
     expect((await threads(t))[0]!.savedLines).toBeUndefined();
+  });
+
+  /** The number the thread's Saved line gave for the story saved from it at `index`, oldest first. */
+  async function numberOf(t: T, index = 0) {
+    const saved = (await accounts(t)).sort((a, b) => a._creationTime - b._creationTime);
+    const code = takeBackCode(saved[index]!._id);
+    expect(replies().some((r) => r.includes(`Reply TAKE BACK ${code} to remove it.`))).toBe(true);
+    return code;
+  }
+
+  it("TAKE BACK with the number from the Saved line takes that story back", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await deliver(t, delivery(text(SAID)));
+    await deliver(t, delivery(text("YES")));
+    expect((await t.query(api.photon.proof, {})).saved).toBe(1);
+    const code = await numberOf(t);
+    await deliver(t, delivery(text(`TAKE BACK ${code}`)));
+    expect(replies().at(-1)).toBe(`Taken back ${code}. It no longer counts.`);
+    expect((await accounts(t))[0]!.status).toBe("removed");
+    expect((await t.query(api.photon.proof, {})).saved).toBe(0);
+    // STOP after it says nothing about a story still up.
+    await deliver(t, delivery(text("STOP")));
+    expect(replies().at(-1)).toBe(LINES.stopped);
+  });
+
+  it("TAKE BACK with no number takes nothing and says how", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await deliver(t, delivery(text(SAID)));
+    await deliver(t, delivery(text("YES")));
+    for (const said of ["TAKE BACK", "undo"]) {
+      await deliver(t, delivery(text(said)));
+      expect(replies().at(-1)).toBe(LINES.takeBackHow);
+    }
+    expect((await accounts(t))[0]!.status).not.toBe("removed");
+  });
+
+  it("TAKE BACK takes exactly the story its number names, whenever it arrives", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await deliver(t, delivery(text(SAID)));
+    await deliver(t, delivery(text("YES")));
+    const first = await numberOf(t, 0);
+    // Sent now, naming the first story, and delivered only after a second one saves.
+    const late = text(`undo #${first}`);
+    await deliver(t, delivery(text("a car on Frey turned left onto Chastain")));
+    await deliver(t, delivery(text("YES")));
+    const second = await numberOf(t, 1);
+    expect(second).not.toBe(first);
+
+    const once = delivery(late, "evt_late_undo");
+    await deliver(t, once);
+    await deliver(t, once);
+    expect(replies().filter((r) => r.startsWith("Taken back"))).toHaveLength(1);
+    let saved = (await accounts(t)).sort((a, b) => a._creationTime - b._creationTime);
+    expect(saved.map((a) => a.status === "removed")).toEqual([true, false]);
+
+    await deliver(t, delivery(text(`take back ${first}`)));
+    expect(replies().at(-1)).toBe(`${first} is already off the corner.`);
+    await deliver(t, delivery(text(`TAKE BACK ${second}.`)));
+    expect(replies().at(-1)).toBe(`Taken back ${second}. It no longer counts.`);
+    saved = (await accounts(t)).sort((a, b) => a._creationTime - b._creationTime);
+    expect(saved.map((a) => a.status === "removed")).toEqual([true, true]);
+  });
+
+  it("a number no story of this thread has takes nothing", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await deliver(t, delivery(text(SAID)));
+    await deliver(t, delivery(text("YES")));
+    const real = await numberOf(t);
+    const wrong = real === "1234" ? "4321" : "1234";
+    await deliver(t, delivery(text(`TAKE BACK ${wrong}`)));
+    expect(replies().at(-1)).toBe(`None of your saved stories here has the number ${wrong}.`);
+    expect((await accounts(t))[0]!.status).not.toBe("removed");
+  });
+
+  it("TAKE BACK naming two numbers gives one reply with both, even with one reply left", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await deliver(t, delivery(text(SAID)));
+    await deliver(t, delivery(text("YES")));
+    const code = await numberOf(t);
+    const wrong = code === "1234" ? "4321" : "1234";
+    // In a fresh hour, spend its replies but one.
+    vi.setSystemTime(Date.now() + 61 * MINUTE);
+    for (let i = 0; i < PHOTON_REPLIES_PER_HOUR - 1; i++) {
+      expect(await t.mutation(internal.photonData.takeReply, { spaceId: SPACE })).toBe(true);
+    }
+    const before = replies().length;
+    // Both arrive before their turn runs, so one turn answers both.
+    await t.fetch("/photon/webhook", delivery(text(`UNDO ${wrong}`), "evt_undo_wrong"));
+    await t.fetch("/photon/webhook", delivery(text(`UNDO ${code}`), "evt_undo_real"));
+    await settle(t);
+    expect((await accounts(t))[0]!.status).toBe("removed");
+    expect(replies().slice(before)).toEqual([
+      `None of your saved stories here has the number ${wrong}. Taken back ${code}. It no longer counts.`,
+    ]);
+  });
+
+  it("a text cut to fit is never a TAKE BACK", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await deliver(t, delivery(text(SAID)));
+    await deliver(t, delivery(text("YES")));
+    const code = await numberOf(t);
+    // Padding pushes the fifth digit past the cut.
+    const padded = `TAKE BACK${" ".repeat(600 - 9 - 4)}${code}9`;
+    await deliver(t, delivery(text(padded)));
+    expect((await accounts(t))[0]!.status).not.toBe("removed");
+    expect(replies().at(-1)).not.toMatch(/^Taken back/);
+  });
+
+  it("a caption joined with a heard voice note is never a TAKE BACK; a note alone can be", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await deliver(t, delivery(text(SAID)));
+    const heardWith = async (caption: string | undefined, heard: string) => {
+      const messageId = `msg_voice_${caption ?? "none"}`;
+      await t.run((ctx) =>
+        ctx.db.insert("photonMessages", {
+          messageId,
+          spaceId: SPACE,
+          kind: "voice",
+          ...(caption ? { words: caption, wordsExpireAt: Date.now() + MINUTE } : {}),
+          voiceAttachmentId: "att_join",
+          voiceState: "working",
+          receivedAt: Date.now(),
+        }),
+      );
+      await t.mutation(internal.photonData.finishVoice, {
+        messageId,
+        outcome: "heard",
+        words: heard,
+      });
+      const row = await t.run((ctx) =>
+        ctx.db
+          .query("photonMessages")
+          .withIndex("by_messageId", (q) => q.eq("messageId", messageId))
+          .unique(),
+      );
+      return intentOf(row!.words ?? "").kind;
+    };
+    // "take https://example.com" scrubs to "take"; the note says "Back? 2972."
+    expect(await heardWith(scrubThread("take https://example.com"), "Back? 2972.")).toBe("words");
+    expect(await heardWith(undefined, "Take back 2972.")).toBe("takeBack");
+  });
+
+  it("another thread's TAKE BACK with a real number touches nothing", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await deliver(t, delivery(text(SAID)));
+    await deliver(t, delivery(text("YES")));
+    const code = await numberOf(t);
+    // A second thread, keyed by its own space the way the turn keys every thread.
+    await t.run((ctx) =>
+      ctx.db.insert("photonThreads", {
+        spaceId: "spc_other",
+        room: "public",
+        consentSent: true,
+        rev: 1,
+        saved: 0,
+      }),
+    );
+    const result = await t.mutation(internal.photonData.takeBack, {
+      spaceId: "spc_other",
+      rev: 1,
+      messageIds: [],
+      keyHash: await handleKey("space:spc_other", "test-hmac-secret"),
+      codes: [code],
+    });
+    expect(result).toEqual(["none"]);
+    expect((await accounts(t))[0]!.status).not.toBe("removed");
+  });
+
+  it("a TAKE BACK turn a newer message overtook removes nothing", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await deliver(t, delivery(text(SAID)));
+    await deliver(t, delivery(text("YES")));
+    const thread = (await threads(t))[0]!;
+    const keyHash = (await t.run((ctx) => ctx.db.query("rooms").first()))!.keyHash;
+    const result = await t.mutation(internal.photonData.takeBack, {
+      spaceId: SPACE,
+      rev: thread.rev - 1,
+      messageIds: [],
+      keyHash,
+      codes: [await numberOf(t)],
+    });
+    expect(result).toBe("superseded");
+    expect((await accounts(t))[0]!.status).not.toBe("removed");
+  });
+
+  it("a story taken back before its saved line went out never gets that line", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await deliver(t, delivery(text(SAID)));
+    const before = replies().length;
+    // Imported here, not at the top: the client reads its keys from the env when it loads.
+    const { photon } = await import("./photon");
+    const cancelled = vi.spyOn(photon, "isCancelled").mockResolvedValue(true);
+    await deliver(t, delivery(text("YES")));
+    cancelled.mockRestore();
+    expect((await threads(t))[0]!.savedLines).toHaveLength(1);
+    // A line from before lines named their story is dropped too, unsent.
+    const thread = (await threads(t))[0]!;
+    await t.run((ctx) =>
+      ctx.db.patch("photonThreads", thread._id, {
+        savedLines: [...thread.savedLines!, { text: "Saved for an older story", at: Date.now() }],
+      }),
+    );
+
+    const code = takeBackCode((await accounts(t))[0]!._id);
+    await deliver(t, delivery(text(`TAKE BACK ${code}`)));
+    expect(replies().slice(before)).toEqual([`Taken back ${code}. It no longer counts.`]);
+    expect(savedSends()).toBe(0);
+    expect((await threads(t))[0]!.savedLines).toBeUndefined();
+    expect((await accounts(t))[0]!.status).toBe("removed");
+  });
+
+  it("a saved line whose story was taken off the corner is never sent or recorded", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await deliver(t, delivery(text(SAID)));
+    const before = replies().length;
+    // Imported here, not at the top: the client reads its keys from the env when it loads.
+    const { photon } = await import("./photon");
+    const cancelled = vi.spyOn(photon, "isCancelled").mockResolvedValue(true);
+    await deliver(t, delivery(text("YES")));
+    cancelled.mockRestore();
+    const account = (await accounts(t))[0]!;
+    // Taken down before its line went out (by the clerk, say).
+    await t.run((ctx) => ctx.db.patch("accounts", account._id, { status: "removed" }));
+    await deliver(t, delivery(text("thanks")));
+    expect(
+      replies()
+        .slice(before)
+        .some((r) => r.startsWith("Saved")),
+    ).toBe(false);
+    expect(savedSends()).toBe(0);
+    expect((await threads(t))[0]!.savedLines).toBeUndefined();
+    // And a line for it is not recorded afterwards.
+    const at = await t.mutation(internal.photonData.noteSaved, {
+      spaceId: SPACE,
+      text: "Saved",
+      since: 0,
+      accountId: account._id,
+    });
+    expect(at).toBeNull();
+  });
+
+  it("TAKE BACK with a number and no saved story says there is none, leaving the reading", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await deliver(t, delivery(text(SAID)));
+    await deliver(t, delivery(text("undo 1234")));
+    expect(replies().at(-1)).toBe("None of your saved stories here has the number 1234.");
+    // The reading still waits for its YES.
+    expect((await threads(t))[0]!.draft?.step).toBe("yes");
+    expect(await accounts(t)).toEqual([]);
   });
 
   it("a failed save puts the draft back only if no message came since", async () => {

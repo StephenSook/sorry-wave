@@ -19,6 +19,8 @@ import {
   intentOf,
   LINES,
   savedLine,
+  takeBackCode,
+  takeBackLine,
   yesPrompt,
   type Draft,
 } from "./photonText";
@@ -91,7 +93,21 @@ export const respond = internalAction({
     if (decision.act === "stop") {
       // Not gated on the revision: STOP always wins.
       await stopAndRelease(ctx, args.spaceId, RELEASE_AFTER_STOP_MS);
-      replies.push(...decision.replies);
+      // STOP does not take a saved story back, so the reply says it stays.
+      const up = await storyUp(ctx, args.spaceId);
+      replies.push(
+        ...decision.replies.map((l) => (l === LINES.stopped && up ? LINES.stoppedSaved : l)),
+      );
+    } else if (decision.act === "takeBack") {
+      // Each number the turn gives names one story; with none, the turn says how.
+      const codes = new Set<string>();
+      for (const m of state.messages) {
+        const intent = intentOf(m.words);
+        if (intent.kind === "takeBack" && intent.code) codes.add(intent.code);
+      }
+      const lines = await takeBack(ctx, args.spaceId, state.rev, messageIds, [...codes]);
+      if (lines === null) return await done();
+      replies.push(...decision.replies, lines);
     } else if (decision.act === "publish") {
       const taken = await ctx.runMutation(internal.photonData.takeDraft, {
         spaceId: args.spaceId,
@@ -115,6 +131,7 @@ export const respond = internalAction({
             spaceId: args.spaceId,
             text: result.text,
             since: state.receivedAt,
+            ...(result.accountId ? { accountId: result.accountId } : {}),
           });
         } else replies.push(result.text);
       }
@@ -184,17 +201,16 @@ async function save(
   rev: number,
   room: "public" | "judge",
   draft: Draft,
-): Promise<{ text: string; saved: boolean }> {
+): Promise<{ text: string; saved: boolean; accountId?: Id<"accounts"> }> {
   const slug = draft.cornerSlug;
-  const secret = process.env.SW_PHOTON_HMAC_KEY;
-  if (!secret || !slug) {
+  const keyHash = await threadKey(spaceId);
+  if (keyHash === null || !slug) {
     console.error("photon save: not configured");
     await ctx.runMutation(internal.photonData.restoreDraft, { spaceId, rev, draft });
     return { text: LINES.couldNotSave, saved: false };
   }
-  // The space stands in for a device key: stable per thread, and not the person's number.
-  const keyHash = await handleKey(`space:${spaceId}`, secret);
   let held: boolean;
+  let accountId: Id<"accounts">;
   try {
     const { roomId } = await ctx.runMutation(api.rooms.open, {
       cornerSlug: slug,
@@ -210,6 +226,7 @@ async function save(
       consent: { publicCorner: true, storeWords: false, trainingDisclosed: false },
     });
     held = saved.held;
+    accountId = saved.accountId;
   } catch (error) {
     // A refusal (rate limit, pause) or a failure: nothing was saved, so another YES may try.
     console.error(`photon save: ${error instanceof ConvexError ? "refused" : "failed"}`);
@@ -223,8 +240,62 @@ async function save(
     console.error("photon save: count failed");
   }
   const site = process.env.CONVEX_SITE_URL ?? "";
-  const text = savedLine(slug, `${site}/c/${slug}${room === "judge" ? "?judge" : ""}`, held);
-  return { text, saved: true };
+  const link = `${site}/c/${slug}${room === "judge" ? "?judge" : ""}`;
+  const text = savedLine(slug, link, held, takeBackCode(accountId));
+  return { text, saved: true, accountId };
+}
+
+/** The thread's stand-in for a device key: stable per thread, and not the person's number. */
+async function threadKey(spaceId: string): Promise<string | null> {
+  const secret = process.env.SW_PHOTON_HMAC_KEY;
+  return secret ? await handleKey(`space:${spaceId}`, secret) : null;
+}
+
+/**
+ * TAKE BACK: takes back the stories the numbers name (photonData.takeBack) and returns the
+ * one reply that says how it went; with no number, only how to do it. Null when a newer message
+ * overtook the turn.
+ */
+async function takeBack(
+  ctx: ActionCtx,
+  spaceId: string,
+  rev: number,
+  messageIds: string[],
+  codes: string[],
+): Promise<string | null> {
+  const keyHash = await threadKey(spaceId);
+  if (codes.length === 0 || keyHash === null) {
+    if (codes.length > 0) console.error("photon take back: not configured");
+    const kept = await ctx.runMutation(internal.photonData.commit, { spaceId, rev, messageIds });
+    if (!kept) return null;
+    return codes.length === 0 ? LINES.takeBackHow : LINES.couldNotTakeBack;
+  }
+  try {
+    const results = await ctx.runMutation(internal.photonData.takeBack, {
+      spaceId,
+      rev,
+      messageIds,
+      keyHash,
+      codes,
+    });
+    if (results === "superseded") return null;
+    return takeBackLine(results.map((result, i) => ({ code: codes[i]!, result })));
+  } catch {
+    console.error("photon take back: failed");
+    return LINES.couldNotTakeBack;
+  }
+}
+
+/** Whether the thread's newest saved story is on its corner or waiting to be checked. */
+async function storyUp(ctx: ActionCtx, spaceId: string): Promise<boolean> {
+  const keyHash = await threadKey(spaceId);
+  if (keyHash === null) return false;
+  try {
+    return await ctx.runQuery(internal.accounts.storyUp, { keyHash });
+  } catch {
+    console.error("photon stop: story lookup failed");
+    return false;
+  }
 }
 
 /** STOP: stops the thread now and releases its seat after `delayMs`. */
