@@ -245,6 +245,38 @@ describe("CornerLoop: typed", () => {
     expect(screen.queryByDisplayValue(SENTENCE)).toBeNull();
   });
 
+  it("a take-back retried after the page moved on still lets the years view go", async () => {
+    handlers["accounts:removeMine"].mockImplementationOnce(async () => {
+      throw new Error("offline");
+    });
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="judge" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    await typeIt(SENTENCE);
+    fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
+    await save(false);
+    await screen.findByText("Same way as 2 on file");
+    const takenBack: unknown[] = [];
+    const onTakenBack = (e: Event) => takenBack.push((e as CustomEvent).detail);
+    window.addEventListener("bb:arrow-taken-back", onTakenBack);
+    try {
+      fireEvent.click(screen.getByRole("button", { name: "Take it back" }));
+      fireEvent.click(screen.getByRole("button", { name: "Tap it" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Could not take it back. Try again.",
+      );
+      // The retry starts from the new telling's step, not from the landed one.
+      fireEvent.click(screen.getByRole("button", { name: "Take it back" }));
+      await waitFor(() => expect(handlers["accounts:removeMine"]).toHaveBeenCalledTimes(2));
+      await waitFor(() =>
+        expect(takenBack).toEqual([
+          { slug: "chi-halsted-roosevelt", id: (lands[0]!.detail as { id: string }).id },
+        ]),
+      );
+    } finally {
+      window.removeEventListener("bb:arrow-taken-back", onTakenBack);
+    }
+  });
+
   it("still shows a failed take-back after a new telling starts", async () => {
     let fail!: (error: Error) => void;
     handlers["accounts:removeMine"].mockImplementationOnce(

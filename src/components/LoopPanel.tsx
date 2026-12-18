@@ -655,13 +655,12 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
    */
   const takeBackStory = (accountId: Id<"accounts">, keyHash: string) => {
     setTakeBack({ accountId, state: "working" });
-    const then = stepNow.current;
-    const arrow = then.kind === "landed" && then.accountId === accountId ? then.id : null;
     removeMine({ accountId, keyHash }).then(
       () => {
         if (!mounted.current) return;
-        // A view that selected this arrow (the years) lets it go, even if the page moved on.
-        if (arrow !== null) signalTakenBack(corner, arrow);
+        // A view that selected this arrow (the years) lets it go, even if the page moved on or
+        // this is a retry. A saved arrow lands with its account id as its id.
+        signalTakenBack(corner, accountId);
         const now = stepNow.current;
         if (now.kind === "landed" && now.accountId === accountId) {
           // The link no longer names the movement, so the page does not read it as shared.
