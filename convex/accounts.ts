@@ -16,10 +16,11 @@
 //    corner drawn with arrows; earlier neighbours in the same pile at a corner drawn with dots,
 //    whose records carry no movement.
 // The text itself is never stored and never logged. Only the month is kept, never the day.
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import {
+  internalMutation,
   internalQuery,
   mutation,
   query,
@@ -123,167 +124,192 @@ async function takeSharedCaps(ctx: MutationCtx, pileName: string, slug: string):
   return true;
 }
 
+const addArgs = {
+  roomId: v.id("rooms"),
+  keyHash: v.string(),
+  /** What was said or typed, in full. Parsed and scrubbed here; never stored as it is. */
+  text: v.string(),
+  /** The person's edit of the scrubbed text, kept in its place when it only removes words. */
+  words: v.optional(v.string()),
+  /** The approach of the arrow the person confirmed. It must be one the words allow. */
+  fromLeg: v.optional(v.string()),
+  /** The turn the client read from the same words, kept only to record a mismatch. */
+  movement: v.optional(turnClass),
+  consent,
+};
+
+const addReturns = v.object({
+  accountId: v.id("accounts"),
+  fromLeg: v.string(),
+  movement: turnClass,
+  matchCount: v.number(),
+  stamp,
+  basis: matchBasis,
+  /** True when it was saved but is not counted yet, because a shared flood cap was full. */
+  held: v.boolean(),
+});
+
+/** The ways the site itself saves. A text thread saves only through addFromThread. */
+const webEngine = v.union(
+  v.literal("voice"),
+  v.literal("typed"),
+  v.literal("tap"),
+  v.literal("replay"),
+);
+
 export const add = mutation({
-  args: {
-    roomId: v.id("rooms"),
-    keyHash: v.string(),
-    /** What was said or typed, in full. Parsed and scrubbed here; never stored as it is. */
-    text: v.string(),
-    /** The person's edit of the scrubbed text, kept in its place when it only removes words. */
-    words: v.optional(v.string()),
-    /** The approach of the arrow the person confirmed. It must be one the words allow. */
-    fromLeg: v.optional(v.string()),
-    /** The turn the client read from the same words, kept only to record a mismatch. */
-    movement: v.optional(turnClass),
-    engine,
-    consent,
-  },
-  returns: v.object({
-    accountId: v.id("accounts"),
-    fromLeg: v.string(),
-    movement: turnClass,
-    matchCount: v.number(),
-    stamp,
-    basis: matchBasis,
-    /** True when it was saved but is not counted yet, because a shared flood cap was full. */
-    held: v.boolean(),
-  }),
-  handler: async (ctx, args) => {
-    const room = await writableRoom(ctx, args.roomId, args.keyHash);
-    if (
-      args.text.trim() === "" ||
-      args.text.length > MAX_TEXT_CHARS ||
-      (args.words !== undefined && args.words.length > MAX_TEXT_CHARS)
-    ) {
-      refuse("BAD_INPUT");
+  args: { ...addArgs, engine: webEngine },
+  returns: addReturns,
+  handler: async (ctx, args) => await addAccount(ctx, args),
+});
+
+/**
+ * A text thread's save, after its YES (convex/photonTurn.ts). Internal, so no browser can
+ * make a "thread" account: /proof counts those as saved after a YES.
+ */
+export const addFromThread = internalMutation({
+  args: { ...addArgs, engine: v.literal("thread") },
+  returns: addReturns,
+  handler: async (ctx, args) => await addAccount(ctx, args),
+});
+
+type AddArgs = Infer<ReturnType<typeof v.object<typeof addArgs>>> & {
+  engine: Infer<typeof engine>;
+};
+
+async function addAccount(ctx: MutationCtx, args: AddArgs): Promise<Infer<typeof addReturns>> {
+  const room = await writableRoom(ctx, args.roomId, args.keyHash);
+  if (
+    args.text.trim() === "" ||
+    args.text.length > MAX_TEXT_CHARS ||
+    (args.words !== undefined && args.words.length > MAX_TEXT_CHARS)
+  ) {
+    refuse("BAD_INPUT");
+  }
+  // This device's own limit refuses (see limits.ts). The shared caps never refuse: over
+  // them an account is held instead (step 4 below).
+  const pileName = room.kind === "judge" ? "judge" : "public";
+  const mine = await rateLimiter.limit(ctx, "accountAddPerDevice", { key: args.keyHash });
+  if (!mine.ok) refuse("SLOW_DOWN", { retryAfterMs: Math.ceil(mine.retryAfter) });
+
+  const corner = await ctx.db.get("corners", room.cornerId);
+  if (corner === null) refuse("NO_CORNER");
+  const lexicon = cornerLexicon(corner.slug);
+  if (lexicon === undefined) refuse("NO_CORNER");
+
+  // 1. The server's own reading.
+  const parsed = parseFinal(args.text, lexicon);
+  if (parsed.kind === "refusal") refuse(parsed.reason);
+  const sent = args.fromLeg !== undefined;
+  if (sent && !corner.legs.some((l) => l.legId === args.fromLeg)) refuse("BAD_LEG");
+  const live = room.live;
+  // Without a sent leg, the client's reading of this session on the room: while it talks, or
+  // after the person stopped it to save. Not after a landed account, a cancel, or a session
+  // that closed on its own.
+  const current =
+    live !== undefined &&
+    live.landed === undefined &&
+    (live.ended === undefined || live.ended === "STOPPED");
+  const claimed: { fromLeg?: string; movement?: Doc<"accounts">["movement"] } = sent
+    ? { fromLeg: args.fromLeg, movement: args.movement }
+    : current
+      ? { fromLeg: live.fromLeg, movement: live.movement }
+      : {};
+  const { kernel, kernelHash } = await getKernel();
+  const move = chooseMove(placeMovement(kernel, corner.legs, parsed), claimed.fromLeg, sent);
+  const movement = parsed.movement;
+  const mismatch = {
+    ...(claimed.fromLeg !== undefined && claimed.fromLeg !== move.fromLeg
+      ? { fromLeg: claimed.fromLeg }
+      : {}),
+    ...(claimed.movement !== undefined && claimed.movement !== movement
+      ? { movement: claimed.movement }
+      : {}),
+  };
+
+  // 2. The words to keep, if any.
+  let wordsKept: string | undefined;
+  if (args.consent.storeWords) {
+    const scrubbed = scrub(args.text, { corner: lexicon }).kept;
+    if (args.words !== undefined && !onlyRemoves(scrubbed, args.words)) {
+      refuse("EDIT_NOT_A_REMOVAL");
     }
-    // This device's own limit refuses (see limits.ts). The shared caps never refuse: over
-    // them an account is held instead (step 4 below).
-    const pileName = room.kind === "judge" ? "judge" : "public";
-    const mine = await rateLimiter.limit(ctx, "accountAddPerDevice", { key: args.keyHash });
-    if (!mine.ok) refuse("SLOW_DOWN", { retryAfterMs: Math.ceil(mine.retryAfter) });
+    const kept = args.words === undefined ? scrubbed : scrub(args.words, { corner: lexicon }).kept;
+    wordsKept = kept.trim() === "" ? undefined : kept;
+  }
 
-    const corner = await ctx.db.get("corners", room.cornerId);
-    if (corner === null) refuse("NO_CORNER");
-    const lexicon = cornerLexicon(corner.slug);
-    if (lexicon === undefined) refuse("NO_CORNER");
+  // 3. What moved the same way.
+  const movementKey = `${move.fromLeg}:${movement}`;
+  let matchCount: number;
+  let basis: "records" | "neighbours";
+  if (corner.sourceKind === "arrows") {
+    matchCount = await matchesOnFile(ctx, corner, movementKey, kernel);
+    basis = "records";
+  } else {
+    const same = await ctx.db
+      .query("accounts")
+      .withIndex("by_corner_pile_status_leg_movement", (q) =>
+        q
+          .eq("cornerId", corner._id)
+          .eq("pile", pileName)
+          .eq("status", "published")
+          .eq("fromLeg", move.fromLeg)
+          .eq("movement", movement),
+      )
+      .collect();
+    matchCount = same.length;
+    basis = "neighbours";
+  }
+  const result: "MATCH" | "FIRST_HERE" = matchCount > 0 ? "MATCH" : "FIRST_HERE";
 
-    // 1. The server's own reading.
-    const parsed = parseFinal(args.text, lexicon);
-    if (parsed.kind === "refusal") refuse(parsed.reason);
-    const sent = args.fromLeg !== undefined;
-    if (sent && !corner.legs.some((l) => l.legId === args.fromLeg)) refuse("BAD_LEG");
-    const live = room.live;
-    // Without a sent leg, the client's reading of this session on the room: while it talks, or
-    // after the person stopped it to save. Not after a landed account, a cancel, or a session
-    // that closed on its own.
-    const current =
-      live !== undefined &&
-      live.landed === undefined &&
-      (live.ended === undefined || live.ended === "STOPPED");
-    const claimed: { fromLeg?: string; movement?: Doc<"accounts">["movement"] } = sent
-      ? { fromLeg: args.fromLeg, movement: args.movement }
-      : current
-        ? { fromLeg: live.fromLeg, movement: live.movement }
-        : {};
-    const { kernel, kernelHash } = await getKernel();
-    const move = chooseMove(placeMovement(kernel, corner.legs, parsed), claimed.fromLeg, sent);
-    const movement = parsed.movement;
-    const mismatch = {
-      ...(claimed.fromLeg !== undefined && claimed.fromLeg !== move.fromLeg
-        ? { fromLeg: claimed.fromLeg }
-        : {}),
-      ...(claimed.movement !== undefined && claimed.movement !== movement
-        ? { movement: claimed.movement }
-        : {}),
-    };
+  // 4. Reserve a place before scheduling the clerk. Only publication makes it count.
+  const status: "pending" | "held" | "scrubbed" = !args.consent.publicCorner
+    ? "scrubbed"
+    : (await takeSharedCaps(ctx, pileName, corner.slug))
+      ? "pending"
+      : "held";
+  const held = status === "held";
+  if (status !== "pending") {
+    // An uncounted account still costs a row: bounded per pile (see limits.ts).
+    const uncounted = await rateLimiter.limit(ctx, "accountHeldDaily", { key: pileName });
+    if (!uncounted.ok) refuse("BUSY", { retryAfterMs: Math.ceil(uncounted.retryAfter) });
+  }
 
-    // 2. The words to keep, if any.
-    let wordsKept: string | undefined;
-    if (args.consent.storeWords) {
-      const scrubbed = scrub(args.text, { corner: lexicon }).kept;
-      if (args.words !== undefined && !onlyRemoves(scrubbed, args.words)) {
-        refuse("EDIT_NOT_A_REMOVAL");
-      }
-      const kept =
-        args.words === undefined ? scrubbed : scrub(args.words, { corner: lexicon }).kept;
-      wordsKept = kept.trim() === "" ? undefined : kept;
-    }
-
-    // 3. What moved the same way.
-    const movementKey = `${move.fromLeg}:${movement}`;
-    let matchCount: number;
-    let basis: "records" | "neighbours";
-    if (corner.sourceKind === "arrows") {
-      matchCount = await matchesOnFile(ctx, corner, movementKey, kernel);
-      basis = "records";
-    } else {
-      const same = await ctx.db
-        .query("accounts")
-        .withIndex("by_corner_pile_status_leg_movement", (q) =>
-          q
-            .eq("cornerId", corner._id)
-            .eq("pile", pileName)
-            .eq("status", "published")
-            .eq("fromLeg", move.fromLeg)
-            .eq("movement", movement),
-        )
-        .collect();
-      matchCount = same.length;
-      basis = "neighbours";
-    }
-    const result: "MATCH" | "FIRST_HERE" = matchCount > 0 ? "MATCH" : "FIRST_HERE";
-
-    // 4. Reserve a place before scheduling the clerk. Only publication makes it count.
-    const status: "pending" | "held" | "scrubbed" = !args.consent.publicCorner
-      ? "scrubbed"
-      : (await takeSharedCaps(ctx, pileName, corner.slug))
-        ? "pending"
-        : "held";
-    const held = status === "held";
-    if (status !== "pending") {
-      // An uncounted account still costs a row: bounded per pile (see limits.ts).
-      const uncounted = await rateLimiter.limit(ctx, "accountHeldDaily", { key: pileName });
-      if (!uncounted.ok) refuse("BUSY", { retryAfterMs: Math.ceil(uncounted.retryAfter) });
-    }
-
-    const now = Date.now();
-    const accountId = await ctx.db.insert("accounts", {
-      cornerId: corner._id,
-      roomId: room._id,
-      pile: pileName,
-      seat: parsed.seat,
+  const now = Date.now();
+  const accountId = await ctx.db.insert("accounts", {
+    cornerId: corner._id,
+    roomId: room._id,
+    pile: pileName,
+    seat: parsed.seat,
+    fromLeg: move.fromLeg,
+    movement,
+    ...(parsed.otherParty === undefined ? {} : { otherParty: parsed.otherParty.kind }),
+    movementKey,
+    monthBucket: monthBucket(now),
+    engine: args.engine,
+    status,
+    ...(status === "pending" ? { clerkSweeps: 0 } : {}),
+    ...(wordsKept === undefined ? {} : { wordsKept }),
+    parseVersion: PARSE_VERSION,
+    kernelHash,
+    ...(Object.keys(mismatch).length === 0 ? {} : { claimMismatch: mismatch }),
+  });
+  await ctx.db.insert("consents", { accountId, ...args.consent, version: CONSENT_VERSION });
+  if (status === "pending") await ctx.scheduler.runAfter(0, internal.clerk.process, { accountId });
+  await ctx.db.patch("rooms", room._id, {
+    live: {
+      words: "",
       fromLeg: move.fromLeg,
       movement,
-      ...(parsed.otherParty === undefined ? {} : { otherParty: parsed.otherParty.kind }),
-      movementKey,
-      monthBucket: monthBucket(now),
+      progress: 1,
       engine: args.engine,
-      status,
-      ...(status === "pending" ? { clerkSweeps: 0 } : {}),
-      ...(wordsKept === undefined ? {} : { wordsKept }),
-      parseVersion: PARSE_VERSION,
-      kernelHash,
-      ...(Object.keys(mismatch).length === 0 ? {} : { claimMismatch: mismatch }),
-    });
-    await ctx.db.insert("consents", { accountId, ...args.consent, version: CONSENT_VERSION });
-    if (status === "pending")
-      await ctx.scheduler.runAfter(0, internal.clerk.process, { accountId });
-    await ctx.db.patch("rooms", room._id, {
-      live: {
-        words: "",
-        fromLeg: move.fromLeg,
-        movement,
-        progress: 1,
-        engine: args.engine,
-        updatedAt: now,
-        ...(room.live?.clearGen === undefined ? {} : { clearGen: room.live.clearGen }),
-        landed: { accountId, matchCount, stamp: result, basis, held },
-      },
-    });
-    return { accountId, fromLeg: move.fromLeg, movement, matchCount, stamp: result, basis, held };
-  },
-});
+      updatedAt: now,
+      ...(room.live?.clearGen === undefined ? {} : { clearGen: room.live.clearGen }),
+      landed: { accountId, matchCount, stamp: result, basis, held },
+    },
+  });
+  return { accountId, fromLeg: move.fromLeg, movement, matchCount, stamp: result, basis, held };
+}
 
 const matchView = v.object({
   accountId: v.id("accounts"),

@@ -94,8 +94,8 @@ See [AssemblyAI documentation](https://www.assemblyai.com/docs).
    limit. STOP deletes it, and a save whose messages came before a STOP keeps no line. It can
    rarely arrive twice, if Photon's answer to a send is lost. A draft's day runs from when its
    first words arrived (`convex/photonTurn.ts`, `convex/photonData.ts`).
-4. YES opens a room keyed by an HMAC of the space id and saves through `accounts.add`
-   with engine `thread` and no words: the account keeps the movement and approach,
+4. YES opens a room keyed by an HMAC of the space id and saves through
+   `accounts.addFromThread`, the internal twin of `accounts.add`, with engine `thread` and no words: the account keeps the movement and approach,
    and the held copy is deleted. It shows on the corner once the clerk checks it.
    Each "Saved" line gives the story a four-digit number, worked out from its account id.
    TAKE BACK with that number (or UNDO with it), when it is all a turn says, takes back

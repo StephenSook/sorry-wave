@@ -1,7 +1,8 @@
 // Text it instead: answers one turn of a thread (convex/photon.ts calls this for each turn).
 //
 // The words come from photonMessages, already scrubbed by the webhook. YES saves through the
-// same path as the site: rooms.open and accounts.add, with the thread's space standing in for
+// same path as the site: rooms.open, then accounts.addFromThread (the internal twin of
+// accounts.add, so no browser can save as a thread), with the thread's space standing in for
 // a device. The account's engine is "thread", and it keeps no words: the thread has no screen
 // where the person checks them first, as the site does, so only the movement is saved.
 
@@ -217,7 +218,7 @@ async function save(
       keyHash,
       kind: room,
     });
-    const saved = await ctx.runMutation(api.accounts.add, {
+    const saved = await ctx.runMutation(internal.accounts.addFromThread, {
       roomId,
       keyHash,
       text: draft.words,
