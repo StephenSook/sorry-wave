@@ -150,11 +150,12 @@ it("leads with held-out set B2, then shows set B as the comments the grammar was
   render(<ProofPage summary={summary} />);
   const section = screen.getByRole("region", { name: "Drawn right" });
   const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
+  const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
   const since = (now: number, before: number) =>
     now > before ? "up from" : now < before ? "down from" : "the same as";
   const b = heldOut.before;
   expect(section).toHaveTextContent(
-    `Drawn right ${heldOut.right} of ${heldOut.n} real comments (${heldOut.confidence}% interval ${pct(heldOut.lo)} to ${pct(heldOut.hi)}), set B2, which we never used to tune the grammar. Before tuning it drew ${b.right} of ${b.n} right; each grammar scored it once. ${heldOut.labelStatus}.`,
+    `Drawn right ${heldOut.right} of ${heldOut.n} real comments (${heldOut.confidence}% interval ${pct(heldOut.lo)} to ${pct(heldOut.hi)}), set B2, which we never used to tune the grammar. Before tuning it drew ${b.right} of ${b.n} right; each grammar scored it once. ${sentence(heldOut.labelStatus)}.`,
   );
   expect(section).toHaveTextContent(
     `Drew an arrow on ${heldOut.falseDraws} of ${heldOut.noneN} comments without one clear movement from a named street (${heldOut.confidence}% interval ${pct(heldOut.falseLo)} to ${pct(heldOut.falseHi)}), ${since(heldOut.falseDraws, b.falseDraws)} ${b.falseDraws} before tuning.`,
@@ -172,7 +173,7 @@ it("leads with held-out set B2, then shows set B as the comments the grammar was
   const text = section.textContent!;
   expect(text.indexOf("set B2")).toBeLessThan(text.indexOf(tuned.textContent!));
   expect(section).toHaveTextContent(
-    `Drawn right ${result.right} of ${result.n} real comments (${result.confidence}% interval ${pct(result.lo)} to ${pct(result.hi)}), set B, ${since(result.right, beforeTuning.right)} ${beforeTuning.right} before tuning, and an arrow on ${result.falseDraws} of ${result.noneN} comments without one clear movement, ${since(result.falseDraws, beforeTuning.falseDraws)} ${beforeTuning.falseDraws}. We changed the grammar while reading these comments, so they show the tuning, not how it reads new ones. ${result.labelStatus}.`,
+    `Drawn right ${result.right} of ${result.n} real comments (${result.confidence}% interval ${pct(result.lo)} to ${pct(result.hi)}), set B, ${since(result.right, beforeTuning.right)} ${beforeTuning.right} before tuning, and an arrow on ${result.falseDraws} of ${result.noneN} comments without one clear movement, ${since(result.falseDraws, beforeTuning.falseDraws)} ${beforeTuning.falseDraws}. We changed the grammar while reading these comments, so they show the tuning, not how it reads new ones. ${sentence(result.labelStatus)}.`,
   );
   expect(section).toHaveTextContent(`sha256 ${result.sha256}`);
   expect(within(section).getByRole("link", { name: "set B" })).toHaveAttribute(
