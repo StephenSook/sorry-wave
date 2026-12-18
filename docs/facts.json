@@ -487,7 +487,7 @@
   },
   {
     "name": "Convex files",
-    "value": 50,
+    "value": 51,
     "tag": "MEASURED",
     "source": "npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)",
     "files": [
@@ -521,6 +521,7 @@
       "convex/sentryCron.ts",
       "convex/speech.ts",
       "convex/stories.ts",
+      "convex/tallies.ts",
       "convex/timings.ts",
       "convex/wordsRescrub.ts",
       "scripts/deploy.sh",
@@ -692,13 +693,13 @@
   },
   {
     "name": "Workflow jobs",
-    "value": 15,
+    "value": 16,
     "tag": "MEASURED",
     "source": ".github/workflows top-level jobs"
   },
   {
     "name": "Pinned workflow steps",
-    "value": 27,
+    "value": 29,
     "tag": "MEASURED",
     "source": ".github/workflows uses: steps, each pinned to a digest"
   },

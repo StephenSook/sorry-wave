@@ -31,6 +31,14 @@ npx convex deploy --cmd "npm run build" --cmd-url-env-var-name VITE_CONVEX_URL
 # query has corners to find from the first page load.
 npx convex run geo:indexCorners '{}'
 
+# Every shown corner's stored counts, and the judge door's kernel points (convex/tallies.ts):
+# the pages read these instead of every crash record. seed:finishRecords writes them with each
+# seed; this fills in a corner seeded before they existed, or after TALLY_VERSION changes.
+# Idempotent: when every tally is current it reads only the stored tallies and writes nothing. A missing tally is never wrong, only slower: the pages count the records instead.
+# It prints how many corners it wrote, found current, and found unusable: an unusable corner's
+# pages still count every record until the corner is seeded again (seed:backfillCornerTally).
+npx convex run seed:backfillTallies '{}'
+
 # The release exists and is finalized before its source maps are uploaded.
 npx sentry release create "$SENTRY_ORG/$release" --project "$SENTRY_PROJECT" --finalize
 bash scripts/sentry-sourcemaps.sh dist
@@ -47,6 +55,12 @@ npx sentry release deploy "$SENTRY_ORG/$release" production
 # times the site as a visitor finds it. The weekly paid funding check (@weekly) runs only in that
 # workflow too. The run fails if it finds no tests.
 export LIVE_URL="${LIVE_URL:-https://moonlit-salmon-276.convex.site}"
+# The release just deployed: tests that compare the site with committed files first check the
+# site serves it (e2e-live/release.ts). The upload can take a few seconds to reach every edge,
+# so the suite starts only once /status.json names it (retries for about a minute), and tests
+# this release, never the one before.
+export RELEASE_SHA="$release"
+SHA="$release" bash scripts/check-live-status.sh
 npm run e2e:live -- --grep-invert "@perf|@weekly|@daily"
 
 echo "Deployed release $release; live smoke suite passed."

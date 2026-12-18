@@ -1,7 +1,6 @@
 import { useQuery } from "convex/react";
 import { useLayoutEffect, useRef } from "react";
 import { api } from "../../convex/_generated/api";
-import type { Id } from "../../convex/_generated/dataModel";
 import { moveFor, type ArrowEngine } from "../corner/arrow";
 import { useLandSignal } from "../corner/useLandSignal";
 import type { PlacedMove } from "../kernel/place";
@@ -43,13 +42,13 @@ function LiveWords({ words }: { words: string }) {
  */
 export function RoomScreen({ corner, room }: { corner: CornerSlug; room: string }) {
   const pile = useQuery(api.corners.pile, { slug: corner });
-  const live = useQuery(api.corners.live, { slug: corner, roomId: room as Id<"rooms"> });
+  const live = useQuery(api.corners.live, { slug: corner, roomId: room });
   const kernel = useKernel();
   const legs = pile?.corner.legs ?? null;
   const roomView = live?.room;
   const judge = useQuery(
     api.corners.judgeWords,
-    roomView?.kind === "judge" ? { slug: corner, roomId: room as Id<"rooms"> } : "skip",
+    roomView?.kind === "judge" ? { slug: corner, roomId: room } : "skip",
   );
   const now = roomView?.live ?? null;
   const words = roomView?.kind === "judge" ? (judge?.words ?? "") : "";
@@ -66,8 +65,18 @@ export function RoomScreen({ corner, room }: { corner: CornerSlug; room: string 
   const line =
     roomView === null ? "This room is gone." : roomView?.expired ? "This room has ended." : null;
 
+  // What the screen knows of its room, for tests that cannot see an idle room's empty screen.
+  const state =
+    roomView === undefined
+      ? "loading"
+      : roomView === null
+        ? "gone"
+        : roomView.expired
+          ? "ended"
+          : roomView.kind;
+
   const aside = (
-    <div data-testid="room-screen" className="flex flex-col gap-4">
+    <div data-testid="room-screen" data-room={state} className="flex flex-col gap-4">
       {line && <p className={ROOM_TEXT}>{line}</p>}
       {landed && (
         <div role="status" className="flex flex-col items-start gap-4">

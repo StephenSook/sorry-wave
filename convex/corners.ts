@@ -21,6 +21,7 @@ import { localDate, zoneOfCity } from "./localDate";
 import { cornerLexicon } from "./parse/corners";
 import { scrubKept } from "./parse/scrub";
 import { cornerFields, roomKind, roomLive, sourceKind, vehicle } from "./schema";
+import { cornerTally } from "./tallies";
 
 // Convex functions read their deployment's environment variables through process.env.
 // Declared here because the browser typecheck reaches this file through _generated/api.
@@ -221,8 +222,8 @@ export const pile = query({
  * - latestMovement: only the movement of the newest published public account, for the trace.
  * - byMovement: crash records (not removed) per movementKey; records with no movementKey count
  *   only in recordsTotal.
- * - room: absent when no roomId is given; null when the room is gone or belongs to another
- *   corner.
+ * - room: absent when no roomId is given; null when the room is gone, belongs to another
+ *   corner, or the code is no room's id at all (roomFromAddress).
  * Null for an unknown slug.
  */
 const liveView = v.object({
@@ -233,28 +234,28 @@ const liveView = v.object({
   room: v.optional(v.union(roomView, v.null())),
 });
 
+/**
+ * The room a room code from the page's address names, or null. The code comes from the URL, so
+ * it is plain text: a link cut short or mistyped is not a well-formed id, and reads as a gone
+ * room instead of failing the query (which would show "did not load" and report an error).
+ */
+async function roomFromAddress(ctx: QueryCtx, roomId: string) {
+  const id = ctx.db.normalizeId("rooms", roomId);
+  return id === null ? null : await ctx.db.get("rooms", id);
+}
+
 export const live = query({
-  args: { slug: v.string(), roomId: v.optional(v.id("rooms")) },
+  args: { slug: v.string(), roomId: v.optional(v.string()) },
   returns: v.union(v.null(), liveView),
   handler: async (ctx, { slug, roomId }): Promise<Infer<typeof liveView> | null> => {
     const corner = await cornerBySlug(ctx, slug);
     if (corner === null) return null;
 
-    // Aggregate candidate: records per corner and per movementKey. A Georgia (gdot) row counts
-    // in the total but never under a movement, even if one were stored: the seed refuses a gdot
-    // row with a vehicle or a movementKey (data/record-checks.mjs), and this holds regardless.
-    let recordsTotal = 0;
-    const byMovement: Record<string, number> = {};
-    const records = await ctx.db
-      .query("records")
-      .withIndex("by_corner_movement", (q) => q.eq("cornerId", corner._id))
-      .collect();
-    for (const r of records) {
-      if (r.removed) continue;
-      recordsTotal++;
-      if (r.source !== "gdot" && r.movementKey !== undefined)
-        byMovement[r.movementKey] = (byMovement[r.movementKey] ?? 0) + 1;
-    }
+    // Records per corner and per movementKey, from the corner's stored tally (convex/tallies.ts),
+    // or counted from the records when it has no current one. A Georgia (gdot) row counts in the
+    // total but never under a movement, even if one were stored: the seed refuses a gdot row
+    // with a vehicle or a movementKey (data/record-checks.mjs), and tallyOf holds this anyway.
+    const { recordsTotal, byMovement } = await cornerTally(ctx, corner);
 
     // Aggregate candidate: published accounts in the corner's public pile.
     const publicPile = await ctx.db
@@ -277,7 +278,7 @@ export const live = query({
       ...(latest ? { latestMovement: latest.movementKey } : {}),
     };
     if (roomId === undefined) return counts;
-    const room = await ctx.db.get("rooms", roomId);
+    const room = await roomFromAddress(ctx, roomId);
     if (room === null || room.cornerId !== corner._id) return { ...counts, room: null };
     return {
       ...counts,
@@ -297,12 +298,12 @@ export const live = query({
  * reads a public room's words through it. The words are scrubbed again with today's rules.
  */
 export const judgeWords = query({
-  args: { slug: v.string(), roomId: v.id("rooms") },
+  args: { slug: v.string(), roomId: v.string() },
   returns: v.union(v.null(), v.object({ words: v.string() })),
   handler: async (ctx, { slug, roomId }) => {
     const corner = await cornerBySlug(ctx, slug);
     if (corner === null) return null;
-    const room = await ctx.db.get("rooms", roomId);
+    const room = await roomFromAddress(ctx, roomId);
     if (room === null || room.cornerId !== corner._id || room.kind !== "judge") return null;
     if (Date.now() >= room.expiresAt || room.live === undefined) return null;
     return { words: scrubKept(room.live.words, { corner: cornerLexicon(corner.slug) }) };

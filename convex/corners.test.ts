@@ -3,6 +3,7 @@
 // data/snapshots. Georgia rows never enter the repo, so every Georgia row here is SYNTHETIC
 // and says so in its sourceKey. Rooms and accounts are SYNTHETIC too.
 import { createHash } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
 import { convexTest } from "convex-test";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "./_generated/api";
@@ -23,6 +24,7 @@ import {
 } from "../data/record-checks.mjs";
 import { maneuver, vehicle } from "./schema";
 import { movementKeyOf, snapshotRecord, upsertCornerArgs } from "./seed";
+import { scanShown, tallyOf, TALLY_VERSION } from "./tallies";
 import { localDate } from "./localDate";
 
 type Row = {
@@ -1255,12 +1257,13 @@ describe("seed: a new snapshot is all or nothing", () => {
 
   it("finishes the largest corner in one mutation, writing each record at most once", async () => {
     // As many SYNTHETIC rows as the largest committed snapshot (674 at Atlantic x Flatbush). The
-    // write limit allows each record one write plus the corner's, so a second write fails.
+    // write limit allows each record one write plus the corner's and its tally's two (counts and,
+    // on this judge-door corner, points), so a second write of any record fails.
     const LARGEST = 674;
     const t = convexTest({
       schema,
       modules,
-      transactionLimits: { documentsWritten: LARGEST + 1 },
+      transactionLimits: { documentsWritten: LARGEST + 3 },
     });
     const rows = (dx: number): Row[] =>
       Array.from({ length: LARGEST }, (_, i) => ({
@@ -1739,7 +1742,11 @@ describe("corners.live", () => {
     const t = newTest();
     await seed(t, "ga-chastain-frey");
     // SYNTHETIC corruption the seed refuses: a third Georgia record that carries a movementKey.
+    // Written past the seed, so the corner's stored tally is dropped too, as on a corner seeded
+    // before tallies existed: corners.live counts from the records.
     await t.run(async (ctx) => {
+      for (const tally of await ctx.db.query("cornerTallies").collect())
+        await ctx.db.delete("cornerTallies", tally._id);
       const [first] = await ctx.db.query("records").collect();
       const { _id, _creationTime, ...fields } = first;
       void _id;
@@ -1751,11 +1758,16 @@ describe("corners.live", () => {
         movementKey: "synthetic-leg:LEFT",
       });
     });
-    expect(await t.query(api.corners.live, { slug: "ga-chastain-frey" })).toEqual({
-      recordsTotal: 3,
-      neighboursPublic: 0,
-      byMovement: {},
+    const counted = { recordsTotal: 3, neighboursPublic: 0, byMovement: {} };
+    expect(await t.query(api.corners.live, { slug: "ga-chastain-frey" })).toEqual(counted);
+    // Three records against the snapshot's bound count of two: the backfill reports the tally
+    // as unusable, and corners.live keeps counting the records.
+    expect(await t.action(internal.seed.backfillTallies, {})).toEqual({
+      written: 0,
+      current: 0,
+      unusable: 1,
     });
+    expect(await t.query(api.corners.live, { slug: "ga-chastain-frey" })).toEqual(counted);
   });
 
   it("leaves removed records out of the total and the movement counts", async () => {
@@ -1833,5 +1845,337 @@ describe("corners.list", () => {
   it("is empty before the seed runs", async () => {
     const t = newTest();
     expect(await t.query(api.corners.list, {})).toEqual([]);
+  });
+});
+
+describe("stored tallies (convex/tallies.ts)", () => {
+  /** Each shown corner's stored tally, beside the same tally counted from its records. */
+  async function storedAndCounted(t: T) {
+    return t.run(async (ctx) => {
+      const pairs = [];
+      for (const corner of await ctx.db.query("corners").collect()) {
+        if (corner.staging) continue;
+        const counts = await ctx.db
+          .query("cornerTallies")
+          .withIndex("by_corner", (q) => q.eq("cornerId", corner._id))
+          .unique();
+        const points = await ctx.db
+          .query("cornerPoints")
+          .withIndex("by_corner", (q) => q.eq("cornerId", corner._id))
+          .unique();
+        expect(counts?.cornerId).toBe(corner._id);
+        const stored: Record<string, unknown> = {
+          version: counts?.version,
+          snapshotSha256: counts?.snapshotSha256,
+          recordsTotal: counts?.recordsTotal,
+          byMovement: counts?.byMovement,
+        };
+        if (points !== null) {
+          // The points carry the same stamp as the counts.
+          expect([points.version, points.snapshotSha256]).toEqual([
+            counts?.version,
+            counts?.snapshotSha256,
+          ]);
+          stored.points = points.points;
+        }
+        pairs.push({
+          slug: corner.slug,
+          stored: stored as ReturnType<typeof tallyOf>,
+          counted: tallyOf(corner, await scanShown(ctx, corner)),
+        });
+      }
+      return pairs;
+    });
+  }
+
+  async function expectTalliesMatchRecords(t: T, corners: number) {
+    const pairs = await storedAndCounted(t);
+    expect(pairs).toHaveLength(corners);
+    for (const { slug, stored, counted } of pairs) expect(stored, slug).toEqual(counted);
+  }
+
+  /** What the pages read: corners.live for every corner, and proof.summary. */
+  async function pagesRead(t: T) {
+    const live = [];
+    for (const slug of Object.keys(SHA) as Slug[])
+      live.push(await t.query(api.corners.live, { slug }));
+    return { live, summary: await t.query(api.proof.summary, {}) };
+  }
+
+  it("writes each corner's tally in finishRecords, equal to a count of its records", async () => {
+    const t = newTest();
+    await seedAll(t);
+    await expectTalliesMatchRecords(t, 4);
+    const pairs = await storedAndCounted(t);
+    // Points only on the judge door, one per shown record.
+    for (const { slug, stored } of pairs)
+      expect(stored.points?.length, slug).toBe(
+        slug === "chi-halsted-roosevelt" ? ROWS[slug].length : undefined,
+      );
+  });
+
+  it("keeps the tally equal to the records through a staged snapshot, a moved, a removed and a new row", async () => {
+    const t = newTest();
+    const slug = "chi-halsted-roosevelt";
+    await seed(t, slug);
+    // SYNTHETIC next snapshot: the first row gone, the second moved, one new row.
+    const NEXT = "b".repeat(64);
+    const next: Row[] = [
+      { ...ROWS[slug][1], x: ROWS[slug][1].x + 0.5 },
+      ...ROWS[slug].slice(2),
+      { ...ROWS[slug][1], sourceKey: "synthetic-tally-new", y: ROWS[slug][1].y + 1 },
+    ];
+    await t.mutation(internal.seed.upsertCorner, cornerArgs(slug, NEXT, next));
+    await t.mutation(internal.seed.upsertRecords, {
+      slug,
+      snapshotSha256: NEXT,
+      fileSha256: NEXT,
+      records: next,
+    });
+    // Staged, not shown: the corner and its tally still hold the old snapshot.
+    await expectTalliesMatchRecords(t, 1);
+    expect((await storedAndCounted(t))[0].stored.snapshotSha256).toBe(SHA[slug]);
+    await t.mutation(internal.seed.finishRecords, {
+      slug,
+      snapshotSha256: NEXT,
+      sourceKeys: next.map((r) => r.sourceKey),
+    });
+    await expectTalliesMatchRecords(t, 1);
+    const [{ stored }] = await storedAndCounted(t);
+    expect(stored.snapshotSha256).toBe(NEXT);
+    expect(stored.recordsTotal).toBe(next.length);
+    expect(stored.points?.map((p) => p.x).sort()).toEqual(next.map((r) => r.x).sort());
+  });
+
+  it("gives the pages the same answer from the tallies as from the records, and backfills them once", async () => {
+    const t = newTest();
+    await seedAll(t);
+    const fromTallies = await pagesRead(t);
+    expect(fromTallies.summary.kernelParity?.matches).toBe(true);
+    const dropStored = (tables: ("cornerTallies" | "cornerPoints")[]) =>
+      t.run(async (ctx) => {
+        for (const table of tables)
+          for (const doc of await ctx.db.query(table).collect())
+            await ctx.db.delete(table, doc._id);
+      });
+    await dropStored(["cornerTallies", "cornerPoints"]);
+    expect(await pagesRead(t)).toEqual(fromTallies);
+    expect(await t.action(internal.seed.backfillTallies, {})).toEqual({
+      written: 4,
+      current: 0,
+      unusable: 0,
+    });
+    await expectTalliesMatchRecords(t, 4);
+    expect(await t.action(internal.seed.backfillTallies, {})).toEqual({
+      written: 0,
+      current: 4,
+      unusable: 0,
+    });
+    expect(await pagesRead(t)).toEqual(fromTallies);
+    // Only the judge door's points missing: the backfill writes that one corner.
+    await dropStored(["cornerPoints"]);
+    expect(await t.action(internal.seed.backfillTallies, {})).toEqual({
+      written: 1,
+      current: 3,
+      unusable: 0,
+    });
+    await expectTalliesMatchRecords(t, 4);
+    expect(await pagesRead(t)).toEqual(fromTallies);
+  });
+
+  it("reads only current stored counts and points, never ones from another snapshot or version", async () => {
+    const t = newTest();
+    await seedAll(t);
+    const slug = "chi-halsted-roosevelt";
+    const real = (await t.query(api.corners.live, { slug }))?.recordsTotal;
+    expect(real).toBe(ROWS[slug].length);
+    const { counts, points } = await t.run(async (ctx) => {
+      const corner = await ctx.db
+        .query("corners")
+        .withIndex("by_slug", (q) => q.eq("slug", slug))
+        .unique();
+      const id = corner!._id;
+      return {
+        counts: (await ctx.db
+          .query("cornerTallies")
+          .withIndex("by_corner", (q) => q.eq("cornerId", id))
+          .unique())!,
+        points: (await ctx.db
+          .query("cornerPoints")
+          .withIndex("by_corner", (q) => q.eq("cornerId", id))
+          .unique())!,
+      };
+    });
+    // SYNTHETIC marker: a movement no record has. Counts that carry it can only come from the
+    // stored tally, so it shows which source a reader used.
+    const MARKER = "synthetic-stored-marker";
+    const marked = { ...counts.byMovement, [MARKER]: 0 };
+    const restore = () =>
+      t.run(async (ctx) => {
+        const { _id, _creationTime, ...c } = counts;
+        const { _id: pid, _creationTime: pct, ...p } = points;
+        void _creationTime;
+        void pct;
+        await ctx.db.replace("cornerTallies", _id, c);
+        await ctx.db.replace("cornerPoints", pid, p);
+      });
+    const patchCounts = (fields: Partial<Doc<"cornerTallies">>) =>
+      t.run((ctx) => ctx.db.patch("cornerTallies", counts._id, { byMovement: marked, ...fields }));
+    const patchPoints = (fields: Partial<Doc<"cornerPoints">>) =>
+      t.run((ctx) => ctx.db.patch("cornerPoints", points._id, fields));
+    const liveReadStored = async () =>
+      MARKER in ((await t.query(api.corners.live, { slug }))?.byMovement ?? {});
+    const parity = async () => {
+      const summary = await t.query(api.proof.summary, {});
+      const run = await t.query(api.proof.kernelParity, {});
+      return {
+        recordsTotal: summary.corners.find((c) => c.slug === slug)?.recordsTotal,
+        matches: summary.kernelParity?.matches,
+        records: run?.records,
+        keys: run?.keys,
+        counts: run?.counts,
+      };
+    };
+    const fromRecords = await parity();
+    expect(fromRecords).toMatchObject({ recordsTotal: real, matches: true, records: real });
+
+    // Positive controls. The marked counts still add up, so corners.live reads them. Then one
+    // record moves to the marker movement in both the counts and the points, which still agree,
+    // so the kernel runs on the stored points: the marker is among the movements it checks.
+    await patchCounts({});
+    expect(await liveReadStored()).toBe(true);
+    const [first, ...rest] = points.points;
+    expect(first.movementKey).toBeDefined();
+    expect(fromRecords.keys).not.toContain(MARKER);
+    await patchCounts({
+      byMovement: {
+        ...counts.byMovement,
+        [first.movementKey!]: counts.byMovement[first.movementKey!] - 1,
+        [MARKER]: 1,
+      },
+    });
+    await patchPoints({ points: [{ ...first, movementKey: MARKER }, ...rest] });
+    expect(await liveReadStored()).toBe(true);
+    const relabelled = await parity();
+    expect(relabelled.records).toBe(real);
+    expect(relabelled.keys).toContain(MARKER);
+    await restore();
+    expect(await parity()).toEqual(fromRecords);
+
+    // Counts that are stale or do not add up: every reader counts the records.
+    for (const bad of [
+      { snapshotSha256: "c".repeat(64) },
+      { version: TALLY_VERSION - 1 },
+      { recordsTotal: real! + 1 },
+      { recordsTotal: real! - 1 },
+      { byMovement: { ...marked, [MARKER]: real! + 1 } },
+      { byMovement: { ...marked, [MARKER]: 0.5 } },
+      { byMovement: { ...marked, [MARKER]: -1 } },
+    ]) {
+      await patchCounts(bad);
+      expect(await liveReadStored(), JSON.stringify(bad)).toBe(false);
+      expect(await parity(), JSON.stringify(bad)).toEqual(fromRecords);
+      await restore();
+    }
+
+    // Current counts, with points that are stale, cut short, padded or moved to another
+    // movement: corners.live never reads the points, so it still reads the stored counts;
+    // proof.summary and proof.kernelParity count the records.
+    const otherKey = rest.find((p) => p.movementKey !== first.movementKey)?.movementKey;
+    expect(otherKey).toBeDefined();
+    for (const bad of [
+      { snapshotSha256: "c".repeat(64) },
+      { version: TALLY_VERSION - 1 },
+      { points: points.points.slice(0, 1) },
+      { points: points.points.slice(1) },
+      { points: [...points.points, first] },
+      { points: [{ ...first, movementKey: otherKey }, ...rest] },
+    ]) {
+      await patchCounts({});
+      await patchPoints(bad);
+      expect(await liveReadStored()).toBe(true);
+      expect(await parity(), JSON.stringify(bad).slice(0, 80)).toEqual(fromRecords);
+      await restore();
+    }
+    await t.run((ctx) => ctx.db.delete("cornerPoints", points._id));
+    expect(await parity()).toEqual(fromRecords);
+    // The backfill rewrites a tally that does not add up.
+    await patchCounts({ recordsTotal: real! + 1 });
+    expect(await t.action(internal.seed.backfillTallies, {})).toEqual({
+      written: 1,
+      current: 3,
+      unusable: 0,
+    });
+    await expectTalliesMatchRecords(t, 4);
+  });
+
+  it("counts a Georgia corner's records when its stored counts put any under a movement, and reports an unbound corner", async () => {
+    const t = newTest();
+    await seedAll(t);
+    const tallyOfCorner = (slug: Slug) =>
+      t.run(async (ctx) => {
+        const corner = (await ctx.db
+          .query("corners")
+          .withIndex("by_slug", (q) => q.eq("slug", slug))
+          .unique())!;
+        const counts = (await ctx.db
+          .query("cornerTallies")
+          .withIndex("by_corner", (q) => q.eq("cornerId", corner._id))
+          .unique())!;
+        return { corner, counts };
+      });
+    // Positive control: a movement-free marker added to a Georgia corner's counts is read.
+    const ga = "ga-chastain-frey";
+    const { corner, counts } = await tallyOfCorner(ga);
+    expect(counts.byMovement).toEqual({});
+    const patch = (byMovement: Record<string, number>) =>
+      t.run((ctx) => ctx.db.patch("cornerTallies", counts._id, { byMovement }));
+    await patch({ "synthetic-marker": 0 });
+    expect((await t.query(api.corners.live, { slug: ga }))?.byMovement).toEqual({
+      "synthetic-marker": 0,
+    });
+    // SYNTHETIC: one Georgia record counted under a movement. Georgia rows never have one.
+    await patch({ "synthetic-leg:LEFT": 1 });
+    expect((await t.query(api.corners.live, { slug: ga }))?.byMovement).toEqual({});
+    expect(await t.action(internal.seed.backfillTallies, {})).toEqual({
+      written: 1,
+      current: 3,
+      unusable: 0,
+    });
+    await expectTalliesMatchRecords(t, 4);
+
+    // A corner seeded before snapshots were bound to a record count: its stored counts are
+    // never read, and the backfill says so on every run.
+    await t.run((ctx) => ctx.db.patch("corners", corner._id, { rowCount: undefined }));
+    await patch({ "synthetic-marker": 0 });
+    expect((await t.query(api.corners.live, { slug: ga }))?.byMovement).toEqual({});
+    for (let run = 0; run < 2; run++)
+      expect(await t.action(internal.seed.backfillTallies, {})).toEqual({
+        written: 0,
+        current: 3,
+        unusable: 1,
+      });
+  });
+
+  it("is right only while tallies.ts is the one module that writes the tally tables", async () => {
+    const write =
+      /\bdb\.(?:insert|patch|replace|delete)\(\s*["'](?:cornerTallies|cornerPoints)["']/;
+    expect(write.test('await ctx.db.replace("cornerPoints", id, next);')).toBe(true);
+    const dir = new URL(".", import.meta.url);
+    const files = readdirSync(dir).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"));
+    expect(files.length).toBeGreaterThanOrEqual(20);
+    const writers = files.filter((f) => write.test(readFileSync(new URL(f, dir), "utf8")));
+    expect(writers).toEqual(["tallies.ts"]);
+  });
+
+  it("is right only while seed.ts is the one module that writes crash records", async () => {
+    const write = /\bdb\.(?:insert|patch|replace|delete)\(\s*["']records["']/;
+    // Positive control: the pattern finds a write.
+    expect(write.test('await ctx.db.patch("records", id, { removed: true });')).toBe(true);
+    const dir = new URL(".", import.meta.url);
+    const files = readdirSync(dir).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"));
+    expect(files.length).toBeGreaterThanOrEqual(20);
+    const writers = files.filter((f) => write.test(readFileSync(new URL(f, dir), "utf8")));
+    expect(writers).toEqual(["seed.ts"]);
   });
 });

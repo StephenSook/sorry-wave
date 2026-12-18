@@ -390,6 +390,37 @@ describe("rooms.pushPartial", () => {
     expect(await t.query(api.corners.judgeWords, { slug: SLUG, roomId })).toBeNull();
   });
 
+  it("reads a room code from the address that is no real room as a gone room, without throwing", async () => {
+    const t = setup();
+    await seedCorner(t);
+    const { roomId } = await t.mutation(api.rooms.open, {
+      cornerSlug: SLUG,
+      keyHash: KEY,
+      kind: "judge",
+    });
+    // A real room still loads.
+    expect((await t.query(api.corners.live, { slug: SLUG, roomId }))?.room?._id).toBe(roomId);
+    // A link cut short, a typo, or any text the room route accepts: not a well-formed id.
+    for (const code of ["stylecheckgone", roomId.slice(0, -1), "a", "A-_9".repeat(16)]) {
+      expect((await t.query(api.corners.live, { slug: SLUG, roomId: code }))?.room).toBeNull();
+      expect(await t.query(api.corners.judgeWords, { slug: SLUG, roomId: code })).toBeNull();
+    }
+    // A well-formed id of a room that no longer exists, and a real id from another table.
+    const { roomId: deleted } = await t.mutation(api.rooms.open, {
+      cornerSlug: SLUG,
+      keyHash: KEY,
+      kind: "judge",
+    });
+    const cornerId = await t.run(async (ctx) => {
+      await ctx.db.delete("rooms", deleted);
+      return (await ctx.db.query("corners").first())!._id;
+    });
+    for (const code of [deleted, cornerId]) {
+      expect((await t.query(api.corners.live, { slug: SLUG, roomId: code }))?.room).toBeNull();
+      expect(await t.query(api.corners.judgeWords, { slug: SLUG, roomId: code })).toBeNull();
+    }
+  });
+
   it("scrubs plates, phone numbers and times out of the live words before writing them", async () => {
     const t = setup();
     const roomId = await openRoom(t);

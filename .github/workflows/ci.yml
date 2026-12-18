@@ -33,8 +33,29 @@ jobs:
       - run: node scripts/check-workflows.mjs
       # Which merges deploy: docs and tests skip, anything else deploys (deploy.yml uses it).
       - run: bash scripts/deploy-paths.sh --selftest
+      # The daily Live run's guard: only a commit on main runs (live.yml).
+      - run: bash scripts/release-on-main.sh --selftest
       # The last deploy attempt, read from the Actions API: a failed deploy forces the next one.
       - run: node scripts/last-deploy.mjs --selftest
+
+  signatures:
+    name: Registry signatures
+    runs-on: ubuntu-24.04
+    # Its own job, so its retries never eat the unit tests' time: the tries of
+    # scripts/audit-signatures.sh start at 0, 60 and 180 s, and each took about 4 s locally.
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # Every installed package must carry a valid npm registry signature. Only
+      # EMISSINGSIGNATUREKEY, the registry's key list briefly not matching, is tried again
+      # (scripts/audit-signatures.sh says why); any other failure fails at once.
+      - run: bash scripts/audit-signatures.sh --selftest
+      - run: bash scripts/audit-signatures.sh
 
   unit:
     name: Unit tests
@@ -47,10 +68,6 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      # Every installed package must carry a valid npm registry signature. One retry after 30 s
-      # when the registry's key list briefly fails to match (scripts/audit-signatures.sh says why).
-      - run: bash scripts/audit-signatures.sh --selftest
-      - run: bash scripts/audit-signatures.sh
       - run: npm test
       - run: npm run evals -- --check
       - run: npm run evals:gateway -- --check

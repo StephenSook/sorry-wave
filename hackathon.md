@@ -28,7 +28,7 @@
 ## Current state (2026-12-18)
 
 The log below is history, newest first; an older entry can describe something that has changed since. This is how things stand now:
-- Five GitHub workflows (android, ci, deploy, ios, live) with 15 jobs and 27 `uses:` steps, each pinned to a digest. Older entries count fewer workflows and jobs.
+- Five GitHub workflows (android, ci, deploy, ios, live) with 16 jobs and 29 `uses:` steps, each pinned to a digest. Older entries count fewer workflows and jobs.
 - Text it instead (Photon) is on in production, voice notes texted to the line included.
 - The street check through AssemblyAI's LLM Gateway is on in production. It reserves its cost against the same daily cap as speech.
 - `npm run seed:prod -- --deployment moonlit-salmon-276` loads the corner snapshots into production.
@@ -40,6 +40,18 @@ The log below is history, newest first; an older entry can describe something th
 - "See the years" has an optional crash-density haze, off until someone ticks "Where crash reports pile up". It shows where records cluster and rates nothing; older entries that say "no heatmap" predate it.
 
 ## Log
+
+### 2026-12-18 - the signature check waits minutes, and the daily run tests the live release
+Written 16:41 EST.
+- One retry 30 s later did not clear EMISSINGSIGNATUREKEY: it failed at least 8 times today, and each time a re-run about 20 minutes later passed. `scripts/audit-signatures.sh` now retries only that error code, with tries starting 0, 60 and 180 s after the first. Any other error fails at once. The check moved out of the Unit tests job, whose limit is 3 minutes, into its own Registry signatures job with a 6-minute limit.
+- The daily Live run checked out main's newest commit and compared the deployed site with it. After a merge that has not deployed, that could fail with nothing wrong on the site. It now checks out the commit named in the site's `/status.json`.
+- The road file check now counts only a path under `/assets/`.
+
+### 2026-12-18 - the pages read stored counts, and each deploy checks a judge room
+Written 16:36 EST.
+- `corners.live` and `proof.summary` read every crash record of a corner on every call, though the shown records change only when a seed finishes. `seed:finishRecords` now writes each corner's counts in the same transaction (`convex/tallies.ts`), and the judge door's points in a second document, so `/proof` still runs the real kernel on them beside a plain recount. Bytes read per call, measured in `convex-test` with all four snapshots seeded: `proof.summary` 483,076 to 25,444; `corners.live` on Halsted x Roosevelt 177,992 to 2,233, on Atlantic x Flatbush 221,307 to 1,544, on Chastain x Frey 58,082 to 1,075, and on Frey x Skipspann 25,695 to 1,009. `corners.pile` is unchanged: it returns the records. A tally from another snapshot or version is never read; the pages count the records instead. `scripts/deploy.sh` runs `seed:backfillTallies` after each backend deploy.
+- A room code that is no room's id (a link cut short, a typo) now reads as a gone room. Before, the room queries failed validation, the page said the room did not load, and Sentry got an error.
+- Each deploy's smoke run now also opens a real judge room's screen at the judge door (`e2e-live/room.spec.ts`): it must render with no console error or failed request, and the page must send no mutation or action, so no heartbeat and no story. 15 tests per deploy instead of 14. The room expires on its own after a day.
 
 ### 2026-12-18 - one frame over the timing cut on a CI runner
 Written 15:52 EST. At 20:37 UTC the push run of #126 (d7bdecf) failed `e2e/timing.spec.ts`, "the pile lights within 100 ms of the land, with no long frame during the loop motions": one frame of 52.4 ms against the 50 ms cut. The same commit passed that test in its pull request run and 3 of 3 times locally, and the test had not failed in main's last 30 CI runs. The commit's only CSS change took out seven rules that no element uses. One re-run passed. The cut stays at 50 ms; another failure like it gets looked into as a regression, not re-run.
@@ -212,7 +224,7 @@ Two rounds of second-model review shaped this. The first version sent the line o
 The deploy of #82 was cancelled twice at its 4-minute limit, both times inside the Sentry source-map upload, after the backend push and before the site upload. Sentry CLI v4 waits in CI for up to five minutes until Sentry has processed the upload, and that processing had slowed. `scripts/sentry-sourcemaps.sh` now passes `--no-wait`: the step returns once Sentry accepts the files, Sentry still processes them, and a rejected upload still fails the deploy. The next deploy uploaded in about 5 seconds and passed the live smoke suite.
 
 ### 2026-12-17 - Agent Auth live, and the second claims audit
-The corner clerk runs as a WorkOS Agent Auth agent in production. After #81 deployed, production got `SW_CLERK_BLUEPRINT_ID`, `SW_CLERK_BLUEPRINT_SCOPED` and `SW_CLERK_MODE=agent`, and these checks ran against it, all in the WorkOS staging (test) environment:
+Sorry Wave's production deployment runs the corner clerk as a WorkOS Agent Auth agent, in the WorkOS staging (test) environment. After #81 deployed, Sorry Wave's production got `SW_CLERK_BLUEPRINT_ID`, `SW_CLERK_BLUEPRINT_SCOPED` and `SW_CLERK_MODE=agent`, and these checks ran against it, all in the WorkOS staging (test) environment:
 - A token minted from the clerk's blueprint, sent to `/api/clerk/scrub` for an unknown story, answered 404 `story_not_found`: WorkOS validated it and the route reached the story check.
 - `not-a-key` at `/api/clerk/publish` answered 403 `invalid_agent_access_token`. The same session, revoked, then answered 403 `session_revoked`.
 - The /proof refusal demo answered the live revoke and the scrub-only agent's `missing story:publish`.

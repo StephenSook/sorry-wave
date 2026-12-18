@@ -15,7 +15,13 @@
 // clears it. scripts/seed.mjs checks every row first, so a bad row cannot stop it partway.
 import { ConvexError, v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
-import { internalMutation, type MutationCtx } from "./_generated/server";
+import { internal } from "./_generated/api";
+import {
+  internalAction,
+  internalMutation,
+  internalQuery,
+  type MutationCtx,
+} from "./_generated/server";
 import {
   CHICAGO_CREDIT,
   CHICAGO_DATASET_NOTE,
@@ -33,6 +39,7 @@ import {
   SOURCES,
 } from "../data/record-checks.mjs";
 import { leg, vehicle } from "./schema";
+import { cornerTally, tallyOf, writeTally } from "./tallies";
 
 /** 500 upserts write at most 500 documents, far under Convex's 16,000 writes per mutation. */
 export const MAX_RECORDS_PER_CALL = 500;
@@ -455,9 +462,11 @@ export const upsertRecords = internalMutation({
  * Size. Convex's per-mutation limits (node_modules/convex/docs/production/state/limits.mdx,
  * "Transactions" and "Values"): 16,000 documents written, 32,000 scanned, 16 MiB read and
  * 16 MiB written, and 8,192 elements in an array. The key list is one array, so a snapshot can
- * hold at most 8,192 records. This reads every record of the corner once and writes each at
- * most once, plus the corner: 675 writes for the largest corner today (Atlantic x Flatbush,
- * 674 records), far under 16,000. convex/corners.test.ts holds a 674-record finish to that.
+ * hold at most 8,192 records, and so can the judge door's stored points. This reads every
+ * record of the corner once and writes each at most once, plus the corner and its tally (counts,
+ * and points on the judge door): 677 writes at most for the largest corner today (Atlantic x
+ * Flatbush, 674 records), far under 16,000. convex/corners.test.ts holds a 674-record finish to
+ * that.
  */
 export const finishRecords = internalMutation({
   args: { slug: v.string(), snapshotSha256: v.string(), sourceKeys: v.array(v.string()) },
@@ -517,6 +526,8 @@ export const finishRecords = internalMutation({
     let revealed = 0;
     // Counts the records that show once this finishes; checked against the key list below.
     let active = 0;
+    // Each record that shows once this finishes, with its final values, for the tally.
+    const shown: Parameters<typeof tallyOf>[1][number][] = [];
     for (const record of records) {
       const { staged } = record;
       if (stagedHere(record) && staged !== undefined) {
@@ -524,6 +535,7 @@ export const finishRecords = internalMutation({
         active++;
         const { snapshotSha256, ...values } = staged;
         void snapshotSha256;
+        shown.push({ ...values, source: record.source, _creationTime: record._creationTime });
         await ctx.db.replace("records", record._id, {
           cornerId: record.cornerId,
           source: record.source,
@@ -534,6 +546,7 @@ export const finishRecords = internalMutation({
       } else if (shownHere(record)) {
         // Already shows this snapshot's values: no write.
         active++;
+        shown.push(record);
       } else if (!record.removed || staged !== undefined) {
         if (!record.removed) removed++;
         await ctx.db.patch("records", record._id, { removed: true, staged: undefined });
@@ -546,15 +559,81 @@ export const finishRecords = internalMutation({
       );
     }
 
+    let change: "updated" | "unchanged" = "unchanged";
     if (corner.pending !== undefined) {
       // The snapshot's fields replace the corner's, without `staging`, so it shows from now on.
       await ctx.db.replace("corners", corner._id, cornerFieldsFor(args.slug, corner.pending));
-      return { removed, revealed, active, corner: "updated" as const };
-    }
-    if (corner.staging === true) {
+      change = "updated";
+    } else if (corner.staging === true) {
       await ctx.db.patch("corners", corner._id, { staging: undefined });
-      return { removed, revealed, active, corner: "updated" as const };
+      change = "updated";
     }
-    return { removed, revealed, active, corner: "unchanged" as const };
+    // The counts the pages read, from the same records, in the same transaction.
+    const finished = await ctx.db.get("corners", corner._id);
+    if (finished === null) throw new ConvexError(`corner "${args.slug}" vanished while finishing`);
+    await writeTally(ctx, corner._id, tallyOf(finished, shown));
+    return { removed, revealed, active, corner: change };
+  },
+});
+
+/** Every corner's id, for backfillTallies. */
+export const cornerIds = internalQuery({
+  args: {},
+  returns: v.array(v.id("corners")),
+  handler: async (ctx) => (await ctx.db.query("corners").collect()).map((c) => c._id),
+});
+
+/**
+ * Writes one corner's tally when its stored tally is missing or out of date, from its records.
+ * "current": the readers already read its stored tally, which is not read past. "written": they
+ * read the one just written. "unusable": they still count the records, because the corner has
+ * no record count bound to its snapshot (seeded before seed:upsertCorner bound one) or its
+ * records do not match that count; a full seed of the corner fixes it. "skipped": a staging
+ * corner (no shown records yet) or a corner removed since its id was listed.
+ */
+export const backfillCornerTally = internalMutation({
+  args: { cornerId: v.id("corners") },
+  returns: v.union(
+    v.literal("written"),
+    v.literal("current"),
+    v.literal("unusable"),
+    v.literal("skipped"),
+  ),
+  handler: async (ctx, { cornerId }) => {
+    const corner = await ctx.db.get("corners", cornerId);
+    if (corner === null || corner.staging === true) return "skipped";
+    // A stale or missing tally comes back counted from the records, read once.
+    const { stored, ...counted } = await cornerTally(ctx, corner, { points: true });
+    if (stored) return "current";
+    // A tally counted from the records passes every other check the readers make
+    // (convex/tallies.ts); only the record count bound to the snapshot can refuse it. Decided
+    // from the one scan above, never a second, so a corner with a long history of removed
+    // records is read once per deploy. An unusable tally is not written.
+    if (corner.rowCount === undefined || counted.recordsTotal !== corner.rowCount) {
+      return "unusable";
+    }
+    await writeTally(ctx, corner._id, counted);
+    return "written";
+  },
+});
+
+/**
+ * Writes the tally of every corner whose stored tally is missing or out of date. Each corner is
+ * its own transaction, so the backfill reads no more records at once than seed:finishRecords
+ * already did for that corner. Idempotent: a second run writes nothing. scripts/deploy.sh runs
+ * it after each backend deploy, so tallies exist for corners seeded before tallies did, and a
+ * new TALLY_VERSION is rebuilt at once. `unusable` counts the corners whose pages still read
+ * every record (see backfillCornerTally); the deploy log shows it.
+ */
+export const backfillTallies = internalAction({
+  args: {},
+  returns: v.object({ written: v.number(), current: v.number(), unusable: v.number() }),
+  handler: async (ctx): Promise<{ written: number; current: number; unusable: number }> => {
+    const counts = { written: 0, current: 0, unusable: 0 };
+    for (const cornerId of await ctx.runQuery(internal.seed.cornerIds, {})) {
+      const result = await ctx.runMutation(internal.seed.backfillCornerTally, { cornerId });
+      if (result !== "skipped") counts[result]++;
+    }
+    return counts;
   },
 });

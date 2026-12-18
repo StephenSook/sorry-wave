@@ -129,9 +129,12 @@ it("keeps the active retrieval time through staging and recounts after a removal
   const { manifest: m, cornerArgs } = snapshot;
   const active = await t.run(async (ctx) => ctx.db.get("corners", id));
   expect(active?.retrievedAt).toBe(m.retrieved_at);
-  // Test data: an older seed with no date, one removed row and a pending update.
+  // Test data: an older seed with no date and no stored tally, one removed row and a pending
+  // update.
   await t.run(async (ctx) => {
     await ctx.db.patch("corners", id, { retrievedAt: undefined });
+    for (const tally of await ctx.db.query("cornerTallies").collect())
+      await ctx.db.delete("cornerTallies", tally._id);
     const first = await ctx.db.query("records").first();
     await ctx.db.patch("records", first!._id, { removed: true });
   });
