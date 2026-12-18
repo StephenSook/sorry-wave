@@ -752,6 +752,34 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
     expect(m.corrected).toBe(true);
   });
 
+  it("ends a sentence at a period before a capital, not before a lowercase word", () => {
+    expect(
+      parseFinal("Traffic was stopped on Frey Rd. Pedestrians crossed Chastain", CHASTAIN_FREY),
+    ).toMatchObject({ kind: "refusal", reason: "NO_MOVEMENT" });
+    const both = movement(
+      parseFinal(
+        "I saw two trucks while I was stopped on Frey Rd. Both turned left from Chastain",
+        CHASTAIN_FREY,
+      ),
+    );
+    expect(both.mover).toBe("other");
+    expect(both.fromStreet).toBe("chastain");
+    const median = movement(
+      parseFinal(
+        "I was driving on Frey Rd. next to the median and turning left when a truck went straight from Chastain",
+        CHASTAIN_FREY,
+      ),
+    );
+    expect(median.movement).toBe("STRAIGHT");
+    expect(median.otherParty?.label).toBe("truck");
+    expect(
+      parseFinal(
+        "A car on Frey Rd. suddenly turned left and a truck turned right from Chastain",
+        CHASTAIN_FREY,
+      ),
+    ).toMatchObject({ kind: "refusal", reason: "NO_MOVEMENT" });
+  });
+
   it("reads 'turned to the left' as a turn", () => {
     const m = movement(
       parseFinal(

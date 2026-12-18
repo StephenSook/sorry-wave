@@ -171,27 +171,41 @@ const WITNESS = /\b(?:i\s+saw|i\s+watched|i\s+seen|we\s+saw)\b/g;
 const ME_OBJECT =
   /\b(?:hit|clipped|clip|ran\s+over|run\s+over|missed|almost\s+got|nearly\s+got)\s+(?:me|us)\b|\b(?:front\s+of|right\s+at|into)\s+(?:me|us|my)\b|\bi\s+(?:was|got)\s+(?:almost|nearly)\b/g;
 
-/** A street abbreviation or a lone initial, whose period may sit inside a sentence. */
-const ABBREVIATION = "\\b(?:[a-z]|st|ave|av|rd|blvd|dr|ln|pl|ct|sq|pkwy|hwy|mass|conn|penn|mt|ft)";
-/** Words that open a new sentence after such a period: "Frey Rd. They turned". */
-const NEW_SUBJECT =
-  "\\s+(?:i|we|they|he|she|it|you|the|a|an|there|then|my|our|his|her|their|this|that|suddenly|next|later|afterwards|meanwhile|unfortunately|luckily|thankfully|somehow|anyway|now|all|one|someone|somebody)\\b";
+/** A street abbreviation or a lone initial right before a period. */
+const ABBREVIATION = /\b(?:[a-z]|st|ave|av|rd|blvd|dr|ln|pl|ct|sq|pkwy|hwy|mass|conn|penn|mt|ft)$/i;
+/** A word that carries a street name on past such a period: "Mass. Ave", "1st St. NE". */
+const STREET_WORD =
+  /^\s+(?:st|street|ave|avenue|av|rd|road|blvd|boulevard|dr|drive|ln|lane|pl|place|ct|court|pkwy|parkway|hwy|highway|[nsew]|ne|nw|se|sw|north|south|east|west|northeast|northwest|southeast|southwest)\b/i;
 
 /**
- * Words and punctuation that end a clause when looking back for a subject. The period of a
- * street abbreviation or a lone initial ("N. Capitol", "1st St. NE", "Mass. Ave") is not one,
- * unless a new subject follows it ("on Frey Rd. They turned right").
+ * The text in lowercase, the same length, with each period that sits inside a sentence turned
+ * into a space, so any period left ends a sentence. A period sits inside one when it is part of
+ * a corner street's name ("N. Capitol St"), or follows a street abbreviation or a lone initial
+ * and a street word comes next ("Mass. Ave", "1st St. NE") or, in text with both capitals and
+ * lowercase, a lowercase word comes next ("on Frey Rd. next to the median"). Lowercase speech
+ * gives no such sign, so there "Frey Rd. suddenly" ends the sentence.
  */
-const CLAUSE_BREAK = new RegExp(
-  `[,;!?]|(?<!${ABBREVIATION})\\.|(?<=${ABBREVIATION})\\.(?=${NEW_SUBJECT})|\\b(?:when|while|as|but|because|then|so)\\b`,
-  "g",
-);
+function sentenceLower(text: string, corner?: CornerLexicon): string {
+  const chars = lowerSameLength(text).split("");
+  const cased = /[a-z]/.test(text) && /[A-Z]/.test(text);
+  const streets = corner ? findStreets(text, corner) : [];
+  for (const m of text.matchAll(/\./g)) {
+    const i = m.index;
+    const after = text.slice(i + 1);
+    const inside =
+      streets.some((s) => s.start < i && i < s.end) ||
+      (ABBREVIATION.test(text.slice(Math.max(0, i - 12), i)) &&
+        (STREET_WORD.test(after) || (cased && /^\s+[a-z]/.test(after))));
+    if (inside) chars[i] = " ";
+  }
+  return chars.join("");
+}
 
-/** A sentence end, with the same rule for an abbreviation's period as CLAUSE_BREAK. */
-const SENTENCE_BREAK = new RegExp(
-  `[;!?]|(?<!${ABBREVIATION})\\.|(?<=${ABBREVIATION})\\.(?=${NEW_SUBJECT})`,
-  "g",
-);
+/** Words and punctuation that end a clause when looking back for a subject. */
+const CLAUSE_BREAK = /[,;.!?]|\b(?:when|while|as|but|because|then|so)\b/g;
+
+/** A sentence end. */
+const SENTENCE_BREAK = /[.;!?]/g;
 
 /** Spoken corrections ("sorry, right"), not counting a sign's name ("no right on red"). */
 function correctionsIn(lower: string): RegExpExecArray[] {
@@ -238,7 +252,7 @@ function findManeuvers(lower: string): ManeuverHit[] {
 
 /** The movements the grammar reads in a piece of text, in the order they appear. */
 export function maneuversIn(text: string): Maneuver[] {
-  return findManeuvers(lowerSameLength(text)).map((h) => h.maneuver);
+  return findManeuvers(sentenceLower(text)).map((h) => h.maneuver);
 }
 
 interface Subject {
@@ -373,7 +387,7 @@ function streetRole(lower: string, hit: StreetHit): StreetRole {
  * street turned onto or crossed is not one.
  */
 export function approachStreetsIn(text: string, corner: CornerLexicon): string[] {
-  const lower = lowerSameLength(text);
+  const lower = sentenceLower(text, corner);
   return findStreets(text, corner)
     .filter((s) => ["from", "on", "along"].includes(streetRole(lower, s)))
     .map((s) => s.streetId);
@@ -390,7 +404,7 @@ export function approachStreetsFor(
   corner: CornerLexicon,
   movement: Maneuver,
 ): string[] {
-  const lower = lowerSameLength(text);
+  const lower = sentenceLower(text, corner);
   const attributed = findManeuvers(lower).map((hit) => ({
     hit,
     subject: namedSubjectOf(lower, hit),
@@ -488,7 +502,7 @@ function crossingAlong(lower: string, streets: StreetHit[]): Crossing | undefine
 
 /** Parses one finished account. The server stores this result, never the client's claim. */
 export function parseFinal(text: string, corner: CornerLexicon): ParseResult {
-  const lower = lowerSameLength(text);
+  const lower = sentenceLower(text, corner);
   const unknownStreets = findUnknownStreets(text, corner);
   if (unknownStreets.length > 0) {
     return { kind: "refusal", reason: "SAY_WHICH_STREET", heard: text, unknownStreets };
