@@ -70,3 +70,61 @@ export async function removeAccount(page: Page, accountId: string): Promise<bool
   };
   return result.removed;
 }
+
+export interface Motion {
+  name: string;
+  startedAt: number;
+  endedAt: number | null;
+}
+export interface Frame {
+  start: number;
+  duration: number;
+}
+
+/** The named motions of a land, from the arrow following its path to the pile lighting. */
+export const LOOP_MOTIONS = ["arrow.follow", "arrow.land", "pile.light"];
+
+/** Every named motion the page ran (window.__corner.motion), with its start and end times. */
+export async function motions(page: Page): Promise<Motion[]> {
+  return page.evaluate(() => {
+    const probe = (window as unknown as { __corner?: { motion: Motion[] } }).__corner;
+    return probe?.motion.map((m) => ({ ...m })) ?? [];
+  });
+}
+
+/** Waits until every loop motion ran and ended, and returns them. */
+export async function loopMotionsEnded(page: Page): Promise<Motion[]> {
+  await expect
+    .poll(async () => {
+      const list = await motions(page);
+      return LOOP_MOTIONS.filter((name) => list.some((m) => m.name === name && m.endedAt !== null))
+        .length;
+    })
+    .toBe(LOOP_MOTIONS.length);
+  return (await motions(page)).filter((m) => LOOP_MOTIONS.includes(m.name));
+}
+
+/**
+ * Lands the test sentence in a judge room, which never touches the public count. `opened` runs
+ * once the corner is ready, before anything is typed.
+ */
+export async function landInJudgeRoom(page: Page, opened?: () => Promise<void>): Promise<void> {
+  await openCorner(page, "&judge");
+  await opened?.();
+  await typeAndDraw(page, TEXT);
+  await page.getByRole("button", { name: WEST_ON_ROOSEVELT }).click();
+  await save(page, true);
+  await expect(page.getByTestId("voice-arrow")).toHaveAttribute("data-look", "landed");
+}
+
+/** Milliseconds from the bb:arrow-land mark to the bb:pile-lit mark (the first changed frame). */
+export async function landToLit(page: Page): Promise<number> {
+  await expect
+    .poll(() => page.evaluate(() => performance.getEntriesByName("bb:pile-lit").length))
+    .toBe(1);
+  return page.evaluate(() => {
+    const [land] = performance.getEntriesByName("bb:arrow-land");
+    const [lit] = performance.getEntriesByName("bb:pile-lit");
+    return lit!.startTime - land!.startTime;
+  });
+}

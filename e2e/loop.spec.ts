@@ -1,6 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
   CHI,
+  landInJudgeRoom,
+  landToLit,
+  LOOP_MOTIONS,
+  loopMotionsEnded,
   openCorner,
   removeAccount,
   removeSaved,
@@ -10,21 +14,10 @@ import {
   WEST_ON_ROOSEVELT,
 } from "./loop-page";
 
-// The loop on the corner page: a refused microphone, and the timing of a land. These save in
-// a public room off the public corner, or in a judge room, so they never move the public
-// count that e2e/two-tabs.spec.ts watches. The words typed are TEST DATA.
-
-interface Motion {
-  name: string;
-  startedAt: number;
-  endedAt: number | null;
-}
-interface Frame {
-  start: number;
-  duration: number;
-}
-
-const LOOP_MOTIONS = ["arrow.follow", "arrow.land", "pile.light"];
+// The loop on the corner page: a refused microphone, and what a land does. These save in a
+// public room off the public corner, or in a judge room, so they never move the public count
+// that e2e/two-tabs.spec.ts watches. The words typed are TEST DATA. The timing of a land is in
+// e2e/timing.spec.ts, on a production build.
 
 test("Tap it retries a failed geometry download on the same page", async ({ page }) => {
   let loads = 0;
@@ -69,34 +62,6 @@ test("removing a correction blocks Save until Undo", async ({ page }) => {
   await page.getByRole("button", { name: /Undo/ }).click();
   await expect(button).toBeEnabled();
 });
-
-async function motions(page: Page): Promise<Motion[]> {
-  return page.evaluate(() => {
-    const probe = (window as unknown as { __corner?: { motion: Motion[] } }).__corner;
-    return probe?.motion.map((m) => ({ ...m })) ?? [];
-  });
-}
-
-/** Lands the test sentence in a judge room, which never touches the public count. */
-async function landInJudgeRoom(page: Page): Promise<void> {
-  await openCorner(page, "&judge");
-  await typeAndDraw(page, TEXT);
-  await page.getByRole("button", { name: WEST_ON_ROOSEVELT }).click();
-  await save(page, true);
-  await expect(page.getByTestId("voice-arrow")).toHaveAttribute("data-look", "landed");
-}
-
-/** Milliseconds from the bb:arrow-land mark to the bb:pile-lit mark (the first changed frame). */
-async function landToLit(page: Page): Promise<number> {
-  await expect
-    .poll(() => page.evaluate(() => performance.getEntriesByName("bb:pile-lit").length))
-    .toBe(1);
-  return page.evaluate(() => {
-    const [land] = performance.getEntriesByName("bb:arrow-land");
-    const [lit] = performance.getEntriesByName("bb:pile-lit");
-    return lit!.startTime - land!.startTime;
-  });
-}
 
 test("mic denied: MIC BLOCKED shows, the typed path still lands, nothing goes to AssemblyAI", async ({
   page,
@@ -218,7 +183,8 @@ test("Take it back removes the story this page just saved", async ({ page }) => 
 
 test("the scrub compiles its patterns while the corner sits idle", async ({ page }) => {
   // warmScrub runs the scrub a pattern at a time in idle time, so the consent sheet's scrub is
-  // quick. The loop tests below type at once and do not wait for it: a judge may not either.
+  // quick. The lands here and in e2e/timing.spec.ts type at once and do not wait for it: a
+  // judge may not either.
   await openCorner(page, "&judge");
   await expect
     .poll(() => page.evaluate(() => performance.getEntriesByName("bb:scrub-warm").length), {
@@ -227,93 +193,23 @@ test("the scrub compiles its patterns while the corner sits idle", async ({ page
     .toBe(1);
 });
 
-test("the pile lights within 100 ms of the land, with no long frame during the loop motions", async ({
-  page,
-}) => {
-  await page.addInitScript(() => {
-    const frames: { start: number; duration: number }[] = [];
-    (window as unknown as { __loaf: typeof frames }).__loaf = frames;
-    if (PerformanceObserver.supportedEntryTypes.includes("long-animation-frame")) {
-      new PerformanceObserver((list) => {
-        for (const e of list.getEntries())
-          frames.push({ start: e.startTime, duration: e.duration });
-      }).observe({ type: "long-animation-frame", buffered: true });
-    }
-  });
+test("a land lights the pile and runs every loop motion to its end", async ({ page }) => {
   await landInJudgeRoom(page);
-
-  const gap = await landToLit(page);
-  test.info().annotations.push({ type: "land-to-lit-ms", description: gap.toFixed(1) });
-  expect(gap).toBeGreaterThanOrEqual(0);
-  expect(gap).toBeLessThanOrEqual(100);
+  // Timed on a production build in e2e/timing.spec.ts; here only that the pile lit after it.
+  expect(await landToLit(page)).toBeGreaterThanOrEqual(0);
   await expect(page.getByTestId("record-layer")).toHaveAttribute("data-lit", /^[1-9]\d*$/);
-
-  // Every loop motion ran and ended.
-  await expect
-    .poll(async () => {
-      const list = await motions(page);
-      return LOOP_MOTIONS.filter((name) => list.some((m) => m.name === name && m.endedAt !== null))
-        .length;
-    })
-    .toBe(LOOP_MOTIONS.length);
-  const ran = (await motions(page)).filter((m) => LOOP_MOTIONS.includes(m.name));
-
-  const supported = await page.evaluate(() =>
-    PerformanceObserver.supportedEntryTypes.includes("long-animation-frame"),
-  );
-  expect(supported, "this browser reports long animation frames").toBe(true);
-  const frames = await page.evaluate(
-    () => (window as unknown as { __loaf: { start: number; duration: number }[] }).__loaf,
-  );
-  // Locally the cut is 50 ms, the browser's own line for a long frame. Shared CI runners
-  // add scheduling noise (single frames of 51.2 and 53.4 ms have failed there), so on CI
-  // the cut is 100 ms, still well under a stall anyone would see. Every frame over 50 ms
-  // is reported either way.
-  const cutMs = process.env.CI ? 100 : 50;
-  const inLoop = frames.filter(
-    (f: Frame) =>
-      f.duration > 50 &&
-      ran.some((m) => f.start < (m.endedAt ?? Infinity) && f.start + f.duration > m.startedAt),
-  );
-  const long = inLoop.filter((f: Frame) => f.duration > cutMs);
-  test.info().annotations.push({
-    type: "long-frames",
-    description: `${frames.length} long animation frames seen; in the loop motions ${inLoop.length} over 50 ms (${inLoop.map((f: Frame) => f.duration.toFixed(1)).join(", ") || "none"}), ${long.length} over the ${cutMs} ms cut`,
-  });
-  expect(long).toEqual([]);
-
-  // Not vacuous: a frame made longer than the cut on purpose, after the loop, shows up in the
-  // same observer.
-  await page.evaluate(
-    () =>
-      new Promise<void>((resolve) =>
-        requestAnimationFrame(() => {
-          const end = performance.now() + 150;
-          while (performance.now() < end) {
-            // Busy on purpose.
-          }
-          resolve();
-        }),
-      ),
-  );
-  await expect
-    .poll(() =>
-      page.evaluate(() =>
-        (window as unknown as { __loaf: Frame[] }).__loaf.some((f) => f.duration > 100),
-      ),
-    )
-    .toBe(true);
+  // By name, not by count: on a slow machine the follow from "Draw it" can end before the
+  // street is picked, and then the list holds two arrow.follow runs.
+  const ran = await loopMotionsEnded(page);
+  expect([...new Set(ran.map((m) => m.name))].sort()).toEqual([...LOOP_MOTIONS].sort());
 });
 
-test("reduced motion: the arrow lands with a fade and the pile still lights within 100 ms", async ({
+test("reduced motion: the arrow lands with a fade, the ring stays clear and the pile lights", async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await landInJudgeRoom(page);
-  const gap = await landToLit(page);
-  test.info().annotations.push({ type: "land-to-lit-ms", description: gap.toFixed(1) });
-  expect(gap).toBeGreaterThanOrEqual(0);
-  expect(gap).toBeLessThanOrEqual(100);
+  expect(await landToLit(page)).toBeGreaterThanOrEqual(0);
   // No ring pulse under reduced motion: the ring stays clear.
   await expect(page.getByTestId("land-ring")).toHaveCSS("opacity", "0");
 });
