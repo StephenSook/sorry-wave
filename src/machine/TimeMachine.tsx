@@ -1,13 +1,14 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Eras, Neighbours, Records } from "./a11y";
-import { type Driver, driver } from "./driver";
+import { type Driver, type HazeState, driver } from "./driver";
 import { dateZ, glyphs, HEIGHT, timeAxis, yearTicks, type Glyph, type Axis } from "./glyphs";
 import { useHistory, type HistoryPile } from "./useHistory";
 import { useMotion } from "../prefs/motion";
 import { monthYear } from "../components/count";
 import type { CornerSlug } from "../routes/corners";
 import { animate } from "./motion";
+import { HAZE_WORDS } from "./words";
 import { OSM_CREDIT, OSM_COPYRIGHT_URL } from "../../data/attribution";
 import { CreditLine } from "../components/CreditLine";
 
@@ -20,6 +21,8 @@ type SceneProps = Props & {
   selection?: string;
   summary: string;
   setLidarCorner: (corner: CornerSlug | undefined) => void;
+  haze: boolean;
+  setHaze: (haze: { corner: CornerSlug; state: HazeState }) => void;
   controllerRef: RefObject<Driver | null>;
   root: RefObject<HTMLDivElement | null>;
 };
@@ -35,10 +38,13 @@ function Scene({
   selection,
   summary,
   setLidarCorner,
+  haze,
+  setHaze,
   fail,
 }: SceneProps) {
   const get = useThree((state) => state.get);
   const previous = useRef(live.neighboursPublic);
+  const hazeRef = useRef(haze);
   useLayoutEffect(() => {
     const container = root.current!;
     const api = driver(get(), corner, rows, axis, {
@@ -46,11 +52,13 @@ function Scene({
       rail: container.querySelector("[data-rail]")!,
       labels: container.querySelector("[data-stacks]")!,
       readout: container.querySelector("[data-readout]"),
-      range: container.querySelector("input")!,
+      range: container.querySelector("input[type=range]")!,
       onLidarLoaded: () => setLidarCorner(corner),
       onLidarRemoved: () => setLidarCorner(undefined),
+      onHaze: (state) => setHaze({ corner, state }),
     });
     controllerRef.current = api;
+    api.haze(hazeRef.current);
     const canvas = get().gl.domElement;
     canvas.setAttribute("role", "img");
     canvas.addEventListener("webglcontextlost", fail);
@@ -60,7 +68,11 @@ function Scene({
       api.dispose();
       setLidarCorner(undefined);
     };
-  }, [controllerRef, corner, rows, axis, get, root, fail, setLidarCorner]);
+  }, [controllerRef, corner, rows, axis, get, root, fail, setLidarCorner, setHaze]);
+  useLayoutEffect(() => {
+    hazeRef.current = haze;
+    controllerRef.current?.haze(haze);
+  }, [controllerRef, haze]);
   useLayoutEffect(() => {
     get().gl.domElement.setAttribute("aria-label", summary);
     controllerRef.current?.select(selection);
@@ -86,6 +98,11 @@ function History({ pile, live, ...props }: Props & { pile: HistoryPile; live: Li
   const drag = useRef<{ y: number; time: number; span: number } | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [lidarCorner, setLidarCorner] = useState<CornerSlug>();
+  // The haze is off until someone turns it on, and its switch shows only where it can be drawn.
+  const [hazeOn, setHazeOn] = useState(false);
+  const [hazeCorner, setHazeCorner] = useState<{ corner: CornerSlug; state: HazeState }>();
+  const hazeState = hazeCorner?.corner === props.corner ? hazeCorner.state : undefined;
+  const hazeShown = hazeOn && hazeState === "ready";
   const [pick, setPick] = useState<{ glyph: Glyph | null; landId?: number; count: number }>();
   const picked =
     pick && pick.landId === props.land?.id && pick.count === live.neighboursPublic
@@ -121,7 +138,8 @@ function History({ pile, live, ...props }: Props & { pile: HistoryPile; live: Li
     " " +
     scope +
     ". Higher marks are later." +
-    (selected && !pile.rowsHidden ? " " + matches + " matches." : "");
+    (selected && !pile.rowsHidden ? " " + matches + " matches." : "") +
+    (hazeShown ? " Haze: " + HAZE_WORDS.label.toLowerCase() + "." : "");
 
   useLayoutEffect(() => {
     const el = panel.current!;
@@ -197,6 +215,8 @@ function History({ pile, live, ...props }: Props & { pile: HistoryPile; live: Li
                   axis={axis}
                   summary={summary}
                   setLidarCorner={setLidarCorner}
+                  haze={hazeOn && hazeState !== "lost"}
+                  setHaze={setHazeCorner}
                   controllerRef={controllerRef}
                   root={root}
                   selection={selected}
@@ -321,7 +341,29 @@ function History({ pile, live, ...props }: Props & { pile: HistoryPile; live: Li
             <span aria-hidden="true" className="size-2 rounded-full bg-accent" />
             Dot: location only.
           </span>
+          {hazeState === "ready" && (
+            // The swatch fades like the haze: thicker gold, more records. The words carry it.
+            <label className="inline-flex min-h-11 cursor-pointer items-center gap-1.5">
+              <input
+                type="checkbox"
+                className="size-4 accent-accent"
+                checked={hazeOn}
+                onChange={(e) => setHazeOn(e.currentTarget.checked)}
+              />
+              <span
+                aria-hidden="true"
+                className="h-2.5 w-6 rounded-sm bg-linear-to-r from-accent/10 to-accent/80"
+              />
+              {HAZE_WORDS.label}
+            </label>
+          )}
         </p>
+        {hazeShown && <p className="text-sm text-ink-body">{HAZE_WORDS.note}</p>}
+        {hazeState === "lost" && (
+          <p role="status" className="text-sm text-ink-body">
+            {HAZE_WORDS.lost}
+          </p>
+        )}
         {/* The crash source's own credit stays in view wherever its records are drawn. */}
         {attribution[0] && (
           <p className="max-w-[70ch]">

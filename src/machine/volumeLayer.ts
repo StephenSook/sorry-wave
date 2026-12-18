@@ -49,3 +49,4 @@ export function volumeLayer(
   mesh.renderOrder = -2;
   return mesh;
 }
+export type VolumeMesh = NonNullable<ReturnType<typeof volumeLayer>>;

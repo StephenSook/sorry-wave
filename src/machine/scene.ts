@@ -28,7 +28,8 @@ import nycScan from "../../data/lidar/nyc-atlantic-flatbush.bin?url&no-inline";
 import gaScan from "../../data/lidar/ga-chastain-frey.bin?url&no-inline";
 import skipScan from "../../data/lidar/ga-frey-skipspann.bin?url&no-inline";
 import { lidarLayer } from "./lidarLayer";
-import { volumeLayer } from "./volumeLayer";
+// Type only: the haze code loads in its own chunk the first time someone turns it on.
+import type { VolumeMesh } from "./volumeLayer";
 import { TURN, type SorryKernel } from "../kernel/api";
 import { ARC_LANE_OFFSET_M, ARC_POINTS } from "../kernel/place";
 import { HEIGHT, type Glyph, type Axis } from "./glyphs";
@@ -364,8 +365,11 @@ export function buildScene(slug: string, rows: Glyph[], axis: Axis) {
     layer = undefined;
   }
 
-  let volume: ReturnType<typeof volumeLayer>;
-  function prepareVolume() {
+  let volume: VolumeMesh | undefined;
+  /** Resolves undefined with too few records or after disposal; rejects if the chunk fails. */
+  async function prepareVolume(): Promise<VolumeMesh | undefined> {
+    if (controller.signal.aborted) return;
+    const { volumeLayer } = await import("./volumeLayer");
     if (controller.signal.aborted) return;
     return (volume ??= volumeLayer(rows, radius_m, u.uCut, gold));
   }

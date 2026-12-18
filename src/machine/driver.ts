@@ -8,6 +8,7 @@ import { dateZ, HEIGHT, monthSnap, type Glyph, type Axis } from "./glyphs";
 import { isSoftwareRenderer } from "./lidar";
 import { animate, mark, motion } from "./motion";
 import { buildScene, STACK_LIMIT } from "./scene";
+import type { VolumeMesh } from "./volumeLayer";
 /** Half the date handle's height plus a small gap, in CSS pixels. */
 const HANDLE_CLEAR_PX = 36;
 
@@ -29,7 +30,10 @@ export type Controls = {
   readout: HTMLSpanElement | null;
   onLidarLoaded: () => void;
   onLidarRemoved: () => void;
+  /** "ready": this GPU can draw the haze. "lost": a haze that was turned on cannot be drawn. */
+  onHaze: (state: HazeState) => void;
 };
+export type HazeState = "ready" | "lost";
 
 export function driver(
   { scene, gl, camera, invalidate }: RootState,
@@ -93,7 +97,11 @@ export function driver(
   type Sample = { name: Decoration; times: number[] };
   const remove = { lidar: view.removeLidar, volume: view.removeVolume };
   let sample: Sample | undefined;
-  let volumePending = false;
+  // The haze is drawn only while someone has it turned on, and only on a GPU.
+  let hazeWanted = false;
+  let hazeTicket = 0;
+  let volume: VolumeMesh | undefined;
+  let gpu: boolean | undefined;
   let cancelIdle: (() => void) | undefined;
   function press(event: PointerEvent) {
     pointers.add(event.pointerId);
@@ -102,14 +110,23 @@ export function driver(
     pointers.delete(event.pointerId);
     scheduleDecoration();
   }
-  window.addEventListener("pointerdown", press, true);
-  window.addEventListener("pointerup", release, true);
-  window.addEventListener("pointercancel", release, true);
+  let tracking = false;
+  function startTracking() {
+    if (tracking) return;
+    tracking = true;
+    // Untracked presses are unknown. A click that turned the haze on has already ended.
+    pointers.clear();
+    window.addEventListener("pointerdown", press, true);
+    window.addEventListener("pointerup", release, true);
+    window.addEventListener("pointercancel", release, true);
+  }
   function stopTracking() {
+    tracking = false;
     window.removeEventListener("pointerdown", press, true);
     window.removeEventListener("pointerup", release, true);
     window.removeEventListener("pointercancel", release, true);
   }
+  startTracking();
 
   function ready() {
     // Include delayed tweens and a snap that has not reached its first tick yet.
@@ -122,7 +139,7 @@ export function driver(
   }
   function scheduleDecoration() {
     // Measure one new layer at a time. A slow draw can only retire that layer.
-    if ((!lidar && !volumePending) || sample || cancelIdle || !ready()) return;
+    if ((!lidar && !volume) || sample || cancelIdle || !ready()) return;
     if (typeof window.requestIdleCallback === "function") {
       const id = window.requestIdleCallback(attachDecoration, { timeout: 2000 });
       cancelIdle = () => window.cancelIdleCallback(id);
@@ -131,25 +148,29 @@ export function driver(
       cancelIdle = () => window.clearTimeout(id);
     }
   }
+  function settleTracking() {
+    const loading = canvas.dataset.lidar === "loading" || canvas.dataset.volume === "loading";
+    if (!loading) stopTracking();
+    else scheduleDecoration();
+  }
   function finishLoading(name: Decoration, state: "failed" | "drawn" | "skipped") {
     canvas.dataset[name] = state;
     if (state === "failed") remove[name]();
-    if (canvas.dataset.lidar !== "loading" && !volumePending) stopTracking();
-    else scheduleDecoration();
+    // A haze that was asked for and cannot be drawn takes its switch off the page.
+    if (name === "volume" && state !== "drawn") controls.onHaze("lost");
+    settleTracking();
   }
 
   function attachDecoration() {
     cancelIdle = undefined;
     // A press or tween can start after the request, even when the timeout fires.
-    if ((!lidar && !volumePending) || sample || !ready()) return;
-    // Prefer an available scan, but never wait on the network to build the volume.
+    if ((!lidar && !volume) || sample || !ready()) return;
+    // Prefer an available scan. The haze is built before it waits here.
     const name = lidar ? "lidar" : "volume";
-    const points = lidar;
+    const object = lidar ?? volume!;
     lidar = undefined;
-    if (!points) volumePending = false;
+    if (name === "volume") volume = undefined;
     try {
-      const object = points ?? view.prepareVolume();
-      if (!object) return finishLoading(name, "skipped");
       gl.compile(object, camera, scene);
       const added = object instanceof Points ? view.addLidar(object) : view.addVolume(object);
       if (!added) return finishLoading(name, "failed");
@@ -173,8 +194,45 @@ export function driver(
       canvas.dataset[name] = "dropped";
       repaint();
       if (name === "lidar") controls.onLidarRemoved();
+      else controls.onHaze("lost");
     }
-    scheduleDecoration();
+    settleTracking();
+  }
+
+  function loadVolume() {
+    if (!gpu || rows.length < 3) return finishLoading("volume", "skipped");
+    canvas.dataset.volume = "loading";
+    startTracking();
+    const ticket = hazeTicket;
+    const current = () => !disposed && hazeWanted && ticket === hazeTicket;
+    view.prepareVolume().then(
+      (mesh) => {
+        if (!current()) return;
+        if (!mesh) return finishLoading("volume", "skipped");
+        volume = mesh;
+        scheduleDecoration();
+      },
+      () => {
+        if (current()) finishLoading("volume", "failed");
+      },
+    );
+  }
+  /** Turns the crash-density haze on or off. It waits for the first frame to know the GPU. */
+  function haze(on: boolean) {
+    if (disposed || on === hazeWanted) return;
+    hazeWanted = on;
+    hazeTicket++;
+    volume = undefined;
+    if (on) {
+      if (gpu !== undefined) loadVolume();
+      return;
+    }
+    if (sample?.name === "volume") sample = undefined;
+    view.removeVolume();
+    // Keep "skipped", "failed" or "dropped": they say why the haze is gone.
+    if (["loading", "drawn"].includes(canvas.dataset.volume!)) canvas.dataset.volume = "off";
+    repaint();
+    settleTracking();
   }
 
   let skipped = false;
@@ -494,13 +552,16 @@ export function driver(
       const debug = context.getExtension("WEBGL_debug_renderer_info");
       const renderer = context.getParameter(debug?.UNMASKED_RENDERER_WEBGL ?? context.RENDERER);
       if (isSoftwareRenderer(renderer)) {
+        gpu = false;
         canvas.dataset.lidar = canvas.dataset.volume = "skipped";
+        if (hazeWanted) controls.onHaze("lost");
         return stopTracking();
       }
+      gpu = true;
       canvas.dataset.lidar = "loading";
-      volumePending = rows.length >= 3;
-      canvas.dataset.volume = volumePending ? "loading" : "skipped";
-      scheduleDecoration();
+      // The haze switch appears only where a haze can be drawn.
+      if (rows.length >= 3) controls.onHaze("ready");
+      if (hazeWanted) loadVolume();
       void view.prepareLidar().then((points) => {
         if (disposed) return;
         if (!points) return finishLoading("lidar", "failed");
@@ -517,8 +578,7 @@ export function driver(
     disposed = true;
     canvas.dataset.lidar = canvas.dataset.volume = "off";
     cancelIdle?.();
-    volumePending = false;
-    lidar = undefined;
+    volume = lidar = undefined;
     sample = undefined;
     stopTracking();
     stop();
@@ -530,6 +590,6 @@ export function driver(
     controls.labels.replaceChildren();
     view.dispose();
   }
-  return { frame, focus, scrub, select, arrive, dispose };
+  return { frame, focus, scrub, select, arrive, haze, dispose };
 }
 export type Driver = ReturnType<typeof driver>;
