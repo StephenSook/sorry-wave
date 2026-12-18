@@ -156,13 +156,15 @@ See [AssemblyAI documentation](https://www.assemblyai.com/docs).
   sees the scrubbed words before saving and can remove words, as long as what is left still
   reads the same movement. A text thread shows the reading, not the words, and saves no
   words.
-- A room holds a device key hash and, only while a Big screen tab is open, the scrubbed
-  live words, before the person confirms anything. Only the owner's device, with the room's
-  key, reads them back; a public room's Big screen shows the arrow and its progress, and a
-  judge room's Big screen also shows the words. Stop, cancel and closing the Big screen
-  ask the server to clear them; if that request fails, the server clears them 15 seconds
-  after the last partial. Saving clears them too. Without a Big screen the room holds no live
-  words, but words still leave the browser: speech goes to AssemblyAI, an unclear spoken
+- A room holds a device key hash and, for a moment, scrubbed live words. On the web it
+  gets them only in a judge room while its Big screen tab is open; a public room gets the
+  arrow and no words. The phone apps send a telling to their own room for the scrubbed
+  preview, read it back with the room's key and clear it at once. Only the owner's device,
+  with the room's key, reads a room's words back; a public room's Big screen shows the arrow,
+  its progress, the stamp and the match line, and a judge room's Big screen also shows the
+  words. Stop, cancel and closing the Big screen ask the server to clear them; if that
+  request fails, the server clears them 15 seconds after the last partial. Saving clears them
+  too. Without a Big screen the web sends a room no words, but words still leave the browser: speech goes to AssemblyAI, an unclear spoken
   telling goes to the model street check, and Save sends them to be scrubbed. On confirmation,
   `accounts.add` clears the live words and saves the movement, month and consent.
   It keeps scrubbed words only with permission. The scrub takes out the names, plates, phone

@@ -38,8 +38,8 @@ function LiveWords({ words }: { words: string }) {
 /**
  * A second screen on a room: the corner with the arrow the room's owner is drawing. The arrow
  * follows each room update; a land lights the pile and shows the stamp, with the public count
- * from the same update. A public room's words never leave its owner's phone; a judge room's
- * second screen also shows the words, from `corners.judgeWords`. It writes nothing.
+ * from the same update. A public room's screen never gets the words (the web sends it none); a
+ * judge room's second screen also shows the words, from `corners.judgeWords`. It writes nothing.
  */
 export function RoomScreen({ corner, room }: { corner: CornerSlug; room: string }) {
   const pile = useQuery(api.corners.pile, { slug: corner });

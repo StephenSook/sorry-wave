@@ -188,6 +188,9 @@ function stringPaths(validator: Validator | null, path: string, out: Set<string>
       return void out.add(at);
     case "any":
       return void out.add(`${at}: any`);
+    case "bytes":
+      // Bytes can hold text or a voice recording: read like a string.
+      return void out.add(`${at}: bytes`);
     case "object":
       for (const [name, field] of Object.entries(
         validator.value as Record<string, { fieldType: Validator }>,
@@ -219,6 +222,7 @@ function containsString(validator: Validator): boolean {
   switch (validator.type) {
     case "string":
     case "any":
+    case "bytes":
       return true;
     case "union":
       return (validator.value as Validator[]).some(containsString);
@@ -290,10 +294,23 @@ describe("no public function returns a person's words", () => {
 
   it("loads every module in convex/, so none can hide from the walk", async () => {
     const { readdirSync } = await import("node:fs");
-    const others = readdirSync(new URL(".", import.meta.url), { recursive: true })
-      .map(String)
-      .filter((f) => !f.startsWith("_generated") && /\.(?:js|mjs|cjs|mts|cts|jsx|tsx)$/.test(f));
-    expect(others).toEqual([]);
+    const { sep } = await import("node:path");
+    // Every code file Convex could bundle, dot folders included: each must be one the walk
+    // loads. Tests, type declarations and the generated code are not modules.
+    const code = readdirSync(new URL(".", import.meta.url), { recursive: true })
+      .map((f) => String(f).split(sep).join("/"))
+      .filter(
+        (f) =>
+          /\.[cm]?[jt]sx?$/.test(f) &&
+          !f.startsWith("_generated/") &&
+          !/\.test\.[cm]?[jt]sx?$/.test(f) &&
+          !f.endsWith(".d.ts") &&
+          // The glob's own file: it registers no function.
+          f !== "test.setup.ts",
+      );
+    expect(code.length).toBeGreaterThanOrEqual(MIN_PUBLIC_FUNCTIONS);
+    const loaded = new Set(Object.keys(modules));
+    expect(code.filter((f) => !loaded.has(`./${f}`))).toEqual([]);
   });
 
   it("serves only HTTP routes read for what they return", async () => {
@@ -337,5 +354,6 @@ describe("no public function returns a person's words", () => {
     expect(planted(obj({ extra: { type: "any" } }))).toEqual(["extra: any"]);
     expect(planted(obj({ slug: str, count: { type: "float64" } }))).toEqual([]);
     expect(planted(obj({ words: { type: "array", value: str } }))).toEqual(["words"]);
+    expect(planted(obj({ words: { type: "bytes" } }))).toEqual(["words"]);
   });
 });

@@ -607,33 +607,40 @@ describe("CornerLoop: typed", () => {
     ]);
   });
 
-  it("clears a shared typed arrow while the replacement needs an approach", async () => {
-    const db = await roomDatabase();
-    const slug = "chi-halsted-roosevelt";
-    stubTab();
-    render(<CornerLoop corner={slug} kind="public" />);
-    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
-    fireEvent.click(screen.getByRole("button", { name: "Big screen" }));
-    await screen.findByText(SCREEN_LINE);
-    const roomId = await db.run(async (ctx) => (await ctx.db.query("rooms").unique())!._id);
-    // The room row: what the owner pushed, words included (the public room view has none).
-    const live = async () => (await db.run(async (ctx) => await ctx.db.get("rooms", roomId)))?.live;
-    await typeIt(SENTENCE);
-    const box = screen.getByRole("textbox");
-    const form = box.closest("form")!;
-    fireEvent.click(screen.getByRole("button", { name: "From the west on Roosevelt Rd" }));
-    await waitFor(async () =>
-      expect(await live()).toMatchObject({ movement: "LEFT", words: SENTENCE }),
-    );
+  it.each(["public", "judge"] as const)(
+    "clears a shared typed arrow in a %s room while the replacement needs an approach",
+    async (kind) => {
+      const db = await roomDatabase();
+      const slug = "chi-halsted-roosevelt";
+      stubTab();
+      render(<CornerLoop corner={slug} kind={kind} />);
+      await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+      fireEvent.click(screen.getByRole("button", { name: "Big screen" }));
+      await screen.findByText(kind === "judge" ? JUDGE_SCREEN_LINE : SCREEN_LINE);
+      const roomId = await db.run(async (ctx) => (await ctx.db.query("rooms").unique())!._id);
+      // The room row itself: a public room is never sent the words, a judge room is.
+      const live = async () =>
+        (await db.run(async (ctx) => await ctx.db.get("rooms", roomId)))?.live;
+      await typeIt(SENTENCE);
+      const box = screen.getByRole("textbox");
+      const form = box.closest("form")!;
+      fireEvent.click(screen.getByRole("button", { name: "From the west on Roosevelt Rd" }));
+      await waitFor(async () =>
+        expect(await live()).toMatchObject({
+          movement: "LEFT",
+          words: kind === "judge" ? SENTENCE : "",
+        }),
+      );
 
-    fireEvent.change(box, { target: { value: "A car turning right from Roosevelt" } });
-    fireEvent.submit(form);
-    await screen.findByText("Which way were they coming? Tap a street.");
-    await waitFor(async () =>
-      expect(await live()).toMatchObject({ ended: "CANCELLED", words: "" }),
-    );
-    expect(await live()).not.toHaveProperty("fromLeg");
-  });
+      fireEvent.change(box, { target: { value: "A car turning right from Roosevelt" } });
+      fireEvent.submit(form);
+      await screen.findByText("Which way were they coming? Tap a street.");
+      await waitFor(async () =>
+        expect(await live()).toMatchObject({ ended: "CANCELLED", words: "" }),
+      );
+      expect(await live()).not.toHaveProperty("fromLeg");
+    },
+  );
 
   it("clears the shared typed arrow and any waiting change on Don't save", async () => {
     const db = await roomDatabase();
@@ -643,7 +650,7 @@ describe("CornerLoop: typed", () => {
     fireEvent.click(screen.getByRole("button", { name: "Big screen" }));
     await screen.findByText(SCREEN_LINE);
     const roomId = await db.run(async (ctx) => (await ctx.db.query("rooms").unique())!._id);
-    // The room row: what the owner pushed, words included (the public room view has none).
+    // The room row itself: a public room is never sent the words.
     const live = async () => (await db.run(async (ctx) => await ctx.db.get("rooms", roomId)))?.live;
     await typeIt(SENTENCE);
     const box = screen.getByRole("textbox");
@@ -653,7 +660,7 @@ describe("CornerLoop: typed", () => {
       expect(await live()).toMatchObject({
         fromLeg: "roosevelt-w",
         movement: "LEFT",
-        words: SENTENCE,
+        words: "",
       }),
     );
     expect(box).not.toBeVisible();
@@ -1092,7 +1099,25 @@ describe("CornerLoop: the second screen", () => {
     expect(handlers["rooms:stop"]).not.toHaveBeenCalled();
   });
 
-  it("once opened, says so before the mic starts, shares the words, and clears them at stop and at Don't save", async () => {
+  it("shares a judge room's spoken words with its big screen", async () => {
+    stubTab();
+    const voice = fakeVoice();
+    fakeSpeech.voice = voice;
+    handlers["speech:mintToken"] = vi.fn(async () => OK_MINT);
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="judge" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    fireEvent.click(screen.getByRole("button", { name: "Big screen" }));
+    await screen.findByText(JUDGE_SCREEN_LINE);
+    await pressTalk();
+    act(() => voice.turn(turnOf(0, "A car on Roosevelt", false)));
+    await waitFor(() =>
+      expect(handlers["rooms:pushPartial"]).toHaveBeenCalledWith(
+        expect.objectContaining({ roomId: "room1", words: "A car on Roosevelt", engine: "voice" }),
+      ),
+    );
+  });
+
+  it("once opened, says so before the mic starts, shares the arrow without the words, and clears it at stop and at Don't save", async () => {
     const { tab, open } = stubTab();
     const voice = fakeVoice();
     fakeSpeech.voice = voice;
@@ -1113,9 +1138,11 @@ describe("CornerLoop: the second screen", () => {
     act(() => voice.turn(turnOf(0, "A car on Roosevelt", false)));
     await waitFor(() =>
       expect(handlers["rooms:pushPartial"]).toHaveBeenCalledWith(
-        expect.objectContaining({ roomId: "room1", words: "A car on Roosevelt", engine: "voice" }),
+        // A public room gets the arrow, never the words.
+        expect.objectContaining({ roomId: "room1", words: "", engine: "voice" }),
       ),
     );
+    expect(handlers["rooms:pushPartial"].mock.calls.every(([a]) => a.words === "")).toBe(true);
 
     // The session stops: its words leave the room at once.
     await act(async () => voice.turn(turnOf(0, SENTENCE, true)));

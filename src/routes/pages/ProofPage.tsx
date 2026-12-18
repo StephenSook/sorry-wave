@@ -11,7 +11,10 @@ import { Page } from "../../components/Page";
 import { PageHeading } from "../../components/PageHeading";
 import type { TimingName } from "../../telemetry";
 
-/** Checked by convex/publicWords.test.ts: no public function or route returns a person's words. */
+/**
+ * Checked by convex/publicWords.test.ts: no public function returns a person's words to anyone
+ * but their owner, except a judge room's big screen.
+ */
 export const WORDS_LINE =
   "Nobody's words are ever public. A corner shows only where people went and the month.";
 

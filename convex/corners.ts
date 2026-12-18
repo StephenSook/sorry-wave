@@ -293,9 +293,8 @@ export const live = query({
 
 /**
  * A judge room's live words, for its second screen: the judge's own session, told in front of
- * them. Null for any other room, an ended or gone room, or a room at another corner, so a
- * public room's words never leave its owner's device. The words are scrubbed again with
- * today's rules.
+ * them. Null for any other room, an ended or gone room, or a room at another corner, so no one
+ * reads a public room's words through it. The words are scrubbed again with today's rules.
  */
 export const judgeWords = query({
   args: { slug: v.string(), roomId: v.id("rooms") },

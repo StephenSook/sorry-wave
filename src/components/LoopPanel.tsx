@@ -435,7 +435,8 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
     if (screen && checkTab())
       client.pusher.push(
         {
-          words: told.typedScreen === screen ? told.heard : "",
+          // Only a judge room's big screen shows words; a public room never gets them.
+          words: kind === "judge" && told.typedScreen === screen ? told.heard : "",
           engine: told.engine,
           movement: told.movement.movement,
           fromLeg: move.fromLeg,
@@ -499,7 +500,7 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
       const movement = target.draft?.movement ?? target.committed?.movement;
       client.pusher.push(
         {
-          words: textOf(words),
+          words: kind === "judge" ? textOf(words) : "",
           ...(movement === undefined ? {} : { movement }),
           ...(moves.length === 1 ? { fromLeg: moves[0].fromLeg } : {}),
           progress: agree ? 0.8 : 0.4,
