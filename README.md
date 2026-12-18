@@ -203,6 +203,8 @@ speech, not human), once a day on the live deployment. /proof shows the newest r
 and each scorer's count. The live texting turn does not use Mastra.
 
 Also used while building: Entire (session checkpoints), sent to a separate private repository.
+Revyl ran the native iOS and Android builds on its cloud devices for the checks in `ios/NOTES.md`
+and `android/NOTES.md`; it ships no product code.
 
 `scripts/check-claims.mjs` fails CI in both directions, as far as its rules can see: it finds a
 partner in the shipped code by an import or a call to the partner's host. A partner listed in

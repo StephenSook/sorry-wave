@@ -23,6 +23,7 @@
 - **Sentry:** browser SDK with an error boundary and React 19 error hooks, on in production builds (`src/sentry.ts`, `src/main.tsx`, `.env.production`); release set to the commit SHA, hidden source maps uploaded and then removed before upload to hosting (`scripts/deploy.sh`, `scripts/sentry-sourcemaps.sh`); an uptime monitor checks `/api/health`; the clerk sweep cron reports each run to a `clerk-sweep` cron monitor through HTTP check-ins, and the monitor's schedule is set from code (`convex/sentryCron.ts`, `convex/crons.ts`)
 - **Photon:** Text it instead. The corner page asks for a number or iMessage email and `assignments.create` gives a shared iMessage line (`convex/photonSeats.ts`). Our own webhook route checks Photon's signature with `verifyWebhook`, keeps only ids and scrubbed words, and hands the cleaned message to the `@photon-ai/convex` component's queue (`convex/photonWebhook.ts`, `convex/photonData.ts`). Each turn reads the words with the same grammar as the site, texts back what it read and asks for YES; YES saves through `rooms.open` and `accounts.addFromThread`, the internal twin of the site's `accounts.add`, with engine `thread` and no words (`convex/photonTurn.ts`). Seats are stored as an HMAC of the number; STOP and a regular sweep release them. A voice note's audio is fetched from Photon with `downloadAttachment` into memory only, after the thread has been sent the consent line, and heard by AssemblyAI (`convex/photonVoice.ts`). Off unless `SW_PHOTON=1`.
 - **Entire:** coding sessions are recorded as checkpoints in a separate private repository; public commits carry an `Entire-Checkpoint` id (`.entire/settings.json`)
+- **Revyl (testing only):** the iOS simulator build and the Android debug and signed release builds ran on Revyl cloud devices against the production Convex deployment. Every run's link and what it showed are in `ios/NOTES.md` and `android/NOTES.md`. Revyl ships no product code, so it is not in the Partner stack.
 
 ## Current state (2026-12-17)
 
@@ -37,6 +38,9 @@ The log below is history, newest first; an older entry can describe something th
 - "See the years" has an optional crash-density haze, off until someone ticks "Where crash reports pile up". It shows where records cluster and rates nothing; older entries that say "no heatmap" predate it.
 
 ## Log
+
+### 2026-12-18 - the native apps' cloud test runs are credited
+The native apps' device runs (PR #94) used a cloud device service. README's "Also used while building" line and the partner evidence now credit Revyl as test tooling only: it ran the iOS simulator build and the Android builds against the production deployment, and ships no product code. `scripts/check-claims.mjs` now knows the vendor, with no product evidence, so those lines pass as written exceptions and any other line naming it fails the check; a planted product claim in README failed it.
 
 ### 2026-12-18 - the time view's crash-density haze (T506), off by default
 Stephen lifted the plan's heatmap bar on 2026-12-17 (an excerpt of his words, with other items cut): "you can absolutely do all the stuff that we don't need for real users, which is: ... the heat map." Risk scores, rankings and "safe" or "dangerous" stay barred.

@@ -52,6 +52,8 @@ const PARTNER_EVIDENCE = {
   tinyfish: [/agent\.tinyfish\.ai/],
   apify: [/from\s+["']apify(?:-client)?["']/, /api\.apify\.com/],
   instabox: [],
+  // A test tool only (cloud device runs of the native apps): no product code may claim it.
+  revyl: [],
   hedra: [/api\.hedra\.com/],
   openai: [/from\s+["'](?:openai|@ai-sdk\/openai)["']/, /api\.openai\.com/],
   gpt: [/["'`]gpt-[\w.-]+["'`]/],
@@ -96,6 +98,7 @@ const VENDOR_NAMES = {
   TinyFish: "tinyfish",
   Apify: "apify",
   Instabox: "instabox",
+  Revyl: "revyl",
   Hedra: "hedra",
   OpenAI: "openai",
   GPT: "gpt",
@@ -117,6 +120,9 @@ const VENDOR_NAMES = {
 const ENTIRE_REASON =
   "Entire is the dev tool that records coding sessions; it ships no product code, and" +
   " the partner rule checks it through .entire/settings.json";
+const REVYL_REASON =
+  "Revyl ran the native builds on cloud devices for the checks in ios/NOTES.md and" +
+  " android/NOTES.md; it ships no product code";
 const NOT_USED_REASON = 'listed under "Considered and not used": says the vendor is not used';
 const TEST_VOICES_REASON =
   "names the text-to-speech services that generated the labelled test recordings in" +
@@ -133,6 +139,28 @@ const SETB_LABELLERS_REASON =
   " passes.second), to show they are not the model being scored; the product never calls them";
 
 const VENDOR_EXCEPTIONS = [
+  {
+    file: "README.md",
+    name: "Revyl",
+    phrase: "Revyl ran the native iOS and Android builds on its cloud devices",
+    reason: REVYL_REASON,
+  },
+  {
+    file: "hackathon.md",
+    name: "Revyl",
+    phrase:
+      "**Revyl (testing only):** the iOS simulator build and the Android debug and signed" +
+      " release builds ran on Revyl cloud devices against the production Convex deployment." +
+      " Every run's link and what it showed are in `ios/NOTES.md` and `android/NOTES.md`." +
+      " Revyl ships no product code, so it is not in the Partner stack.",
+    reason: REVYL_REASON,
+  },
+  {
+    file: "hackathon.md",
+    name: "Revyl",
+    phrase: "credit Revyl as test tooling only",
+    reason: REVYL_REASON,
+  },
   {
     file: "src/routes/pages/ProofPage.tsx",
     name: "Codex",
