@@ -40,7 +40,9 @@ export const REDUCED_FADE_MS = 150;
 //                   from 1 to 2 times its size and fades from 0.8 to 0 over 600 ms.
 // M5 pile.light     opacity only: records that moved the same way go to 1.0 with a 0.18 glow,
 //                   the rest to 0.08, each approaching its end as 1 - e^(-t / 70 ms). The first
-//                   changed frame comes at most 100 ms after the land.
+//                   changed frame comes at most 100 ms after the land. The record layer draws
+//                   the matches solid, with an accent ring that goes round on the same progress
+//                   (in reduced motion it fades in whole).
 // Reduced motion: the arrow jumps instead of following, lands with a 150 ms fade and no ring,
 // and the pile lights with a 150 ms linear fade.
 
