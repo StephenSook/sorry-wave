@@ -360,6 +360,14 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
     expect(m.fromStreet).toBe("halsted");
   });
 
+  it("reads plural road users as the party", () => {
+    const m = movement(
+      parseFinal("Cyclists heading north on Halsted turn left without looking", HALSTED_ROOSEVELT),
+    );
+    expect(m.otherParty?.kind).toBe("cyclist");
+    expect(m.fromStreet).toBe("halsted");
+  });
+
   it("does not read a sign's name as a movement", () => {
     const r = parseFinal("This corner needs a no right on red sign", CHASTAIN_FREY);
     expect(r).toMatchObject({ kind: "refusal", reason: "NO_MOVEMENT" });
