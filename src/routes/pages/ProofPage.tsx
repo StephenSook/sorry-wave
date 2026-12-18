@@ -126,10 +126,10 @@ function ModelCheck({ live }: { live: boolean | undefined }) {
           {t.changed} of {m.n + m.noneN}
         </strong>{" "}
         answers: {t.fixedFromRefused + t.fixedFromWrong} became right, {t.broke} went from right to
-        wrong, and it added {t.falseDrawsAdded} arrows to comments with no movement. Drawn right{" "}
-        {m.right} of {m.n} ({score.confidence}% interval {pct(m.lo)} to {pct(m.hi)}), against the
-        grammar&apos;s {gateway.grammar.right}. The intervals overlap: too few comments to call it
-        better.
+        wrong, and it added {t.falseDrawsAdded} arrows to comments without one clear movement from a
+        named street. Drawn right {m.right} of {m.n} ({score.confidence}% interval {pct(m.lo)} to{" "}
+        {pct(m.hi)}), against the grammar&apos;s {gateway.grammar.right}. The intervals overlap: too
+        few comments to call it better.
       </p>
       <p className="mt-2 text-sm text-ink-dim">
         Labels by Codex and Claude, not by this model. The prompt and every check were settled on
@@ -259,7 +259,7 @@ export function ProofPage({
           <strong className="font-display tabular-nums">
             {score.falseDraws} of {score.noneN}
           </strong>{" "}
-          comments that describe no movement ({score.confidence}% interval{" "}
+          comments without one clear movement from a named street ({score.confidence}% interval{" "}
           {(score.falseLo * 100).toFixed(1)}% to {(score.falseHi * 100).toFixed(1)}%).
         </p>
         <Digest hash={score.sha256} />
