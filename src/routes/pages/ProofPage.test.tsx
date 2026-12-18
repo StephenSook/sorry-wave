@@ -80,6 +80,7 @@ it("renders the live proof query and copyable API commands at /proof", () => {
     "First words back",
     "412 ms",
     "median of 37",
+    "Nobody's words are ever public. A corner shows only where people went and the month.",
   ]) {
     expect(main).toHaveTextContent(String(value));
   }

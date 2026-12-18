@@ -6,6 +6,9 @@ packages:
   Convex:
     url: https://github.com/convex/convex-swift
     exactVersion: 0.9.0
+  Sentry:
+    url: https://github.com/getsentry/sentry-cocoa
+    exactVersion: 9.37.1
 settings:
   base:
     SWIFT_VERSION: "6.0"
@@ -28,10 +31,13 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.stephensookra.sorrywave
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     info:
       path: SorryWave/Info.plist
       properties:
         CFBundleDisplayName: Sorry Wave
+        # Standard HTTPS only. Exempt from export documentation outside France: exclude France in App Store Connect.
+        ITSAppUsesNonExemptEncryption: false
         NSMicrophoneUsageDescription: Sorry Wave sends your voice to AssemblyAI to turn your story into words you can review before saving.
         UIAppFonts: [Saira-ExtraBold.ttf, NunitoSans-Regular.ttf]
         ConvexDeploymentURL: https://moonlit-salmon-276.convex.cloud
@@ -46,6 +52,8 @@ targets:
     dependencies:
       - package: Convex
         product: ConvexMobile
+      - package: Sentry
+        product: Sentry
   SorryWaveTests:
     type: bundle.unit-test
     platform: iOS

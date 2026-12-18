@@ -1,3 +1,4 @@
+import Sentry
 import XCTest
 @testable import SorryWave
 
@@ -35,5 +36,45 @@ final class TellTests: XCTestCase {
         XCTAssertNil(StoryArrow(legs: map.legs, from: "unknown", turn: .right))
         let chi = try XCTUnwrap(RoadMap.load("chi-halsted-roosevelt"))
         XCTAssertEqual(StoryArrow(legs: chi.legs, from: "roosevelt-w", turn: .left)?.exit.legId, "halsted-n")
+    }
+
+    func testTakeBackSendsOnlyTheAccountAndTheDeviceHash() throws {
+        let args = ConvexStore.takeBackArgs(accountId: "acct1", keyHash: "device")
+        XCTAssertEqual(Set(args.keys), ["accountId", "keyHash"])
+        XCTAssertEqual(args["accountId"] as? String, "acct1")
+        XCTAssertEqual(args["keyHash"] as? String, "device")
+        XCTAssertTrue(try JSONDecoder().decode(Removed.self, from: Data(#"{"removed":true}"#.utf8)).removed)
+    }
+
+    func testSpokenCornerTitleSaysAnd() {
+        XCTAssertEqual("Chastain Rd x Frey Rd".spokenCornerTitle, "Chastain Rd and Frey Rd")
+        XCTAssertEqual("Halsted St x Roosevelt Rd".spokenCornerTitle, "Halsted St and Roosevelt Rd")
+        XCTAssertEqual("Xavier Ave".spokenCornerTitle, "Xavier Ave")
+    }
+
+    func testSentryOnlySendsErrorsAndNoSessions() {
+        let options = Options()
+        SentrySetup.configure(options)
+        XCTAssertFalse(options.enableAutoSessionTracking)
+        XCTAssertFalse(options.sendDefaultPii)
+        XCTAssertFalse(options.attachScreenshot)
+        XCTAssertEqual(options.tracesSampleRate?.doubleValue, 0)
+        XCTAssertTrue(options.dsn?.hasSuffix("/4512620619694080") == true)
+    }
+
+    func testOthersShowAsACountAndTheLatestMonthNeverWords() throws {
+        XCTAssertNil(StoryResult.othersLine([]))
+        let decode = { (id: String, month: String) in
+            try JSONDecoder().decode(Story.self, from: Data("""
+            {"accountId":"\(id)","seat":"walker","monthBucket":"\(month)","engine":"typed",
+            "wordsKept":"planted words"}
+            """.utf8))
+        }
+        let older = try decode("a", "2026-11")
+        XCTAssertEqual(StoryResult.othersLine([older]),
+                       "1 other story told this way, latest in November 2026.")
+        let line = StoryResult.othersLine([older, try decode("b", "2026-12")])
+        XCTAssertEqual(line, "2 other stories told this way, latest in December 2026.")
+        XCTAssertFalse(line?.contains("planted") ?? true)
     }
 }

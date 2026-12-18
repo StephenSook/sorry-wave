@@ -43,4 +43,23 @@ class TellTest {
         assertEquals("e", exitLeg(legs, "e", Turn.U_TURN)?.legId)
         assertNull(exitLeg(legs.take(1), "e", Turn.LEFT))
     }
+
+    @Test fun takeBackSendsOnlyTheAccountAndTheDeviceHash() {
+        val saved = Saved("acct1", "e", Turn.LEFT, 0.0, "stamp", "records", false)
+        assertEquals(mapOf("accountId" to "acct1", "keyHash" to "device"), takeBackArgs(saved, "device"))
+        val removed = Json.decodeFromString<Removed>("""{"removed":true}""")
+        assertTrue(removed.removed)
+    }
+
+    @Test fun othersShowAsACountAndTheLatestMonthNeverWords() {
+        assertNull(othersLine(emptyList()))
+        val story = Json { ignoreUnknownKeys = true }.decodeFromString<Story>(
+            """{"accountId":"a","seat":"walker","monthBucket":"2026-11","engine":"typed",
+            "wordsKept":"planted words"}""")
+        assertEquals("1 other story told this way, latest in November 2026.", othersLine(listOf(story)))
+        val later = story.copy(accountId = "b", monthBucket = "2026-12")
+        val line = othersLine(listOf(story, later))
+        assertEquals("2 other stories told this way, latest in December 2026.", line)
+        assertFalse(line!!.contains("planted"))
+    }
 }

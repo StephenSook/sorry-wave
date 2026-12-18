@@ -89,5 +89,9 @@ struct Story: Codable, Identifiable {
     let otherParty: Party?
     let monthBucket: String
     let engine: Engine
-    let wordsKept: String?
+}
+
+extension String {
+    /// Screen readers say the "x" in a corner name as a letter. Shown text keeps the stored title.
+    var spokenCornerTitle: String { replacingOccurrences(of: " x ", with: " and ") }
 }

@@ -9,7 +9,7 @@ import { CORNER_LEXICONS } from "./parse/corners";
 import { parseFinal, type ParseResult } from "./parse/grammar";
 import { keytermsFor } from "./parse/keyterms";
 import type { CornerLexicon } from "./parse/lexicon";
-import { scrub } from "./parse/scrub";
+import { scrubKept } from "./parse/scrub";
 
 /** Any E.164 phone number inside a string. Tests use it to prove none is stored. */
 export const E164_ANYWHERE = /\+?[1-9]\d{9,14}/;
@@ -200,7 +200,7 @@ export function scrubThread(text: string): string {
   // nothing personal, so it is kept as the command, with its number.
   const command = takeBackOf(text);
   if (command !== null) return command.code ? `take back ${command.code}` : "take back";
-  const kept = scrub(text.slice(0, MAX_THREAD_TEXT), { corner: ALL_CORNERS }).kept;
+  const kept = scrubKept(text.slice(0, MAX_THREAD_TEXT), { corner: ALL_CORNERS });
   const cut = kept.replace(CONTACT, " ").replace(LONG_NUMBER, " ").replace(/\s+/g, " ").trim();
   // Only the command itself is the command: a text that reads as it once something was cut
   // out ("take www.example.com back", "take back 12345678.") is marked, so it is not.

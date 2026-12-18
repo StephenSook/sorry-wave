@@ -16,6 +16,9 @@ import androidx.compose.ui.unit.dp
 import dev.convex.android.ConvexError
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.Json
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 private val errors = Json { ignoreUnknownKeys = true }
 
@@ -28,6 +31,17 @@ private fun message(code: String?) = when (code) {
     "BUSY", "SLOW_DOWN", "PAUSED" -> "Please wait before trying again."
     "NO_ROOM", "EXPIRED" -> "Room closed. Review the story again."
     else -> "Couldn't review these words. Check your connection or edit the story."
+}
+
+/** Other people's stories show as a count and the latest month. Nobody's words are public. */
+internal fun othersLine(others: List<Story>): String? {
+    if (others.isEmpty()) return null
+    val latest = others.maxOf { it.monthBucket }
+    val month = runCatching {
+        YearMonth.parse(latest).format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.US))
+    }.getOrDefault(latest)
+    val noun = if (others.size == 1) "other story" else "other stories"
+    return "${others.size} $noun told this way, latest in $month."
 }
 
 @Composable
@@ -52,9 +66,25 @@ fun Tell(
         } else if (n == 1) "earlier neighbor" else "earlier neighbors"
         Text("${saved.movement.name.replace('_', ' ')} · $n matching $noun")
         Subscription({ repo.matches(corner.slug, saved, kind) }) { stories ->
-            stories.orEmpty().mapNotNull { it.wordsKept }.take(5).forEach { Text(it) }
+            othersLine(stories.orEmpty().filter { it.accountId != saved.accountId })?.let { Text(it) }
         }
-        OutlinedButton(onClick = { notice = null; onSaved(null) }) { Text("Tell another story") }
+        SavedActions(busy, onAnother = { notice = null; onSaved(null) }, onTakeBack = {
+            busy = true
+            scope.launch {
+                try {
+                    withTimeout(12000) {
+                        repo.takeBack(saved, withContext(Dispatchers.IO) { deviceHash(context) })
+                    }
+                    notice = null
+                    onSaved(null)
+                } catch (e: Exception) {
+                    ensureActive()
+                    notice = "Could not take it back. Try again."
+                } finally {
+                    busy = false
+                }
+            }
+        })
         return
     }
 
@@ -187,4 +217,12 @@ internal fun ReviewSheet(
             }
         }
     }
+}
+
+// The receipt is the only way to retry a removal: starting another story while a removal is
+// pending would drop it, so both buttons wait for the removal to finish.
+@Composable
+internal fun SavedActions(busy: Boolean, onAnother: () -> Unit, onTakeBack: () -> Unit) {
+    OutlinedButton(enabled = !busy, onClick = onAnother) { Text("Tell another story") }
+    OutlinedButton(enabled = !busy, onClick = onTakeBack) { Text("Take it back") }
 }

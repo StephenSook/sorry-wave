@@ -55,5 +55,15 @@ data class Saved(
 @Serializable
 data class Story(
     val accountId: String, val seat: String, val otherParty: String? = null,
-    val monthBucket: String, val engine: String, val wordsKept: String? = null,
+    val monthBucket: String, val engine: String,
 )
+
+@Serializable
+data class Removed(val removed: Boolean)
+
+// accounts:removeMine proves ownership with the device key hash alone.
+fun takeBackArgs(saved: Saved, keyHash: String) =
+    mapOf("accountId" to saved.accountId, "keyHash" to keyHash)
+
+// Screen readers say the "x" in a corner name as a letter. Shown text keeps the stored title.
+fun spokenCornerTitle(title: String) = title.replace(" x ", " and ")

@@ -16,6 +16,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -94,7 +96,8 @@ private fun App(repo: ConvexRepository, shortcut: ShortcutRoute?) {
                                 colors = CardDefaults.cardColors(containerColor = Panel)) {
                                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text(corner.city, color = Gold, style = type.bodyMedium)
-                                    Text(corner.title, style = type.titleLarge)
+                                    Text(corner.title, style = type.titleLarge,
+        modifier = Modifier.semantics { contentDescription = spokenCornerTitle(corner.title) })
                                 }
                             }
                         }
@@ -139,7 +142,8 @@ private fun CornerScreen(repo: ConvexRepository, pile: Pile, kind: String, typin
     val corner = pile.corner
     val context = LocalContext.current
     LaunchedEffect(corner.slug) { context.saveLastCorner(corner.slug) }
-    Text(corner.title, style = type.titleLarge)
+    Text(corner.title, style = type.titleLarge,
+        modifier = Modifier.semantics { contentDescription = spokenCornerTitle(corner.title) })
     // Keep the editor above the map as it loads when entering through Tell.
     if (typing) Tell(repo, corner, kind, saved, typing = true) { saved = it }
     Subscription({ repo.live(corner.slug) }) { live ->

@@ -16,6 +16,7 @@ import {
   validateProposal,
 } from "./parse/gatewayCheck";
 import type { Maneuver } from "./parse/grammar";
+import { maneuver } from "./schema";
 
 // The browser typecheck reaches this file through convex/_generated/api and
 // has no Node types, so the one global used here is declared locally.
@@ -41,6 +42,26 @@ export type GatewayResult =
         | "REFUSED";
       retryAfterMs?: number;
     };
+
+/** The answer, to the device that asked: a street and a turn, or why there is none. */
+const gatewayResult = v.union(
+  v.object({ ok: v.literal(true), fromStreet: v.string(), movement: maneuver }),
+  v.object({
+    ok: v.literal(false),
+    reason: v.union(
+      v.literal("OFF"),
+      v.literal("PAUSED"),
+      v.literal("DEVICE_LIMIT"),
+      v.literal("BUSY"),
+      v.literal("DAILY_LIMIT"),
+      v.literal("SPEND_LIMIT"),
+      v.literal("UPSTREAM"),
+      v.literal("TIMEOUT"),
+      v.literal("REFUSED"),
+    ),
+    retryAfterMs: v.optional(v.number()),
+  }),
+);
 
 type Claim =
   | { ok: true }
@@ -93,6 +114,7 @@ export const status = query({
 
 export const check = action({
   args: { keyHash: v.string(), corner: v.string(), text: v.string() },
+  returns: gatewayResult,
   handler: async (ctx, { keyHash, corner, text }): Promise<GatewayResult> => {
     // With the switch off, nothing below runs and no request leaves Convex.
     if (!gatewayOn()) return { ok: false, reason: "OFF" };

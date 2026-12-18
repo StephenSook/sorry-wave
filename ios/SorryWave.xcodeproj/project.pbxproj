@@ -13,7 +13,10 @@
 		1EDF6EEC96E925BB09559C92 /* TellSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19C1F9DF542D215C4ED0E2AF /* TellSheet.swift */; };
 		23A6A35593A686E40991F56D /* saira-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 7943858C464B0B35ACA1D216 /* saira-OFL.txt */; };
 		2A83ACA611D7951680A804D1 /* Corners.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E44280C084935447693C227 /* Corners.swift */; };
+		2F50D53414AF93CCC361B8C5 /* Sentry in Frameworks */ = {isa = PBXBuildFile; productRef = B45354F898367EC8C1890367 /* Sentry */; };
 		325A29020AF9EF199B4F9B2A /* ConvexMobile in Frameworks */ = {isa = PBXBuildFile; productRef = 72F31CB3B920EA937FE36228 /* ConvexMobile */; };
+		3DBD7BB2C06877653CBA3595 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 1B8373BF711770E920140AEA /* Assets.xcassets */; };
+		43A93B4ACB08D7BA1128C556 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 86AF73A59F22607A2ADF4487 /* PrivacyInfo.xcprivacy */; };
 		4713D53395FD4A33CBAFA6EE /* TellTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A99F87BB782500D4ECC7500 /* TellTests.swift */; };
 		685B0B4578F2390A1A0C5576 /* Microphone.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6028C2FD8244720E651E218B /* Microphone.swift */; };
 		733186CC04B6635A89F428A5 /* nyc-atlantic-flatbush.json in Resources */ = {isa = PBXBuildFile; fileRef = D7631E552315E5DDB6E6364C /* nyc-atlantic-flatbush.json */; };
@@ -68,6 +71,7 @@
 		15BF2105B02AD750790795C7 /* MapTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapTests.swift; sourceTree = "<group>"; };
 		1700361C56C744CB08D21BF8 /* LocalTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = LocalTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		19C1F9DF542D215C4ED0E2AF /* TellSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TellSheet.swift; sourceTree = "<group>"; };
+		1B8373BF711770E920140AEA /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		1C91771D4B512DFCCA76FCB7 /* JudgeFlowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JudgeFlowTests.swift; sourceTree = "<group>"; };
 		206D46AEF3BFA7401F487FA9 /* IntentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntentTests.swift; sourceTree = "<group>"; };
 		230106325399ED910ABFF793 /* RoadMap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoadMap.swift; sourceTree = "<group>"; };
@@ -87,6 +91,7 @@
 		8016EF9743CE716E347A3DFA /* ga-chastain-frey.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "ga-chastain-frey.json"; sourceTree = "<group>"; };
 		8151EBCB0520183AA13CC754 /* CornerIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CornerIntents.swift; sourceTree = "<group>"; };
 		857950CE22CDBF2F8E7216CD /* ConvexStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConvexStore.swift; sourceTree = "<group>"; };
+		86AF73A59F22607A2ADF4487 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		966B86F5FF26D42F59E357A5 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		9F2CCE88D6DFB8E15194A3C4 /* SorryWaveTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = SorryWaveTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A393AAB741E106D7A9DB7DE8 /* Saira-ExtraBold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Saira-ExtraBold.ttf"; sourceTree = "<group>"; };
@@ -106,6 +111,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				325A29020AF9EF199B4F9B2A /* ConvexMobile in Frameworks */,
+				2F50D53414AF93CCC361B8C5 /* Sentry in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -115,12 +121,14 @@
 		0C5B7ABD8F6BE0E3C078B363 /* SorryWave */ = {
 			isa = PBXGroup;
 			children = (
+				1B8373BF711770E920140AEA /* Assets.xcassets */,
 				857950CE22CDBF2F8E7216CD /* ConvexStore.swift */,
 				8151EBCB0520183AA13CC754 /* CornerIntents.swift */,
 				6E44280C084935447693C227 /* Corners.swift */,
 				5940C092866DAE24E828B8E1 /* Info.plist */,
 				6028C2FD8244720E651E218B /* Microphone.swift */,
 				966B86F5FF26D42F59E357A5 /* Models.swift */,
+				86AF73A59F22607A2ADF4487 /* PrivacyInfo.xcprivacy */,
 				230106325399ED910ABFF793 /* RoadMap.swift */,
 				3DAEFD4F009DBF807F6E6A39 /* Room.swift */,
 				0EF5B645C65B97EB290B3C3C /* SorryWaveApp.swift */,
@@ -263,6 +271,7 @@
 			name = SorryWave;
 			packageProductDependencies = (
 				72F31CB3B920EA937FE36228 /* ConvexMobile */,
+				B45354F898367EC8C1890367 /* Sentry */,
 			);
 			productName = SorryWave;
 			productReference = FB6EC86BD967B7B2755CE184 /* SorryWave.app */;
@@ -311,6 +320,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				D238A3092E0EFF9599951E4C /* XCRemoteSwiftPackageReference "convex-swift" */,
+				F9F6EA3B7A92D164E64A3356 /* XCRemoteSwiftPackageReference "sentry-cocoa" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 78EBB886405256FB73FA4720 /* Products */;
@@ -330,7 +340,9 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				3DBD7BB2C06877653CBA3595 /* Assets.xcassets in Resources */,
 				C8AB17C90AB33E88BB20147B /* NunitoSans-Regular.ttf in Resources */,
+				43A93B4ACB08D7BA1128C556 /* PrivacyInfo.xcprivacy in Resources */,
 				90C2EDD2A1936B5CB64D659D /* Saira-ExtraBold.ttf in Resources */,
 				D1EF7674F3D5F18C16B551A5 /* chi-halsted-roosevelt.json in Resources */,
 				E446A7AE2263862C5D53B2AB /* ga-chastain-frey.json in Resources */,
@@ -730,6 +742,14 @@
 				version = 0.9.0;
 			};
 		};
+		F9F6EA3B7A92D164E64A3356 /* XCRemoteSwiftPackageReference "sentry-cocoa" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/getsentry/sentry-cocoa";
+			requirement = {
+				kind = exactVersion;
+				version = 9.37.1;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -737,6 +757,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = D238A3092E0EFF9599951E4C /* XCRemoteSwiftPackageReference "convex-swift" */;
 			productName = ConvexMobile;
+		};
+		B45354F898367EC8C1890367 /* Sentry */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F9F6EA3B7A92D164E64A3356 /* XCRemoteSwiftPackageReference "sentry-cocoa" */;
+			productName = Sentry;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

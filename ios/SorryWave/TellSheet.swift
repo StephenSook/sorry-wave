@@ -32,7 +32,7 @@ struct TellSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    Text(corner.title).font(.display(24))
+                    Text(corner.title).font(.display(24)).accessibilityLabel(corner.title.spokenCornerTitle)
                     if kind == .judge {
                         Text("Judge room. Saving here adds 0 to the public count.")
                             .font(.subheadline).foregroundStyle(Color.wave)
@@ -185,11 +185,28 @@ struct TellSheet: View {
 }
 
 struct StoryResult: View {
+    /// Other people's stories show as a count and the latest month. Nobody's words are public.
+    static func othersLine(_ others: [Story]) -> String? {
+        guard let latest = others.map(\.monthBucket).max() else { return nil }
+        let parse = DateFormatter()
+        parse.locale = Locale(identifier: "en_US_POSIX")
+        parse.dateFormat = "yyyy-MM"
+        let show = DateFormatter()
+        show.locale = Locale(identifier: "en_US")
+        show.dateFormat = "MMMM yyyy"
+        let month = parse.date(from: latest).map(show.string(from:)) ?? latest
+        let noun = others.count == 1 ? "other story" : "other stories"
+        return "\(others.count) \(noun) told this way, latest in \(month)."
+    }
+
     let store: ConvexStore
     let slug: String
     let kind: RoomKind
     let saved: SavedStory
+    let takenBack: () -> Void
     @State private var others = [Story]()
+    @State private var takingBack = false
+    @State private var takeBackFailed = false
     @State private var unavailable = false
 
     var body: some View {
@@ -212,11 +229,21 @@ struct StoryResult: View {
                 Text("Same way as \(receipt.matchCount) \(noun).").font(.headline)
             }
             if unavailable { Text("Other stories unavailable.") }
-            ForEach(others) { story in
-                if let words = story.wordsKept {
-                    Divider()
-                    Text(verbatim: words)
+            Button("Take it back") {
+                takingBack = true
+                takeBackFailed = false
+                Task {
+                    defer { takingBack = false }
+                    do {
+                        _ = try await store.takeBack(receipt)
+                        takenBack()
+                    } catch { takeBackFailed = true }
                 }
+            }.buttonStyle(.bordered).disabled(takingBack)
+            if takeBackFailed { Text("Could not take it back. Try again.").font(.footnote) }
+            if let line = StoryResult.othersLine(others) {
+                Divider()
+                Text(line)
             }
         }
         .padding().frame(maxWidth: .infinity, alignment: .leading)

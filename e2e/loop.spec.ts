@@ -210,6 +210,8 @@ test("Take it back removes the story this page just saved", async ({ page }) => 
   // One land, then the take-back of that same arrow.
   expect(heard.map((h) => h.type)).toEqual(["bb:arrow-land", "bb:arrow-taken-back"]);
   expect(heard[1]!.detail).toEqual({ slug: CHI, id: heard[0]!.detail.id });
+  // The Take it back button is gone, so focus goes to the start of a new telling (WCAG 2.4.3).
+  await expect(page.getByRole("button", { name: "Tell what happened" })).toBeFocused();
   // The server already removed it: a second removal changes nothing.
   expect(await removeAccount(page, accountId!)).toBe(false);
 });

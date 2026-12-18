@@ -27,7 +27,7 @@ Voice input sends audio to AssemblyAI using a short-lived token from `speech:min
 
 ## Shortcuts and the Action Button
 
-In Shortcuts, choose **Sorry Wave** > **Tell what happened**. Pick a corner or leave it blank to use the last corner you opened. The first time, it opens Chastain Rd x Frey Rd.
+In Shortcuts, choose **Sorry Wave** > **Tell what happened**. Pick a corner or leave it blank to use the last corner you opened. The first time, it opens Chastain Rd and Frey Rd.
 
 On iPhone 17 Pro, go to **Settings > Action Button > Shortcut**. Tap **Choose a Shortcut** and select **Tell what happened**. Press and hold the Action Button to start typing. The microphone stays off until you tap **Talk** in the app.
 

@@ -52,4 +52,7 @@ class ConvexRepository(createClient: () -> ConvexClient = { ConvexClient(BuildCo
 
     suspend fun add(review: Preview, publish: Boolean, fromLeg: String?): Saved =
         client.mutation<Saved>("accounts:add", review.saveArgs(publish, fromLeg))
+
+    suspend fun takeBack(saved: Saved, hash: String): Removed =
+        client.mutation<Removed>("accounts:removeMine", takeBackArgs(saved, hash))
 }

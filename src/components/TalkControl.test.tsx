@@ -1,10 +1,11 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { CORNER_LEXICONS } from "../../convex/parse/corners";
 import { parseFinal } from "../../convex/parse/grammar";
 import { startSpeech, type StartSpeech } from "../speech/stream";
 import { fakeVoice, turnOf, type FakeVoice } from "../test/speechFakes";
-import { TalkControl, type TalkControlProps } from "./TalkControl";
+import { TalkControl, type TalkControlProps, type TalkHandle } from "./TalkControl";
 
 const ATLANTIC_FLATBUSH = CORNER_LEXICONS["nyc-atlantic-flatbush"];
 const SENTENCE = "a car turning right almost hit me in the crosswalk";
@@ -123,6 +124,50 @@ describe("TalkControl: voice", () => {
     expect(screen.queryByRole("button", { name: "Tell what happened" })).toBeNull();
   });
 
+  it("with voice off, the start of a new telling is the typed box, not the Big screen button", async () => {
+    const voice = fakeVoice();
+    voice.mint.mockResolvedValue({ ok: false, reason: "PAUSED" });
+    const handle = createRef<TalkHandle>();
+    renderTalk(voice, { ref: handle, screenButton: <button type="button">Big screen</button> });
+    await pressTalk();
+    await screen.findByText("Voice is paused. Type what happened below.");
+    act(() => handle.current!.focusStart());
+    expect(screen.getByRole("textbox", { name: "Type what happened" })).toHaveFocus();
+  });
+
+  it("never sends focus to the typed box while it is hidden for checking the words", async () => {
+    const voice = fakeVoice();
+    voice.mint.mockResolvedValue({ ok: false, reason: "PAUSED" });
+    const handle = createRef<TalkHandle>();
+    const props = { ref: handle, screenButton: <button type="button">Big screen</button> };
+    const { rerender } = renderTalk(voice, props);
+    await pressTalk();
+    await screen.findByText("Voice is paused. Type what happened below.");
+    rerender(
+      <TalkControl
+        corner={ATLANTIC_FLATBUSH}
+        keyterms={["Atlantic Avenue", "Flatbush Avenue"]}
+        mint={voice.mint}
+        onMovement={() => {}}
+        start={startWith(voice)}
+        checking
+        {...props}
+      />,
+    );
+    act(() => handle.current!.focusStart());
+    expect(screen.getByRole("button", { name: "Big screen" })).toHaveFocus();
+  });
+
+  it("with voice on, the start of a new telling is Tell what happened", () => {
+    const handle = createRef<TalkHandle>();
+    renderTalk(fakeVoice(), {
+      ref: handle,
+      screenButton: <button type="button">Big screen</button>,
+    });
+    act(() => handle.current!.focusStart());
+    expect(screen.getByRole("button", { name: "Tell what happened" })).toHaveFocus();
+  });
+
   it("shows BUSY and keeps the talk button when too many sessions are open", async () => {
     const voice = fakeVoice();
     voice.mint.mockResolvedValue({ ok: false, reason: "BUSY", retryAfterMs: 20_000 });
@@ -226,6 +271,36 @@ describe("TalkControl: typed", () => {
     fireEvent.click(screen.getByRole("button", { name: "Type it" }));
     expect(screen.getByRole("textbox", { name: "Type what happened" })).toHaveFocus();
     expect(screen.queryByRole("button", { name: "Type it" })).toBeNull();
+  });
+
+  it("puts the sample in the typed box with one press, then leaves the words to the person", () => {
+    const sample =
+      "A car on Atlantic turning left onto Flatbush almost hit me while I was walking.";
+    const { onMovement } = renderTalk(fakeVoice(), { sample });
+    fireEvent.click(screen.getByRole("button", { name: "Type it" }));
+    const box = screen.getByRole("textbox", { name: "Type what happened" });
+    // A keyboard press starts on the chip, so the chip's leaving would drop focus to the page.
+    const chip = screen.getByRole("button", { name: `Use the sample: ${sample}` });
+    chip.focus();
+    expect(chip).toHaveFocus();
+    fireEvent.click(chip);
+    expect(box).toHaveValue(sample);
+    // The chip goes once the box has words, and focus stays in the box, not on the body.
+    expect(screen.queryByRole("button", { name: /Use the sample/ })).toBeNull();
+    expect(box).toHaveFocus();
+    // Nothing is drawn until the person presses Draw it.
+    expect(onMovement).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Draw it" }));
+    expect(onMovement).toHaveBeenCalledTimes(1);
+    // Emptying the box brings the chip back.
+    fireEvent.change(box, { target: { value: "" } });
+    expect(screen.getByRole("button", { name: /Use the sample/ })).toBeVisible();
+  });
+
+  it("shows no sample chip when there is no sample", () => {
+    renderTalk(fakeVoice());
+    fireEvent.click(screen.getByRole("button", { name: "Type it" }));
+    expect(screen.queryByRole("button", { name: /Use the sample/ })).toBeNull();
   });
 
   it("keeps the typed box open after a typed account that does not land", () => {

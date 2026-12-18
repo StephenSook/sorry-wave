@@ -48,8 +48,10 @@ import { matchRoute, paths } from "../routes/match";
 import { hasReplay, loadReplay, play } from "../speech/replay";
 import type { Consent } from "./consent";
 import { ConsentSheet } from "./ConsentSheet";
+import { warmScrub } from "./warmScrub";
 import type { CornerPile, StageLight } from "./CornerStage";
 import { LegPicker } from "./LegPicker";
+import { JUDGE_SAMPLES } from "../corner/samples";
 import { textOf } from "./talk";
 import { TalkControl, type ServerStamp, type TalkHandle } from "./TalkControl";
 import { typing } from "./typing";
@@ -83,6 +85,30 @@ interface Told {
   heard: string;
   movement: Movement;
   typedScreen?: RoomScreen;
+  /** What had focus when the telling was given: its step can open later, after a download. */
+  focusAt?: Element | null;
+}
+
+/**
+ * Focuses an open step's first button: a turn, or a street (a suggested one first). The street
+ * buttons sit on the drawing, which a phone can have scrolled off the top, so it comes on screen
+ * first.
+ */
+function focusStepButtons(host: HTMLElement, turns: HTMLElement | null, turnStep: boolean) {
+  if (turnStep) {
+    turns?.querySelector<HTMLButtonElement>("button:enabled")?.focus();
+    return;
+  }
+  const box = host.getBoundingClientRect();
+  if (box.top < 0 || box.bottom > window.innerHeight) {
+    const reduce = document.documentElement.dataset.motion === "reduce";
+    host.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
+  }
+  const streets = host.querySelector('[data-testid="leg-picker"]');
+  const first =
+    streets?.querySelector<HTMLButtonElement>("button[data-suggested]") ??
+    streets?.querySelector<HTMLButtonElement>("button");
+  first?.focus({ preventScroll: true });
 }
 
 type Step =
@@ -134,7 +160,8 @@ const LOOP_LINES = {
   notReady: "The corner is still loading. Try again in a moment.",
   saveFailed: "Could not save. Try again.",
   replayFailed: "The recorded example did not load.",
-  screen: "Spoken and drawn words appear on the big screen.",
+  screen: "Your arrow appears on the big screen. Your words do not.",
+  judgeScreen: "Spoken and drawn words appear on the big screen.",
   screenFailed: "The big screen did not open.",
   takenBack: "Taken back. It no longer counts, and its words are deleted.",
   held: "Saved, but this corner is busy right now, so it will not show.",
@@ -255,6 +282,9 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
   const talk = useRef<TalkHandle>(null);
   /** Bumped to start the talk control over, so a taken-back story's words leave the page. */
   const [talkGen, setTalkGen] = useState(0);
+  // Each successful take-back, and the words of the control that had focus as it succeeded.
+  const [takeBackEnded, setTakeBackEnded] = useState<object | null>(null);
+  const refocus = useRef<string | null>(null);
   const removeMine = useMutation(api.accounts.removeMine);
   /**
    * A take-back this page started; it outlives the landing, so a failure is always shown. Done
@@ -269,6 +299,10 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
   useLayoutEffect(() => {
     stepNow.current = step;
   }, [step]);
+  useEffect(() => {
+    const words = cornerLexicon(corner);
+    return words ? warmScrub(words) : undefined;
+  }, [corner]);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -407,7 +441,8 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
     if (screen && checkTab())
       client.pusher.push(
         {
-          words: told.typedScreen === screen ? told.heard : "",
+          // Only a judge room's big screen shows words; a public room never gets them.
+          words: kind === "judge" && told.typedScreen === screen ? told.heard : "",
           engine: told.engine,
           movement: told.movement.movement,
           fromLeg: move.fromLeg,
@@ -471,7 +506,7 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
       const movement = target.draft?.movement ?? target.committed?.movement;
       client.pusher.push(
         {
-          words: textOf(words),
+          words: kind === "judge" ? textOf(words) : "",
           ...(movement === undefined ? {} : { movement }),
           ...(moves.length === 1 ? { fromLeg: moves[0].fromLeg } : {}),
           progress: agree ? 0.8 : 0.4,
@@ -493,6 +528,7 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
       heard,
       movement,
       typedScreen: engine === "typed" && screen && checkTab() ? screen : undefined,
+      focusAt: document.activeElement,
     });
 
   const onTurn = (fromLeg: string, turn: Maneuver) => {
@@ -671,6 +707,13 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
         // A view that selected this arrow (the years) lets it go, even if the page moved on or
         // this is a retry. A saved arrow lands with its account id as its id.
         signalTakenBack(corner, accountId);
+        // The take-back removes or rebuilds controls; focus is put back after the render.
+        const had = document.activeElement;
+        refocus.current =
+          had instanceof HTMLElement && had !== document.body
+            ? had.textContent?.trim() || null
+            : null;
+        setTakeBackEnded({});
         const now = stepNow.current;
         if (now.kind === "landed" && now.accountId === accountId) {
           // The link no longer names the movement, so the page does not read it as shared.
@@ -717,7 +760,9 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
   // and a screen reader follow the loop: a street, then a turn. The street buttons sit on the
   // drawing, which a phone can have scrolled off the top, so it comes on screen first. A pick is
   // the same step while suggestions arrive for it (its telling stays), so they move nothing.
-  // Nothing moves while the person is typing somewhere.
+  // Nothing moves while the person is typing somewhere. Buttons that come late (Tap it before the
+  // drawing's geometry loads) take focus only if it is still where it was when the step opened,
+  // or on the page itself: a person who moved on, as to the mic button, keeps their place.
   const stepOpened =
     step.kind === "pick"
       ? step.told
@@ -732,26 +777,37 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
         ? tappable.length > 0
         : turnStep && kernel !== null && legs !== null;
   const focusedFor = useRef<object | null>(null);
+  const openedFrom = useRef<{ step: object; active: Element | null } | null>(null);
   const turns = useRef<HTMLDivElement>(null);
+  // Where focus was when the telling was given, for a pick that opens after a download.
+  const toldFrom = step.kind === "pick" ? step.told.focusAt : undefined;
   useEffect(() => {
-    if (!stepOpened || !shown || !host || focusedFor.current === stepOpened) return;
+    if (!stepOpened || focusedFor.current === stepOpened) return;
+    if (openedFrom.current?.step !== stepOpened) {
+      openedFrom.current = { step: stepOpened, active: toldFrom ?? document.activeElement };
+    }
+    if (!shown || !host) return;
     focusedFor.current = stepOpened;
-    if (typing()) return;
-    if (turnStep) {
-      turns.current?.querySelector<HTMLButtonElement>("button:enabled")?.focus();
-      return;
-    }
-    const box = host.getBoundingClientRect();
-    if (box.top < 0 || box.bottom > window.innerHeight) {
-      const reduce = document.documentElement.dataset.motion === "reduce";
-      host.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
-    }
-    const streets = host.querySelector('[data-testid="leg-picker"]');
-    const first =
-      streets?.querySelector<HTMLButtonElement>("button[data-suggested]") ??
-      streets?.querySelector<HTMLButtonElement>("button");
-    first?.focus({ preventScroll: true });
-  }, [stepOpened, shown, host, turnStep]);
+    const active = document.activeElement;
+    const movedOn =
+      active !== null && active !== document.body && active !== openedFrom.current.active;
+    if (movedOn || typing()) return;
+    focusStepButtons(host, turns.current, turnStep);
+  }, [stepOpened, shown, host, turnStep, toldFrom]);
+
+  // A take-back that succeeds removes its button, and may rebuild the telling controls; focus
+  // would fall to the page itself (WCAG 2.4.3). It goes back to a telling control with the words
+  // of the one the person was on, or to the buttons of the step now open (brought on screen),
+  // or to the start of a new telling. Focus that is still somewhere stays.
+  const refocusedFor = useRef<object | null>(null);
+  useEffect(() => {
+    if (takeBackEnded === null || refocusedFor.current === takeBackEnded) return;
+    refocusedFor.current = takeBackEnded;
+    const active = document.activeElement;
+    if (active !== null && active !== document.body) return;
+    if (stepOpened && shown && host) focusStepButtons(host, turns.current, turnStep);
+    else talk.current?.focusStart(refocus.current);
+  }, [takeBackEnded, stepOpened, shown, host, turnStep]);
 
   const saving = step.kind === "saving";
   const prompt =
@@ -871,6 +927,7 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
           onMovement={onMovement}
           onPartial={(partial, words) => follow("voice", partial, words)}
           onTyping={endTakenBackLine}
+          sample={kind === "judge" ? JUDGE_SAMPLES[corner] : undefined}
           onStart={() => {
             endTakenBackLine();
             sessions.current += 1;
@@ -879,7 +936,9 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
             sharing.current = checkTab() ? screen : null;
           }}
           onStop={client.stop}
-          screenNotice={screen ? LOOP_LINES.screen : undefined}
+          screenNotice={
+            screen ? (kind === "judge" ? LOOP_LINES.judgeScreen : LOOP_LINES.screen) : undefined
+          }
           screenButton={
             <button
               type="button"
