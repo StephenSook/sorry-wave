@@ -38,6 +38,14 @@ function subscribe(listener: () => void) {
   };
 }
 
+/**
+ * True while the tab is in the judge room. Links built with judgePath read the mode when they
+ * render, so the app's shell calls this to render them again when the mode changes.
+ */
+export function useJudgeMode(): boolean {
+  return useSyncExternalStore(subscribe, active);
+}
+
 export function useJudgeRoom(corner: CornerSlug | null) {
   const judge = useSyncExternalStore(subscribe, active);
   const previous = saved();

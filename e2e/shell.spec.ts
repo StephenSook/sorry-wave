@@ -15,6 +15,14 @@ test("a corner opens from the home page without a page load", async ({ page }) =
   expect(loads).toBe(0);
 });
 
+test("/stats opens the crash report instead of the 404 page", async ({ page }) => {
+  for (const path of ["/stats", "/stats/"]) {
+    await page.goto(path);
+    await expect(page).toHaveURL(/\/stats\/report\.html$/);
+    await expect(page).toHaveTitle("Crash records by movement | Sorry Wave");
+  }
+});
+
 test("an unknown corner shows the 404 page", async ({ page }) => {
   await page.goto("/c/not-a-real-corner");
   await expect(page.getByRole("heading", { level: 1, name: "Page not found" })).toBeVisible();

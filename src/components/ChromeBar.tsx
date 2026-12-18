@@ -1,5 +1,6 @@
+import { navigate } from "../routes/history";
 import { Link } from "../routes/Link";
-import { useJudgeRoom } from "../routes/judgeRoom";
+import { leaveJudgeRoom, useJudgeRoom } from "../routes/judgeRoom";
 import { paths, routeCorner, type Route } from "../routes/match";
 import { CornerName } from "./CornerName";
 import { MotionToggle } from "./MotionToggle";
@@ -33,7 +34,7 @@ const NAV_LINK =
  */
 export function ChromeBar({ route }: { route: Route }) {
   const current = routeCorner(route);
-  const { lastCorner } = useJudgeRoom(current);
+  const { judge, lastCorner } = useJudgeRoom(current);
   const corner = current ?? (route.name === "proof" || route.name === "about" ? lastCorner : null);
   return (
     <header className="relative border-b border-line">
@@ -68,7 +69,7 @@ export function ChromeBar({ route }: { route: Route }) {
           )}
         </div>
 
-        <div className="flex items-center justify-between gap-2 border-t border-line max-xl:-mx-inset max-xl:px-inset xl:contents">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 border-t border-line max-xl:-mx-inset max-xl:px-inset xl:contents">
           <nav aria-label="Site" className="-ml-2 flex items-center sm:-ml-2.5 xl:ml-auto">
             <Link to={paths.proof()} current={route.name === "proof"} className={NAV_LINK}>
               Proof
@@ -86,6 +87,32 @@ export function ChromeBar({ route }: { route: Route }) {
             <MotionToggle />
             <SoundToggle />
           </div>
+
+          {/* The judge room follows the tab, even to an address typed without ?judge, so it
+              says so on every page, and pressing it leaves. Below xl it takes its own line. */}
+          {judge && (
+            <button
+              type="button"
+              onClick={() => {
+                leaveJudgeRoom();
+                // A big screen shows the judge room by its address, so leave that page too.
+                if (route.name === "room") navigate(paths.corner(route.corner), { replace: true });
+              }}
+              className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 font-display text-label text-info uppercase transition-colors duration-150 ease-house hover:text-ink max-xl:basis-full max-xl:border-t max-xl:border-line xl:pl-2"
+            >
+              <span className="sr-only">Leave </span>
+              Judge room
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 12 12"
+                className="size-3 shrink-0"
+                stroke="currentColor"
+                strokeWidth="1.5"
+              >
+                <path d="M2 2l8 8M10 2l-8 8" />
+              </svg>
+            </button>
+          )}
         </div>
       </div>
     </header>
