@@ -360,6 +360,17 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
     expect(m.fromStreet).toBe("halsted");
   });
 
+  it("keeps a street abbreviation's period inside the clause", () => {
+    const m = movement(
+      parseFinal(
+        "A truck heading north on Halsted St. made a left turn in front of me",
+        HALSTED_ROOSEVELT,
+      ),
+    );
+    expect(m.otherParty?.label).toBe("truck");
+    expect(m.fromStreet).toBe("halsted");
+  });
+
   it("reads plural road users as the party", () => {
     const m = movement(
       parseFinal("Cyclists heading north on Halsted turn left without looking", HALSTED_ROOSEVELT),
