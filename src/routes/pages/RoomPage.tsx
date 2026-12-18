@@ -11,8 +11,9 @@ const RoomScreen = lazy(() =>
 );
 
 /**
- * Catches a room query that throws (a room code that is not a real room's id does), so the
- * page keeps its streets and says the room did not load. React still reports the error.
+ * Catches a room query that throws (the backend failing, not a wrong room code: one that is no
+ * room's id reads as a gone room), so the page keeps its streets and says the room did not
+ * load. React still reports the error.
  */
 class RoomBoundary extends Component<
   { corner: CornerSlug; children: ReactNode },
