@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Sorry Wave hand: four crosswalk stripes and a thumb, waving. Drawn on a 1024 grid
+     inside the 66 dp safe circle of the 108 dp adaptive icon canvas. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M297.51 553.94A274.18 274.18 0 0 0 405.68 685.14L468.72 327.65A27.53 27.53 0 0 0 414.5 318.09L374.67 543.96L334.54 468.47A27.53 27.53 0 0 0 283.3 487.12Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M505.26 310.62A27.53 27.53 0 0 1 559.48 320.18L488.92 720.37A274.18 274.18 0 0 1 436.26 701.93Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M589.53 340.01A27.53 27.53 0 0 1 643.75 349.57L577.23 726.79A274.18 274.18 0 0 1 521.45 726.1Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M670.16 390.01A27.53 27.53 0 0 1 724.38 399.57L671.24 700.94A274.18 274.18 0 0 1 611.72 721.47Z" />
+</vector>

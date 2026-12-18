@@ -36,10 +36,12 @@ describe("ChromeBar", () => {
   it("is a banner with a home link, site links and both toggles", () => {
     render(<ChromeBar route={{ name: "proof" }} />);
     const banner = screen.getByRole("banner");
-    expect(within(banner).getByRole("link", { name: "Sorry Wave, home" })).toHaveAttribute(
-      "href",
-      "/",
-    );
+    const home = within(banner).getByRole("link", { name: "Sorry Wave, home" });
+    expect(home).toHaveAttribute("href", "/");
+    // The brand mark file, as a plain image the link names.
+    const mark = home.querySelector("img");
+    expect(mark).toHaveAttribute("src", "/brand/sorry-wave-mark.svg");
+    expect(mark).toHaveAttribute("alt", "");
     const nav = within(banner).getByRole("navigation", { name: "Site" });
     expect(within(nav).getByRole("link", { name: "Proof" })).toHaveAttribute(
       "aria-current",
