@@ -1,6 +1,7 @@
 import { useQuery } from "convex/react";
 import { useId, useLayoutEffect, useMemo, useRef } from "react";
 import { api } from "../../convex/_generated/api";
+import { usePile } from "../corner/usePile";
 import type { Maneuver } from "../../convex/parse/grammar";
 import { OSM_CREDIT } from "../../data/attribution";
 import { moveFor } from "../corner/arrow";
@@ -33,7 +34,7 @@ function isManeuver(value: string): value is Maneuver {
  * crashes only and says so; it never draws an arrow nobody told. Loaded lazily, after the page.
  */
 export default function HomeCorner({ corner }: { corner: CornerSlug }) {
-  const pile = useQuery(api.corners.pile, { slug: corner });
+  const pile = usePile(corner);
   const live = useQuery(api.corners.live, { slug: corner });
   const kernel = useKernel();
   const geometry = useGeometry(corner);
@@ -130,7 +131,7 @@ export default function HomeCorner({ corner }: { corner: CornerSlug }) {
  * caption on a phone's first screen, so the home page shows them at its foot.
  */
 export function HomeNotices({ corner }: { corner: CornerSlug }) {
-  const pile = useQuery(api.corners.pile, { slug: corner });
+  const pile = usePile(corner);
   const lines = (pile?.corner.attribution ?? []).slice(1).filter((line) => line !== OSM_CREDIT);
   if (lines.length === 0) return null;
   return (

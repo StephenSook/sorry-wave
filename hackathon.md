@@ -41,6 +41,12 @@ The log below is history, newest first; an older entry can describe something th
 
 ## Log
 
+### 2026-12-18 - a corner's pile is downloaded once per visit, not once per page
+
+- Going from the home page to its corner inside the app downloaded the whole pile again: the home page's subscription closed before the corner page's opened. Measured on the live site at c11915b, that was a second 100,118 B for Halsted x Roosevelt.
+- The pile now goes through convex-helpers' query cache (`ConvexQueryCacheProvider` in `src/main.tsx`, `useQuery` from `convex-helpers/react/cache` in `src/corner/usePile.ts`). It keeps a subscription open for 5 minutes after the last page that uses it closes, so the next page reads the copy already held.
+- `e2e/pile-cache.spec.ts` counts the pile subscriptions the production build asks for, from home to the corner: 2 before this change, 1 after.
+
 ### 2026-12-18 - the pile sends the point, the day and the movement
 
 - `corners.pile` now sends each crash record's id, local day, x, y and movement key, and nothing else. The vehicles, collision type and pedestrian flag stay on the server. The page never read them: the years view draws the arrow from the movement key (#130, live first, so pages opened before this change keep their arrows).

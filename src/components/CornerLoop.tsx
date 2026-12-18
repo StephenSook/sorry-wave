@@ -1,6 +1,7 @@
 import { useQuery } from "convex/react";
 import { lazy, Suspense, useCallback, useRef, useState } from "react";
 import { api } from "../../convex/_generated/api";
+import { usePile } from "../corner/usePile";
 import { YearsView } from "../machine/SeeTheYears";
 import { useYearsLand, yearsSupported } from "../machine/yearsLand";
 import type { RoomKind } from "../room/device";
@@ -18,7 +19,7 @@ const LoopPanel = lazy(() => import("./LoopPanel"));
  * the frame swaps the drawing for the years view, which opens only when the person asks.
  */
 export function CornerLoop({ corner, kind }: { corner: CornerSlug; kind: RoomKind }) {
-  const pile = useQuery(api.corners.pile, { slug: corner });
+  const pile = usePile(corner);
   const live = useQuery(api.corners.live, { slug: corner });
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   const [light, setLight] = useState<StageLight | null>(null);

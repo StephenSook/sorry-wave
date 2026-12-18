@@ -1,6 +1,7 @@
 import { useQuery } from "convex/react";
 import { useLayoutEffect, useRef } from "react";
 import { api } from "../../convex/_generated/api";
+import { usePile } from "../corner/usePile";
 import { moveFor, type ArrowEngine } from "../corner/arrow";
 import { useLandSignal } from "../corner/useLandSignal";
 import type { PlacedMove } from "../kernel/place";
@@ -41,7 +42,7 @@ function LiveWords({ words }: { words: string }) {
  * judge room's second screen also shows the words, from `corners.judgeWords`. It writes nothing.
  */
 export function RoomScreen({ corner, room }: { corner: CornerSlug; room: string }) {
-  const pile = useQuery(api.corners.pile, { slug: corner });
+  const pile = usePile(corner);
   const live = useQuery(api.corners.live, { slug: corner, roomId: room });
   const kernel = useKernel();
   const legs = pile?.corner.legs ?? null;

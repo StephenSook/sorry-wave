@@ -152,7 +152,8 @@ See [AssemblyAI documentation](https://www.assemblyai.com/docs).
 
 ## Convex rows
 
-- The browser connects through the provider in `src/main.tsx:23-31`.
+- The browser connects through the provider in `src/main.tsx:33-51`, with convex-helpers'
+  query cache inside it, so a corner's pile stays subscribed between pages (`src/corner/usePile.ts`).
   The server hosts the site and registers the rate limiter
   (`convex/convex.config.ts:9-11`).
 - For a token request, the limiter uses the supplied hash as a device key and
