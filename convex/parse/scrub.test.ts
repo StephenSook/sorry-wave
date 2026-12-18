@@ -482,6 +482,7 @@ describe("scrub", () => {
     ["on the 17 a car turned", "on [time] a car turned"],
     ["I was walking on the 17 when a car turned", "I was walking on [time] when a car turned"],
     ["at 5p", "at [time]"],
+    ["at 5p we left", "at [time] we left"],
     ["on may fifth when a car", "on [time] when a car"],
     ["on march third a truck", "on [time] a truck"],
     ["it was may the fourth and", "it was [time] and"],
@@ -591,6 +592,7 @@ describe("scrub", () => {
     ["I saw Jordan Nine in the morning.", "I saw [name] in the [time]."],
     ["I was looking at 5P-0123 on the plate.", "I was looking at [plate] on the plate."],
     ["I was looking at 5P 0123 on the plate.", "I was looking at [plate] on the plate."],
+    ["I was looking at 5P KJH on the plate.", "I was looking at [plate] on the plate."],
   ])("removes the name or plate a time rule stands next to in %s", (input, expected) => {
     expect(scrubKept(input)).toBe(expected);
   });

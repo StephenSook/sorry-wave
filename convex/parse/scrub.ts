@@ -676,8 +676,12 @@ export function scrub(
     /(?<=\b(?:at|around|about|by|until|till|before|after|past)\s+)(?:[01]?\d|2[0-3])\s+[0-5]\d(?:\s*[ap]\.?m)?\b/giu,
     "time",
   );
-  // "at 5p", but never the start of a plate ("at 5P-0123", "at 5P 0123").
-  scan(/(?<=\bat\s+)(?:0?[1-9]|1[0-2])[ap](?![\p{L}\p{N}_-]|\s*\p{N})/giu, "time");
+  // "at 5p", only before a clause end or a short word, so never the start of a plate
+  // ("at 5P-0123", "at 5P 0123", "at 5P KJH").
+  scan(
+    /(?<=\bat\s+)(?:0?[1-9]|1[0-2])[ap](?=\s*(?:[.,!?;:](?!\s*\p{N})|$)|\s+(?:and|when|while|i|we|he|she|they|then|a|an|the|on|near|crossing|tonight)(?![\p{L}\p{N}_]))/giu,
+    "time",
+  );
   scan(/\b(?:0?[1-9]|1[0-2])\s*[ap]\.?m\b/giu, "time");
 
   scan(
