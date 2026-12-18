@@ -41,6 +41,12 @@ The log below is history, newest first; an older entry can describe something th
 
 ## Log
 
+### 2026-12-18 - a quote from A Better Cobb
+
+- The README's "What people said" carries one line from Sam Foster, Board Member, A Better Cobb, in a reply-all email to Stephen on 2026-12-18: "Visualizing all of these crashes in one place is amazing". Quoted word for word, named with his title, and nowhere in the product's screens.
+- The email is private, so no check in this repository can compare the quote with its source.
+- If he asks for his name off, the line becomes "a board member at A Better Cobb" the same day.
+
 ### 2026-12-18 - the signature check waits minutes, and the daily run tests the live release
 Written 16:41 EST.
 - One retry 30 s later did not clear EMISSINGSIGNATUREKEY: it failed at least 8 times today, and each time a re-run about 20 minutes later passed. `scripts/audit-signatures.sh` now retries only that error code, with tries starting 0, 60 and 180 s after the first. Any other error fails at once. The check moved out of the Unit tests job, whose limit is 3 minutes, into its own Registry signatures job with a 6-minute limit.

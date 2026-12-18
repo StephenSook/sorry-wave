@@ -8,6 +8,12 @@ Status: working build. At a seeded corner you can type or say what happened, dra
 and save it; the story lands beside the crashes on record. Each corner's Stories tab lists the
 stories people chose to show there, newest first, with the month and the arrow in words.
 
+## What people said
+
+> "Visualizing all of these crashes in one place is amazing"
+>
+> Sam Foster, Board Member, A Better Cobb (email to Stephen, 2026-12-18)
+
 ## Live app
 
 https://moonlit-salmon-276.convex.site (health check: `/api/health`; the commit it serves:
