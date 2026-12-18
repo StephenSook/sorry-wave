@@ -829,6 +829,42 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
     }
   });
 
+  it("does not read a negated turn as a movement", () => {
+    for (const text of [
+      "A truck didn't turn left or right and went straight from Frey",
+      "A truck didn't turn to the left or right and went straight from Frey",
+      "A truck ignored the left turn only arrows and went straight from Frey",
+    ]) {
+      const m = movement(parseFinal(text, CHASTAIN_FREY));
+      expect(m.movement).toBe("STRAIGHT");
+      expect(m.fromStreet).toBe("frey");
+    }
+  });
+
+  it("tells a sign's name from a spoken correction by the words around it", () => {
+    const lane = movement(
+      parseFinal(
+        "A truck went straight from Frey. We have no left turn only lane here.",
+        CHASTAIN_FREY,
+      ),
+    );
+    expect(lane.movement).toBe("STRAIGHT");
+    expect(lane.corrected).toBe(false);
+    const word = movement(
+      parseFinal("A car turned left, correction, no right on red from Frey", CHASTAIN_FREY),
+    );
+    expect(word.movement).toBe("RIGHT");
+    expect(word.corrected).toBe(true);
+    const signs = movement(
+      parseFinal(
+        "A car turned left from Frey. Actually, no right on red signs were posted.",
+        CHASTAIN_FREY,
+      ),
+    );
+    expect(signs.movement).toBe("LEFT");
+    expect(signs.corrected).toBe(false);
+  });
+
   it("reads 'turned to the left' as a turn", () => {
     const m = movement(
       parseFinal(

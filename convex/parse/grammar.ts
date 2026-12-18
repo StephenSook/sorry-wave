@@ -85,11 +85,11 @@ const MODIFIER = "(?:(?:a|an)\\s+)?(?:(?:hard|quick|sharp|fast|wide|sudden)\\s+)
 /**
  * After "left" or "left turn": words that make it a road feature, not a movement ("left turn
  * lane", "a left turn only lane"). The optional "turn" stops a shorter match ("took a left")
- * from slipping past "turn lane". "Only" counts only before a lane, a sign or the end of a
- * phrase, so "turned left only inches from me" is still a turn.
+ * from slipping past "turn lane". "Only" counts only before a lane, a sign, an arrow, a signal
+ * or the end of a phrase, so "turned left only inches from me" is still a turn.
  */
 const NOT_A_TURN =
-  "(?!(?:\\s+turn)?\\s+(?:(?:lanes?|signals?|arrows?|bays?|pockets?)\\b|only(?:\\s+(?:lanes?|signs?)\\b|\\s*(?:[.,;:!?)\"']|$))))";
+  "(?!(?:\\s+turn)?\\s+(?:(?:lanes?|signals?|arrows?|bays?|pockets?)\\b|only(?:\\s+(?:lanes?|signs?|arrows?|signals?)\\b|\\s*(?:[.,;:!?)\"']|$))))";
 
 function turnPatterns(side: "right" | "left"): RegExp[] {
   return [
@@ -121,12 +121,13 @@ const MANEUVER_PATTERNS: [Maneuver, RegExp[]][] = [
 ];
 
 /**
- * A turn named as a sign or a rule. "No right on red" and "no turn on red" always are. "No
+ * A turn named as a sign or a rule. "No right on red" and "no turn on red" are, unless a
+ * correction word comes right before ("sorry, no, right on red") and no "sign" after. "No
  * left turn" is one only with a sign's words around it ("a no left turn sign", "there's no
  * U-turn"), since "a left, no, right turn" is a spoken correction.
  */
 const SIGN_NAME =
-  /(?<!\b(?:sorry|actually|wait|oops|i\s+mean|i\s+meant)[\s,]*)\bno[- ](?:right|left|turns?)[- ]on[- ]red\b|\b(?:a|the|there's|theres|there\s+is|there\s+are|despite|says|posted)\s+["'\u2018\u201c]?no[- ](?:(?:right|left)[- ]turns?|u[- ]?turns?|turns?)\b|\bno[- ](?:(?:right|left)[- ]turns?|u[- ]?turns?|turns?)(?=["'\u2019\u201d]?\s+signs?\b)/g;
+  /(?<!\b(?:sorry|actually|wait|oops|correction|nope|i\s+mean|i\s+meant)[\s,]*)\bno[- ](?:right|left|turns?)[- ]on[- ]red\b|\bno[- ](?:right|left|turns?)[- ]on[- ]red(?=\s+signs?\b)|\b(?:a|the|there's|theres|there\s+is|there\s+are|despite|says|posted)\s+["'\u2018\u201c]?no[- ](?:(?:right|left)[- ]turns?|u[- ]?turns?|turns?)\b|\bno[- ](?:(?:right|left)[- ]turns?|u[- ]?turns?|turns?)(?=["'\u2019\u201d]?\s+signs?\b)/g;
 
 const CORRECTION =
   /\b(?:sorry|no|nope|wait|actually|correction|i\s+mean|i\s+meant)\b[\s,]*(?:it\s+was\s+|they\s+were\s+|he\s+was\s+|she\s+was\s+|i\s+mean\s+|i\s+meant\s+|my\s+)?(?:a\s+)?(?:turning\s+|going\s+|making\s+a\s+)?(left|right|straight|u[- ]?turn)\b/g;
@@ -214,7 +215,7 @@ function correctionsIn(lower: string): RegExpExecArray[] {
     (c) =>
       !signs.some((s) => s.index <= c.index && c.index < s.index + s[0].length) &&
       // "with no left turn signal" names a missing signal, not a correction.
-      !/^(?:\s+turn)?\s+(?:lanes?|signals?|arrows?|bays?|pockets?|signs?)\b/.test(
+      !/^(?:\s+turn)?(?:\s+only)?\s+(?:lanes?|signals?|arrows?|bays?|pockets?|signs?)\b/.test(
         lower.slice(c.index + c[0].length),
       ),
   );
@@ -247,8 +248,14 @@ function findManeuvers(lower: string): ManeuverHit[] {
   raw.sort((a, b) => b.end - b.start - (a.end - a.start) || a.start - b.start);
   const kept: ManeuverHit[] = [];
   for (const h of raw) if (!kept.some((k) => overlaps(k, h))) kept.push(h);
-  return kept.filter((h) => !h.sign).sort((a, b) => a.start - b.start);
+  return kept
+    .filter((h) => !h.sign && !NEGATED.test(lower.slice(Math.max(0, h.start - 24), h.start)))
+    .sort((a, b) => a.start - b.start);
 }
+
+/** Right before a movement's words: it did not happen ("didn't turn left", "without turning"). */
+const NEGATED =
+  /\b(?:not|never|no|without|[a-z]+n['\u2019]t|didnt|dont|doesnt|wasnt|werent|wont|cant|couldnt|wouldnt)\s+(?:(?:even|ever|really|actually|just)\s+)?$/;
 
 /** The movements the grammar reads in a piece of text, in the order they appear. */
 export function maneuversIn(text: string): Maneuver[] {
