@@ -1,0 +1,7 @@
+%%{init: {"theme":"base","themeVariables":{"fontFamily":"Nunito Sans, sans-serif","fontSize":"23px","primaryColor":"#ffffff","primaryBorderColor":"#c7cad1","primaryTextColor":"#070912","lineColor":"#7a8091"},"flowchart":{"htmlLabels":true,"nodeSpacing":30,"rankSpacing":48,"padding":22,"wrappingWidth":280},"themeCSS":".node rect{rx:8px;ry:8px;stroke-width:2px} .s{color:#262b38;font-size:20px;font-weight:500} .accent rect{fill:#ffd21f !important;stroke:#ffd21f !important} .accent .s,.accent b{color:#14130e} .flowchart-link{stroke-width:2px}"}}%%
+flowchart LR
+  tell("<b>You tell what happened</b><br/><span class='s'>Tell what happened, Type it<br/>or Text it instead</span>")
+  draw("<b>The arrow is drawn</b><br/><span class='s'>On the real corner, from<br/>your words. If it asks,<br/>Tap a street.</span>")
+  check("<b>You check your arrow</b><br/><span class='s'>Check your words, then Save.<br/>By text, Reply YES.</span>"):::accent
+  land("<b>It lands beside the<br/>crashes on file</b><br/><span class='s'>Match shows how many<br/>on file went the same way</span>")
+  tell --> draw --> check --> land

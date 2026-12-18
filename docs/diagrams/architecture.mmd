@@ -1,0 +1,20 @@
+%%{init: {"theme":"base","themeVariables":{"fontFamily":"Nunito Sans, sans-serif","fontSize":"23px","primaryColor":"#ffffff","primaryBorderColor":"#c7cad1","primaryTextColor":"#070912","lineColor":"#7a8091"},"flowchart":{"htmlLabels":true,"nodeSpacing":26,"rankSpacing":56,"padding":18,"wrappingWidth":260},"themeCSS":".node rect{rx:8px;ry:8px;stroke-width:2px} .s{color:#262b38;font-size:19px;font-weight:500} .accent rect{fill:#ffd21f !important;stroke:#ffd21f !important} .accent .s,.accent b{color:#14130e} .flowchart-link{stroke-width:2px}"}}%%
+flowchart LR
+  you("<b>You</b><br/><span class='s'>On a phone or laptop</span>")
+  site("<b>The site</b><br/><span class='s'>React, served by Convex<br/>static hosting</span>")
+  photon("<b>Photon</b><br/><span class='s'>The text line</span>")
+  aai("<b>AssemblyAI</b><br/><span class='s'>Speech to text</span>")
+  convex("<b>Convex</b><br/><span class='s'>Queries, mutations, actions,<br/>crons and components</span>"):::accent
+  workos("<b>WorkOS Agent Auth</b><br/><span class='s'>The corner clerk, in the<br/>staging (test) environment</span>")
+  mastra("<b>Mastra</b><br/><span class='s'>Street and movement<br/>scorers, daily</span>")
+  sentry("<b>Sentry</b><br/><span class='s'>Errors and cron check-ins</span>")
+  you --> photon
+  you --> site
+  photon <--> convex
+  site <--> convex
+  site --> aai
+  convex --> aai
+  convex --> workos
+  convex --> mastra
+  convex --> sentry
+  site --> sentry
