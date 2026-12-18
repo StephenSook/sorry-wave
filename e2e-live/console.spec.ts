@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { collect, expectClean } from "./clean";
 
 // Every page a judge can reach, loaded cold on the deployed site, must log no console
 // error and fail no request. The voice and AR paths need a microphone or a phone, so
@@ -9,49 +10,58 @@ const CORNERS = [
   "ga-frey-skipspann",
   "nyc-atlantic-flatbush",
 ];
-const ROUTES = [
-  "/",
-  ...CORNERS.flatMap((c) => [`/c/${c}`, `/c/${c}/stories`]),
-  "/proof",
-  "/about",
-  "/nope",
+
+/** The corner page each deploy loads, and the one page in the suite that counts itself. */
+const PRESENCE_ROUTE = "/c/ga-chastain-frey";
+
+// Per deploy, each kind of page loads once in the whole suite: the corner page here, its stories
+// and the home page in smoke.spec.ts, /proof in proof.spec.ts, /about and the 404 here. The
+// routes marked daily repeat a kind, so only the daily Live run loads them: scripts/deploy.sh
+// leaves @daily out, which keeps each deploy's reads of the corner data small.
+const ROUTES: { route: string; daily: boolean }[] = [
+  { route: "/", daily: true },
+  ...CORNERS.flatMap((c) => [
+    { route: `/c/${c}`, daily: `/c/${c}` !== PRESENCE_ROUTE },
+    { route: `/c/${c}/stories`, daily: true },
+  ]),
+  { route: "/proof", daily: true },
+  { route: "/about", daily: false },
+  { route: "/nope", daily: false },
 ];
 
-function collect(page: Page) {
-  const problems: string[] = [];
-  page.on("console", (m) => {
-    if (m.type() === "error") problems.push(`console: ${m.text()}`);
-  });
-  page.on("pageerror", (e) => problems.push(`pageerror: ${e.message}`));
-  page.on("requestfailed", (r) => {
-    // Navigating away aborts requests still in flight; that is not a failure of the page.
-    if (r.failure()?.errorText !== "net::ERR_ABORTED") {
-      problems.push(`requestfailed: ${r.url()} ${r.failure()?.errorText}`);
-    }
-  });
-  page.on("response", (r) => {
-    if (r.status() >= 400 && !r.url().endsWith("/nope")) {
-      problems.push(`http ${r.status()}: ${r.url()}`);
-    }
-  });
-  return problems;
+async function expectPageClean(page: Page, route: string) {
+  const problems = collect(page);
+  await page.goto(route);
+  const heading = page.getByRole("heading", { level: 1 });
+  await expect(heading).toBeVisible();
+  // The site answers 200 for every path and draws its own 404, so a heading alone proves
+  // nothing: a corner missing from the route table renders "Page not found" with no error.
+  if (route === "/nope") await expect(heading).toHaveText("Page not found");
+  else await expect(heading).not.toHaveText("Page not found");
+  await expectClean(page, problems);
 }
 
-for (const route of ROUTES) {
-  test(`no console error or failed request at ${route}`, async ({ page }) => {
-    const problems = collect(page);
-    await page.goto(route);
-    const heading = page.getByRole("heading", { level: 1 });
-    await expect(heading).toBeVisible();
-    // The site answers 200 for every path and draws its own 404, so a heading alone proves
-    // nothing: a corner missing from the route table renders "Page not found" with no error.
-    if (route === "/nope") await expect(heading).toHaveText("Page not found");
-    else await expect(heading).not.toHaveText("Page not found");
-    // Parts below the fold (the time view, the lidar floor) load as they scroll in.
-    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-    await page.waitForLoadState("networkidle");
-    expect(problems).toEqual([]);
-    // Every part a judge can reach is built: no page shows an empty "Not built yet" frame.
-    await expect(page.getByText(/not built yet/i)).toHaveCount(0);
-  });
+for (const { route, daily } of ROUTES) {
+  if (route === PRESENCE_ROUTE) continue;
+  test(
+    `no console error or failed request at ${route}`,
+    { tag: daily ? ["@daily"] : [] },
+    async ({ page }) => {
+      await expectPageClean(page, route);
+    },
+  );
 }
+
+// The one live presence check. Every other test opens its pages with NO_PRESENCE_KEY set
+// (playwright.live.config.ts), so they spend none of the day's heartbeats; this one clears it,
+// and its tab must count itself. Once the day's PRESENCE_DAILY_HEARTBEATS are spent the count
+// hides and this fails, which is worth knowing: real visitors are not being counted either.
+test.describe(() => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  test(`no console error or failed request at ${PRESENCE_ROUTE}, and the tab counts itself here now`, async ({
+    page,
+  }) => {
+    await expectPageClean(page, PRESENCE_ROUTE);
+    await expect(page.getByText(/^\d+\+? here now$/)).toBeVisible({ timeout: 15_000 });
+  });
+});

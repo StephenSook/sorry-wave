@@ -202,8 +202,9 @@ export function checkWorkflows(dir, { playwrightVersion, stats } = {}) {
         `${file}: trigger must be exactly ${JSON.stringify(expectedOn)}, got ${JSON.stringify(on)}`,
       );
     }
-    if (!same(wf.permissions, { contents: "read" })) {
-      problems.push(`${file}: permissions must be exactly { contents: read }`);
+    // actions: read lets scripts/last-deploy.mjs list this workflow's runs; nothing writes.
+    if (!same(wf.permissions, { contents: "read", actions: "read" })) {
+      problems.push(`${file}: permissions must be exactly { contents: read, actions: read }`);
     }
     for (const name of secretsRead) {
       if (!DEPLOY_SECRETS.includes(name))
@@ -268,6 +269,7 @@ on:
     branches: [main]
 permissions:
   contents: read
+  actions: read
 jobs:
   deploy:
     if: >-
@@ -292,6 +294,11 @@ jobs:
 function selftest() {
   const cases = [
     ["the good set passes", {}, true],
+    [
+      "a deploy whose token can write to actions fails",
+      { "deploy.yml": GOOD_DEPLOY.replace("actions: read", "actions: write") },
+      false,
+    ],
     [
       "a deploy on every push fails",
       { "deploy.yml": GOOD_DEPLOY.replace(/workflow_run:[\s\S]*?branches: \[main\]/, "push:") },

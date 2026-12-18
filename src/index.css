@@ -1,4 +1,9 @@
-@import "tailwindcss";
+/* Class names come from src only, tests left out: a merge that changes nothing but docs,
+   tests or tooling skips its deploy (scripts/deploy-paths.sh), so such files must not change
+   the CSS either. index.html carries no class names. */
+@import "tailwindcss" source(".");
+@source not "./**/*.test.ts";
+@source not "./**/*.test.tsx";
 @import "./styles/fonts.css";
 @import "./styles/tokens.css";
 @import "./styles/base.css";

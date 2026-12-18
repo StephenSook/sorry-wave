@@ -40,3 +40,6 @@ message check.
 - No em dashes or en dashes in user-facing text or docs.
 - Every partner, technology and number the README names must be wired in shipped code.
 - Write a failing test first, then the code. A test that skips in CI is treated as a failure.
+- Sorry Wave stays free on the web, iOS and Android while Georgia crash data shows: no paid
+  tier and no in-app purchase. GDOT's crash data team allowed its data in a free app only
+  (2026-12-18; see the Georgia section of `data/README.md`).

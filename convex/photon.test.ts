@@ -11,6 +11,7 @@ import photonTest from "@photon-ai/convex/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import {
+  LOST_LINE_REFUSALS,
   PHOTON_HOLD_MS,
   PHOTON_PENDING_MS,
   PHOTON_REPLIES_PER_HOUR,
@@ -1176,6 +1177,39 @@ describe("photon thread", () => {
     // Once Photon has sent it, a further YES gets nothing past the spent budget.
     await deliver(t, delivery(text("YES")));
     expect(replies().slice(tried)).toEqual([LINES.pastItsDay]);
+    expect((await threads(t))[0]!.lost).toBeUndefined();
+  });
+
+  it("a lost story's line Photon refuses every time is sent at most LOST_LINE_REFUSALS times", async () => {
+    const t = setup();
+    await sweptWithRepliesSpent(t);
+    const before = replies().length;
+    // A 400 is final: one request per send, no retry.
+    messagesStatus = 400;
+    for (let i = 0; i < LOST_LINE_REFUSALS + 3; i++) await deliver(t, delivery(text("YES")));
+    expect(replies().slice(before)).toEqual(Array(LOST_LINE_REFUSALS).fill(LINES.pastItsDay));
+    expect((await threads(t))[0]!.lost).toBeUndefined();
+  });
+
+  it("a lost story's line cancelled more often than Photon may refuse it still goes out", async () => {
+    const t = setup();
+    await sweptWithRepliesSpent(t);
+    // Each send waits to retry, so the next YES cancels it: none of these is a refusal.
+    messagesStatus = 503;
+    const keys = new Set<string | undefined>();
+    for (let i = 0; i < LOST_LINE_REFUSALS + 1; i++) {
+      await deliver(t, delivery(text("YES")));
+      keys.add((await threads(t))[0]!.lost?.key);
+    }
+    // Queued anew by every YES, more often than the cap allows refusals, and never counted as one.
+    expect(keys.size).toBe(LOST_LINE_REFUSALS + 1);
+    expect(keys.has(undefined)).toBe(false);
+    expect((await threads(t))[0]!.lost?.refused).toBeUndefined();
+    messagesStatus = 202;
+    const tried = replies().length;
+    await deliver(t, delivery(text("YES")));
+    expect(replies().slice(tried)).toEqual([LINES.pastItsDay]);
+    await deliver(t, delivery(text("YES")));
     expect((await threads(t))[0]!.lost).toBeUndefined();
   });
 

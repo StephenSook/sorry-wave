@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { KERNEL_SHA256 } from "../src/kernel/artifact";
+import { collect, expectClean } from "./clean";
 
 // Read, not imported: Playwright loads specs as native ES modules, which refuse a JSON import
 // without an import attribute.
@@ -17,11 +18,14 @@ const ga = JSON.parse(
   sha256: string;
 };
 
+// The one /proof load per deploy, so it also checks the page is clean (console.spec.ts loads
+// /proof again only in the daily run).
 test("the deployed proof and counts agree with the seeded Georgia manifest", async ({
   page,
   request,
   baseURL,
 }) => {
+  const problems = collect(page);
   const slug = "ga-chastain-frey";
   const path = `/api/corners/${slug}/counts`;
   const response = await request.get(path);
@@ -60,4 +64,5 @@ test("the deployed proof and counts agree with the seeded Georgia manifest", asy
   const body = await served.text();
   expect(body).toContain("<title>Crash records by movement | Sorry Wave</title>");
   expect(body).toContain(`>${ga.row_count}<`);
+  await expectClean(page, problems);
 });

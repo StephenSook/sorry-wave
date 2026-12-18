@@ -1,8 +1,10 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
+import { collect, expectClean } from "./clean";
 
 // Smoke test for the deployed site. It runs at the end of `npm run deploy`, daily
 // from .github/workflows/live.yml, and by hand with `npm run e2e:live` (LIVE_URL
-// picks the target).
+// picks the target). Per deploy the home page and a stories page load once each here; the
+// tests marked @daily load a page again, so only the daily Live run has them.
 
 /** The deployment name, read from the live host, e.g. "moonlit-salmon-276". */
 function deploymentName(baseURL: string | undefined): string {
@@ -20,26 +22,27 @@ async function entryScriptPath(request: APIRequestContext): Promise<string> {
   return match[1];
 }
 
-test("title, home heading and backend status", async ({ page }) => {
+test("home: title, heading, backend status, this deployment's backend only, and clean", async ({
+  page,
+  baseURL,
+}) => {
+  const problems = collect(page);
+  const hosts: string[] = [];
+  page.on("websocket", (ws) => hosts.push(new URL(ws.url()).hostname));
   await page.goto("/");
   await expect(page).toHaveTitle("Sorry Wave");
   await expect(page.getByRole("heading", { name: "Sorry Wave" })).toBeVisible();
   await expect(page.getByTestId("backend-status")).toHaveAttribute("data-state", "ok");
+  // The page talks to this deployment's backend and nothing else.
+  const convexHosts = [...new Set(hosts.filter((h) => h.endsWith(".convex.cloud")))];
+  expect(convexHosts).toEqual([`${deploymentName(baseURL)}.convex.cloud`]);
+  await expectClean(page, problems);
 });
 
 test("health route answers ok", async ({ request }) => {
   const response = await request.get("/api/health");
   expect(response.status()).toBe(200);
   expect(await response.json()).toEqual({ ok: true });
-});
-
-test("the page talks to this deployment's backend and nothing else", async ({ page, baseURL }) => {
-  const hosts: string[] = [];
-  page.on("websocket", (ws) => hosts.push(new URL(ws.url()).hostname));
-  await page.goto("/");
-  await expect(page.getByTestId("backend-status")).toHaveAttribute("data-state", "ok");
-  const convexHosts = [...new Set(hosts.filter((h) => h.endsWith(".convex.cloud")))];
-  expect(convexHosts).toEqual([`${deploymentName(baseURL)}.convex.cloud`]);
 });
 
 /** The max-age in a Cache-Control header, or -1 when there is none. */
@@ -79,7 +82,8 @@ test("source maps are not served", async ({ request }) => {
   expect(map.status()).toBe(404);
 });
 
-test("deep links serve the app", async ({ page }) => {
+test("deep links serve the app, and the stories page is clean", async ({ page }) => {
+  const problems = collect(page);
   const response = await page.goto("/c/nyc-atlantic-flatbush/stories");
   expect(response?.status()).toBe(200);
   await expect(page.getByRole("heading", { level: 1, name: "Stories" })).toBeVisible();
@@ -93,6 +97,7 @@ test("deep links serve the app", async ({ page }) => {
       .first()
       .or(page.getByText(/^No stories are public here yet\./)),
   ).toBeVisible();
+  await expectClean(page, problems);
 });
 
 test("/stats opens the R crash report", async ({ page }) => {
@@ -109,7 +114,7 @@ test("an unknown address serves the app's own 404 page", async ({ page }) => {
 });
 
 for (const width of [390, 1360]) {
-  test(`no console errors at ${width} px`, async ({ page }) => {
+  test(`no console errors at ${width} px`, { tag: "@daily" }, async ({ page }) => {
     const errors: string[] = [];
     page.on("console", (msg) => {
       if (msg.type() === "error") errors.push(msg.text());

@@ -40,6 +40,9 @@ test("only an error sends a masked replay, including a real input update", async
   // Build the app in memory with the recorder switch on. The regular production
   // build stays off. No shared dist directory or test-only production route.
   const { build } = await import("vite");
+  // Tailwind's plugin reads src/index.css as the real build does: without it, Vite reads the
+  // `source(".")` on its tailwindcss import as a media query, and the CSS minifier rejects it.
+  const { default: tailwindcss } = await import("@tailwindcss/vite");
   const result = await build({
     configFile: false,
     mode: "replay-test",
@@ -50,6 +53,7 @@ test("only an error sends a masked replay, including a real input update", async
       "import.meta.env.VITE_CONVEX_URL": '""',
     },
     plugins: [
+      tailwindcss(),
       {
         name: "observe-replay-start",
         transform(code, id) {

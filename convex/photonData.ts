@@ -21,6 +21,7 @@ import { turnClass } from "./schema";
 import { cornerBySlug } from "./corners";
 import { getKernel } from "./kernel";
 import {
+  LOST_LINE_REFUSALS,
   PHOTON_HOLD_MS,
   rateLimiter,
   SAVED_LINE_MS,
@@ -491,7 +492,7 @@ const draft = v.object({
  * Whether the line saying a held story ran out is still owed, as saved lines are (savedOwed):
  * not once Photon has sent it (the record ends), nor while its send is pending; again when
  * Photon refused it, a newer message cancelled it, or it is no longer among the newest
- * SEND_LOOKBACK sends.
+ * SEND_LOOKBACK sends. Photon refusing it LOST_LINE_REFUSALS times ends the record too.
  */
 async function lostOwed(ctx: MutationCtx, thread: Doc<"photonThreads">): Promise<boolean> {
   const lost = thread.lost;
@@ -507,7 +508,14 @@ async function lostOwed(ctx: MutationCtx, thread: Doc<"photonThreads">): Promise
     return false;
   }
   if (send?.status === "pending" || send?.status === "sending") return false;
-  await ctx.db.patch("photonThreads", thread._id, { lost: { at: lost.at } });
+  const refused = (lost.refused ?? 0) + (send?.status === "failed" ? 1 : 0);
+  if (refused >= LOST_LINE_REFUSALS) {
+    await ctx.db.patch("photonThreads", thread._id, { lost: undefined });
+    return false;
+  }
+  await ctx.db.patch("photonThreads", thread._id, {
+    lost: { at: lost.at, ...(refused > 0 ? { refused } : {}) },
+  });
   return true;
 }
 
@@ -533,7 +541,7 @@ export const sendLost = internalMutation({
     });
     if (!sent.queued || sent.idempotencyKey === undefined) return "stop";
     await ctx.db.patch("photonThreads", thread._id, {
-      lost: { at: lost.at, key: sent.idempotencyKey },
+      lost: { ...lost, key: sent.idempotencyKey },
     });
     return "sent";
   },

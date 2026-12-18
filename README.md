@@ -118,8 +118,13 @@ npm run check:bundle   # after a build: core JS at most 185 KB gzip, no 3D code 
                        # both fonts present, whole woff2 files and at most 63,964 bytes
 ```
 
-A separate workflow (`.github/workflows/live.yml`) runs the smoke suite against the deployed site
-every day and on demand.
+A merge to main deploys itself (`.github/workflows/deploy.yml`), unless nothing it changed since
+the live release reaches the site: docs, tests and tooling skip the deploy, and
+`scripts/deploy-paths.sh` keeps that list. After a deploy that failed or was stopped, the next
+merge deploys whatever it changed. Each deploy's smoke run loads each kind of page once and
+fetches every corner's road file.
+A separate workflow (`.github/workflows/live.yml`) runs the whole smoke suite against the
+deployed site every day and on demand, with the timed checks and the repeat page loads.
 
 ## Architecture
 
@@ -194,7 +199,7 @@ What exists today:
 | Photon     | `app.use(photon)`                                                                                | `convex/convex.config.ts:17`       | Installs Photon's Convex component, which holds the queue of your texts                                                                                                                     |
 | Photon     | `verifyWebhook(body, Object.fromEntries(request.headers), { secret })`                           | `convex/photonWebhook.ts:50`       | Checks each text really came from Photon before any of it is read                                                                                                                           |
 | Photon     | `const seat = await assignments.create({`                                                        | `convex/photonSeats.ts:124`        | Gives you an iMessage line to text what happened to                                                                                                                                         |
-| Photon     | `await ctx.runMutation(components.photon.inbound.enqueue, {`                                     | `convex/photonData.ts:136`         | Queues your texts as one turn, so a burst gets one answer                                                                                                                                   |
+| Photon     | `await ctx.runMutation(components.photon.inbound.enqueue, {`                                     | `convex/photonData.ts:137`         | Queues your texts as one turn, so a burst gets one answer                                                                                                                                   |
 | Photon     | `const sent = await photon.sendMessage(ctx, {`                                                   | `convex/photonTurn.ts:309`         | Texts back what it read and, after YES, the corner link                                                                                                                                     |
 | Photon     | `photon.client.projects.downloadAttachment({ path })`                                            | `convex/photonVoice.ts:162`        | Fetches a voice note you texted into memory, never into storage                                                                                                                             |
 | Mastra     | `const workflow = createWorkflow({`                                                              | `convex/mastraEvalRun.ts:144`      | Runs our street and movement scorers once a day as one workflow: read every speech fixture, then score it; /proof shows a run only once Mastra has saved it as a success                    |
