@@ -480,6 +480,8 @@ describe("scrub", () => {
     ["this Sun morning a car turned", "this [time] a car turned"],
     ["on 17th a car turned", "on [time] a car turned"],
     ["on the 17 a car turned", "on [time] a car turned"],
+    ["I was walking on the 17 when a car turned", "I was walking on [time] when a car turned"],
+    ["at 5p", "at [time]"],
     ["on may fifth when a car", "on [time] when a car"],
     ["on march third a truck", "on [time] a truck"],
     ["it was may the fourth and", "it was [time] and"],

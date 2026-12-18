@@ -366,9 +366,13 @@ const daysAndTimesOfDay: readonly RegExp[] = [
   ),
   new RegExp(`${BEFORE}the\\s+${ORDINAL_DIGITS}${AFTER}(?=\\s*(?:[.!?,;:]|$))`, "giu"),
   // "on 17th", "since the 17": a day of the month. After a turn or a move ("left on 3rd",
-  // "walking on 17th") it is a numbered street and stays.
+  // "walking on 17th") an ordinal is a numbered street and stays; "the 17" is always a day.
   new RegExp(
-    `${BEFORE}(?<!\\b(?:left|right|straight|around|turn|turns|turned|turning|onto|corner|stopped|waiting|parked|crossing|crossed|walking|walked|driving|drove|riding|rode|going|went|heading|headed|north|south|east|west|northbound|southbound|eastbound|westbound)\\s+on\\s+)(?<=\\b(?:on|since|until|till|by)\\s+)(?:${ORDINAL_DIGITS}|the\\s+${DAY_NUMBER})${HOUR_AFTER}${DATE_END}`,
+    `${BEFORE}(?<!\\b(?:left|right|straight|around|turn|turns|turned|turning|onto|corner|stopped|waiting|parked|crossing|crossed|walking|walked|driving|drove|riding|rode|going|went|heading|headed|north|south|east|west|northbound|southbound|eastbound|westbound)\\s+on\\s+)(?<=\\b(?:on|since|until|till|by)\\s+)${ORDINAL_DIGITS}${HOUR_AFTER}${DATE_END}`,
+    "giu",
+  ),
+  new RegExp(
+    `${BEFORE}(?<=\\b(?:on|since|until|till|by)\\s+)the\\s+${DAY_NUMBER}${HOUR_AFTER}${DATE_END}`,
     "giu",
   ),
   // At the start of a sentence, "the 17th" before a verb or a clause end is a date: "The 17th
@@ -672,6 +676,8 @@ export function scrub(
     /(?<=\b(?:at|around|about|by|until|till|before|after|past)\s+)(?:[01]?\d|2[0-3])\s+[0-5]\d(?:\s*[ap]\.?m)?\b/giu,
     "time",
   );
+  // "at 5p", but never the start of a plate ("at 5P-0123", "at 5P 0123").
+  scan(/(?<=\bat\s+)(?:0?[1-9]|1[0-2])[ap](?![\p{L}\p{N}_-]|\s*\p{N})/giu, "time");
   scan(/\b(?:0?[1-9]|1[0-2])\s*[ap]\.?m\b/giu, "time");
 
   scan(
