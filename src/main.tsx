@@ -1,11 +1,13 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { ConvexProvider, ConvexReactClient } from "convex/react";
+import { ConvexQueryCacheProvider } from "convex-helpers/react/cache";
 import * as Sentry from "@sentry/react";
 import { api } from "../convex/_generated/api";
 import { setTimingWriter } from "./speech/trace";
 import { initSentry } from "./sentry";
 import { ConnectedApp, UnconfiguredApp } from "./App";
+import { PILE_CACHE_MS } from "./corner/usePile";
 import "./index.css";
 
 // The crash report built in R is a static page at /stats/report.html. A bare /stats, typed or
@@ -42,7 +44,10 @@ function start() {
       <Sentry.ErrorBoundary fallback={<p className="p-6">Something went wrong.</p>}>
         {client ? (
           <ConvexProvider client={client}>
-            <ConnectedApp />
+            {/* Keeps a corner's pile subscribed between pages (src/corner/usePile.ts). */}
+            <ConvexQueryCacheProvider expiration={PILE_CACHE_MS}>
+              <ConnectedApp />
+            </ConvexQueryCacheProvider>
           </ConvexProvider>
         ) : (
           <UnconfiguredApp />
