@@ -28,7 +28,7 @@
 ## Current state (2026-12-18)
 
 The log below is history, newest first; an older entry can describe something that has changed since. This is how things stand now:
-- Five GitHub workflows (android, ci, deploy, ios, live) with 15 jobs and 27 `uses:` steps, each pinned to a digest. Older entries count fewer workflows and jobs.
+- Five GitHub workflows (android, ci, deploy, ios, live) with 16 jobs and 29 `uses:` steps, each pinned to a digest. Older entries count fewer workflows and jobs.
 - Text it instead (Photon) is on in production, voice notes texted to the line included.
 - The street check through AssemblyAI's LLM Gateway is on in production. It reserves its cost against the same daily cap as speech.
 - `npm run seed:prod -- --deployment moonlit-salmon-276` loads the corner snapshots into production.
