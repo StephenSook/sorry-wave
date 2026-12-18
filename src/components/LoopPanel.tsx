@@ -48,8 +48,10 @@ import { matchRoute, paths } from "../routes/match";
 import { hasReplay, loadReplay, play } from "../speech/replay";
 import type { Consent } from "./consent";
 import { ConsentSheet } from "./ConsentSheet";
+import { warmScrub } from "./warmScrub";
 import type { CornerPile, StageLight } from "./CornerStage";
 import { LegPicker } from "./LegPicker";
+import { JUDGE_SAMPLES } from "../corner/samples";
 import { textOf } from "./talk";
 import { TalkControl, type ServerStamp, type TalkHandle } from "./TalkControl";
 import { typing } from "./typing";
@@ -297,6 +299,10 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
   useLayoutEffect(() => {
     stepNow.current = step;
   }, [step]);
+  useEffect(() => {
+    const words = cornerLexicon(corner);
+    return words ? warmScrub(words) : undefined;
+  }, [corner]);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -921,6 +927,7 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
           onMovement={onMovement}
           onPartial={(partial, words) => follow("voice", partial, words)}
           onTyping={endTakenBackLine}
+          sample={kind === "judge" ? JUDGE_SAMPLES[corner] : undefined}
           onStart={() => {
             endTakenBackLine();
             sessions.current += 1;

@@ -3,10 +3,11 @@ import { useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { Page } from "../../components/Page";
 import { PageHeading } from "../../components/PageHeading";
+import { JUDGE_SAMPLES } from "../../corner/samples";
 import { Link } from "../Link";
 import { paths } from "../match";
 
-const sample = "A car on Roosevelt turning left onto Halsted almost hit me while I was walking.";
+const sample = JUDGE_SAMPLES["chi-halsted-roosevelt"];
 const link = "text-accent underline underline-offset-4 hover:text-ink";
 
 // Match ProofPage's HTTP origin. The local Vite and Convex servers use different ports.
