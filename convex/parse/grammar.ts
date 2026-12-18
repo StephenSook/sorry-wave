@@ -187,6 +187,12 @@ const CLAUSE_BREAK = new RegExp(
   "g",
 );
 
+/** A sentence end, with the same rule for an abbreviation's period as CLAUSE_BREAK. */
+const SENTENCE_BREAK = new RegExp(
+  `[;!?]|(?<!${ABBREVIATION})\\.|(?<=${ABBREVIATION})\\.(?=${NEW_SUBJECT})`,
+  "g",
+);
+
 /** Spoken corrections ("sorry, right"), not counting a sign's name ("no right on red"). */
 function correctionsIn(lower: string): RegExpExecArray[] {
   const signs = allMatches(lower, SIGN_NAME);
@@ -308,6 +314,13 @@ function namedSubjectOf(lower: string, hit: Hit): Subject | undefined {
   return undefined;
 }
 
+/** The text of hit's own clause before it. */
+function clauseBefore(lower: string, hit: Hit): string {
+  const breaks = allMatches(lower.slice(0, hit.start), CLAUSE_BREAK);
+  const last = breaks[breaks.length - 1];
+  return lower.slice(last ? last.index + last[0].length : 0, hit.start);
+}
+
 /** The same road user: the speaker both times, or the same named party. */
 function sameSubject(a: Subject | undefined, b: Subject | undefined): boolean {
   if (!a || !b || a.mover !== b.mover) return false;
@@ -424,7 +437,9 @@ interface Crossing {
  */
 /** Before "cross": words that say no crossing happened ("waiting to cross", "never cross"). */
 const NOT_CROSSED =
-  /\b(?:wait(?:s|ed|ing)?|afraid|scared|unable|never|not|don't|dont|didn't|didnt|can't|cant|cannot|couldn't|won't)\s+(?:to\s+)?$/;
+  /(?:\b(?:afraid|scared|unable|about|never|not|wasn't|wasnt|weren't|werent|isn't|isnt|aren't|arent|don't|dont|doesn't|doesnt|didn't|didnt|can't|cant|cannot|couldn't|couldnt|won't|wont|wouldn't|wouldnt)\s+(?:to\s+)?|\bwait(?:s|ed|ing)?(?:\s+[a-z']+){0,4}?\s+to\s+)$/;
+/** A pronoun for someone else: the crosser is not the speaker, though not named. */
+const OTHER_PRONOUN = /\b(?:they|he|she)\b/;
 
 function crossingAlong(lower: string, streets: StreetHit[]): Crossing | undefined {
   for (const [i, crossed] of streets.entries()) {
@@ -433,33 +448,39 @@ function crossingAlong(lower: string, streets: StreetHit[]): Crossing | undefine
     );
     if (!verb) continue;
     const verbStart = crossed.start - verb[0].length;
-    if (NOT_CROSSED.test(lower.slice(Math.max(0, verbStart - 24), verbStart))) continue;
+    if (NOT_CROSSED.test(lower.slice(Math.max(0, verbStart - 48), verbStart))) continue;
     const hit: ManeuverHit = { maneuver: "STRAIGHT", start: verbStart, end: crossed.start };
     const along = streets
       .slice(i + 1)
       .find(
         (s) =>
           s.streetId !== crossed.streetId &&
-          /^\s+(?:at|along|on|on\s+the\s+(?:north|south|east|west)\s+side\s+of)\s+(?:the\s+)?$/.test(
+          /^\s+(?:at|along|on|from|on\s+the\s+(?:north|south|east|west)\s+side\s+of)\s+(?:the\s+)?$/.test(
             lower.slice(crossed.end, s.start),
           ),
       );
     if (along) return { hit, fromStreet: along.streetId };
     // Before the verb, a street the same road user was on or came from. When the crossing's
     // clause names no one ("cars on Quincy miss walkers when trying to cross Kansas"), the
-    // earlier subject carries on; when it names someone, the street must be theirs.
-    const crosser = namedSubjectOf(lower, hit);
+    // earlier subject carries on; when it names someone ("they", "a cyclist"), the street must
+    // be theirs, or have no subject of its own ("Coming from Barrett Lakes, a cyclist crossed").
+    let crosser = namedSubjectOf(lower, hit);
+    if (!crosser && OTHER_PRONOUN.test(clauseBefore(lower, hit))) crosser = { mover: "other" };
     const on = streets
       .slice(0, i)
       .reverse()
-      .find(
-        (s) =>
-          s.streetId !== crossed.streetId &&
-          ["on", "from", "along"].includes(streetRole(lower, s)) &&
-          verbStart - s.end <= 60 &&
-          !/[.;!?]/.test(lower.slice(s.end, verbStart)) &&
-          (crosser === undefined || sameSubject(crosser, namedSubjectOf(lower, s))),
-      );
+      .find((s) => {
+        if (s.streetId === crossed.streetId) return false;
+        if (!["on", "from", "along"].includes(streetRole(lower, s))) return false;
+        if (verbStart - s.end > 60) return false;
+        if (
+          allMatches(lower, SENTENCE_BREAK).some((b) => b.index >= s.end && b.index < verbStart)
+        ) {
+          return false;
+        }
+        const owner = namedSubjectOf(lower, s);
+        return crosser === undefined || owner === undefined || sameSubject(crosser, owner);
+      });
     if (on) return { hit, fromStreet: on.streetId };
   }
   return undefined;

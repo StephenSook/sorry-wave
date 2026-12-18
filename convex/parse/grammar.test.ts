@@ -426,6 +426,8 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
     for (const text of [
       "I was waiting to cross Chastain at Frey when a car backed into me",
       "I never cross Chastain at Frey",
+      "I wasn't crossing Chastain at Frey",
+      "I was waiting for the light to cross Chastain at Frey",
     ]) {
       expect(parseFinal(text, CHASTAIN_FREY)).toMatchObject({
         kind: "refusal",
@@ -444,6 +446,22 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
     expect(m.movement).toBe("STRAIGHT");
     expect(m.otherParty?.kind).toBe("cyclist");
     expect(m.fromStreet).toBe("barrett-lakes");
+  });
+
+  it("takes a crossing's approach from the crosser's own words", () => {
+    for (const [text, from] of [
+      ["I was stopped on Frey when they crossed Chastain from Barrett Lakes", "barrett-lakes"],
+      ["I was on Frey when a cyclist crossed Chastain from Barrett Lakes", "barrett-lakes"],
+      ["A cyclist riding along Frey Rd. crossed Chastain", "frey"],
+      ["Coming from Barrett Lakes, a cyclist crossed Chastain", "barrett-lakes"],
+    ]) {
+      const m = movement(parseFinal(text, CHASTAIN_FREY));
+      expect(m.movement).toBe("STRAIGHT");
+      expect(m.fromStreet).toBe(from);
+    }
+    expect(
+      parseFinal("I was stopped on Frey when they crossed Chastain", CHASTAIN_FREY),
+    ).toMatchObject({ kind: "refusal", reason: "NO_MOVEMENT" });
   });
 
   it("refuses road users turning both ways", () => {
