@@ -402,6 +402,10 @@ interface Crossing {
  * verb counts, not "across": "a crosswalk across Georgia at Missouri" is a request, not a
  * movement.
  */
+/** Before "cross": words that say no crossing happened ("waiting to cross", "never cross"). */
+const NOT_CROSSED =
+  /\b(?:wait(?:s|ed|ing)?|afraid|scared|unable|never|not|don't|dont|didn't|didnt|can't|cant|cannot|couldn't|won't)\s+(?:to\s+)?$/;
+
 function crossingAlong(lower: string, streets: StreetHit[]): Crossing | undefined {
   for (const [i, crossed] of streets.entries()) {
     const verb = /\bcross(?:es|ing|ed)?\s+(?:the\s+)?$/.exec(
@@ -409,6 +413,7 @@ function crossingAlong(lower: string, streets: StreetHit[]): Crossing | undefine
     );
     if (!verb) continue;
     const verbStart = crossed.start - verb[0].length;
+    if (NOT_CROSSED.test(lower.slice(Math.max(0, verbStart - 24), verbStart))) continue;
     const hit: ManeuverHit = { maneuver: "STRAIGHT", start: verbStart, end: crossed.start };
     const along = streets
       .slice(i + 1)
@@ -420,15 +425,20 @@ function crossingAlong(lower: string, streets: StreetHit[]): Crossing | undefine
           ),
       );
     if (along) return { hit, fromStreet: along.streetId };
+    // Before the verb, a street the same road user was on or came from. When the crossing's
+    // clause names no one ("cars on Quincy miss walkers when trying to cross Kansas"), the
+    // earlier subject carries on; when it names someone, the street must be theirs.
+    const crosser = namedSubjectOf(lower, hit);
     const on = streets
       .slice(0, i)
       .reverse()
       .find(
         (s) =>
           s.streetId !== crossed.streetId &&
-          streetRole(lower, s) === "on" &&
+          ["on", "from", "along"].includes(streetRole(lower, s)) &&
           verbStart - s.end <= 60 &&
-          !/[.;!?]/.test(lower.slice(s.end, verbStart)),
+          !/[.;!?]/.test(lower.slice(s.end, verbStart)) &&
+          (crosser === undefined || sameSubject(crosser, namedSubjectOf(lower, s))),
       );
     if (on) return { hit, fromStreet: on.streetId };
   }

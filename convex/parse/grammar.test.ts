@@ -422,6 +422,30 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
     expect(r).toMatchObject({ kind: "refusal", reason: "NO_MOVEMENT" });
   });
 
+  it("does not read waiting to cross, or never crossing, as a crossing", () => {
+    for (const text of [
+      "I was waiting to cross Chastain at Frey when a car backed into me",
+      "I never cross Chastain at Frey",
+    ]) {
+      expect(parseFinal(text, CHASTAIN_FREY)).toMatchObject({
+        kind: "refusal",
+        reason: "NO_MOVEMENT",
+      });
+    }
+  });
+
+  it("takes a crossing's approach from the one crossing, not the speaker", () => {
+    const m = movement(
+      parseFinal(
+        "I was stopped on Frey when a cyclist coming from Barrett Lakes crossed Chastain in front of me",
+        CHASTAIN_FREY,
+      ),
+    );
+    expect(m.movement).toBe("STRAIGHT");
+    expect(m.otherParty?.kind).toBe("cyclist");
+    expect(m.fromStreet).toBe("barrett-lakes");
+  });
+
   it("refuses road users turning both ways", () => {
     for (const text of [
       "Cars trying to turn left, or cars turning right, cut off cyclists on Frey",
