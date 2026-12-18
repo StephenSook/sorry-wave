@@ -178,13 +178,18 @@ const ABBREVIATION = /\b(?:[a-z]|st|ave|av|rd|blvd|dr|ln|pl|ct|sq|pkwy|hwy|mass|
 const STREET_WORD =
   /^\s+(?:st|street|ave|avenue|av|rd|road|blvd|boulevard|dr|drive|ln|lane|pl|place|ct|court|pkwy|parkway|hwy|highway|[nsew]|ne|nw|se|sw|north|south|east|west|northeast|northwest|southeast|southwest)\b/i;
 
+/** Words that open a sentence, even typed in lowercase: "a BMW turned", "he turned". */
+const SENTENCE_OPENER =
+  /^\s+(?:a|an|the|i|we|they|he|she|it|you|my|our|their|his|her|its|this|that|these|those|there|one|someone|somebody|some|another)\b/;
+
 /**
  * The text in lowercase, the same length, with each period that sits inside a sentence turned
  * into a space, so any period left ends a sentence. A period sits inside one when it is part of
  * a corner street's name ("N. Capitol St"), or follows a street abbreviation or a lone initial
  * and a street word comes next ("Mass. Ave", "1st St. NE") or, in text with both capitals and
- * lowercase, a lowercase word comes next ("on Frey Rd. next to the median"). Lowercase speech
- * gives no such sign, so there "Frey Rd. suddenly" ends the sentence.
+ * lowercase, a lowercase word comes next ("on Halsted St. made a left"). A lowercase word that
+ * opens a sentence ("on Frey Rd. a BMW turned") still ends it, and lowercase speech gives no
+ * such sign, so there "frey rd. suddenly" ends the sentence.
  */
 function sentenceLower(text: string, corner?: CornerLexicon): string {
   const chars = lowerSameLength(text).split("");
@@ -196,7 +201,8 @@ function sentenceLower(text: string, corner?: CornerLexicon): string {
     const inside =
       streets.some((s) => s.start < i && i < s.end) ||
       (ABBREVIATION.test(text.slice(Math.max(0, i - 12), i)) &&
-        (STREET_WORD.test(after) || (cased && /^\s+[a-z]/.test(after))));
+        (STREET_WORD.test(after) ||
+          (cased && /^\s+[a-z]/.test(after) && !SENTENCE_OPENER.test(after))));
     if (inside) chars[i] = " ";
   }
   return chars.join("");

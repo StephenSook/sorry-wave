@@ -917,6 +917,17 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
     expect(both.fromStreet).toBeUndefined();
   });
 
+  it("ends a sentence at a lowercase word that opens one, after a street abbreviation", () => {
+    const m = movement(
+      parseFinal(
+        "I was stopped on Frey Rd. a BMW turned right off Chastain and nearly hit me.",
+        CHASTAIN_FREY,
+      ),
+    );
+    expect(m.mover).toBe("other");
+    expect(m.fromStreet).toBe("chastain");
+  });
+
   it("reads 'turned to the left' as a turn", () => {
     const m = movement(
       parseFinal(
