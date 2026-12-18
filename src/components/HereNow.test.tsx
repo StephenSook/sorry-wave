@@ -66,7 +66,10 @@ describe("HereNow", () => {
     render(<HereNow corner="chi-halsted-roosevelt" />);
     await settle();
     const count = screen.getByText("2 here now");
-    expect(count.closest("[aria-live], [role=status], [role=alert], [role=log]")).toBeNull();
+    // <output> is a status region with no attribute, so it is checked by its tag too.
+    expect(
+      count.closest("[aria-live], [role=status], [role=alert], [role=log], [role=timer], output"),
+    ).toBeNull();
   });
 
   it("says the count stopped at the limit", async () => {

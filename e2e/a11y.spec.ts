@@ -44,7 +44,19 @@ const VIEWS: View[] = [
     path: "/c/nyc-atlantic-flatbush?nointro",
     ready: corner("nyc-atlantic-flatbush"),
   },
-  { name: "proof", path: "/proof", ready: heading("Proof") },
+  {
+    name: "proof",
+    path: "/proof",
+    // The heading shows while the page still says "Checking snapshots...". Wait for the records
+    // and the Speed section, so the audit sees the whole page.
+    ready: async (page) => {
+      await heading("Proof")(page);
+      await expect(page.getByTestId("proof-nyc-atlantic-flatbush")).toBeVisible({
+        timeout: 15_000,
+      });
+      await expect(page.locator("section:has(#proof-speed) [data-live]")).toBeVisible();
+    },
+  },
   { name: "about", path: "/about", ready: heading("About") },
 ];
 
@@ -78,6 +90,23 @@ for (const size of SIZES) {
         expect(violations).toEqual([]);
         expect(passes).toBeGreaterThanOrEqual(MIN_PASSES);
       });
+    }
+  });
+}
+
+// axe skips words hidden from the name, so it cannot see a toggle that shows only its state word.
+// A voice-control user says the words they see: where any word shows, the label word must.
+for (const width of [1440, 390]) {
+  test(`at ${width} px the header toggles show the word that is their name`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/");
+    await heading("Sorry Wave")(page);
+    for (const name of ["Sound", "Motion"]) {
+      const word = page.getByRole("button", { name, exact: true }).getByText(name, { exact: true });
+      // A screen-reader-only word is 1 px wide; a shown word is many.
+      await expect
+        .poll(() => word.evaluate((el) => el.getBoundingClientRect().width))
+        .toBeGreaterThan(20);
     }
   });
 }
