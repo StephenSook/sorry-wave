@@ -176,8 +176,14 @@ async function typeIt(text: string) {
   fireEvent.click(screen.getByRole("button", { name: "Draw it" }));
 }
 
+/** Waits for the consent sheet's words: the scrub runs in slices, so they can come a moment late. */
+async function sheetWords() {
+  return screen.findByRole("group", { name: "Kept" });
+}
+
 async function save(publicCorner: boolean) {
   const sheet = await screen.findByRole("region", { name: "Check your words" });
+  await sheetWords();
   if (publicCorner) fireEvent.click(within(sheet).getByRole("checkbox"));
   await act(async () => {
     fireEvent.click(within(sheet).getByRole("button", { name: "Save" }));
@@ -193,6 +199,7 @@ describe("CornerLoop: typed", () => {
     await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
     await typeIt(text);
     fireEvent.click(screen.getByRole("button", { name: "From the west on Roosevelt Rd" }));
+    await sheetWords();
     const button = screen.getByRole("button", { name: "Save" });
     expect(button).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: "Remove " + word }));
@@ -227,6 +234,7 @@ describe("CornerLoop: typed", () => {
     await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
     await typeIt(SENTENCE);
     fireEvent.click(screen.getByRole("button", { name: "From the west on Roosevelt Rd" }));
+    await sheetWords();
     fireEvent.click(screen.getByRole("button", { name: "Remove almost" }));
     await save(true);
     await screen.findByText("Too many in a row. Try again in a few minutes.");

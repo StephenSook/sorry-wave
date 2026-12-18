@@ -216,6 +216,17 @@ test("Take it back removes the story this page just saved", async ({ page }) => 
   expect(await removeAccount(page, accountId!)).toBe(false);
 });
 
+test("the scrub compiles its patterns while the corner sits idle", async ({ page }) => {
+  // warmScrub runs the scrub a pattern at a time in idle time, so the consent sheet's scrub is
+  // quick. The loop tests below type at once and do not wait for it: a judge may not either.
+  await openCorner(page, "&judge");
+  await expect
+    .poll(() => page.evaluate(() => performance.getEntriesByName("bb:scrub-warm").length), {
+      timeout: 10_000,
+    })
+    .toBe(1);
+});
+
 test("the pile lights within 100 ms of the land, with no long frame during the loop motions", async ({
   page,
 }) => {

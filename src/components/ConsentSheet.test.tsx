@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { CORNER_LEXICONS } from "../../convex/parse/corners";
 import { scrub } from "../../convex/parse/scrub";
@@ -8,7 +8,12 @@ import { CONSENT_VERSION } from "./consent";
 const ATLANTIC_FLATBUSH = CORNER_LEXICONS["nyc-atlantic-flatbush"];
 const HEARD = "Maria Lopez saw a car turning right almost hit me in the crosswalk";
 
-function renderSheet(props: Partial<ConsentSheetProps> = {}) {
+/** The sheet's words: the scrub runs in slices, so they can come a moment after it opens. */
+function words() {
+  return screen.findByRole("group", { name: "Kept" });
+}
+
+async function renderSheet(props: Partial<ConsentSheetProps> = {}) {
   const onConfirm = vi.fn<ConsentSheetProps["onConfirm"]>();
   const onCancel = vi.fn();
   render(
@@ -21,6 +26,7 @@ function renderSheet(props: Partial<ConsentSheetProps> = {}) {
       {...props}
     />,
   );
+  await words();
   return { onConfirm, onCancel };
 }
 
@@ -29,7 +35,7 @@ function keptRegion() {
 }
 
 describe("ConsentSheet scroll", () => {
-  it("scrolls its top into view when it opens and when new words arrive, not on a removal", () => {
+  it("scrolls its top into view when it opens and when new words arrive, not on a removal", async () => {
     const scrolled = vi.fn();
     const original = Element.prototype.scrollIntoView;
     Element.prototype.scrollIntoView = scrolled;
@@ -47,10 +53,12 @@ describe("ConsentSheet scroll", () => {
         screen.getByRole("region", { name: "Check your words" }),
       );
 
+      await words();
       fireEvent.click(within(keptRegion()).getAllByRole("button")[1]);
       expect(scrolled).toHaveBeenCalledTimes(1);
 
       rerender(<ConsentSheet heard="a car turning right almost hit me" {...props} />);
+      await screen.findByRole("button", { name: "Remove car" });
       expect(scrolled).toHaveBeenCalledTimes(2);
     } finally {
       Element.prototype.scrollIntoView = original;
@@ -59,8 +67,8 @@ describe("ConsentSheet scroll", () => {
 });
 
 describe("ConsentSheet", () => {
-  it("shows the exact text that will be saved, after the scrub", () => {
-    renderSheet();
+  it("shows the exact text that will be saved, after the scrub", async () => {
+    await renderSheet();
     const expected = scrub(HEARD, { corner: ATLANTIC_FLATBUSH }).kept;
     expect(expected.startsWith("[name]")).toBe(true);
     expect(
@@ -73,16 +81,16 @@ describe("ConsentSheet", () => {
     expect(screen.queryByRole("group", { name: "Heard" })).toBeNull();
   });
 
-  it("gives one editing instruction and the audio policy", () => {
-    renderSheet();
+  it("gives one editing instruction and the audio policy", async () => {
+    await renderSheet();
     expect(screen.getByText("Tap any word to remove it before saving.")).toBeVisible();
     expect(screen.getByText("We don't store your audio.")).toBeVisible();
     expect(screen.queryByText(/^(heard|kept)$/i)).toBeNull();
     expect(screen.queryByText(/train/i)).toBeNull();
   });
 
-  it("labels each manual removal for screen readers until Undo", () => {
-    renderSheet();
+  it("labels each manual removal for screen readers until Undo", async () => {
+    await renderSheet();
     const kept = within(keptRegion());
     for (const word of ["almost", "crosswalk"]) {
       fireEvent.click(kept.getByRole("button", { name: "Remove " + word }));
@@ -96,8 +104,8 @@ describe("ConsentSheet", () => {
     expect(kept.getByRole("button", { name: "Remove crosswalk" })).toBeEnabled();
   });
 
-  it("removes a tapped word from the text passed to onConfirm", () => {
-    const { onConfirm } = renderSheet();
+  it("removes a tapped word from the text passed to onConfirm", async () => {
+    const { onConfirm } = await renderSheet();
     fireEvent.click(within(keptRegion()).getByRole("button", { name: "Remove crosswalk" }));
     expect(within(keptRegion()).queryByRole("button", { name: "Remove crosswalk" })).toBeNull();
     expect(within(keptRegion()).getByText("crosswalk").tagName).toBe("DEL");
@@ -108,8 +116,8 @@ describe("ConsentSheet", () => {
     expect(text).not.toMatch(/crosswalk/);
   });
 
-  it("calls nothing until Save is pressed", () => {
-    const { onConfirm, onCancel } = renderSheet();
+  it("calls nothing until Save is pressed", async () => {
+    const { onConfirm, onCancel } = await renderSheet();
     fireEvent.click(within(keptRegion()).getByRole("button", { name: "Remove saw" }));
     fireEvent.click(screen.getByRole("button", { name: /undo/i }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Show it on the public corner" }));
@@ -120,16 +128,16 @@ describe("ConsentSheet", () => {
     expect(onConfirm).not.toHaveBeenCalled();
   });
 
-  it("puts the last removed word back with Undo", () => {
-    const { onConfirm } = renderSheet();
+  it("puts the last removed word back with Undo", async () => {
+    const { onConfirm } = await renderSheet();
     fireEvent.click(within(keptRegion()).getByRole("button", { name: "Remove crosswalk" }));
     fireEvent.click(screen.getByRole("button", { name: "Undo: put back crosswalk" }));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(onConfirm.mock.calls[0][0]).toBe(scrub(HEARD, { corner: ATLANTIC_FLATBUSH }).kept);
   });
 
-  it("passes the consent with the person's corner choice, words kept and no training disclosure", () => {
-    const { onConfirm } = renderSheet();
+  it("passes the consent with the person's corner choice, words kept and no training disclosure", async () => {
+    const { onConfirm } = await renderSheet();
     const box = screen.getByRole("checkbox", { name: "Show it on the public corner" });
     expect(box).not.toBeChecked();
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -141,15 +149,15 @@ describe("ConsentSheet", () => {
     });
   });
 
-  it("passes publicCorner true when the box is ticked", () => {
-    const { onConfirm } = renderSheet();
+  it("passes publicCorner true when the box is ticked", async () => {
+    const { onConfirm } = await renderSheet();
     fireEvent.click(screen.getByRole("checkbox", { name: "Show it on the public corner" }));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(onConfirm.mock.calls[0][1].publicCorner).toBe(true);
   });
 
-  it("saves once, however many times Save is pressed", () => {
-    const { onConfirm } = renderSheet();
+  it("saves once, however many times Save is pressed", async () => {
+    const { onConfirm } = await renderSheet();
     const save = screen.getByRole("button", { name: "Save" });
     fireEvent.click(save);
     fireEvent.click(save);
@@ -157,8 +165,8 @@ describe("ConsentSheet", () => {
     expect(save).toBeDisabled();
   });
 
-  it("will not save words that no longer say how they moved", () => {
-    const { onConfirm } = renderSheet();
+  it("will not save words that no longer say how they moved", async () => {
+    const { onConfirm } = await renderSheet();
     fireEvent.click(within(keptRegion()).getByRole("button", { name: "Remove turning" }));
     expect(screen.getByText("These words no longer match the arrow.")).toBeVisible();
     const save = screen.getByRole("button", { name: "Save" });
@@ -167,16 +175,16 @@ describe("ConsentSheet", () => {
     expect(onConfirm).not.toHaveBeenCalled();
   });
 
-  it("lets the person save when the words as scrubbed already disagree with the arrow", () => {
+  it("lets the person save when the words as scrubbed already disagree with the arrow", async () => {
     // The scrub can take words the arrow was drawn from (a verb read as a name). The person
     // removed nothing, so nothing they did can hold Save back.
-    const { onConfirm } = renderSheet({ matchesArrow: () => false });
+    const { onConfirm } = await renderSheet({ matchesArrow: () => false });
     expect(screen.queryByText("These words no longer match the arrow.")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 
-  it("starts over when the heard text changes", () => {
+  it("starts over when the heard text changes", async () => {
     const onConfirm = vi.fn<ConsentSheetProps["onConfirm"]>();
     const { rerender } = render(
       <ConsentSheet
@@ -186,6 +194,7 @@ describe("ConsentSheet", () => {
         onConfirm={onConfirm}
       />,
     );
+    await words();
     fireEvent.click(within(keptRegion()).getByRole("button", { name: "Remove crosswalk" }));
     const next = "a bus turning left almost hit me on Flatbush";
     rerender(
@@ -196,7 +205,42 @@ describe("ConsentSheet", () => {
         onConfirm={onConfirm}
       />,
     );
+    await screen.findByRole("button", { name: "Remove bus" });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(onConfirm.mock.calls[0][0]).toBe(scrub(next, { corner: ATLANTIC_FLATBUSH }).kept);
+  });
+
+  it("says it is checking, shows none of the words and holds Save until the scrub is done", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    // Each reading of the clock moves it 10 ms, so each slice of the scrub runs one step.
+    let now = 0;
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => (now += 10));
+    try {
+      const onConfirm = vi.fn<ConsentSheetProps["onConfirm"]>();
+      render(
+        <ConsentSheet
+          heard={HEARD}
+          matchesArrow={(reading) => reading.movement === "RIGHT"}
+          corner={ATLANTIC_FLATBUSH}
+          onConfirm={onConfirm}
+        />,
+      );
+      expect(screen.getByRole("status")).toHaveTextContent("Checking your words.");
+      expect(screen.queryByRole("group", { name: "Kept" })).toBeNull();
+      expect(screen.queryByText(/Maria|Lopez|crosswalk/)).toBeNull();
+      const save = screen.getByRole("button", { name: "Save" });
+      expect(save).toBeDisabled();
+      fireEvent.click(save);
+      expect(onConfirm).not.toHaveBeenCalled();
+
+      act(() => vi.runAllTimers());
+      expect(screen.queryByText("Checking your words.")).toBeNull();
+      expect(save).toBeEnabled();
+      fireEvent.click(save);
+      expect(onConfirm.mock.calls[0][0]).toBe(scrub(HEARD, { corner: ATLANTIC_FLATBUSH }).kept);
+    } finally {
+      clock.mockRestore();
+      vi.useRealTimers();
+    }
   });
 });
