@@ -3,6 +3,7 @@ import { useMutation, useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import type { CornerSlug } from "../routes/corners";
 import { PresenceBeat } from "./presenceBeat";
+import { skipsPresence } from "./presenceSkip";
 
 /** Whether this browser can make the random ids a visit is counted under. */
 function canMakeIds(): boolean {
@@ -81,10 +82,11 @@ class Quiet extends Component<{ children: ReactNode }, { failed: boolean }> {
 
 /**
  * "N here now": how many open tabs have this corner up, counted, never named. The count is all
- * the server sends (convex/presence.ts).
+ * the server sends (convex/presence.ts). A browser that set NO_PRESENCE_KEY (the live smoke
+ * suite) sends no heartbeat and shows no count (presenceSkip.ts).
  */
 export function HereNow({ corner }: { corner: CornerSlug }) {
-  if (!canMakeIds()) return null;
+  if (!canMakeIds() || skipsPresence()) return null;
   return (
     <Quiet>
       {/* Keyed on the corner, so a new corner starts uncounted. */}

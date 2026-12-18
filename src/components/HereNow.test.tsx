@@ -4,6 +4,7 @@ import { getFunctionName } from "convex/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PRESENCE_INTERVAL_MS } from "../../convex/presenceRules";
 import { HereNow } from "./HereNow";
+import { NO_PRESENCE_KEY } from "./presenceSkip";
 
 let here: { count: number; more: boolean } | null | undefined;
 let throws = false;
@@ -52,6 +53,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+  localStorage.clear();
 });
 
 describe("HereNow", () => {
@@ -266,5 +268,22 @@ describe("HereNow", () => {
     here = undefined;
     rerender(<HereNow corner="chi-halsted-roosevelt" />);
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it("a browser that set the no-presence key sends no heartbeat and shows no count", async () => {
+    localStorage.setItem(NO_PRESENCE_KEY, "1");
+    const { container } = render(<HereNow corner="chi-halsted-roosevelt" />);
+    await wait(PRESENCE_INTERVAL_MS * 2);
+    expect(beat).not.toHaveBeenCalled();
+    expect(subscribed()).toBe(false);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("any other value of the no-presence key still counts the tab", async () => {
+    localStorage.setItem(NO_PRESENCE_KEY, "0");
+    render(<HereNow corner="chi-halsted-roosevelt" />);
+    await settle();
+    expect(beat).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("2 here now")).toBeInTheDocument();
   });
 });
