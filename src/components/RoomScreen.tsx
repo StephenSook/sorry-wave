@@ -36,9 +36,10 @@ function LiveWords({ words }: { words: string }) {
 }
 
 /**
- * A second screen on a room: the corner with whatever the room's owner is telling, as they
- * tell it. Words and the arrow follow each room update; a land lights the pile and shows the
- * stamp, with the public count from the same update. It writes nothing.
+ * A second screen on a room: the corner with the arrow the room's owner is drawing. The arrow
+ * follows each room update; a land lights the pile and shows the stamp, with the public count
+ * from the same update. A public room's screen never gets the words (the web sends it none); a
+ * judge room's second screen also shows the words, from `corners.judgeWords`. It writes nothing.
  */
 export function RoomScreen({ corner, room }: { corner: CornerSlug; room: string }) {
   const pile = useQuery(api.corners.pile, { slug: corner });
@@ -46,7 +47,12 @@ export function RoomScreen({ corner, room }: { corner: CornerSlug; room: string 
   const kernel = useKernel();
   const legs = pile?.corner.legs ?? null;
   const roomView = live?.room;
+  const judge = useQuery(
+    api.corners.judgeWords,
+    roomView?.kind === "judge" ? { slug: corner, roomId: room as Id<"rooms"> } : "skip",
+  );
   const now = roomView?.live ?? null;
+  const words = roomView?.kind === "judge" ? (judge?.words ?? "") : "";
   const landed = now?.landed;
 
   let move: PlacedMove | null = null;
@@ -71,7 +77,7 @@ export function RoomScreen({ corner, room }: { corner: CornerSlug; room: string 
           )}
         </div>
       )}
-      {now && !landed && now.words !== "" && <LiveWords words={now.words} />}
+      {now && !landed && words !== "" && <LiveWords words={words} />}
     </div>
   );
 

@@ -1782,13 +1782,17 @@ describe("corners.live", () => {
       slug: "chi-halsted-roosevelt",
       roomId: judgeRoom,
     });
-    // No exact time in the public view: expired, not expiresAt, and no updatedAt.
+    // No exact time in the room view: expired, not expiresAt, and no updatedAt. No words
+    // either; a judge room's words come from corners.judgeWords.
     expect(live?.room).toEqual({
       _id: judgeRoom,
       kind: "judge",
       expired: false,
-      live: { words: "a car turned left", progress: 0.4, engine: "voice" },
+      live: { progress: 0.4, engine: "voice" },
     });
+    expect(
+      await t.query(api.corners.judgeWords, { slug: "chi-halsted-roosevelt", roomId: judgeRoom }),
+    ).toEqual({ words: "a car turned left" });
     expect(JSON.stringify(live)).not.toContain("d".repeat(64));
 
     const elsewhere = await t.query(api.corners.live, {

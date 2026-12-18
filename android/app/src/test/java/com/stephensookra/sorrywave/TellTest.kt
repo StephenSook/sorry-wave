@@ -50,4 +50,16 @@ class TellTest {
         val removed = Json.decodeFromString<Removed>("""{"removed":true}""")
         assertTrue(removed.removed)
     }
+
+    @Test fun othersShowAsACountAndTheLatestMonthNeverWords() {
+        assertNull(othersLine(emptyList()))
+        val story = Json { ignoreUnknownKeys = true }.decodeFromString<Story>(
+            """{"accountId":"a","seat":"walker","monthBucket":"2026-11","engine":"typed",
+            "wordsKept":"planted words"}""")
+        assertEquals("1 other story told this way, latest in November 2026.", othersLine(listOf(story)))
+        val later = story.copy(accountId = "b", monthBucket = "2026-12")
+        val line = othersLine(listOf(story, later))
+        assertEquals("2 other stories told this way, latest in December 2026.", line)
+        assertFalse(line!!.contains("planted"))
+    }
 }

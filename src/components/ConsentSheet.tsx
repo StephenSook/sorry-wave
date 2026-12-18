@@ -47,9 +47,10 @@ function agrees(
 }
 
 /**
- * Shows the words as they will be saved, after names and other details are scrubbed out,
- * and lets the person tap any word to remove it before they save. Nothing is stored here:
- * the sheet calls onConfirm once, when Save is pressed, and nothing else.
+ * Shows the words after one pass of the scrub, which takes out names and other details, and
+ * lets the person tap any word to remove it before they save. The server scrubs again until
+ * a pass removes nothing, so in rare cases it stores fewer words than shown. Nothing is
+ * stored here: the sheet calls onConfirm once, when Save is pressed, and nothing else.
  */
 export function ConsentSheet({
   heard,
@@ -69,8 +70,9 @@ export function ConsentSheet({
 
   // Bring the card's top into view when it opens and when new words arrive, so Save and
   // Don't save sit above a phone browser's bottom bar instead of under it. Focus goes to the
-  // card too, since the street or turn button that opened it is gone (WCAG 2.4.3), unless the
-  // person is typing or choosing in a field.
+  // card too, since it is the next step (WCAG 2.4.3): from the street or turn button that
+  // opened it, which is gone, or from the mic button when spoken words open it. Focus stays in
+  // a shown field the person is typing or choosing in; the card still scrolls into view.
   useEffect(() => {
     card.current?.scrollIntoView?.({ block: "start" });
     if (!typing()) card.current?.focus({ preventScroll: true });

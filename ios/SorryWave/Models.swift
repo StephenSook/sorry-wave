@@ -89,7 +89,6 @@ struct Story: Codable, Identifiable {
     let otherParty: Party?
     let monthBucket: String
     let engine: Engine
-    let wordsKept: String?
 }
 
 extension String {

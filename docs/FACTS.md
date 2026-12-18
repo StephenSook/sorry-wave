@@ -114,7 +114,7 @@ Partner counts include each shipped file once per partner, including type import
 
 - **Model check call time on the dev set: site's wait (ms)**: 2000 (SOURCED). `data/evals/gateway/dev-result.json latency.timeoutMs`
 
-- **Convex files**: 45 (MEASURED). `npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)`
+- **Convex files**: 46 (MEASURED). `npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)`
   - `convex/accounts.ts`
   - `convex/clerk.ts`
   - `convex/clerkData.ts`
@@ -145,6 +145,7 @@ Partner counts include each shipped file once per partner, including type import
   - `convex/sentryCron.ts`
   - `convex/speech.ts`
   - `convex/timings.ts`
+  - `convex/wordsRescrub.ts`
   - `scripts/deploy.sh`
   - `scripts/seed-core.mjs`
   - `src/App.tsx`

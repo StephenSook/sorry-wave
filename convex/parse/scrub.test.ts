@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CORNER_LEXICONS, cornerLexicon } from "./corners";
 import { parseFinal } from "./grammar";
-import { FAULT_PHRASES, scrub, VEHICLE_MAKES, VEHICLE_MODELS } from "./scrub";
+import { FAULT_PHRASES, scrub, scrubKept, VEHICLE_MAKES, VEHICLE_MODELS } from "./scrub";
 import type { RemovedKind } from "./scrub";
 
 const example =
@@ -89,11 +89,6 @@ const positiveCases: [RemovedKind, string, string, string][] = [
   ["time", "at eight pm", "at [time]", "eight pm"],
   ["time", "at Nine AM", "at [time]", "Nine AM"],
   ["time", "at seven thirty pm", "at [time]", "seven thirty pm"],
-  ["time", "it was seven in the morning", "it was [time] in the morning", "seven"],
-  ["time", "like nine at night", "like [time] at night", "nine"],
-  ["time", "at 7 in the morning", "at [time] in the morning", "7"],
-  ["time", "at seven tonight", "at [time] tonight", "seven"],
-  ["time", "around six last night", "around [time] last night", "six"],
   ["time", "at sevenish", "at [time]", "sevenish"],
   ["time", "at seven-ish", "at [time]", "seven-ish"],
   ["time", "half past seven", "[time]", "half past seven"],
@@ -104,7 +99,6 @@ const positiveCases: [RemovedKind, string, string, string][] = [
   ["time", "It happened at seven zero five.", "It happened at [time].", "seven zero five"],
   ["time", "at five past six", "at [time]", "five past six"],
   ["time", "at 10 past 7", "at [time]", "10 past 7"],
-  ["time", "about ten after six in the morning", "about [time] in the morning", "ten after six"],
   ["time", "around twenty-five to nine", "around [time]", "twenty-five to nine"],
   ["time", "at ten to seven I was walking", "at [time] I was walking", "ten to seven"],
   // After at, about or around, a place word after the time also ends its clause.
@@ -213,19 +207,22 @@ const negativeCases: [RemovedKind, string][] = [
   ["phone", "555-01423"],
   ["phone", "55501423"],
   ["phone", "AB5550142"],
-  ["time", "Monday morning"],
-  ["time", "Friday night"],
-  ["time", "at noon"],
-  ["time", "at night"],
-  ["time", "at 8"],
-  ["time", "at seven"],
   ["time", "seven cars ran the light"],
   ["time", "two of them"],
-  ["time", "no one at night stops here"],
-  ["time", "every one in the morning"],
   ["time", "two thirty-year-olds"],
   ["time", "I saw seven yesterday"],
-  ["time", "Route 1 at night"],
+  // The month and a day said relative to the telling stay: the page already shows the month.
+  ["time", "it was in December"],
+  ["time", "back in December 2026"],
+  ["time", "I saw it yesterday"],
+  ["time", "today a car ran the light"],
+  ["time", "the other day"],
+  // An ordinal that counts or ranks, not a date.
+  ["time", "the third car ran the light"],
+  ["time", "the 2nd car stopped"],
+  ["time", "I was on the 3rd lane"],
+  ["time", "I may first turn left"],
+  ["time", "looked at seven cars"],
   // Counts that look like "ten to seven".
   ["time", "two to three cars ran the light"],
   ["time", "there were two to three, maybe more"],
@@ -284,7 +281,7 @@ function lexiconOf(slug: string) {
 // Street and landmark words of the corner the account is about, used as places there.
 const placeCases: [slug: string, input: string][] = [
   ["chi-halsted-roosevelt", "Halsted was packed."],
-  ["chi-halsted-roosevelt", "We crossed Halsted Roosevelt at night"],
+  ["chi-halsted-roosevelt", "We crossed Halsted Roosevelt on foot"],
   ["ga-chastain-frey", "at Chastain and Frey Lighter ran the red"],
   ["ga-chastain-frey", "I was on Frey Road"],
   ["ga-chastain-frey", "I crossed Chastain Frey near Barrett Lakes"],
@@ -371,6 +368,252 @@ describe("scrub", () => {
     expect(start).toBeGreaterThanOrEqual(0);
     expect(kept).toBe(expected);
     expect(removed).toEqual([{ kind, span: [start, start + original.length] }]);
+  });
+
+  // Words that are shown on the corner say the month at most: a day, a date or a time of day
+  // with the month and the corner can point to one person.
+  it.each([
+    ["on Monday at noon", "on [time] at [time]"],
+    ["on the 17th of December at noon", "on [time] at [time]"],
+    ["on the seventeenth of December", "on [time]"],
+    ["December the 17th", "[time]"],
+    ["on December seventeenth", "on [time]"],
+    ["on the 17th, a car turned left", "on [time], a car turned left"],
+    ["on Sundays the light is short", "on [time] the light is short"],
+    ["Monday morning", "[time]"],
+    ["Friday night", "[time]"],
+    ["at noon", "at [time]"],
+    ["at midnight", "at [time]"],
+    ["at night", "at [time]"],
+    ["this evening", "[time]"],
+    ["early in the morning", "[time]"],
+    ["it was seven in the morning", "it was [time] in the [time]"],
+    ["about ten after six in the morning", "about [time] in the [time]"],
+    ["like nine at night", "like [time] at [time]"],
+    ["at 7 in the morning", "at [time] in the [time]"],
+    ["at seven tonight", "at [time] [time]"],
+    ["around six last night", "around [time] [time]"],
+    ["at 8", "at [time]"],
+    ["at seven", "at [time]"],
+    ["about 6, I was walking", "about [time], I was walking"],
+    ["no one at night stops here", "no one at [time] stops here"],
+    ["every one in the morning", "every one in the [time]"],
+    ["Route 1 at night", "Route 1 at [time]"],
+    // Short, possessive and joined weekdays, and a date with no month.
+    ["on Mon.", "on [time]."],
+    ["last Tues", "last [time]"],
+    ["on Sat, a car", "on [time], a car"],
+    ["last Wed", "last [time]"],
+    ["on Friday's commute", "on [time] commute"],
+    ["Friday-night", "[time]"],
+    ["Friday-Dec 3", "[time]-[time]"],
+    ["Monday-June 3", "[time]-[time]"],
+    ["it was the 3rd", "it was [time]"],
+    ["on the third", "on [time]"],
+    ["on the 3rd near Halsted", "on [time] near Halsted"],
+    ["on the 3rd or 4th, at noon", "on [time], at [time]"],
+    ["on Monday the 3rd", "on [time]"],
+    ["on the morning of the 3rd", "on the [time] of [time]"],
+    ["the 3rd.", "[time]."],
+    ["3rd December", "[time]"],
+    ["17 December", "[time]"],
+    ["May first", "[time]"],
+    ["March the third", "[time]"],
+    ["on 3 May", "on [time]"],
+    ["December twenty five", "[time]"],
+    ["on 17/12", "on [time]"],
+    ["on 12-17-2026", "on [time]"],
+    ["on 17.12.2026", "on [time]"],
+    ["on christmas eve", "on [time]"],
+    ["on thanksgiving", "on [time]"],
+    ["on new year's eve", "on [time]"],
+    // Clock times written other ways.
+    ["at 19h", "at [time]"],
+    ["at 17.30", "at [time]"],
+    ["at 7.30", "at [time]"],
+    ["at 7.30am", "at [time]"],
+    ["5:30ish", "[time]"],
+    ["at 5:30ish", "at [time]"],
+    ["at 7o'clock", "at [time]"],
+    ["at 7 o  clock", "at [time]"],
+    ["at 0730", "at [time]"],
+    ["at 7 p m", "at [time]"],
+    ["at 7 a car turned", "at [time] a car turned"],
+    ["at 7 on Tuesday", "at [time] on [time]"],
+    ["at seven on Halsted", "at [time] on Halsted"],
+    ["at seven-thirty", "at [time]"],
+    ["half seven", "[time]"],
+    ["after seven", "after [time]"],
+    ["10 minutes past 7", "[time]"],
+    ["at 7 or 8", "at [time]"],
+    ["between 7 and 8, a car", "between [time], a car"],
+    ["at 7 or so", "at [time] or so"],
+    // Times of day said other ways.
+    ["rush hour", "[time]"],
+    ["after school", "[time]"],
+    ["at dawn", "at [time]"],
+    ["at dusk", "at [time]"],
+    ["at sunrise", "at [time]"],
+    ["at sunset", "at [time]"],
+    ["after dark", "[time]"],
+    ["at lunchtime", "at [time]"],
+    ["at lunch", "at [time]"],
+    ["nighttime", "[time]"],
+    ["daytime", "[time]"],
+    ["mid-morning", "[time]"],
+    ["late-night", "[time]"],
+    ["during the day", "[time]"],
+    // A time word before an ordinary "road", "street" or "lane" is not a street name.
+    ["at 19:30 road work started", "at [time] road work started"],
+    ["at 7:30 street lights came on", "at [time] street lights came on"],
+    ["on Friday road work started", "on [time] road work started"],
+    ["at night street lights were out", "at [time] street lights were out"],
+    ["Monday morning lane closures", "[time] lane closures"],
+    // A day of the month with no month: with the month shown, it is the exact day.
+    ["The 17th was cold", "[time] was cold"],
+    ["it happened the seventeenth, a car", "it happened [time], a car"],
+    ["on the 3rd of the month a car", "on [time] a car"],
+    ["on 12-17", "on [time]"],
+    ["on 12.17", "on [time]"],
+    ["on 17.12 a car", "on [time] a car"],
+    ["On 12.17 I turned left.", "On [time] I turned left."],
+    ["this Sun morning a car turned", "this [time] a car turned"],
+    ["on 17th a car turned", "on [time] a car turned"],
+    ["on the 17 a car turned", "on [time] a car turned"],
+    ["I was walking on the 17 when a car turned", "I was walking on [time] when a car turned"],
+    ["at 5p", "at [time]"],
+    ["at 5p we left", "at [time] we left"],
+    ["on may fifth when a car", "on [time] when a car"],
+    ["on march third a truck", "on [time] a truck"],
+    ["it was may the fourth and", "it was [time] and"],
+    ["on Xmas eve", "on [time]"],
+    ["on St. Patrick's Day", "on St. [time]"],
+    ["on Cinco de Mayo", "on [time]"],
+    ["on MLK Day", "on [time]"],
+    ["on Presidents Day", "on [time]"],
+    // Clock times and times of day said still other ways.
+    ["around 730", "around [time]"],
+    ["around 7 15", "around [time]"],
+    ["around 730 in the morning", "around [time] in the [time]"],
+    ["at 730 pm", "at [time]"],
+    ["at twenty two fifteen", "at [time]"],
+    ["5 or 6 pm", "[time]"],
+    ["quarter of seven", "[time]"],
+    ["at twenty of six", "at [time]"],
+    ["around seven thirty-ish", "around [time]"],
+    ["noonish", "[time]"],
+    ["during my lunch hour", "during my [time]"],
+    ["Sat night", "[time]"],
+    ["Wed night", "[time]"],
+    ["seven at night", "[time] at [time]"],
+    ["at nineteen thirty", "at [time]"],
+    ["at eighteen hundred", "at [time]"],
+    ["in the wee hours", "[time]"],
+    ["early a.m.", "[time]"],
+    ["in the a.m.", "[time]"],
+  ])("removes the day or time in %s", (input, expected) => {
+    const { kept, removed } = scrub(input);
+    expect(kept).toBe(expected);
+    expect(removed.every((r) => r.kind === "time")).toBe(true);
+    // Scrubbing the kept words again finds nothing more.
+    expect(scrub(kept).kept).toBe(kept);
+  });
+
+  // A day or time rule never takes words that tell the story: a street named for a day, a
+  // month used as a verb, a rank, a speed or a count.
+  it.each([
+    "I crossed Sunday Court",
+    "I turned onto Friday Way",
+    "I turned left on Monday Street",
+    "I turned on May Avenue",
+    "I turned on March Drive",
+    "I turned left on Sunset Boulevard",
+    "we march first",
+    "a second later",
+    "I had to stop on the 3rd and final lane",
+    "on the 3rd and last car",
+    "I was on the third floor",
+    "I was the 3rd in line",
+    "I was doing about 10-12 mph",
+    "I was going about ten or twelve mph",
+    "we were going at 7.5 mph",
+    "I was looking at one, then the other",
+    "I looked at 2 or 3 cars",
+    "the sun was in my eyes",
+    "I sat at the light",
+    "since 2020 the light has been short",
+    "The third car hit me",
+    "on 3rd and Main",
+    "this sun was bright",
+    "sunset blvd was busy",
+    "there were about two or so cars",
+    "he was doing about ten when he hit the bike",
+    "we drove past two and then turned",
+    "I turned left on 3rd, then right on 4th.",
+    "I was walking on 17th when a car turned.",
+  ])("keeps the story's words in %s", (input) => {
+    expect(scrub(input)).toEqual({ kept: input, removed: [] });
+  });
+
+  // The day and time rules run after names, so a day word next to a name never splits it and
+  // leaves part of the name behind. Each output is the one the scrub gave before those rules.
+  it.each([
+    ["On Fridays Jordan crossed", "On [name] crossed"],
+    ["At Midday Jordan turned left", "At [name] turned left"],
+    ["My friend Sunday Smith was walking", "My friend [name] was walking"],
+  ])("removes the whole name next to a day word in %s", (input, expected) => {
+    expect(scrub(input).kept).toBe(expected);
+  });
+
+  // "Way", "Court" and the other title suffixes are also ordinary words and surnames. They
+  // shield a day word only after the name, plate and phone rules have run, so they never keep
+  // one of those, in ALL CAPS or not. Names, plates and phones come out as the base scrub took
+  // them.
+  it.each([
+    ["MY NAME IS ANA WAY", "MY NAME IS [name]"],
+    ["my friend Gerard Way crossed on Frey", "my friend [name] crossed on Frey"],
+    ["Margaret Court was walking on Frey", "[name] was walking on Frey"],
+    ["HIS PLATE WAS KJH4821 WAY TOO FAST", "HIS [plate] [name] FAST"],
+    ["CALL ME AT 404-555-0142 WAY LATER", "CALL ME AT [phone] [name]"],
+    ["ON DECEMBER 17TH WAY TOO FAST", "ON [time] [name] FAST"],
+    ["at 7:30 Way too fast a car turned", "at [time] Way too fast a car turned"],
+    ["with Sunday Adams Sunday Court we crossed", "with [name] Sunday Court we crossed"],
+    ["IT WAS FRIDAY WAY.", "IT WAS [time] WAY."],
+  ])("removes what a title suffix stands next to in %s", (input, expected) => {
+    expect(scrub(input).kept).toBe(expected);
+    expect(scrubKept(input)).toBe(expected);
+  });
+
+  // A surname that is also an hour goes with its name, and a plate that starts like a clock
+  // time stays whole: each comes out as the base scrub took it.
+  it.each([
+    ["I saw Anna Six at night.", "I saw [name] at [time]."],
+    ["I saw John Ten at night.", "I saw [name] at [time]."],
+    ["I saw Jordan Nine in the morning.", "I saw [name] in the [time]."],
+    ["I was looking at 5P-0123 on the plate.", "I was looking at [plate] on the plate."],
+    ["I was looking at 5P 0123 on the plate.", "I was looking at [plate] on the plate."],
+    ["I was looking at 5P KJH on the plate.", "I was looking at [plate] on the plate."],
+    ["on 12.17-my name is maria lopez", "on [time]-my name is [name]"],
+  ])("removes the name or plate a time rule stands next to in %s", (input, expected) => {
+    expect(scrubKept(input)).toBe(expected);
+  });
+
+  // "at 730" is a clock time run together, but "at 555.0142" is a phone: a run-together time
+  // never ends at a point with more digits after it.
+  it("keeps a phone whole when its first digits could read as a clock time", () => {
+    expect(scrub("text me at 555.0142").kept).toBe("text me at [phone]");
+    expect(scrub("Call me at 555. 0142.").kept).toBe("Call me at [phone].");
+    expect(scrub("at 730. A car turned").kept).toBe("at [time]. A car turned");
+  });
+
+  // One pass can leave a name a removal label uncovers: "42-my" reads as one word, so the
+  // introduction only shows once "8:42" is a label. The stored and shown words take every pass.
+  it("scrubs until nothing more comes out, so a name a label uncovers is removed too", () => {
+    const input = "at 8:42-my name is maria lopez yeah";
+    expect(scrub(input).kept).toContain("maria lopez");
+    const kept = scrubKept(input);
+    expect(kept).toBe("at [time]-my name is [name] yeah");
+    expect(scrubKept(kept)).toBe(kept);
   });
 
   it.each(negativeCases)("keeps the %s lookalike %s", (_kind, input) => {
@@ -1022,11 +1265,12 @@ describe("scrub", () => {
     expect(scrub(input)).toEqual({ kept: input, removed: [] });
   });
 
-  it("keeps movement, seat, vehicle class and day or night words", () => {
+  it("keeps movement, seat and vehicle class words, and takes out the day and time of day", () => {
     const input =
-      "Monday night walking crossing biking driving turning left right straight u-turn on red ran the light car SUV truck bus taxi bike scooter speeding";
+      "walking crossing biking driving turning left right straight u-turn on red ran the light car SUV truck bus taxi bike scooter speeding";
 
     expect(scrub(input)).toEqual({ kept: input, removed: [] });
+    expect(scrub(`Monday night ${input}`).kept).toBe(`[time] ${input}`);
   });
 
   it("uses word boundaries for blame terms", () => {
