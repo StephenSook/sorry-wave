@@ -228,6 +228,32 @@ describe("TalkControl: typed", () => {
     expect(screen.queryByRole("button", { name: "Type it" })).toBeNull();
   });
 
+  it("puts the sample in the typed box with one press, then leaves the words to the person", () => {
+    const sample =
+      "A car on Atlantic turning left onto Flatbush almost hit me while I was walking.";
+    const { onMovement } = renderTalk(fakeVoice(), { sample });
+    fireEvent.click(screen.getByRole("button", { name: "Type it" }));
+    const box = screen.getByRole("textbox", { name: "Type what happened" });
+    fireEvent.click(screen.getByRole("button", { name: `Use the sample: ${sample}` }));
+    expect(box).toHaveValue(sample);
+    // The chip goes once the box has words, and focus stays in the box, not on the body.
+    expect(screen.queryByRole("button", { name: /Use the sample/ })).toBeNull();
+    expect(box).toHaveFocus();
+    // Nothing is drawn until the person presses Draw it.
+    expect(onMovement).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Draw it" }));
+    expect(onMovement).toHaveBeenCalledTimes(1);
+    // Emptying the box brings the chip back.
+    fireEvent.change(box, { target: { value: "" } });
+    expect(screen.getByRole("button", { name: /Use the sample/ })).toBeVisible();
+  });
+
+  it("shows no sample chip when there is no sample", () => {
+    renderTalk(fakeVoice());
+    fireEvent.click(screen.getByRole("button", { name: "Type it" }));
+    expect(screen.queryByRole("button", { name: /Use the sample/ })).toBeNull();
+  });
+
   it("keeps the typed box open after a typed account that does not land", () => {
     const voice = fakeVoice({ micRefused: true });
     renderTalk(voice);

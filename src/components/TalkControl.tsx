@@ -60,6 +60,8 @@ export interface TalkControlProps {
   screenNotice?: string;
   /** Other ways in (tap, a recorded example), shown beside the talk and type buttons. */
   actions?: ReactNode;
+  /** A sentence the empty typed box offers to fill in with one press (the judge room's sample). */
+  sample?: string;
   /** Lets the caller end voice when the person picks one of those other ways in. */
   ref?: Ref<TalkHandle>;
 }
@@ -104,6 +106,7 @@ export function TalkControl({
   screenButton,
   screenNotice,
   actions,
+  sample,
   ref,
 }: TalkControlProps) {
   const [store] = useState(() =>
@@ -130,6 +133,7 @@ export function TalkControl({
   useEffect(() => () => store.dispose(), [store]);
   useEffect(() => listenForSpeech(store), [store]);
   const noticeRef = useRef<HTMLDivElement>(null);
+  const boxRef = useRef<HTMLTextAreaElement>(null);
   useImperativeHandle(
     ref,
     () => ({ stopVoice: () => store.stop(), focusNotice: () => noticeRef.current?.focus() }),
@@ -215,6 +219,7 @@ export function TalkControl({
           </label>
           {!checking && sharingNotice}
           <textarea
+            ref={boxRef}
             id={inputId}
             aria-describedby={describedBy}
             disabled={disabled}
@@ -228,13 +233,33 @@ export function TalkControl({
             rows={3}
             className="w-full resize-y border border-line bg-panel px-3 py-2 text-base text-ink"
           />
-          <button
-            type="submit"
-            disabled={disabled || text.trim() === ""}
-            className="inline-flex min-h-11 cursor-pointer items-center self-start border border-accent px-4 font-display text-button text-accent uppercase disabled:cursor-not-allowed disabled:border-line disabled:text-ink-dim"
-          >
-            Draw it
-          </button>
+          <div className="flex flex-wrap items-start gap-2">
+            <button
+              type="submit"
+              disabled={disabled || text.trim() === ""}
+              className="inline-flex min-h-11 cursor-pointer items-center self-start border border-accent px-4 font-display text-button text-accent uppercase disabled:cursor-not-allowed disabled:border-line disabled:text-ink-dim"
+            >
+              Draw it
+            </button>
+            {sample && text === "" && (
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => {
+                  setText(sample);
+                  onTyping?.();
+                  // The chip leaves with the empty box; focus goes to the words it put there.
+                  boxRef.current?.focus();
+                }}
+                className="min-h-11 min-w-0 flex-1 basis-60 cursor-pointer border border-line px-3 py-2 text-left text-body text-ink-body hover:border-accent hover:text-ink disabled:cursor-not-allowed"
+              >
+                <span className="font-display text-label text-accent uppercase">
+                  Use the sample:
+                </span>{" "}
+                {sample}
+              </button>
+            )}
+          </div>
         </form>
       )}
     </div>
