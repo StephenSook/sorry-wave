@@ -114,12 +114,11 @@ Partner counts include each shipped file once per partner, including type import
 
 - **Model check call time on the dev set: site's wait (ms)**: 2000 (SOURCED). `data/evals/gateway/dev-result.json latency.timeoutMs`
 
-- **Convex files**: 53 (MEASURED). `npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)`
+- **Convex files**: 50 (MEASURED). `npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)`
   - `convex/accounts.ts`
   - `convex/clerk.ts`
   - `convex/clerkData.ts`
   - `convex/convex.config.ts`
-  - `convex/cornerWork.ts`
   - `convex/corners.ts`
   - `convex/crons.ts`
   - `convex/gateway.ts`
@@ -149,12 +148,10 @@ Partner counts include each shipped file once per partner, including type import
   - `convex/timings.ts`
   - `convex/wordsRescrub.ts`
   - `scripts/deploy.sh`
-  - `scripts/local-firecrawl-key.sh`
   - `scripts/seed-core.mjs`
   - `src/App.tsx`
   - `src/components/CornerLoop.tsx`
   - `src/components/CornerStage.tsx`
-  - `src/components/CornerWorkRows.tsx`
   - `src/components/HereNow.tsx`
   - `src/components/HomeCorner.tsx`
   - `src/components/LoopPanel.tsx`
@@ -202,10 +199,6 @@ Partner counts include each shipped file once per partner, including type import
   - `convex/mastraStorage.ts`
   - `convex/schema.ts`
 
-- **Firecrawl files**: 2 (MEASURED). `npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)`
-  - `convex/convex.config.ts`
-  - `convex/cornerWork.ts`
-
 - **Documented guards with selftests**: 5 (MEASURED). `README.md check commands matched to package.json scripts and .github/workflows/ci.yml --selftest steps`
 
 - **Self-hosted typefaces**: 2 (MEASURED). `src/styles/fonts.css Fontsource URLs`
@@ -232,7 +225,7 @@ Partner counts include each shipped file once per partner, including type import
 
 - **Live smoke width (px), case 2**: 1360 (SOURCED). `e2e-live/smoke.spec.ts width loop`
 
-- **Registered Convex components**: 6 (MEASURED). `convex/convex.config.ts app.use calls`
+- **Registered Convex components**: 5 (MEASURED). `convex/convex.config.ts app.use calls`
 
 - **GitHub workflows**: 5 (MEASURED). `.github/workflows/*.yml and *.yaml file count`
 

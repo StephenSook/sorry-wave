@@ -159,7 +159,6 @@ const partners = {
   WorkOS: /^@workos-inc\//,
   Photon: /^@photon-ai\//,
   Mastra: /^@mastra\//,
-  Firecrawl: /^@firecrawl\/firecrawl-convex(?:\/|$)/,
 };
 
 /** The string constants each file exports, by name: "convex/a.ts" -> Map(name -> value). */
