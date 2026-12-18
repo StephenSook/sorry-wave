@@ -133,6 +133,7 @@ beforeEach(() => {
         beginPath() {},
         arc() {},
         stroke() {},
+        fill() {},
       }) as unknown as CanvasRenderingContext2D,
   );
 });

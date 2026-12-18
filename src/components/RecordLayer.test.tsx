@@ -9,7 +9,7 @@ import {
   type Pt,
 } from "../corner/geometry";
 import { ARROW_LAND_MARK, markLand, PILE_LIT_MARK } from "../motion/probe";
-import { lightAt, pileLightMs } from "../motion/timeline";
+import { lightAt, PILE_LIGHT, pileLightMs } from "../motion/timeline";
 import { RecordLayer, type RecordLayerHandle } from "./RecordLayer";
 
 // TEST DATA: made-up positions, not real crashes.
@@ -37,6 +37,7 @@ beforeEach(() => {
           arcs += 1;
         },
         stroke() {},
+        fill() {},
       }) as unknown as CanvasRenderingContext2D,
   );
 });
@@ -189,20 +190,38 @@ describe("RecordLayer pile light", () => {
     [25, -30],
   ];
   const SAME = [true, true, false];
-  let strokes: { alpha: number; op: string }[] = [];
+  type Mark = { alpha: number; op: string; style: string; sweep: number };
+  let strokes: Mark[] = [];
+  let fills: Mark[] = [];
 
   beforeEach(() => {
     strokes = [];
+    fills = [];
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function () {
+      let sweep = 0;
+      const mark = (style: string): Mark => ({
+        alpha: g.globalAlpha,
+        op: g.globalCompositeOperation,
+        style,
+        sweep: Math.round((sweep / (2 * Math.PI)) * 100) / 100,
+      });
       const g = {
         globalAlpha: 1,
         globalCompositeOperation: "source-over",
+        strokeStyle: "#ffffff",
+        fillStyle: "#000000",
+        lineWidth: 1,
         setTransform() {},
         clearRect() {},
         beginPath() {},
-        arc() {},
+        arc(_x: number, _y: number, _r: number, from: number, to: number) {
+          sweep = to - from;
+        },
         stroke() {
-          strokes.push({ alpha: g.globalAlpha, op: g.globalCompositeOperation });
+          strokes.push(mark(g.strokeStyle));
+        },
+        fill() {
+          fills.push(mark(g.fillStyle));
         },
       };
       return g as unknown as CanvasRenderingContext2D;
@@ -215,16 +234,49 @@ describe("RecordLayer pile light", () => {
     performance.clearMarks(PILE_LIT_MARK);
   });
 
-  it("lights the records that moved the same way and dims the rest, with an added glow", () => {
+  it("fills the records that moved the same way, rings each once in the accent, and dims the rest", () => {
     const painter = createRef<RecordLayerHandle>();
     render(<RecordLayer ref={painter} points={PILE} matching={SAME} />);
     act(() => painter.current!.settle());
     strokes = [];
     act(() => painter.current!.light(lightAt(pileLightMs("full"), "full")));
     expect(screen.getByTestId("record-layer")).toHaveAttribute("data-lit", "2");
-    const plain = strokes.filter((s) => s.op === "source-over").map((s) => s.alpha);
-    expect(plain.sort()).toEqual([0.08, 1, 1]);
-    expect(strokes.filter((s) => s.op === "lighter").map((s) => s.alpha)).toEqual([0.18, 0.18]);
+    // Solid against hollow, so a match does not differ by brightness alone (WCAG 1.4.1).
+    expect(fills).toEqual([
+      { alpha: 1, op: "source-over", style: "#ffffff", sweep: 1 },
+      { alpha: 1, op: "source-over", style: "#ffffff", sweep: 1 },
+    ]);
+    const ink = strokes.filter((s) => s.style === "#ffffff");
+    expect(ink.filter((s) => s.op === "source-over").map((s) => s.alpha)).toEqual([0.08]);
+    expect(ink.filter((s) => s.op === "lighter").map((s) => s.alpha)).toEqual([0.18, 0.18]);
+    expect(strokes.filter((s) => s.style === "#ffd21f")).toEqual([
+      { alpha: 1, op: "source-over", style: "#ffd21f", sweep: 1 },
+      { alpha: 1, op: "source-over", style: "#ffd21f", sweep: 1 },
+    ]);
+  });
+
+  it("draws the accent ring as the pile lights, or fades it in whole in reduced motion", () => {
+    const painter = createRef<RecordLayerHandle>();
+    render(<RecordLayer ref={painter} points={PILE} matching={SAME} />);
+    act(() => painter.current!.settle());
+    const accent = () => strokes.filter((s) => s.style === "#ffd21f");
+    strokes = [];
+    act(() => painter.current!.light(lightAt(0, "full")));
+    expect(accent()).toEqual([]);
+    strokes = [];
+    act(() => painter.current!.light(lightAt(PILE_LIGHT.tauMs, "full")));
+    expect(accent().map((s) => s.sweep)).toEqual([0.63, 0.63]);
+    document.documentElement.dataset.motion = "reduce";
+    try {
+      strokes = [];
+      act(() => painter.current!.light(lightAt(75, "reduce")));
+      expect(accent().map((s) => [s.sweep, s.alpha])).toEqual([
+        [1, 0.5],
+        [1, 0.5],
+      ]);
+    } finally {
+      delete document.documentElement.dataset.motion;
+    }
   });
 
   it("marks the first frame after a land in which the pile looks different", () => {

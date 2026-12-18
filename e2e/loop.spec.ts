@@ -1,5 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
-import { openCorner, removeAccount, save, TEXT, typeAndDraw, WEST_ON_ROOSEVELT } from "./loop-page";
+import {
+  openCorner,
+  removeAccount,
+  removeSaved,
+  save,
+  TEXT,
+  typeAndDraw,
+  WEST_ON_ROOSEVELT,
+} from "./loop-page";
 
 // The loop on the corner page: a refused microphone, and the timing of a land. These save in
 // a public room off the public corner, or in a judge room, so they never move the public
@@ -130,6 +138,37 @@ test("mic denied: MIC BLOCKED shows, the typed path still lands, nothing goes to
   await expect(page.getByText("Mic blocked")).toHaveCount(0);
   await expect(page.getByText(/^Same way as \d+ on file$/)).toBeVisible();
   expect(partner).toEqual([]);
+});
+
+/** Pixels of the record layer's 2D canvas in the accent yellow (#ffd21f, at any alpha). */
+async function accentPixels(page: Page): Promise<number> {
+  return page.getByTestId("record-layer").evaluate((canvas: HTMLCanvasElement) => {
+    const g = canvas.getContext("2d")!;
+    const d = g.getImageData(0, 0, canvas.width, canvas.height).data;
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      const [r, g2, b, a] = [d[i]!, d[i + 1]!, d[i + 2]!, d[i + 3]!];
+      if (a > 0 && r > 200 && g2 > 170 && g2 < 235 && b < 120) n++;
+    }
+    return n;
+  });
+}
+
+test("after a land, the matching marks are solid with one accent ring each", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openCorner(page, "&judge");
+  await expect(page.getByTestId("record-layer")).toHaveAttribute("data-spots", /^[1-9]/);
+  // Before a story lands, the marks are white rings: no accent on the record layer.
+  expect(await accentPixels(page)).toBe(0);
+  await typeAndDraw(page, TEXT);
+  await page.getByRole("button", { name: WEST_ON_ROOSEVELT }).click();
+  await save(page, false);
+  try {
+    await expect(page.getByTestId("record-layer")).toHaveAttribute("data-lit", /^[1-9]/);
+    await expect.poll(() => accentPixels(page)).toBeGreaterThan(30);
+  } finally {
+    await removeSaved(page);
+  }
 });
 
 test("Take it back removes the story this page just saved", async ({ page }) => {
