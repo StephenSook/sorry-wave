@@ -113,6 +113,8 @@ type Step =
       id: string;
       accountId?: Id<"accounts">;
       showClerk?: boolean;
+      /** Shared to the corner but held: saved, and it will not show (convex/accounts.ts). */
+      held?: boolean;
     };
 
 const TURNS: readonly [Maneuver, string][] = [
@@ -134,6 +136,7 @@ const LOOP_LINES = {
   screen: "Spoken and drawn words appear on the big screen.",
   screenFailed: "The big screen did not open.",
   takenBack: "Taken back. It no longer counts, and its words are deleted.",
+  held: "Saved, but this corner is busy right now, so it will not show.",
   takeBackFailed: "Could not take it back. Try again.",
 } as const;
 
@@ -602,6 +605,7 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
         id: result.accountId,
         accountId: result.accountId,
         showClerk: consent.publicCorner && !result.held,
+        held: consent.publicCorner && result.held,
       };
       // Only the telling that started this request can receive its result.
       setStep((current) => (current === pending ? resultStep : current));
@@ -875,6 +879,11 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
       )}
       {step.kind === "landed" && step.showClerk && step.accountId && client.room && (
         <ClerkBadge accountId={step.accountId} keyHash={client.room.keyHash} />
+      )}
+      {step.kind === "landed" && step.held && (
+        <p role="status" className="text-body text-ink-body">
+          {LOOP_LINES.held}
+        </p>
       )}
       {takeBackFor && client.room && (
         <TakeBack
