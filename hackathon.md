@@ -8,12 +8,12 @@
 - **Frontend:** Convex static hosting (@convex-dev/static-hosting), production deployment
 - **Convex deployment:** production moonlit-salmon-276, development whimsical-owl-605 (project sorry-wave)
 - **Components:** @convex-dev/static-hosting, @convex-dev/rate-limiter, @photon-ai/convex
-- **Partner stack:** convex, sentry, assemblyai, workos, entire, photon
-- **Convex features:** schema, indexes, queries, mutations, actions, HTTP actions, a cron (the clerk sweep), scheduled functions, realtime queries, three registered components, a second cron (the Photon sweep), a third cron (the voice-note sweep)
+- **Partner stack:** convex, sentry, assemblyai, workos, entire, photon, mastra
+- **Convex features:** schema, indexes, queries, mutations, actions, HTTP actions, a cron (the clerk sweep), scheduled functions, realtime queries, three registered components, a second cron (the Photon sweep), a third cron (the voice-note sweep), a fourth (the daily Mastra scoring run)
 - **Auth:** none for visitors; the corner clerk is a WorkOS Agent Auth agent in the WorkOS staging (test) environment: each run mints its own agent token, WorkOS checks its permission, and an organization API key is the fallback mode
 - **AI models:** AssemblyAI streaming speech-to-text, `assemblyai-stt-3-7-realtime`; AssemblyAI pre-recorded speech-to-text for voice notes texted to the line, `assemblyai-stt-3-7`; `gemini-2.5-flash-lite` through AssemblyAI's LLM Gateway to suggest the street a voice telling came along, on the live site since 2026-12-16 (`SW_GATEWAY=1`)
 - **Started:** 2026-12-15T19:27:23Z
-- **Last updated:** 2026-12-18T00:26:38Z
+- **Last updated:** 2026-12-18T01:03:38Z
 
 ## Partner evidence
 
@@ -36,6 +36,30 @@ The log below is history, newest first; an older entry can describe something th
 - The partner counts in `docs/FACTS.md` come from `npm run facts`, which reads the shipped code: imports, and calls to each partner's hosts.
 
 ## Log
+
+### 2026-12-18 - our street and movement scorers run as a Mastra workflow
+Mastra is now in the product, for scoring only. A Node action (`convex/mastraEvalRun.ts`) runs a two-step Mastra workflow once a day from a cron, and by hand with `npx convex run mastraEvalRun:run`. The steps are read and score. The read step runs the deployed parser and geometry kernel over every speech fixture (228 rows of generated speech, not human), using the corners' stored legs. The score step runs three Mastra scorers on each row: legMatch, movementMatch and streetResolved. They are plain functions with no model call and no cost, checked against answers written by hand. The written legs moved from `kernel/place.test.ts` to `data/evals/speech/expected.ts`, and each sentence gained its named streets. When Mastra reports the run succeeded, the action reads the run back from Mastra's store and records a score only if the stored run is a success, with each scorer's count taken from the result Mastra saved, beside the Mastra run id and the time the score was recorded. /proof shows the newest run under "Scored every day". Mastra's run state goes to its own tables through an internal mutation, so the deployment has no admin key and no public storage function. The telemetry switch is set before this code calls any Mastra function, and Mastra reads it each time it would send. The live texting turn does not use Mastra.
+
+Why only scoring: the earlier spike showed in-process that a Mastra run can wait for YES and resume 10 minutes later, publishing once. Moving the live texting turn onto it would replace the turn logic that four review rounds hardened, two days before the deadline, so the spike code was cut.
+
+Checks:
+- The tests run a full workflow over all 228 rows: 228 of 228 on every scorer, one Mastra snapshot under the same run id, and no fetch call.
+- A planted wrong leg lowers legMatch alone. A planted wrong turn lowers movementMatch, and a planted extra street lowers streetResolved. A transcript with a street cut out, or with no turn, is scored down from the reading side.
+- A run that scored no rows is refused, and so is a score with a row missing or a count above the total. A deployment missing a fixture corner fails the run without recording it.
+- If Mastra's last save of the run's state fails, the run records nothing. If that save is lost while answering that it worked, the read-back finds no success and the run records nothing.
+- Mutation checks: each scorer forced to always pass, the empty street list, the record guard, the missing-corner refusal, a public storage mutation and the missing telemetry switch were each tried on their own. Every one failed its test.
+- Second-model review, one round on the diff, found four real defects, all fixed. High: the score was written inside the workflow, before Mastra saved the run's final state, so a run whose last save failed still showed a score. Medium: a transcript with both streets but no turn lost its streets, which lowered the street score. Low: the record guard took a count above the total or a short row set. Low: the telemetry wording claimed more than the code shows. A second round on the fixes found nothing of medium or worse and confirmed the read-back by losing the final save; its two wording notes were applied. Putting the record back inside the workflow fails both save tests, and skipping the read-back fails the lost-save test.
+- `check-claims` now counts Mastra files, so dropping mastra from the Partner stack fails it.
+- A real run in a local Convex backend, through `npx convex run mastraEvalRun:run` after `npm run seed`, ended success with 228 of 228 on every scorer. Its Mastra snapshot is about 200 KB, under Convex's 1 MB document limit.
+
+Supply chain: `@mastra/core` 1.89.0, `@mastra/convex` 1.9.4 and `zod` 4.6.7 are pinned exactly. The lockfile gains 132 packages, from 368 to 500. `npm audit signatures` on the installed tree passed: 439 packages with verified registry signatures, 163 with provenance attestations. CI now runs it on every push. The test for the known malicious release (OSSF MAL-2026-6010) stays in `npm test`.
+
+### 2026-12-17 - TAKE BACK and STOP tested live by text
+On Stephen's iPhone, against production at 4321eeb, run by the coordinating session at 8:01 PM ET, with no YES sent:
+1. "TAKE BACK" with no number got the exact how-to line: "To take a story back, reply TAKE BACK and the number from its Saved message, like TAKE BACK 1234." The voice-note draft held since 3:20 PM was untouched.
+2. "STOP" got "Stopped. Your held words are deleted and this line will be released.", without the "Stopping does not take back your saved story" line. That is right: his only saved story was already taken down, so no story was up.
+
+The numbered path (the Saved line's number, then TAKE BACK with it) is still untested live. His number's thread was first seated in the public room, and a thread keeps the room of its first text: the room is set once on the thread row, and asking for a seat from the judge page returns the existing seat. A YES from that thread would publish publicly, so it was not sent. Testing the numbered path needs a number that has never texted the line, seated from the judge room.
 
 ### 2026-12-17 - the live timing checks take the median of three loads
 The two @perf checks on the deployed judge door (`e2e-live/perf.spec.ts`) timed one page load each, so one slow load on a shared runner could fail a deploy or the daily Live run with nothing wrong. Each now loads the page three times, each in a fresh browser context with the same device and target so nothing is cached, prints every load, fails on any load that measured nothing, and checks the median of each number. The budgets did not change. A run against production printed three different loads per test and the right medians (laptop LCP 536, 624 and 660 ms gave 624), and both passed; with the laptop FCP budget set to 100 ms for one run, the test failed on its median of 280 ms, so a slow median still fails.

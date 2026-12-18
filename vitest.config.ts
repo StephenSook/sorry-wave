@@ -28,7 +28,22 @@ export default defineConfig({
         test: {
           name: "convex",
           include: ["convex/**/*.test.ts"],
+          exclude: ["convex/**/*.node.test.ts"],
           environment: "edge-runtime",
+          server: {
+            deps: {
+              inline: ["convex-test", "@convex-dev/rate-limiter", "@convex-dev/batch-worker"],
+            },
+          },
+        },
+      },
+      {
+        // Convex Node actions that need Node APIs (Mastra), on the same convex-test harness.
+        plugins: [wasmModule],
+        test: {
+          name: "convex-node",
+          include: ["convex/**/*.node.test.ts"],
+          environment: "node",
           server: {
             deps: {
               inline: ["convex-test", "@convex-dev/rate-limiter", "@convex-dev/batch-worker"],

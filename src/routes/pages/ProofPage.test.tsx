@@ -9,7 +9,7 @@ import result from "../../../data/evals/setB/result.json";
 import manifest from "../../../data/snapshots/chi-halsted-roosevelt/manifest.json";
 import { KERNEL_SHA256 } from "../../kernel/artifact";
 import { ALLOWED } from "../../telemetry";
-import { ProofPage, Texting, VoiceSpend } from "./ProofPage";
+import { ProofPage, Scoring, Texting, VoiceSpend } from "./ProofPage";
 
 const { useQuery, demo } = vi.hoisted(() => ({ useQuery: vi.fn(), demo: vi.fn() }));
 vi.mock("convex/react", () => ({ useQuery, useAction: () => demo }));
@@ -54,13 +54,17 @@ it("renders the live proof query and copyable API commands at /proof", () => {
         ? timings
         : name === "clerkData:recent"
           ? undefined
-          : { ok: true };
+          : name === "mastraEvals:latest"
+            ? null
+            : { ok: true };
   });
   render(<ConnectedApp />);
   const queried = useQuery.mock.calls.map(([ref]) => getFunctionName(ref));
   expect(queried).toContain("proof:summary");
   expect(queried).toContain("timings:p50");
   expect(queried).toContain("gateway:status");
+  expect(queried).toContain("mastraEvals:latest");
+  expect(screen.getByRole("heading", { name: "Scored every day" })).toBeInTheDocument();
   const main = screen.getByRole("main");
   for (const value of [
     manifest.row_count,
@@ -218,7 +222,9 @@ it("shows live clerk events and requests fresh answers on each click", async () 
         ? recent
         : name === "timings:p50"
           ? timings
-          : { ok: true };
+          : name === "mastraEvals:latest"
+            ? null
+            : { ok: true };
   });
   demo
     .mockResolvedValueOnce({
@@ -274,7 +280,9 @@ it.each([
         ? recent
         : name === "timings:p50"
           ? timings
-          : { ok: true };
+          : name === "mastraEvals:latest"
+            ? null
+            : { ok: true };
   });
   render(<ConnectedApp />);
   const section = screen.getByRole("region", { name: "Corner clerk" });
@@ -302,7 +310,9 @@ it("names Agent Auth only when the server runs the clerk as an agent", async () 
         ? recent
         : name === "timings:p50"
           ? timings
-          : { ok: true };
+          : name === "mastraEvals:latest"
+            ? null
+            : { ok: true };
   });
   demo.mockResolvedValueOnce({
     testBackend: false,
@@ -398,5 +408,43 @@ it("shows Text it instead counts only while it is on", () => {
   );
   expect(within(screen.getByRole("list")).getAllByRole("listitem")[1]).toHaveTextContent(
     "7+ voice notes heard by AssemblyAI",
+  );
+});
+
+it("shows the newest Mastra scoring run, or says there is none yet", () => {
+  const view = render(<Scoring run={undefined} />);
+  expect(screen.getByText("Checking")).toBeInTheDocument();
+  view.rerender(<Scoring run={null} />);
+  expect(screen.getByText("No run yet.")).toHaveAttribute("data-live");
+  const at = Date.UTC(2026, 11, 17, 11, 17, 4);
+  view.rerender(
+    <Scoring
+      run={{
+        runId: "3f2c1a9e-run",
+        at,
+        fixtures: 228,
+        scores: {
+          legMatch: { right: 227, n: 228 },
+          movementMatch: { right: 228, n: 228 },
+          streetResolved: { right: 226, n: 228 },
+        },
+      }}
+    />,
+  );
+  const list = screen.getByRole("list");
+  expect(list.closest("[data-live]")).not.toBeNull();
+  expect(
+    within(list)
+      .getAllByRole("listitem")
+      .map((li) => li.textContent),
+  ).toEqual([
+    "227 of 228 on the written approach and exit legs",
+    "228 of 228 on the written turn",
+    "226 of 228 with every named street found in the transcript",
+  ]);
+  expect(screen.getByText("3f2c1a9e-run")).toBeInTheDocument();
+  expect(screen.getByText("2026-12-17 11:17 UTC")).toHaveAttribute(
+    "dateTime",
+    "2026-12-17T11:17:04.000Z",
   );
 });

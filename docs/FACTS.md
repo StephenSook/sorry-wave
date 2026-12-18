@@ -114,7 +114,7 @@ Partner counts include each shipped file once per partner, including type import
 
 - **Model check call time on the dev set: site's wait (ms)**: 2000 (SOURCED). `data/evals/gateway/dev-result.json latency.timeoutMs`
 
-- **Convex files**: 38 (MEASURED). `npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)`
+- **Convex files**: 41 (MEASURED). `npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)`
   - `convex/accounts.ts`
   - `convex/clerk.ts`
   - `convex/clerkData.ts`
@@ -126,6 +126,9 @@ Partner counts include each shipped file once per partner, including type import
   - `convex/http.ts`
   - `convex/kernel.ts`
   - `convex/limits.ts`
+  - `convex/mastraEvalRun.ts`
+  - `convex/mastraEvals.ts`
+  - `convex/mastraStorage.ts`
   - `convex/models.ts`
   - `convex/photon.ts`
   - `convex/photonData.ts`
@@ -181,6 +184,11 @@ Partner counts include each shipped file once per partner, including type import
   - `convex/photon.ts`
   - `convex/photonSeats.ts`
   - `convex/photonWebhook.ts`
+
+- **Mastra files**: 3 (MEASURED). `npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)`
+  - `convex/mastraEvalRun.ts`
+  - `convex/mastraStorage.ts`
+  - `convex/schema.ts`
 
 - **Documented guards with selftests**: 5 (MEASURED). `README.md check commands matched to package.json scripts and .github/workflows/ci.yml --selftest steps`
 

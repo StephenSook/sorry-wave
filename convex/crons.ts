@@ -17,4 +17,7 @@ crons.interval(
   {},
 );
 
+// Our street and movement scorers, as a Mastra workflow over the speech fixtures, once a day.
+crons.daily("mastra scoring", { hourUTC: 11, minuteUTC: 17 }, internal.mastraEvalRun.run, {});
+
 export default crons;

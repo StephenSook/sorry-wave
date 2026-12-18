@@ -158,6 +158,7 @@ const partners = {
   Sentry: /^@sentry\//,
   WorkOS: /^@workos-inc\//,
   Photon: /^@photon-ai\//,
+  Mastra: /^@mastra\//,
 };
 
 /** The string constants each file exports, by name: "convex/a.ts" -> Map(name -> value). */
