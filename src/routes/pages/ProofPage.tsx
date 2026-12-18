@@ -118,7 +118,12 @@ const heading = "mb-4 font-display text-lg tracking-[0.15em] text-ink uppercase"
 /** Running text stops at about 70 characters a line. */
 const prose = "max-w-[70ch]";
 
-const cell = "flex h-full flex-col gap-1 p-4 hover:bg-ink/5 focus-visible:bg-ink/5";
+/**
+ * A figure's words may be wider than its half of a phone screen: at 320 px with a 20 px browser
+ * font, "measured" in "Not measured yet" is. wrap-anywhere breaks such a word inside the cell
+ * instead of letting it widen the page.
+ */
+const cell = "flex h-full flex-col gap-1 p-4 wrap-anywhere hover:bg-ink/5 focus-visible:bg-ink/5";
 const figure = "font-display text-2xl font-light text-accent tabular-nums md:text-3xl";
 const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
 /** How a score moved since before the tuning, in words that stay true after a rescore. */
