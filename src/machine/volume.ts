@@ -23,7 +23,18 @@ export function blurGrid(bins: Float32Array, { nx, ny, nz }: Size) {
   return bins;
 }
 
-export function densityGrid(rows: readonly RecordPoint[], radius: number, size = VOLUME_SIZE) {
+// After the blur a lone record keeps 1/8 of its weight in its own voxel. Scale by 8 so
+// one record reads as 1, then use a log scale: one pile of hundreds at a spot must not
+// flatten every smaller cluster to nothing.
+const level = (value: number) => Math.log1p(8 * value);
+
+/**
+ * Density for a date: `through(cut)` bins and blurs only the records at or below the date
+ * plane `cut`, so a later record never adds haze below it. Every date shares one scale, set
+ * by all records, so the haze does not brighten as the date moves back. Null with fewer
+ * than three records inside the box.
+ */
+export function densityScale(rows: readonly RecordPoint[], radius: number, size = VOLUME_SIZE) {
   const dots = rows.filter(
     ({ kind, x, y, z }) =>
       (kind === "dot" || kind === "arrow") &&
@@ -35,21 +46,33 @@ export function densityGrid(rows: readonly RecordPoint[], radius: number, size =
   if (dots.length < 3) return null;
 
   const { nx, ny, nz } = size;
-  const bins = new Float32Array(nx * ny * nz);
   // The positive face belongs to the last voxel. Outside points were already rejected.
   const bin = (fraction: number, n: number) => Math.min(n - 1, Math.floor(fraction * n));
-  for (const { x, y, z } of dots) {
-    const ix = bin((x + radius) / (2 * radius), nx);
-    const iy = bin((y + radius) / (2 * radius), ny);
-    const iz = bin(z / HEIGHT, nz);
-    bins[ix + nx * (iy + ny * iz)]++;
-  }
-  const blurred = blurGrid(bins, size);
-  // After the blur a lone record keeps 1/8 of its weight in its own voxel. Scale by 8 so
-  // one record reads as 1, then use a log scale: one pile of hundreds at a spot must not
-  // flatten every smaller cluster to nothing.
-  const level = (value: number) => Math.log1p(8 * value);
+  const grid = (points: readonly RecordPoint[]) => {
+    const bins = new Float32Array(nx * ny * nz);
+    for (const { x, y, z } of points) {
+      const ix = bin((x + radius) / (2 * radius), nx);
+      const iy = bin((y + radius) / (2 * radius), ny);
+      const iz = bin(z / HEIGHT, nz);
+      bins[ix + nx * (iy + ny * iz)]++;
+    }
+    return blurGrid(bins, size);
+  };
+  const all = grid(dots);
   let peak = 0;
-  for (const value of blurred) peak = Math.max(peak, level(value));
-  return Uint8Array.from(blurred, (value) => Math.round((255 * level(value)) / peak));
+  for (const value of all) peak = Math.max(peak, level(value));
+  const last = dots.reduce((top, d) => Math.max(top, d.z), 0);
+  return function through(cut = Infinity) {
+    const blurred = cut >= last ? all : grid(dots.filter((d) => d.z <= cut));
+    return Uint8Array.from(blurred, (value) => Math.round((255 * level(value)) / peak));
+  };
+}
+
+export function densityGrid(
+  rows: readonly RecordPoint[],
+  radius: number,
+  size = VOLUME_SIZE,
+  cut = Infinity,
+) {
+  return densityScale(rows, radius, size)?.(cut) ?? null;
 }

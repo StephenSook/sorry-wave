@@ -10,7 +10,7 @@ import {
   Vector3,
 } from "three";
 import { HEIGHT, type Glyph } from "./glyphs";
-import { densityGrid, VOLUME_SIZE } from "./volume";
+import { densityScale, VOLUME_SIZE } from "./volume";
 import vertexShader from "./shaders/volume.vert.glsl?raw";
 import fragmentShader from "./shaders/volume.frag.glsl?raw";
 
@@ -20,10 +20,12 @@ export function volumeLayer(
   uCut: { value: number },
   gold: number,
 ) {
-  const data = densityGrid(rows, radius);
-  if (!data) return;
+  const through = densityScale(rows, radius);
+  if (!through) return;
 
   const { nx, ny, nz } = VOLUME_SIZE;
+  let shownCut = uCut.value;
+  const data = through(shownCut);
   const texture = new Data3DTexture(data, nx, ny, nz);
   texture.format = RedFormat;
   texture.minFilter = texture.magFilter = LinearFilter;
@@ -47,6 +49,14 @@ export function volumeLayer(
   const mesh = new Mesh(new BoxGeometry(size.x, size.y, size.z), material);
   mesh.position.z = HEIGHT / 2;
   mesh.renderOrder = -2;
+  // The shader stops each ray at the date plane, but the texture must also hold only the
+  // records up to that date. Rebuild it before a draw whenever the date has moved.
+  mesh.onBeforeRender = () => {
+    if (uCut.value === shownCut) return;
+    shownCut = uCut.value;
+    data.set(through(shownCut));
+    texture.needsUpdate = true;
+  };
   return mesh;
 }
 export type VolumeMesh = NonNullable<ReturnType<typeof volumeLayer>>;

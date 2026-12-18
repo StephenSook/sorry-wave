@@ -59,6 +59,28 @@ it("preserves mass at corners, edges and interior before normalization", () => {
   expect(blurred.reduce((sum, n) => sum + n, 0)).toBeCloseTo(5, 6);
 });
 
+it("draws only records on or before the date, on the scale every record sets", () => {
+  // Three later records at another spot, above the cut. The blur must not carry them below it.
+  const late = cluster.map((g) => ({ ...g, x: 15, y: -15, z: HEIGHT * 0.625 }));
+  const rows = [...cluster, ...late];
+  const cut = HEIGHT * 0.5;
+  const through = densityGrid(rows, 40, size, cut)!;
+  const all = densityGrid(rows, 40, size)!;
+  const lateVoxel = 5 + 8 * (1 + 6 * 2);
+  const belowLate = lateVoxel - 48;
+  expect(all[belowLate]).toBeGreaterThan(0);
+  expect(through[belowLate]).toBe(0);
+  expect(through[lateVoxel]).toBe(0);
+  // The earlier cluster keeps its value: the scale does not jump as the date moves.
+  const early = 2 + 8 * (3 + 6 * 1);
+  expect(through[early]).toBe(all[early]);
+  expect(through[early]).toBe(255);
+  // Before every record, nothing is drawn, though the corner still has enough records.
+  expect(densityGrid(rows, 40, size, -1)!.every((v) => v === 0)).toBe(true);
+  // The record on the cut itself counts, as the readout counts a record on the last day.
+  expect(densityGrid(rows, 40, size, HEIGHT * 0.375)![early]).toBe(255);
+});
+
 it("requires three records inside the box", () => {
   expect(densityGrid([], 40)).toBeNull();
   expect(densityGrid([dot, dot, { ...dot, x: 41 }], 40)).toBeNull();
