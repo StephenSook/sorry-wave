@@ -41,6 +41,12 @@ The log below is history, newest first; an older entry can describe something th
 
 ## Log
 
+### 2026-12-18 - /proof says no story is saved before you confirm; the link card and a big-font phone
+
+- /proof now says "No story is saved until you confirm it: the page shows the arrow, and the text line says the street and turn and waits for YES." It says "no story", not "nothing": before YES the text line holds the words as a draft, and a Big screen room holds live words. It names only the web page and the text line, and a test fails if it names the native apps. The steps it names are tested where they happen (`src/components/CornerLoop.test.tsx`, `convex/photonText.test.ts`).
+- The link preview card (`public/og.png`) carries the home page's current line. Only its text block changed; the capture of Halsted and Roosevelt and the data credits are byte-identical.
+- At 320 px with a 20 px browser font the home page was 349 px wide. The corner list is now a size container: below 14rem each region tag takes its own line. The header e2e check at that size now includes the home page; it failed on the old code and passes now.
+
 ### 2026-12-18 - a corner's pile is downloaded once per visit, not once per page
 
 - Going from the home page to its corner inside the app downloaded the whole pile again: the home page's subscription closed before the corner page's opened. Measured on the live site at c11915b, that was a second 100,118 B for Halsted x Roosevelt.
