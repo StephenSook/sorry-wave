@@ -5,8 +5,8 @@ the real corner, beside the crash records within 40 m of it and the count of oth
 reports there.
 
 Status: working build. At a seeded corner you can type or say what happened, draw the arrow
-and save it; the story lands beside the crashes on record. The neighbors' stories page is still
-a frame.
+and save it; the story lands beside the crashes on record. Each corner's Stories tab lists the
+stories people chose to show there, newest first, with the month and the arrow in words.
 
 ## Live app
 
@@ -129,8 +129,9 @@ What exists today:
   `health.status` Convex query.
 - `src/routes/`: a small router on the History API, with no added dependency. It serves the home
   page, a page for each corner with a room view and a stories view, a proof page, an about page
-  and a 404. A corner page draws that corner (below). The stories page is still a frame that
-  says what will go there.
+  and a 404. A corner page draws that corner (below). The stories page lists the corner's
+  published stories from the public room, a page at a time, with the month and the arrow but
+  never the words (`convex/stories.ts`).
 - `src/machine/`: the optional WebGL2 view. Drag the date or use the month slider. Open Records
   for a table of dates and movements. The view listens for `bb:arrow-land` on `window` with
   `detail: { slug, movementKey, id }` when a story lands, and for `bb:arrow-taken-back` with

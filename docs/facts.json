@@ -325,7 +325,7 @@
   },
   {
     "name": "Convex files",
-    "value": 46,
+    "value": 49,
     "tag": "MEASURED",
     "source": "npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)",
     "files": [
@@ -358,6 +358,7 @@
       "convex/seed.ts",
       "convex/sentryCron.ts",
       "convex/speech.ts",
+      "convex/stories.ts",
       "convex/timings.ts",
       "convex/wordsRescrub.ts",
       "scripts/deploy.sh",
@@ -374,7 +375,9 @@
       "src/main.tsx",
       "src/room/useRoomClient.ts",
       "src/routes/pages/AboutPage.tsx",
-      "src/routes/pages/ProofPage.tsx"
+      "src/routes/pages/ProofPage.tsx",
+      "src/routes/pages/StoryList.tsx",
+      "src/routes/pages/storyWords.ts"
     ]
   },
   {

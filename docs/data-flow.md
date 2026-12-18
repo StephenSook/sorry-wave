@@ -180,6 +180,11 @@ See [AssemblyAI documentation](https://www.assemblyai.com/docs).
   function can return, read by hand, and every HTTP route. It fails on a new function, a
   missing one, a new string path, or a words field outside the owner's room read and the judge
   room's Big screen.
+- The Stories page reads `stories.list`: a corner's published stories from the public room,
+  newest first, a page at a time (a new page asks for at most 50; a page already loaded keeps
+  its range and grows as stories are published into it). Each comes with the month it was
+  told, its approach and its turn, never the words, the other party (the grammar only guesses
+  it), a day, a time, a device key or a room. Judge-room, pending, held, private and taken-back stories are never read.
 
 See [Convex documentation](https://docs.convex.dev/).
 
