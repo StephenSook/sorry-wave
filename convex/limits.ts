@@ -70,6 +70,13 @@ export const SAVE_WAIT_MS = 20_000;
 export const SAVE_POLL_MS = 1000;
 /** A save still marked running after this is from a turn that died: no YES waits for it. */
 export const SAVING_STALE_MS = 2 * 60_000;
+/**
+ * How many times Photon may refuse the line saying a held story ran out before the thread stops
+ * sending it. The line goes out past the hourly reply budget, so this is what bounds it: with
+ * every send refused, it is queued at most this many times, whatever the person sends. A send a
+ * newer message cancelled is not counted: each of those took a new message from the person.
+ */
+export const LOST_LINE_REFUSALS = 3;
 /** Most voice notes one thread gets heard in an hour. */
 export const PHOTON_VOICE_PER_HOUR = 6;
 /** Most voice notes heard in a day, site-wide, whatever the spend cap still allows. */
