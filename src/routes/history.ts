@@ -39,8 +39,12 @@ interface Late {
   y: number;
 }
 let late: Late | null = null;
-/** Anything the reader does by hand ends the wait: the page is theirs from then on. */
-const READER_INPUT = ["pointerdown", "keydown", "wheel", "touchstart"] as const;
+/**
+ * Anything the reader does ends the wait: the page is theirs from then on. Focus landing anywhere
+ * counts too (a screen reader can move it with no key event), except where the router puts it.
+ */
+const READER_INPUT = ["pointerdown", "keydown", "wheel", "touchstart", "focusin"] as const;
+let focusing = false;
 let entryKey = "";
 let entryCount = 0;
 
@@ -183,7 +187,12 @@ function focusWithoutScroll(target: Element | null): boolean {
   // A heading or a section needs a tabindex to take focus. A link or a button
   // does not, and must keep its place in the Tab order.
   if (target.tabIndex < 0 && !target.hasAttribute("tabindex")) target.tabIndex = -1;
-  target.focus({ preventScroll: true });
+  focusing = true;
+  try {
+    target.focus({ preventScroll: true });
+  } finally {
+    focusing = false;
+  }
   return document.activeElement === target;
 }
 
@@ -241,7 +250,11 @@ export function settle() {
   }
   const choices = [mark ? markedControl(mark) : null, heading, document.querySelector("main")];
   for (const choice of choices) {
-    if (choice && onScreen(choice) && focusWithoutScroll(choice)) return;
+    if (choice && onScreen(choice) && focusWithoutScroll(choice)) {
+      // A page that loads as its own chunk replaces the heading it showed while it loaded.
+      if (choice === heading) setLate({ id: null, focus, focused: heading, y: window.scrollY });
+      return;
+    }
   }
 }
 
@@ -292,7 +305,7 @@ function setLate(next: Late | null) {
 }
 
 function forgetLate() {
-  setLate(null);
+  if (!focusing) setLate(null);
 }
 
 function onPopState(event: PopStateEvent) {

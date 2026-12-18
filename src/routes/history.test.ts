@@ -485,6 +485,50 @@ describe("a page that renders after the move", () => {
     },
   );
 
+  it("stands down after focus visits a control and comes back to the body", () => {
+    heading();
+    click(link("/proof#proof-speed"));
+    settle();
+    const sound = document.createElement("button");
+    document.body.append(sound);
+    sound.focus();
+    sound.blur();
+    expect(document.activeElement).toBe(document.body);
+    const target = section("proof-speed");
+    settleLate();
+    expect(target.scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it("does not count its own focus on the new heading as the reader's", () => {
+    const loading = heading();
+    click(link("/proof#proof-speed"));
+    settle();
+    loading.remove();
+    const loaded = heading();
+    settleLate();
+    expect(loaded).toHaveFocus();
+    const target = section("proof-speed");
+    settleLate();
+    expect(target.scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(target).toHaveFocus();
+  });
+
+  it("puts focus back on the heading after Back when the page that loaded drew a new one", async () => {
+    const there = heading();
+    place(there, 40);
+    const a = link("/proof");
+    click(a);
+    settle();
+    a.getBoundingClientRect = () => new DOMRect(100, 100, 0, 0);
+    // Back puts focus on the heading, the first thing on screen it may focus.
+    await go("back");
+    expect(there).toHaveFocus();
+    there.remove();
+    const loaded = heading();
+    settleLate();
+    expect(loaded).toHaveFocus();
+  });
+
   it("leaves focus where the reader put it while the page loaded", () => {
     const loading = heading();
     click(link("/proof"));
