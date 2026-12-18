@@ -13,7 +13,7 @@ import manifest from "../../../data/snapshots/chi-halsted-roosevelt/manifest.jso
 import { KERNEL_SHA256 } from "../../kernel/artifact";
 import { ALLOWED } from "../../telemetry";
 import { navigate, settle } from "../history";
-import { ProofPage, Scoring, Texting, VoiceSpend } from "./ProofPage";
+import { CONFIRM_LINE, ProofPage, Scoring, Texting, VoiceSpend } from "./ProofPage";
 
 const { useQuery, demo } = vi.hoisted(() => ({ useQuery: vi.fn(), demo: vi.fn() }));
 vi.mock("convex/react", () => ({ useQuery, useAction: () => demo }));
@@ -88,6 +88,7 @@ it("renders the live proof query and copyable API commands at /proof", async () 
     "412 ms",
     "median of 37",
     "Nobody's words are ever public. A corner shows only where people went and the month.",
+    "No story is saved until you confirm it: the page shows the arrow, and the text line says the street and turn and waits for YES.",
   ]) {
     expect(main).toHaveTextContent(String(value));
   }
@@ -694,4 +695,14 @@ it("says one voice note and one thread, not one voice notes", () => {
     "1 thread",
     "1 saved after a YES and not taken down",
   ]);
+});
+
+// The line claims the confirm step only for the web page and the text line, the two surfaces whose
+// steps are tested: no save before confirm in CornerLoop.test.tsx, and a YES prompt that states the
+// street and turn in convex/photonText.test.ts. It says nothing about the native apps.
+it("claims the confirm step only for the web page and the text line", () => {
+  expect(CONFIRM_LINE).toMatch(/^No story is saved until you confirm it:/);
+  expect(CONFIRM_LINE).toMatch(/the page shows the arrow/);
+  expect(CONFIRM_LINE).toMatch(/the text line says the street and turn and waits for YES/);
+  expect(CONFIRM_LINE).not.toMatch(/\b(apps?|iOS|iPhone|Android)\b/i);
 });

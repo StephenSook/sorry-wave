@@ -124,16 +124,19 @@ export function HomePage({ health }: { health: Health }) {
           className="flex flex-col gap-4 lg:col-start-2 lg:row-start-2 lg:self-end"
         >
           <Eyebrow>Pick a corner</Eyebrow>
-          <ul className="border-b border-line">
+          {/* A size container: the longest single word ("Connector") with the tag and the arrow
+              beside it needs about 13.7rem. In a narrower list, as on a 320 px phone with a 20 px
+              browser font, the tag takes its own line instead of pushing the page sideways. */}
+          <ul className="@container border-b border-line">
             {CORNER_SLUGS.map((corner) => (
               <li key={corner} className="border-t border-line">
                 <Link
                   to={paths.corner(corner)}
-                  className="group flex min-h-16 items-center gap-4 py-3 font-display text-[1.0625rem] leading-snug font-light tracking-[0.12em] text-ink uppercase sm:text-xl"
+                  className="group flex min-h-16 items-center gap-4 py-3 font-display text-[1.0625rem] leading-snug font-light tracking-[0.12em] text-ink uppercase sm:text-xl @max-[14rem]:grid @max-[14rem]:grid-cols-[minmax(0,1fr)_auto] @max-[14rem]:gap-y-2"
                 >
                   <span
                     aria-hidden="true"
-                    className="grid h-7 w-12 shrink-0 place-items-center border border-line text-label text-ink-dim"
+                    className="grid h-7 w-12 shrink-0 place-items-center border border-line text-label text-ink-dim @max-[14rem]:col-span-full"
                   >
                     {cornerRegion(corner)}
                   </span>

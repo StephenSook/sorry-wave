@@ -69,3 +69,18 @@ Known defects held back on purpose. Each says where it is, what happens, and why
   changes, returning visitors see the old logo.
 - Why it waits: the logo has not changed. Fix it when it does: a hashed path, or a short max-age.
 - Found while measuring the site's data egress (2026-12-18).
+
+## The time view's Years picture changed by a few shades across one release
+
+- Where: the Years view of the corner stage (`data-testid="stage"`), drawn by WebGL.
+- What happens: screenshots of all four corners at c11915b and at a3d79e1 (#130), at
+  1280 x 900 with the clock fixed, match exactly in the Now view. In the Years view 42 to 497
+  pixels differ, by at most 12 of 255 in any colour channel, and no pixel by 32 or more. The two
+  Georgia corners change the same way, though #130 did not change how Georgia is drawn.
+- Why it waits: it cannot be seen, and it is not the clock (two fixed-clock shots 15 minutes
+  apart match exactly). A dot turning into an arrow, or a mark moving, changes pixels by far more
+  than 32. The likely cause is GPU raster noise between builds; it is not confirmed.
+  `data/pile-drawing.test.ts` checks the drawing exactly: every committed Chicago and New York
+  record gets the same arrow or dot by the old rule and the new one. Across #131 (a3d79e1 to
+  88f849f) all eight views match exactly. Look again only if the change grows.
+- Found while checking the map after #130 (2026-12-18).

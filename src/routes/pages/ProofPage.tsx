@@ -21,6 +21,11 @@ import { settleLate } from "../history";
 export const WORDS_LINE =
   "Nobody's words are ever public. A corner shows only where people went and the month.";
 
+// The web page and the text line only. Before YES the text line holds the words as a draft, and a
+// Big screen room holds live words, so the line says "no story", not "nothing".
+export const CONFIRM_LINE =
+  "No story is saved until you confirm it: the page shows the arrow, and the text line says the street and turn and waits for YES.";
+
 type Summary = FunctionReturnType<typeof api.proof.summary>;
 type Timings = FunctionReturnType<typeof api.timings.p50>;
 
@@ -332,6 +337,7 @@ export function ProofPage({
     <Page className="gap-12 text-ink-body">
       <PageHeading>Proof</PageHeading>
       <p className={prose}>{WORDS_LINE}</p>
+      <p className={prose}>{CONFIRM_LINE}</p>
       <div className="flex flex-col gap-4">
         <Scorecard summary={summary} timings={timings} daily={daily} />
         {/* On a phone the links scroll sideways in one row. w-0 min-w-full: the row's own width
