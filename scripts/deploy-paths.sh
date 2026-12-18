@@ -272,6 +272,19 @@ STUB
   # Every pattern still matches a tracked file, so none is a typo that never fires.
   local p f matched tracked
   tracked="$(git ls-files)"
+
+  # Tailwind builds the CSS from class names it finds in files. Docs, tests and tooling skip the
+  # deploy only because src/index.css limits that search to src without its tests.
+  local css line
+  css="$(git rev-parse --show-toplevel)/src/index.css"
+  for line in '@import "tailwindcss" source(".");' '@source not "./**/*.test.ts";' \
+    '@source not "./**/*.test.tsx";'; do
+    if ! grep -qxF "$line" "$css"; then
+      echo "FAIL: src/index.css lacks the line: $line" >&2
+      fails=$((fails + 1))
+    fi
+  done
+
   for p in "${NEVER_DEPLOYED[@]}"; do
     matched=0
     while IFS= read -r f; do
