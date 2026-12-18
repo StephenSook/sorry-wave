@@ -349,6 +349,17 @@ describe("street roles: words only, no legs", () => {
 });
 
 describe("parseFinal: travel words, crossings, signs and lanes", () => {
+  it("takes the street a party travelled with a heading as the approach", () => {
+    const m = movement(
+      parseFinal(
+        "A truck heading north on Halsted made a left turn in front of me",
+        HALSTED_ROOSEVELT,
+      ),
+    );
+    expect(m.movement).toBe("LEFT");
+    expect(m.fromStreet).toBe("halsted");
+  });
+
   it("does not read a sign's name as a movement", () => {
     const r = parseFinal("This corner needs a no right on red sign", CHASTAIN_FREY);
     expect(r).toMatchObject({ kind: "refusal", reason: "NO_MOVEMENT" });

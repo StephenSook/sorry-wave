@@ -279,6 +279,16 @@ const AUX = "(?:(?:was|were|had|just|had\\s+just)\\s+)?";
 const SELF_LEAVING = new RegExp(`\\b(?:i|we)\\s+${AUX}${LEAVING}$`);
 /** Directly after the party it belongs to: "a car coming off", "a car that came off". */
 const PARTY_LEAVING = new RegExp(`^\\s+(?:(?:that|which|who)\\s+)?${AUX}${LEAVING}$`);
+/** A compass heading: "north", "southbound", "SE", "NB". */
+const HEADING =
+  "(?:(?:north|south)(?:east|west)?(?:bound)?|(?:east|west)(?:bound)?|n|s|e|w|ne|nw|se|sw|nb|sb|eb|wb)";
+/**
+ * Between a party and the street it came along: "a car on Frey", "cars heading SE on Frey",
+ * "drivers coming down Frey", "trucks that are going north on Frey".
+ */
+const PARTY_ALONG = new RegExp(
+  `^\\s+(?:(?:that|which|who)\\s+)?(?:(?:is|are|was|were)\\s+)?(?:(?:heading|headed|going|coming|traveling|travelling|driving|riding|biking|moving|proceeding)\\s+)?(?:${HEADING}\\s+)?(?:on|along|down|up)\\s+(?:the\\s+)?$`,
+);
 /** Directly after the turn's own words: "turned right off Chastain". */
 const TURNED_OFF = /^\s+(?:off(?:\s+of)?|out\s+of)\s+(?:the\s+)?$/;
 
@@ -440,11 +450,10 @@ export function parseFinal(text: string, corner: CornerLexicon): ParseResult {
         else fromStreet ??= s.streetId;
       } else if (
         chosen.mover === "self" ||
-        (party !== undefined &&
-          /^\s+(?:on|along|down|up)\s+(?:the\s+)?$/.test(lower.slice(party.end, s.start)))
+        (party !== undefined && PARTY_ALONG.test(lower.slice(party.end, s.start)))
       ) {
         // Before the maneuver, the street the mover was on: "I was driving on Chastain,
-        // turning right" and "a car on Frey turned left".
+        // turning right", "a car on Frey turned left", "cars heading SE on Frey turn right".
         fromStreet ??= s.streetId;
       }
       // Otherwise it only says where the speaker was: "On Halsted, a bus turned left".
