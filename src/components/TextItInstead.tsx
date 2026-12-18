@@ -94,7 +94,8 @@ function Panel({ kind }: { kind: RoomKind }) {
             <a href={`sms:${state.line}`} className="text-accent underline underline-offset-4">
               {state.line}
             </a>
-            .
+            .{/* A thread keeps the room of its first text (convex/photonData.ts). */}
+            {kind === "judge" && " Judge room, unless this number texted the public line first."}
           </p>
         ) : (
           <form onSubmit={submit} className="mt-2 flex flex-col gap-2">
