@@ -487,10 +487,10 @@ interface Crossing {
  */
 /**
  * In the crossing's own clause, words that say no crossing happened: "waiting for the light to
- * cross", "I didn't even cross", "never cross", "about to cross".
+ * cross", "I didn't even cross", "never cross", "about to cross", "so I could cross".
  */
 const NOT_CROSSED =
-  /\b(?:afraid|scared|unable|about\s+to|never|not|no|[a-z]+n['\u2019]t|wasnt|werent|isnt|arent|dont|doesnt|didnt|cant|cannot|couldnt|wont|wouldnt|wait(?:s|ed|ing)?)\b/;
+  /\b(?:afraid|scared|unable|about\s+to|never|not|no|[a-z]+n['\u2019]t|wasnt|werent|isnt|arent|dont|doesnt|didnt|cant|cannot|couldnt|wont|wouldnt|wait(?:s|ed|ing)?|could|can|would|might|will|should)\b/;
 
 function crossingAlong(lower: string, streets: StreetHit[]): Crossing | undefined {
   for (const [i, crossed] of streets.entries()) {
@@ -519,22 +519,18 @@ function crossingAlong(lower: string, streets: StreetHit[]): Crossing | undefine
     // Before the verb, a street the same road user was on or came from. When the crossing's
     // clause names no one ("cars on Quincy miss walkers when trying to cross Kansas"), the
     // earlier subject carries on; when it names someone ("he", "a cyclist"), the street must be
-    // theirs by name.
-    const on = streets
-      .slice(0, i)
-      .reverse()
-      .find((s) => {
-        if (s.streetId === crossed.streetId) return false;
-        if (!["on", "from", "along"].includes(streetRole(lower, s))) return false;
-        if (verbStart - s.end > 60) return false;
-        if (
-          allMatches(lower, SENTENCE_BREAK).some((b) => b.index >= s.end && b.index < verbStart)
-        ) {
-          return false;
-        }
-        return crosser === undefined || sameSubject(crosser, namedSubjectOf(lower, s));
-      });
-    if (on) return { hit, fromStreet: on.streetId };
+    // theirs by name. Two such streets ("walking along Frey watching traffic from Barrett
+    // Lakes") leave the approach unknown.
+    const on = streets.slice(0, i).filter((s) => {
+      if (s.streetId === crossed.streetId) return false;
+      if (!["on", "from", "along"].includes(streetRole(lower, s))) return false;
+      if (verbStart - s.end > 60) return false;
+      if (allMatches(lower, SENTENCE_BREAK).some((b) => b.index >= s.end && b.index < verbStart)) {
+        return false;
+      }
+      return crosser === undefined || sameSubject(crosser, namedSubjectOf(lower, s));
+    });
+    if (new Set(on.map((s) => s.streetId)).size === 1) return { hit, fromStreet: on[0].streetId };
   }
   return undefined;
 }

@@ -996,6 +996,18 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
     }
   });
 
+  it("draws no crossing with two possible approaches, or one the speaker only could make", () => {
+    for (const text of [
+      "I was walking along Frey watching traffic from Barrett Lakes as I crossed Chastain and almost got hit.",
+      "I was waiting for a gap so I could cross Frey at Chastain. I never left the curb.",
+    ]) {
+      expect(parseFinal(text, CHASTAIN_FREY)).toMatchObject({
+        kind: "refusal",
+        reason: "NO_MOVEMENT",
+      });
+    }
+  });
+
   it("reads 'turned to the left' as a turn", () => {
     const m = movement(
       parseFinal(
