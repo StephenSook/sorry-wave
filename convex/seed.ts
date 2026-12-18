@@ -15,7 +15,13 @@
 // clears it. scripts/seed.mjs checks every row first, so a bad row cannot stop it partway.
 import { ConvexError, v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
-import { internalMutation, type MutationCtx } from "./_generated/server";
+import { internal } from "./_generated/api";
+import {
+  internalAction,
+  internalMutation,
+  internalQuery,
+  type MutationCtx,
+} from "./_generated/server";
 import {
   CHICAGO_CREDIT,
   CHICAGO_DATASET_NOTE,
@@ -570,24 +576,47 @@ export const finishRecords = internalMutation({
   },
 });
 
+/** Every corner's id, for backfillTallies. */
+export const cornerIds = internalQuery({
+  args: {},
+  returns: v.array(v.id("corners")),
+  handler: async (ctx) => (await ctx.db.query("corners").collect()).map((c) => c._id),
+});
+
 /**
- * Writes the tally of every corner whose stored tally is missing or out of date, from its
- * records. Idempotent: a corner whose tally is current is not read past its tally, and a
- * second run writes nothing. scripts/deploy.sh runs it after each backend deploy, so tallies
- * exist for corners seeded before tallies did, and a new TALLY_VERSION is rebuilt at once.
+ * Writes one corner's tally when its stored tally is missing or out of date, from its records.
+ * A corner whose tally is current is not read past its tally. "skipped": a staging corner (no
+ * shown records yet) or a corner removed since its id was listed.
  */
-export const backfillTallies = internalMutation({
+export const backfillCornerTally = internalMutation({
+  args: { cornerId: v.id("corners") },
+  returns: v.union(v.literal("written"), v.literal("current"), v.literal("skipped")),
+  handler: async (ctx, { cornerId }) => {
+    const corner = await ctx.db.get("corners", cornerId);
+    if (corner === null || corner.staging === true) return "skipped";
+    // A stale or missing tally comes back counted from the records, read once.
+    const { stored, ...counted } = await cornerTally(ctx, corner, { points: true });
+    return !stored && (await writeTally(ctx, corner._id, counted)) ? "written" : "current";
+  },
+});
+
+/**
+ * Writes the tally of every corner whose stored tally is missing or out of date. Each corner is
+ * its own transaction, so the backfill reads no more records at once than seed:finishRecords
+ * already did for that corner. Idempotent: a second run writes nothing. scripts/deploy.sh runs
+ * it after each backend deploy, so tallies exist for corners seeded before tallies did, and a
+ * new TALLY_VERSION is rebuilt at once.
+ */
+export const backfillTallies = internalAction({
   args: {},
   returns: v.object({ written: v.number(), current: v.number() }),
-  handler: async (ctx) => {
+  handler: async (ctx): Promise<{ written: number; current: number }> => {
     let written = 0;
     let current = 0;
-    for (const corner of await ctx.db.query("corners").collect()) {
-      if (corner.staging === true) continue;
-      // A stale or missing tally comes back counted from the records, read once.
-      const { stored, ...counted } = await cornerTally(ctx, corner, { points: true });
-      if (!stored && (await writeTally(ctx, corner._id, counted))) written++;
-      else current++;
+    for (const cornerId of await ctx.runQuery(internal.seed.cornerIds, {})) {
+      const result = await ctx.runMutation(internal.seed.backfillCornerTally, { cornerId });
+      if (result === "written") written++;
+      else if (result === "current") current++;
     }
     return { written, current };
   },

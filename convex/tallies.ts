@@ -1,7 +1,8 @@
 // A corner's stored counts. corners.live and proof.summary read these instead of every crash
 // record of the corner, on every call: the shown records only change in seed:finishRecords,
 // which writes the tally in the same transaction. A stored tally that is missing, from another
-// snapshot or from an older TALLY_VERSION is never read; the readers count the records instead.
+// snapshot or from an older TALLY_VERSION, or that does not add up (countsCurrent and
+// pointsCurrent below), is never read; the readers count the records instead.
 //
 // Two tables, because Convex reads a whole document: corners.live, the query every corner page
 // and room holds open, needs only the counts (cornerTallies, about 1 KB). The judge door's
@@ -114,7 +115,7 @@ function storedPoints(ctx: QueryCtx, cornerId: Id<"corners">) {
     .unique();
 }
 
-function isCurrent(
+function stampedFor(
   stored: { version: number; snapshotSha256: string } | null,
   corner: Doc<"corners">,
 ) {
@@ -122,6 +123,58 @@ function isCurrent(
     stored !== null &&
     stored.version === TALLY_VERSION &&
     stored.snapshotSha256 === corner.snapshotSha256
+  );
+}
+
+type StoredCounts = Pick<Doc<"cornerTallies">, "version" | "snapshotSha256" | "recordsTotal"> & {
+  byMovement: Record<string, number>;
+};
+
+/**
+ * Stored counts are read only when they are stamped for this version and the corner's shown
+ * snapshot, their total is the record count bound to that snapshot (seed:upsertCorner, which
+ * seed:finishRecords holds the shown records to), and no more records count under a movement
+ * than in all. A corner with no bound count is counted from its records.
+ */
+function countsCurrent(counts: StoredCounts | null, corner: Doc<"corners">) {
+  if (counts === null || !stampedFor(counts, corner)) return false;
+  if (corner.rowCount === undefined || counts.recordsTotal !== corner.rowCount) return false;
+  const underMovements = Object.values(counts.byMovement).reduce((sum, n) => sum + n, 0);
+  return underMovements <= counts.recordsTotal;
+}
+
+/** Shown points per movementKey; a point with no movementKey counts under none. */
+function movementsOf(points: readonly Point[]) {
+  const byMovement: Record<string, number> = {};
+  for (const p of points) {
+    if (p.movementKey !== undefined)
+      byMovement[p.movementKey] = (byMovement[p.movementKey] ?? 0) + 1;
+  }
+  return byMovement;
+}
+
+/** Equal counts per movement, a movement missing from one side counting 0. */
+function sameCounts(a: Record<string, number>, b: Record<string, number>) {
+  return [...Object.keys(a), ...Object.keys(b)].every((k) => (a[k] ?? 0) === (b[k] ?? 0));
+}
+
+/**
+ * Stored points are read only with current counts, when they carry the same stamp, there is
+ * one point per shown record, and each movement holds as many points as the counts give it. So
+ * a cut or partly written points list is never what the kernel runs on. A judge door with
+ * Georgia (gdot) rows, which count under no movement, never passes and is counted from its
+ * records; the judge door is in Chicago.
+ */
+function pointsCurrent(
+  stored: Pick<Doc<"cornerPoints">, "version" | "snapshotSha256" | "points"> | null,
+  counts: StoredCounts,
+  corner: Doc<"corners">,
+) {
+  return (
+    stored !== null &&
+    stampedFor(stored, corner) &&
+    stored.points.length === counts.recordsTotal &&
+    sameCounts(movementsOf(stored.points), counts.byMovement)
   );
 }
 
@@ -138,7 +191,11 @@ export async function cornerTally(
   const counts = await storedCounts(ctx, corner._id);
   const wantPoints = points && corner.judgeDoor === true;
   const stored = wantPoints ? await storedPoints(ctx, corner._id) : null;
-  if (counts !== null && isCurrent(counts, corner) && (!wantPoints || isCurrent(stored, corner))) {
+  if (
+    counts !== null &&
+    countsCurrent(counts, corner) &&
+    (!wantPoints || pointsCurrent(stored, counts, corner))
+  ) {
     const tally: TallyValues & { stored: boolean } = {
       version: counts.version,
       snapshotSha256: counts.snapshotSha256,

@@ -1761,7 +1761,7 @@ describe("corners.live", () => {
     const counted = { recordsTotal: 3, neighboursPublic: 0, byMovement: {} };
     expect(await t.query(api.corners.live, { slug: "ga-chastain-frey" })).toEqual(counted);
     // The backfill stores the same counts, and corners.live then reads them from the tally.
-    expect(await t.mutation(internal.seed.backfillTallies, {})).toEqual({ written: 1, current: 0 });
+    expect(await t.action(internal.seed.backfillTallies, {})).toEqual({ written: 1, current: 0 });
     expect(await t.query(api.corners.live, { slug: "ga-chastain-frey" })).toEqual(counted);
   });
 
@@ -1955,13 +1955,13 @@ describe("stored tallies (convex/tallies.ts)", () => {
       });
     await dropStored(["cornerTallies", "cornerPoints"]);
     expect(await pagesRead(t)).toEqual(fromTallies);
-    expect(await t.mutation(internal.seed.backfillTallies, {})).toEqual({ written: 4, current: 0 });
+    expect(await t.action(internal.seed.backfillTallies, {})).toEqual({ written: 4, current: 0 });
     await expectTalliesMatchRecords(t, 4);
-    expect(await t.mutation(internal.seed.backfillTallies, {})).toEqual({ written: 0, current: 4 });
+    expect(await t.action(internal.seed.backfillTallies, {})).toEqual({ written: 0, current: 4 });
     expect(await pagesRead(t)).toEqual(fromTallies);
     // Only the judge door's points missing: the backfill writes that one corner.
     await dropStored(["cornerPoints"]);
-    expect(await t.mutation(internal.seed.backfillTallies, {})).toEqual({ written: 1, current: 3 });
+    expect(await t.action(internal.seed.backfillTallies, {})).toEqual({ written: 1, current: 3 });
     await expectTalliesMatchRecords(t, 4);
     expect(await pagesRead(t)).toEqual(fromTallies);
   });
@@ -1989,45 +1989,101 @@ describe("stored tallies (convex/tallies.ts)", () => {
           .unique())!,
       };
     });
+    // SYNTHETIC marker: a movement no record has. Counts that carry it can only come from the
+    // stored tally, so it shows which source a reader used.
+    const MARKER = "synthetic-stored-marker";
+    const marked = { ...counts.byMovement, [MARKER]: 0 };
+    const restore = () =>
+      t.run(async (ctx) => {
+        const { _id, _creationTime, ...c } = counts;
+        const { _id: pid, _creationTime: pct, ...p } = points;
+        void _creationTime;
+        void pct;
+        await ctx.db.replace("cornerTallies", _id, c);
+        await ctx.db.replace("cornerPoints", pid, p);
+      });
     const patchCounts = (fields: Partial<Doc<"cornerTallies">>) =>
-      t.run((ctx) => ctx.db.patch("cornerTallies", counts._id, { recordsTotal: 999, ...fields }));
+      t.run((ctx) => ctx.db.patch("cornerTallies", counts._id, { byMovement: marked, ...fields }));
     const patchPoints = (fields: Partial<Doc<"cornerPoints">>) =>
       t.run((ctx) => ctx.db.patch("cornerPoints", points._id, fields));
-    const summaryOf = async () => {
+    const liveReadStored = async () =>
+      MARKER in ((await t.query(api.corners.live, { slug }))?.byMovement ?? {});
+    const parity = async () => {
       const summary = await t.query(api.proof.summary, {});
+      const run = await t.query(api.proof.kernelParity, {});
       return {
         recordsTotal: summary.corners.find((c) => c.slug === slug)?.recordsTotal,
         matches: summary.kernelParity?.matches,
-        parityRecords: (await t.query(api.proof.kernelParity, {}))?.records,
+        records: run?.records,
+        keys: run?.keys,
+        counts: run?.counts,
       };
     };
+    const fromRecords = await parity();
+    expect(fromRecords).toMatchObject({ recordsTotal: real, matches: true, records: real });
 
-    // Positive controls: current stored counts and points are what the pages read.
+    // Positive controls. The marked counts still add up, so corners.live reads them. Then one
+    // record moves to the marker movement in both the counts and the points, which still agree,
+    // so the kernel runs on the stored points: the marker is among the movements it checks.
     await patchCounts({});
-    expect((await t.query(api.corners.live, { slug }))?.recordsTotal).toBe(999);
-    expect(points.points.length).toBeGreaterThan(1);
-    await patchPoints({ points: points.points.slice(0, 1) });
-    expect(await summaryOf()).toEqual({ recordsTotal: 999, matches: true, parityRecords: 1 });
+    expect(await liveReadStored()).toBe(true);
+    const [first, ...rest] = points.points;
+    expect(first.movementKey).toBeDefined();
+    expect(fromRecords.keys).not.toContain(MARKER);
+    await patchCounts({
+      byMovement: {
+        ...counts.byMovement,
+        [first.movementKey!]: counts.byMovement[first.movementKey!] - 1,
+        [MARKER]: 1,
+      },
+    });
+    await patchPoints({ points: [{ ...first, movementKey: MARKER }, ...rest] });
+    expect(await liveReadStored()).toBe(true);
+    const relabelled = await parity();
+    expect(relabelled.records).toBe(real);
+    expect(relabelled.keys).toContain(MARKER);
+    await restore();
+    expect(await parity()).toEqual(fromRecords);
 
-    // Stale counts: every reader counts the records.
-    for (const stale of [{ snapshotSha256: "c".repeat(64) }, { version: TALLY_VERSION - 1 }]) {
-      await patchCounts({ snapshotSha256: SHA[slug], version: TALLY_VERSION, ...stale });
-      expect((await t.query(api.corners.live, { slug }))?.recordsTotal, JSON.stringify(stale)).toBe(
-        real,
-      );
-      expect(await summaryOf()).toEqual({ recordsTotal: real, matches: true, parityRecords: real });
+    // Counts that are stale or do not add up: every reader counts the records.
+    for (const bad of [
+      { snapshotSha256: "c".repeat(64) },
+      { version: TALLY_VERSION - 1 },
+      { recordsTotal: real! + 1 },
+      { recordsTotal: real! - 1 },
+      { byMovement: { ...marked, [MARKER]: real! + 1 } },
+    ]) {
+      await patchCounts(bad);
+      expect(await liveReadStored(), JSON.stringify(bad)).toBe(false);
+      expect(await parity(), JSON.stringify(bad)).toEqual(fromRecords);
+      await restore();
     }
 
-    // Current counts, stale or missing points: corners.live never reads the points, so it still
-    // reads the stored counts; proof.summary and proof.kernelParity count the records.
-    await patchCounts({ snapshotSha256: SHA[slug], version: TALLY_VERSION });
-    for (const stale of [{ snapshotSha256: "c".repeat(64) }, { version: TALLY_VERSION - 1 }]) {
-      await patchPoints({ snapshotSha256: SHA[slug], version: TALLY_VERSION, ...stale });
-      expect((await t.query(api.corners.live, { slug }))?.recordsTotal).toBe(999);
-      expect(await summaryOf()).toEqual({ recordsTotal: real, matches: true, parityRecords: real });
+    // Current counts, with points that are stale, cut short, padded or moved to another
+    // movement: corners.live never reads the points, so it still reads the stored counts;
+    // proof.summary and proof.kernelParity count the records.
+    const otherKey = rest.find((p) => p.movementKey !== first.movementKey)?.movementKey;
+    expect(otherKey).toBeDefined();
+    for (const bad of [
+      { snapshotSha256: "c".repeat(64) },
+      { version: TALLY_VERSION - 1 },
+      { points: points.points.slice(0, 1) },
+      { points: points.points.slice(1) },
+      { points: [...points.points, first] },
+      { points: [{ ...first, movementKey: otherKey }, ...rest] },
+    ]) {
+      await patchCounts({});
+      await patchPoints(bad);
+      expect(await liveReadStored()).toBe(true);
+      expect(await parity(), JSON.stringify(bad).slice(0, 80)).toEqual(fromRecords);
+      await restore();
     }
     await t.run((ctx) => ctx.db.delete("cornerPoints", points._id));
-    expect(await summaryOf()).toEqual({ recordsTotal: real, matches: true, parityRecords: real });
+    expect(await parity()).toEqual(fromRecords);
+    // The backfill rewrites a tally that does not add up.
+    await patchCounts({ recordsTotal: real! + 1 });
+    expect(await t.action(internal.seed.backfillTallies, {})).toEqual({ written: 1, current: 3 });
+    await expectTalliesMatchRecords(t, 4);
   });
 
   it("is right only while seed.ts is the one module that writes crash records", async () => {
