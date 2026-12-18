@@ -137,7 +137,7 @@ const PARTY_NOUNS: [RegExp, PartyKind][] = [
     "walker",
   ],
   // An unnamed person who turned or ran a light was driving more often than not.
-  [/\b(?:somebody|someone|guy|dude|lady)\b/g, "vehicle"],
+  [/\b(?:somebody|someone|guy|dude|lady|another)\b/g, "vehicle"],
 ];
 
 const SELF_SUBJECT = /\b(?:i|i'm|im|we|we're)\b|\bmy\s+(?:car|bike|bicycle|scooter)\b/g;
@@ -230,6 +230,9 @@ interface Subject {
 }
 
 /** The latest subject in lower[from, to), or undefined when the span names none. */
+/** A possessive right before a noun: "my", "our", "your", "his", "her", "their". */
+const POSSESSED = /\b(?:my|our|your|his|her|their)\s+$/;
+
 function lastSubject(lower: string, from: number, to: number): Subject | undefined {
   const clauseStart = from;
   const before = lower.slice(from, to);
@@ -241,6 +244,8 @@ function lastSubject(lower: string, from: number, to: number): Subject | undefin
   for (const [re, kind] of PARTY_NOUNS) {
     for (const m of allMatches(before, re)) {
       const end = m.index + m[0].length;
+      // Someone's own car or kids is not the subject: "my car was turning", "driving my kids".
+      if (POSSESSED.test(before.slice(0, m.index))) continue;
       if (!best || end >= best.end) {
         const start = clauseStart + m.index;
         best = {

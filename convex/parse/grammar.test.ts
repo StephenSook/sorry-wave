@@ -449,6 +449,37 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
     expect(m.movement).toBe("RIGHT");
   });
 
+  it("does not take a possessed car or kids as the subject", () => {
+    const mine = movement(
+      parseFinal(
+        "A truck turning right from Frey hit me while my car was turning left",
+        CHASTAIN_FREY,
+      ),
+    );
+    expect(mine.movement).toBe("RIGHT");
+    expect(mine.otherParty?.label).toBe("truck");
+    expect(mine.fromStreet).toBe("frey");
+    const kids = movement(
+      parseFinal(
+        "I was driving my kids to school, turning left when a truck going straight hit me",
+        CHASTAIN_FREY,
+      ),
+    );
+    expect(kids.movement).toBe("STRAIGHT");
+    expect(kids.otherParty?.label).toBe("truck");
+  });
+
+  it("reads 'another' as a road user of its own", () => {
+    const m = movement(
+      parseFinal(
+        "A car heading south on Frey was cut off by another turning right from Chastain",
+        CHASTAIN_FREY,
+      ),
+    );
+    expect(m.movement).toBe("RIGHT");
+    expect(m.fromStreet).toBe("chastain");
+  });
+
   it("lets a spoken correction settle 'left or right'", () => {
     const m = movement(
       parseFinal(
