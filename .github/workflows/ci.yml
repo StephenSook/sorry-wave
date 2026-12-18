@@ -43,8 +43,10 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      # Every installed package must carry a valid npm registry signature.
-      - run: npm audit signatures
+      # Every installed package must carry a valid npm registry signature. One retry after 30 s
+      # when the registry's key list briefly fails to match (scripts/audit-signatures.sh says why).
+      - run: bash scripts/audit-signatures.sh --selftest
+      - run: bash scripts/audit-signatures.sh
       - run: npm test
       - run: npm run evals -- --check
       - run: npm run evals:gateway -- --check
