@@ -43,7 +43,7 @@ const timings: FunctionReturnType<typeof api.timings.p50> = ALLOWED.timings.map(
   name === "stt.first_partial" ? { name, n: 37, p50: 411.6 } : { name, n: 0, p50: null },
 );
 
-it("renders the live proof query and copyable API commands at /proof", () => {
+it("renders the live proof query and copyable API commands at /proof", async () => {
   vi.stubEnv("VITE_CONVEX_URL", "http://127.0.0.1:3210");
   window.history.replaceState(null, "", "/proof");
   useQuery.mockImplementation((ref) => {
@@ -59,12 +59,15 @@ it("renders the live proof query and copyable API commands at /proof", () => {
             : { ok: true };
   });
   render(<ConnectedApp />);
+  // The page is its own chunk: the heading and loading line show while it downloads.
+  expect(screen.getByRole("heading", { level: 1, name: "Proof" })).toBeVisible();
+  expect(await screen.findByRole("heading", { name: "Scored every day" })).toBeInTheDocument();
   const queried = useQuery.mock.calls.map(([ref]) => getFunctionName(ref));
   expect(queried).toContain("proof:summary");
   expect(queried).toContain("timings:p50");
   expect(queried).toContain("gateway:status");
   expect(queried).toContain("mastraEvals:latest");
-  expect(screen.getByRole("heading", { name: "Scored every day" })).toBeInTheDocument();
+  expect(queried).toContain("photon:proof");
   const main = screen.getByRole("main");
   for (const value of [
     manifest.row_count,
