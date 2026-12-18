@@ -330,6 +330,24 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
     [stopRoom],
   );
 
+  // A street to pick: the answers are buttons on the drawing, the question is in this panel. On a
+  // phone the drawing sits above the panel and can be scrolled away, so bring it on screen (only
+  // when it is not) and put focus on a street, the suggested one first.
+  const picking = (step.kind === "pick" || step.kind === "tap-leg") && legs !== null;
+  useEffect(() => {
+    if (!picking || !host) return;
+    const box = host.getBoundingClientRect();
+    if (box.top < 0 || box.bottom > window.innerHeight) {
+      const reduce = document.documentElement.dataset.motion === "reduce";
+      host.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
+    }
+    const streets = host.querySelector('[data-testid="leg-picker"]');
+    const first =
+      streets?.querySelector<HTMLButtonElement>("button[data-suggested]") ??
+      streets?.querySelector<HTMLButtonElement>("button");
+    first?.focus({ preventScroll: true });
+  }, [picking, host]);
+
   const legLabel = (legId: string) =>
     `From the ${legSide(legId)} on ${lexicon ? legStreet(lexicon, legId) : legId}`;
 
