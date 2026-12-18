@@ -83,9 +83,10 @@ The release check for source maps runs separately against the deployed site.
   names one of that thread's stories and only those, so a guessed number cannot reach anyone
   else's. TAKE BACK with no number takes nothing. STOP ends the thread but leaves a saved
   story in place, and its reply says so.
-- Words leave the browser in three ways, each described above: speech goes to AssemblyAI as it
-  is spoken, an unclear spoken telling sends its words to the server for the model street check,
-  and Save sends the words to be scrubbed and kept only as the consent allows.
+- Words leave the browser in four ways: speech goes to AssemblyAI as it is spoken, an unclear
+  spoken telling sends its words to the server for the model street check, Save sends the words
+  to be scrubbed and kept only as the consent allows, and, only while a Big screen tab is open,
+  the live words go to the room, scrubbed, before Save (next point).
 - Sharing live words with a second screen is off until a Big screen tab is open on the room.
   While it is, the room holds the person's scrubbed live words before they confirm anything, so
   the second screen can show them. Stop, cancel and closing the Big screen ask the server to
