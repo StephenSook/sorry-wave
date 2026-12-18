@@ -21,6 +21,7 @@ import {
   type QueryCtx,
   query,
 } from "./_generated/server";
+import { cornerBySlug } from "./corners";
 import { paused, rateLimiter } from "./limits";
 import { cornerLexicon } from "./parse/corners";
 import { scrub } from "./parse/scrub";
@@ -94,10 +95,8 @@ export const open = mutation({
   handler: async (ctx, { cornerSlug, keyHash, kind }) => {
     if (paused()) refuse("PAUSED");
     if (!KEY_HASH.test(keyHash)) refuse("BAD_KEY");
-    const corner = await ctx.db
-      .query("corners")
-      .withIndex("by_slug", (q) => q.eq("slug", cornerSlug))
-      .unique();
+    // A corner still in its first seed is unknown here too, as on every page (corners.ts).
+    const corner = await cornerBySlug(ctx, cornerSlug);
     if (corner === null) refuse("NO_CORNER");
     // This device's own limit first, then the site's bucket for this kind of room. A refusal
     // rolls the whole mutation back, so a device over its limit takes nothing from the

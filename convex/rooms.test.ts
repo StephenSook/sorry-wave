@@ -26,7 +26,7 @@ function setup() {
 type T = ReturnType<typeof setup>;
 
 /** The judge-door corner with its four legs (data/corners/chi-halsted-roosevelt.json), no rows. */
-async function seedCorner(t: T) {
+async function seedCorner(t: T, finish = true) {
   await t.mutation(internal.seed.upsertCorner, {
     slug: SLUG,
     city: "Chicago, IL",
@@ -44,6 +44,7 @@ async function seedCorner(t: T) {
     rowCount: 0,
     keysSha256: await keyListSha256([]),
   });
+  if (!finish) return;
   await t.mutation(internal.seed.finishRecords, {
     slug: SLUG,
     snapshotSha256: SHA,
@@ -125,6 +126,17 @@ describe("rooms.open", () => {
         t.mutation(api.rooms.open, { cornerSlug: "nowhere", keyHash: KEY, kind: "judge" }),
       ),
     ).toBe("NO_CORNER");
+  });
+
+  it("refuses a corner still in its first seed, here and for a text thread", async () => {
+    const t = setup();
+    await seedCorner(t, false);
+    expect(
+      await refusal(t.mutation(api.rooms.open, { cornerSlug: SLUG, keyHash: KEY, kind: "judge" })),
+    ).toBe("NO_CORNER");
+    expect(await t.query(internal.photonData.place, { slug: SLUG, parsed: {} })).toEqual({
+      status: "no_corner",
+    });
   });
 
   /** TEST DATA device key hashes: 64 hex characters, one per number. */

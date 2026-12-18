@@ -17,6 +17,7 @@ import {
   type QueryCtx,
 } from "./_generated/server";
 import { savedUnder, takeBackAccount } from "./accounts";
+import { cornerBySlug } from "./corners";
 import { getKernel } from "./kernel";
 import { PHOTON_HOLD_MS, rateLimiter, SAVED_LINE_MS, SPEND_PERIOD_MS } from "./limits";
 import { photon, photonOn } from "./photon";
@@ -856,10 +857,8 @@ export const place = internalQuery({
     v.object({ status: v.literal("no_corner") }),
   ),
   handler: async (ctx, { slug, parsed }) => {
-    const corner = await ctx.db
-      .query("corners")
-      .withIndex("by_slug", (q) => q.eq("slug", slug))
-      .unique();
+    // A corner still in its first seed is unknown here too, as on every page (corners.ts).
+    const corner = await cornerBySlug(ctx, slug);
     if (corner === null) return { status: "no_corner" as const };
     const { kernel } = await getKernel();
     const placement = placeMovement(kernel, corner.legs, parsed as Movement);
