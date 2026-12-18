@@ -23,7 +23,8 @@ test("every corner's road file is served and is that corner's road", async ({ re
   }
   for (const slug of CORNER_SLUGS) {
     // The entry in cornerFiles.ts's FILES map, as the build writes it: "slug":`/assets/x.json`.
-    const entry = new RegExp(`"${slug}":[\`"']([^\`"']+\\.json)[\`"']`, "g");
+    // Only a hashed file under /assets/ counts: a bare or outside path is not the build's file.
+    const entry = new RegExp(`"${slug}":[\`"'](\\/assets\\/[^\`"'/]+\\.json)[\`"']`, "g");
     const names = new Set([...code.matchAll(entry)].map((m) => m[1]));
     expect([...names], `${slug}: its road file in the deployed scripts' map`).toHaveLength(1);
     const [name] = names;
