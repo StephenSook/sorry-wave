@@ -56,6 +56,8 @@ const RESULTS: Record<string, { url: string; title: string; description?: string
     { url: NYC_ABOUT, title: "About NYC DOT" },
   ],
   chicago: [],
+  "chicago-vision-zero": [],
+  "frey-gdot": [],
   "frey-agencies": [
     { url: GEOPI, title: "GeoPI GeoPI", description: "Frey Road project" },
     { url: GDOT_BIO, title: "viewbio", description: "Georgia Department of Transportation." },
@@ -105,9 +107,13 @@ function stubFirecrawl(
           ? "nyc"
           : query.startsWith("Roosevelt")
             ? "chicago"
-            : query.includes("parking")
-              ? "frey-ksu"
-              : "frey-agencies";
+            : query.startsWith("Vision Zero")
+              ? "chicago-vision-zero"
+              : query.startsWith("Skip Spann")
+                ? "frey-gdot"
+                : query.includes("parking")
+                  ? "frey-ksu"
+                  : "frey-agencies";
         return Response.json({ success: true, data: { web: results[id] ?? [] } });
       }
       if (path === "/v2/scrape") {
@@ -210,12 +216,12 @@ describe("cornerWork.refresh", () => {
     expect(reads(calls).sort()).toEqual([COBBLINC, KSU_NEWS, NYC_PAGE].sort());
     // Each search is limited to its official sites.
     const searches = calls.filter((c) => c.path === "/v2/search");
-    expect(searches).toHaveLength(4);
+    expect(searches).toHaveLength(SEARCHES.length);
     for (const s of searches) {
       expect(s.body.limit).toBe(10);
       expect(s.body.includeDomains?.length).toBeGreaterThan(0);
     }
-    expect(run.spent).toBe(4 * 2 + 3 * 5);
+    expect(run.spent).toBe(SEARCHES.length * 2 + 3 * 5);
   });
 
   it("keeps nothing the page does not say: an invented title or sentence drops the row", async () => {
@@ -291,7 +297,7 @@ describe("cornerWork.refresh", () => {
     const calls = stubFirecrawl();
     const again = await t.action(internal.cornerWork.refresh, FILL);
     expect(reads(calls)).toEqual([]);
-    expect(again.spent).toBe(4 * 2);
+    expect(again.spent).toBe(SEARCHES.length * 2);
     expect(
       (await t.query(api.cornerWork.list, { slug: "nyc-atlantic-flatbush" })).rows,
     ).toHaveLength(1);
@@ -300,11 +306,11 @@ describe("cornerWork.refresh", () => {
   it("stops before a search or a read could pass the run's budget", async () => {
     const t = setup();
     const calls = stubFirecrawl();
-    // 2 for the first search, 5 for its read, 2 for the second search: the third search
-    // would pass 10.
-    const run = await t.action(internal.cornerWork.refresh, { budget: 10, weekCap: 300 });
-    expect(run).toMatchObject({ outcome: "budget", spent: 9 });
-    expect(calls.filter((c) => c.path === "/v2/search")).toHaveLength(2);
+    // 2 for GDOT's documents, 2 and 5 for New York's search and read, then 2 for each of the
+    // next three searches: the sixth search would pass 16.
+    const run = await t.action(internal.cornerWork.refresh, { budget: 16, weekCap: 300 });
+    expect(run).toMatchObject({ outcome: "budget", spent: 15 });
+    expect(calls.filter((c) => c.path === "/v2/search")).toHaveLength(5);
     expect(reads(calls)).toEqual([NYC_PAGE]);
     // A corner whose search never ran is not "checked".
     expect((await t.query(api.cornerWork.list, { slug: "ga-chastain-frey" })).checkedAt).toBeNull();
@@ -344,8 +350,8 @@ describe("cornerWork.refresh", () => {
     const t = setup();
     const calls = stubFirecrawl();
     const runs = await Promise.all([
-      t.action(internal.cornerWork.refresh, { budget: 25 }),
-      t.action(internal.cornerWork.refresh, { budget: 25 }),
+      t.action(internal.cornerWork.refresh, { budget: CORNER_WORK_WEEK_CAP }),
+      t.action(internal.cornerWork.refresh, { budget: CORNER_WORK_WEEK_CAP }),
     ]);
     expect(runs.map((r) => r.outcome).sort()).toEqual(["busy", "done"]);
     expect(runs.reduce((sum, r) => sum + r.spent, 0)).toBeLessThanOrEqual(CORNER_WORK_WEEK_CAP);
@@ -403,7 +409,7 @@ describe("cornerWork.refresh", () => {
     const run = await t.action(internal.cornerWork.refresh, FILL);
     expect(reads(calls)).toContain(NYC_PAGE);
     // The failed read counts at its worst case; the two that worked at what they cost.
-    expect(run.spent).toBe(4 * 2 + 7 + 2 * 5);
+    expect(run.spent).toBe(SEARCHES.length * 2 + 7 + 2 * 5);
     // Not "nothing found": the page was never read.
     expect(await t.query(api.cornerWork.list, { slug: "nyc-atlantic-flatbush" })).toEqual({
       checkedAt: null,
@@ -540,7 +546,7 @@ describe("cornerWork.list", () => {
           url: `https://www.nyc.gov/html/dot/html/p${i}.shtml`,
           title: `Project ${i}`,
           agency: "NYC DOT",
-          sentence: "A sentence long enough to keep.",
+          sentence: "Work goes on along Atlantic Avenue.",
           fetchedAt: i,
         });
     });
@@ -550,6 +556,30 @@ describe("cornerWork.list", () => {
     expect(titles).toHaveLength(6);
     expect(titles).toContain("Project 7");
     expect(titles).not.toContain("Project 1");
+  });
+
+  it("shows no row whose sentence only repeats its title, even one stored before that rule", async () => {
+    const t = setup();
+    await t.run(async (ctx) => {
+      await ctx.db.insert("cornerWork", {
+        slug: "nyc-atlantic-flatbush",
+        url: NYC_PDF,
+        title: "COMPREHENSIVE SAFETY PLAN",
+        agency: "NYC DOT",
+        sentence: "COMPREHENSIVE SAFETY PLAN",
+        fetchedAt: 1,
+      });
+      await ctx.db.insert("cornerWork", {
+        slug: "nyc-atlantic-flatbush",
+        url: NYC_PAGE,
+        title: NYC_TITLE,
+        agency: "NYC DOT",
+        sentence: NYC_SENTENCE,
+        fetchedAt: 2,
+      });
+    });
+    const { rows } = await t.query(api.cornerWork.list, { slug: "nyc-atlantic-flatbush" });
+    expect(rows.map((r) => r.url)).toEqual([NYC_PAGE]);
   });
 
   it("says nothing was checked before any refresh", async () => {
@@ -577,7 +607,90 @@ describe("the weekly refresh", () => {
   });
 });
 
+describe("rows from before the echo rule", () => {
+  const ECHO = "COMPREHENSIVE SAFETY PLAN";
+  const GOOD =
+    "The study proposes shorter crossings where Flatbush Avenue meets Atlantic Avenue in Brooklyn.";
+
+  it("reads again a page whose every stored row only repeats its title, and keeps its new row in place of the old", async () => {
+    const t = setup();
+    await t.run(async (ctx) => {
+      await ctx.db.insert("cornerWorkPages", {
+        url: NYC_PDF,
+        checkedAt: 1,
+        kept: ["nyc-atlantic-flatbush"],
+        reason: "kept",
+      });
+      await ctx.db.insert("cornerWork", {
+        slug: "nyc-atlantic-flatbush",
+        url: NYC_PDF,
+        title: ECHO,
+        agency: "NYC DOT",
+        sentence: ECHO,
+        fetchedAt: 1,
+      });
+    });
+    const calls = stubFirecrawl({
+      results: { ...RESULTS, nyc: [{ url: NYC_PDF, title: "Atlantic Ave Flatbush Ave study" }] },
+      pages: {
+        ...PAGES,
+        [NYC_PDF]: {
+          markdown: `# ${ECHO}\n\n${GOOD}`,
+          json: { aboutThisPlace: true, title: ECHO, sentence: GOOD },
+        },
+      },
+    });
+    await t.action(internal.cornerWork.refresh, FILL);
+    expect(reads(calls)).toContain(NYC_PDF);
+    const stored = await t.run((ctx) =>
+      ctx.db
+        .query("cornerWork")
+        .withIndex("by_slug", (q) => q.eq("slug", "nyc-atlantic-flatbush"))
+        .collect(),
+    );
+    expect(stored.filter((r) => r.url === NYC_PDF).map((r) => r.sentence)).toEqual([GOOD]);
+  });
+
+  it("never reads again a page whose stored row still passes", async () => {
+    const t = setup();
+    await t.run(async (ctx) => {
+      await ctx.db.insert("cornerWorkPages", {
+        url: NYC_PDF,
+        checkedAt: 1,
+        kept: ["nyc-atlantic-flatbush"],
+        reason: "kept",
+      });
+      await ctx.db.insert("cornerWork", {
+        slug: "nyc-atlantic-flatbush",
+        url: NYC_PDF,
+        title: ECHO,
+        agency: "NYC DOT",
+        sentence: GOOD,
+        fetchedAt: 1,
+      });
+    });
+    const calls = stubFirecrawl({
+      results: { ...RESULTS, nyc: [{ url: NYC_PDF, title: "Atlantic Ave Flatbush Ave study" }] },
+    });
+    await t.action(internal.cornerWork.refresh, FILL);
+    expect(reads(calls)).not.toContain(NYC_PDF);
+  });
+});
+
 describe("judgePage", () => {
+  it("refuses a page whose sentence only repeats its title", () => {
+    const search = SEARCHES.find((s) => s.id === "nyc")!;
+    const markdown =
+      "# COMPREHENSIVE SAFETY PLAN\n\nCOMPREHENSIVE SAFETY PLAN\n\nAtlantic Avenue and Flatbush Avenue.";
+    const verdict = judgePage(search, NYC_PDF, NYC_PDF, markdown, "", {
+      aboutThisPlace: true,
+      title: "COMPREHENSIVE SAFETY PLAN",
+      sentence: "COMPREHENSIVE SAFETY PLAN",
+    });
+    expect(verdict.rows).toEqual([]);
+    expect(verdict.reason).toBe("sentence repeats the title or names no street");
+  });
+
   it("shows exactly the words it checked against the page", () => {
     const search = SEARCHES.find((s) => s.id === "frey-agencies")!;
     const url = "https://www.cobbcounty.gov/transportation/frey-road";
