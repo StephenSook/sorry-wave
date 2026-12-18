@@ -281,10 +281,10 @@ export function ProofPage({
   /** The newest daily scoring run, for the scorecard; the scoring section reads the same run. */
   daily?: ScoringRun;
 }) {
-  // This page loads after the move that opened it, and its sections after their data: finish
-  // the move's anchor and heading focus once each is drawn.
-  const drawn = Boolean(summary);
-  useLayoutEffect(() => settleLate(), [drawn]);
+  // This page loads after the move that opened it, and its sections after their own data, some
+  // from queries of their own: after each render, finish the move's anchor and heading focus.
+  // Once that is done, settleLate() returns at once.
+  useLayoutEffect(() => settleLate());
   if (!summary)
     return (
       <Page>

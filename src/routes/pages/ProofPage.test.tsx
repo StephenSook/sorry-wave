@@ -9,6 +9,7 @@ import result from "../../../data/evals/setB/result.json";
 import manifest from "../../../data/snapshots/chi-halsted-roosevelt/manifest.json";
 import { KERNEL_SHA256 } from "../../kernel/artifact";
 import { ALLOWED } from "../../telemetry";
+import { navigate, settle } from "../history";
 import { ProofPage, Scoring, Texting, VoiceSpend } from "./ProofPage";
 
 const { useQuery, demo } = vi.hoisted(() => ({ useQuery: vi.fn(), demo: vi.fn() }));
@@ -565,6 +566,35 @@ describe("the scorecard at the top", () => {
     view.rerender(<ProofPage summary={{ ...summary, kernelParity: null }} />);
     expect(cell("#proof-parity")).toHaveTextContent("Not checked");
   });
+});
+
+it("goes to a linked section that appears after the rest of the page", () => {
+  // Text it instead reads its own query, so it can arrive after the summary.
+  const scrolled = vi.fn();
+  const before = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = scrolled;
+  try {
+    window.history.replaceState(null, "", "/");
+    navigate("/proof#proof-texting");
+    const view = render(<ProofPage summary={summary} timings={timings} />);
+    settle();
+    expect(scrolled).not.toHaveBeenCalled();
+    view.rerender(
+      <ProofPage
+        summary={summary}
+        timings={timings}
+        texting={
+          <Texting
+            counts={{ on: true, messages: 1, voiceHeard: 1, threads: 1, saved: 1, cap: 10_000 }}
+          />
+        }
+      />,
+    );
+    expect(scrolled).toHaveBeenCalledTimes(1);
+    expect(scrolled.mock.contexts[0]).toBe(document.getElementById("proof-texting"));
+  } finally {
+    Element.prototype.scrollIntoView = before;
+  }
 });
 
 describe("the jump links", () => {

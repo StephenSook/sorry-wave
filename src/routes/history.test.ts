@@ -454,6 +454,37 @@ describe("a page that renders after the move", () => {
     expect(third).not.toHaveFocus();
   });
 
+  it("leaves scroll and focus alone when the reader focused a control while the section loaded", () => {
+    heading();
+    click(link("/proof#proof-speed"));
+    settle();
+    const sound = document.createElement("button");
+    document.body.append(sound);
+    sound.focus();
+    const target = section("proof-speed");
+    settleLate();
+    expect(target.scrollIntoView).not.toHaveBeenCalled();
+    expect(sound).toHaveFocus();
+  });
+
+  it.each(["pointerdown", "keydown", "wheel", "touchstart"])(
+    "stands down after the reader's %s, even back where it started",
+    (type) => {
+      const loading = heading();
+      click(link("/proof#proof-speed"));
+      settle();
+      // The reader acts, then ends up where they were: same scroll, nothing focused.
+      window.dispatchEvent(new Event(type));
+      loading.remove();
+      document.body.focus();
+      heading();
+      const target = section("proof-speed");
+      settleLate();
+      expect(target.scrollIntoView).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(document.body);
+    },
+  );
+
   it("leaves focus where the reader put it while the page loaded", () => {
     const loading = heading();
     click(link("/proof"));
