@@ -71,6 +71,13 @@ export interface TalkHandle {
   stopVoice(): void;
   /** Moves focus to the line that says what landed ("Same way as 6 on file"). */
   focusNotice(): void;
+  /**
+   * Moves focus to the start of a new telling: Tell what happened, Type it, or the typed box
+   * when voice is off. Given the words of the control that had focus before these controls were
+   * rebuilt, it goes back to a shown button or link here with the same words, if there is one
+   * (a control whose words changed, like Copied, is not found again).
+   */
+  focusStart(like?: string | null): void;
 }
 
 function serverNotice(stamp: ServerStamp): Notice {
@@ -133,10 +140,37 @@ export function TalkControl({
   useEffect(() => () => store.dispose(), [store]);
   useEffect(() => listenForSpeech(store), [store]);
   const noticeRef = useRef<HTMLDivElement>(null);
+  const startRow = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLTextAreaElement>(null);
   useImperativeHandle(
     ref,
-    () => ({ stopVoice: () => store.stop(), focusNotice: () => noticeRef.current?.focus() }),
+    () => ({
+      stopVoice: () => store.stop(),
+      focusNotice: () => noticeRef.current?.focus(),
+      focusStart: (like) => {
+        // Only controls that are shown: focus() on a hidden one does nothing in a browser.
+        const shown = (el: HTMLElement) => el.closest("[hidden]") === null;
+        const controls = [
+          ...(rootRef.current?.querySelectorAll<HTMLElement>("button:enabled, a[href]") ?? []),
+        ].filter(shown);
+        const buttons = [
+          ...(startRow.current?.querySelectorAll<HTMLButtonElement>("button:enabled") ?? []),
+        ].filter(shown);
+        const field = boxRef.current;
+        const box = field && !field.disabled && shown(field) ? field : undefined;
+        const targets = [
+          like ? controls.find((control) => control.textContent?.trim() === like) : undefined,
+          buttons.find((button) => button.dataset.start !== undefined),
+          box,
+          buttons[0],
+        ];
+        for (const target of targets) {
+          target?.focus();
+          if (target && document.activeElement === target) return;
+        }
+      },
+    }),
     [store],
   );
 
@@ -153,7 +187,7 @@ export function TalkControl({
   };
 
   return (
-    <div className="flex flex-col gap-4">
+    <div ref={rootRef} className="flex flex-col gap-4">
       <LiveWords words={words} segments={segments} />
 
       <div
@@ -167,11 +201,12 @@ export function TalkControl({
       </div>
 
       {(state.typed === "closed" || checking) && sharingNotice}
-      <div className="flex flex-wrap items-center gap-2">
+      <div ref={startRow} className="flex flex-wrap items-center gap-2">
         {!state.voiceOff && (
           <button
             type="button"
             disabled={disabled}
+            data-start=""
             aria-describedby={describedBy}
             onClick={() => {
               setDismissed(stamp);
@@ -195,6 +230,7 @@ export function TalkControl({
           <button
             type="button"
             disabled={disabled}
+            data-start=""
             onClick={() => store.openTyped()}
             className="inline-flex min-h-11 cursor-pointer items-center px-2 font-display text-button text-ink-body uppercase underline-offset-4 hover:text-ink hover:underline"
           >

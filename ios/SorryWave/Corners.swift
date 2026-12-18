@@ -72,7 +72,7 @@ struct CornerList: View {
                                     }
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(corner.city).font(.subheadline).foregroundStyle(Color.wave)
-                                        Text(corner.title.replacingOccurrences(of: " x ", with: " & "))
+                                        Text(corner.title.replacingOccurrences(of: " x ", with: " & ")).accessibilityLabel(corner.title.spokenCornerTitle)
                                             .font(.display(20)).fixedSize(horizontal: false, vertical: true)
                                     }
                                     Spacer(minLength: 0)
@@ -129,7 +129,7 @@ struct CornerScreen: View {
             VStack(alignment: .leading, spacing: 14) {
                 if let (pile, live) = data {
                     let corner = pile.corner
-                    Text(corner.title.replacingOccurrences(of: " x ", with: " & "))
+                    Text(corner.title.replacingOccurrences(of: " x ", with: " & ")).accessibilityLabel(corner.title.spokenCornerTitle)
                         .font(.display(29)).fixedSize(horizontal: false, vertical: true)
                     Text("\(live.recordsTotal) \(live.recordsTotal == 1 ? "crash" : "crashes") on file within \(Int(corner.radiusM)) m, \(month(corner.windowStart)) to \(month(corner.windowEnd)).")
                     Label("\(live.neighboursPublic) \(live.neighboursPublic == 1 ? "neighbor" : "neighbors")",
@@ -145,7 +145,7 @@ struct CornerScreen: View {
                     Text(pile.rowsHidden ? "Counted, not drawn on this map." : "Each mark is a spot. The number is crashes on file there.")
                         .font(.footnote)
                     if let saved {
-                        StoryResult(store: store, slug: page.slug, kind: kind, saved: saved)
+                        StoryResult(store: store, slug: page.slug, kind: kind, saved: saved) { self.saved = nil }
                             .id(saved.receipt.accountId)
                     }
                     let osm = "© OpenStreetMap contributors, ODbL"

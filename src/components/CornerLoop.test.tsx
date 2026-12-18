@@ -133,6 +133,7 @@ beforeEach(() => {
         beginPath() {},
         arc() {},
         stroke() {},
+        fill() {},
       }) as unknown as CanvasRenderingContext2D,
   );
 });
@@ -262,6 +263,87 @@ describe("CornerLoop: typed", () => {
     expect(screen.queryByDisplayValue(SENTENCE)).toBeNull();
   });
 
+  it("after a take-back, focus stays on the control the person moved to while it was answered", async () => {
+    let done!: () => void;
+    handlers["accounts:removeMine"].mockImplementationOnce(
+      () =>
+        new Promise<null>((resolve) => {
+          done = () => resolve(null);
+        }),
+    );
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="judge" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    await typeIt(SENTENCE);
+    fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
+    await save(false);
+    await screen.findByText("Same way as 2 on file");
+    fireEvent.click(screen.getByRole("button", { name: "Take it back" }));
+    // The take-back resets the telling controls, which rebuilds the Big screen button.
+    screen.getByRole("button", { name: "Big screen" }).focus();
+    await act(async () => done());
+    await screen.findByText("Taken back. It no longer counts, and its words are deleted.");
+    expect(screen.getByRole("button", { name: "Big screen" })).toHaveFocus();
+  });
+
+  it("after a retried take-back succeeds on a newer telling, focus goes to that telling's buttons", async () => {
+    handlers["accounts:removeMine"].mockImplementationOnce(async () => {
+      throw new Error("offline");
+    });
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="judge" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    await typeIt(SENTENCE);
+    fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
+    await save(false);
+    await screen.findByText("Same way as 2 on file");
+    fireEvent.click(screen.getByRole("button", { name: "Take it back" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tap it" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Could not take it back. Try again.",
+    );
+    // The retry goes from the keyboard; its button leaves when it succeeds.
+    const retry = screen.getByRole("button", { name: "Take it back" });
+    retry.focus();
+    fireEvent.click(retry);
+    await waitFor(() => expect(handlers["accounts:removeMine"]).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Take it back" })).toBeNull());
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+    expect(screen.getByTestId("leg-picker")).toContainElement(
+      document.activeElement as HTMLElement,
+    );
+  });
+
+  it("a take-back retried after the page moved on still lets the years view go", async () => {
+    handlers["accounts:removeMine"].mockImplementationOnce(async () => {
+      throw new Error("offline");
+    });
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="judge" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    await typeIt(SENTENCE);
+    fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
+    await save(false);
+    await screen.findByText("Same way as 2 on file");
+    const takenBack: unknown[] = [];
+    const onTakenBack = (e: Event) => takenBack.push((e as CustomEvent).detail);
+    window.addEventListener("bb:arrow-taken-back", onTakenBack);
+    try {
+      fireEvent.click(screen.getByRole("button", { name: "Take it back" }));
+      fireEvent.click(screen.getByRole("button", { name: "Tap it" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Could not take it back. Try again.",
+      );
+      // The retry starts from the new telling's step, not from the landed one.
+      fireEvent.click(screen.getByRole("button", { name: "Take it back" }));
+      await waitFor(() => expect(handlers["accounts:removeMine"]).toHaveBeenCalledTimes(2));
+      await waitFor(() =>
+        expect(takenBack).toEqual([
+          { slug: "chi-halsted-roosevelt", id: (lands[0]!.detail as { id: string }).id },
+        ]),
+      );
+    } finally {
+      window.removeEventListener("bb:arrow-taken-back", onTakenBack);
+    }
+  });
+
   it("still shows a failed take-back after a new telling starts", async () => {
     let fail!: (error: Error) => void;
     handlers["accounts:removeMine"].mockImplementationOnce(
@@ -304,11 +386,19 @@ describe("CornerLoop: typed", () => {
     await save(false);
     await screen.findByText("Same way as 2 on file");
 
+    const takenBack: unknown[] = [];
+    const onTakenBack = (e: Event) => takenBack.push((e as CustomEvent).detail);
+    window.addEventListener("bb:arrow-taken-back", onTakenBack);
     fireEvent.click(screen.getByRole("button", { name: "Take it back" }));
     fireEvent.click(screen.getByRole("button", { name: "Tap it" }));
     await screen.findByRole("button", { name: "From the west on Roosevelt Rd" });
     const link = window.location.href;
     await act(async () => finish({ removed: true }));
+    window.removeEventListener("bb:arrow-taken-back", onTakenBack);
+    // The page moved on, but a view that selected the removed arrow still lets it go.
+    expect(takenBack).toEqual([
+      { slug: "chi-halsted-roosevelt", id: (lands[0]!.detail as { id: string }).id },
+    ]);
     expect(screen.getByRole("button", { name: "From the west on Roosevelt Rd" })).toBeVisible();
     expect(
       screen.queryByText("Taken back. It no longer counts, and its words are deleted."),
@@ -529,7 +619,7 @@ describe("CornerLoop: typed", () => {
       expect(screen.getByTestId("record-layer")).toHaveAttribute("data-lit", "2"),
     );
     expect(lands.map((e) => e.detail)).toEqual([
-      { slug: "chi-halsted-roosevelt", movementKey: "roosevelt-w:LEFT" },
+      { slug: "chi-halsted-roosevelt", movementKey: "roosevelt-w:LEFT", id: expect.any(String) },
     ]);
   });
 

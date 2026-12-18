@@ -34,8 +34,16 @@ The log below is history, newest first; an older entry can describe something th
 - A saved story can be taken back from the page right after it saves. A story saved by text is taken back by replying TAKE BACK with the number its Saved message gives.
 - In production the corner clerk runs as a WorkOS Agent Auth agent (`SW_CLERK_MODE=agent`) in the WorkOS staging (test) environment, since 2026-12-17. `SW_CLERK_MODE=workos` falls back to the organization API key.
 - The partner counts in `docs/FACTS.md` come from `npm run facts`, which reads the shipped code: imports, and calls to each partner's hosts.
+- "See the years" has an optional crash-density haze, off until someone ticks "Where crash reports pile up". It shows where records cluster and rates nothing; older entries that say "no heatmap" predate it.
 
 ## Log
+
+### 2026-12-18 - the time view's crash-density haze (T506), off by default
+Stephen lifted the plan's heatmap bar on 2026-12-17 (an excerpt of his words, with other items cut): "you can absolutely do all the stuff that we don't need for real users, which is: ... the heat map." Risk scores, rankings and "safe" or "dangerous" stay barred.
+- Under the time view's legend, a checkbox "Where crash reports pile up" turns on a faint gold haze inside the time cube where crash records cluster, clipped at the date handle. One line comes with it: "More traffic means more reports. This is not a safety rating." The swatch beside the words fades like the haze, the canvas label names it, and every record stays drawn on top. No number is drawn from it.
+- `src/machine/volume.ts` bins every record (dots and arrows) into a 32 x 32 x 48 grid over the corner and the time axis, blurs one voxel along each axis, and scales by `log1p(8v)`, so one record reads as 1 and the stack of 655 records at Atlantic x Flatbush does not flatten every smaller cluster. `volumeLayer.ts` raymarches it as a `Data3DTexture` (at most 48 steps), after the three.js volume rendering example (MIT, credited in the shader). First built on 2026-12-16 in PR #52, closed then under the bar, and ported here onto main.
+- The haze code is its own chunk (1.5 KB gzip), fetched the first time someone ticks the box. Core JS stays 164.3 KB gzip; the time view's chunks went from 251.2 to 252.1 KB of 280. The checkbox shows only on a GPU and only at a corner with three or more records. The haze waits for the same idle gate as the lidar floor, and if its first four draws take a median over 24 ms it is removed and the page says "This device cannot draw the haze."
+- Headless Chromium in CI is a software renderer, so CI never draws the haze. Unit tests cover the binning, the switch, the words (a test fails on rating words such as safe, dangerous, risk, score or rank) and the driver; the drawn path was checked by hand on an Apple M5 Pro GPU against production data.
 
 ### 2026-12-18 - a whole-repo review before the Week 1 submission
 One second-model review of the whole tree at 26ba3d6 (not a diff), and one read of the README, SECURITY.md, /proof and /about against the code by a third model family. Every finding was checked against the source before any change. Fixed, each with a test that fails when its fix is taken out:

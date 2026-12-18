@@ -60,3 +60,6 @@ stats/.Rlib/
 
 # In-progress Gateway recordings (scripts/evals/run_gateway.ts)
 data/evals/gateway/*.partial
+
+# Revyl CLI local session state
+.revyl/

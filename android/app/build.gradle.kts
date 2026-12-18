@@ -20,6 +20,22 @@ android {
         versionCode = 1
         versionName = "1.0"
         buildConfigField("String", "CONVEX_URL", "\"$deployment\"")
+        manifestPlaceholders["sentryEnvironment"] = "release"
+    }
+    // Release signing reads the upload keystore from the environment at build time. The key
+    // file lives outside the repository. Without these variables the release APK is unsigned.
+    val keystorePath = System.getenv("SORRYWAVE_KEYSTORE")
+    signingConfigs {
+        if (keystorePath != null) create("release") {
+            storeFile = file(keystorePath)
+            storePassword = System.getenv("SORRYWAVE_KEYSTORE_PASS")
+            keyAlias = "sorrywave-upload"
+            keyPassword = System.getenv("SORRYWAVE_KEYSTORE_PASS")
+        }
+    }
+    buildTypes {
+        debug { manifestPlaceholders["sentryEnvironment"] = "debug" }
+        release { if (keystorePath != null) signingConfig = signingConfigs.getByName("release") }
     }
     buildFeatures {
         compose = true
@@ -48,6 +64,7 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.ui:ui")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("io.sentry:sentry-android:8.69.0")
     testImplementation("org.robolectric:robolectric:4.18")
     testImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")

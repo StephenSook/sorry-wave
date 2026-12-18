@@ -32,7 +32,7 @@ struct TellSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    Text(corner.title).font(.display(24))
+                    Text(corner.title).font(.display(24)).accessibilityLabel(corner.title.spokenCornerTitle)
                     if kind == .judge {
                         Text("Judge room. Saving here adds 0 to the public count.")
                             .font(.subheadline).foregroundStyle(Color.wave)
@@ -189,7 +189,10 @@ struct StoryResult: View {
     let slug: String
     let kind: RoomKind
     let saved: SavedStory
+    let takenBack: () -> Void
     @State private var others = [Story]()
+    @State private var takingBack = false
+    @State private var takeBackFailed = false
     @State private var unavailable = false
 
     var body: some View {
@@ -212,6 +215,18 @@ struct StoryResult: View {
                 Text("Same way as \(receipt.matchCount) \(noun).").font(.headline)
             }
             if unavailable { Text("Other stories unavailable.") }
+            Button("Take it back") {
+                takingBack = true
+                takeBackFailed = false
+                Task {
+                    defer { takingBack = false }
+                    do {
+                        _ = try await store.takeBack(receipt)
+                        takenBack()
+                    } catch { takeBackFailed = true }
+                }
+            }.buttonStyle(.bordered).disabled(takingBack)
+            if takeBackFailed { Text("Could not take it back. Try again.").font(.footnote) }
             ForEach(others) { story in
                 if let words = story.wordsKept {
                     Divider()
