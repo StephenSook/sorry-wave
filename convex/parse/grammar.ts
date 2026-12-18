@@ -74,6 +74,8 @@ interface Hit {
 
 interface ManeuverHit extends Hit {
   maneuver: Maneuver;
+  /** A sign's name ("no right on red"), kept only to mask shorter hits inside it. */
+  sign?: boolean;
 }
 
 const TURN_VERBS =
@@ -105,6 +107,10 @@ const MANEUVER_PATTERNS: [Maneuver, RegExp[]][] = [
     ],
   ],
 ];
+
+/** A turn named as a sign or a rule: "no right on red", "no left turn", "no turns". */
+const SIGN_NAME =
+  /\bno[- ](?:(?:right|left)[- ](?:on[- ]red|turns?)|u[- ]?turns?|turns?(?:[- ]on[- ]red)?)\b/g;
 
 const CORRECTION =
   /\b(?:sorry|no|nope|wait|actually|correction|i\s+mean|i\s+meant)\b[\s,]*(?:it\s+was\s+|they\s+were\s+|he\s+was\s+|she\s+was\s+|i\s+mean\s+|i\s+meant\s+|my\s+)?(?:a\s+)?(?:turning\s+|going\s+|making\s+a\s+)?(left|right|straight|u[- ]?turn)\b/g;
@@ -149,6 +155,14 @@ const ME_OBJECT =
 /** Words and punctuation that end a clause when looking back for a subject. */
 const CLAUSE_BREAK = /[.,;!?]|\b(?:when|while|as|but|because|then|so)\b/g;
 
+/** Spoken corrections ("sorry, right"), not counting a sign's name ("no right on red"). */
+function correctionsIn(lower: string): RegExpExecArray[] {
+  const signs = allMatches(lower, SIGN_NAME);
+  return allMatches(lower, CORRECTION).filter(
+    (c) => !signs.some((s) => s.index <= c.index && c.index < s.index + s[0].length),
+  );
+}
+
 /** Every match of re in text. A fresh RegExp each call, so no lastIndex is shared. */
 function allMatches(text: string, re: RegExp): RegExpExecArray[] {
   const flags = re.flags.includes("g") ? re.flags : re.flags + "g";
@@ -168,11 +182,15 @@ function findManeuvers(lower: string): ManeuverHit[] {
       }
     }
   }
+  // A sign's name is not a movement: "a no right on red sign", "needs a no left turn".
+  for (const m of allMatches(lower, SIGN_NAME)) {
+    raw.push({ maneuver: "STRAIGHT", start: m.index, end: m.index + m[0].length, sign: true });
+  }
   // Longest first, then earliest, and drop overlapping shorter hits.
   raw.sort((a, b) => b.end - b.start - (a.end - a.start) || a.start - b.start);
   const kept: ManeuverHit[] = [];
   for (const h of raw) if (!kept.some((k) => overlaps(k, h))) kept.push(h);
-  return kept.sort((a, b) => a.start - b.start);
+  return kept.filter((h) => !h.sign).sort((a, b) => a.start - b.start);
 }
 
 /** The movements the grammar reads in a piece of text, in the order they appear. */
@@ -348,7 +366,7 @@ export function parseFinal(text: string, corner: CornerLexicon): ParseResult {
   evidence.push(evidenceOf(text, "maneuver", chosen.hit));
 
   let corrected = false;
-  const corrections = allMatches(lower, CORRECTION).filter((m) => m.index >= chosen.hit.end);
+  const corrections = correctionsIn(lower).filter((m) => m.index >= chosen.hit.end);
   const lastCorrection = corrections[corrections.length - 1];
   if (lastCorrection) {
     const fixed = toManeuver(lastCorrection[1].replace(/[- ]/g, ""));

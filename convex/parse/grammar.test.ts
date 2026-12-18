@@ -349,6 +349,19 @@ describe("street roles: words only, no legs", () => {
 });
 
 describe("parseFinal: travel words, crossings, signs and lanes", () => {
+  it("does not read a sign's name as a movement", () => {
+    const r = parseFinal("This corner needs a no right on red sign", CHASTAIN_FREY);
+    expect(r).toMatchObject({ kind: "refusal", reason: "NO_MOVEMENT" });
+  });
+
+  it("does not read a sign's name as a spoken correction", () => {
+    const m = movement(
+      parseFinal("A car turned left into me, and there is a no right on red sign", CHASTAIN_FREY),
+    );
+    expect(m.movement).toBe("LEFT");
+    expect(m.corrected).toBe(false);
+  });
+
   it("does not ask which street a lane or a driving verb is", () => {
     for (const text of [
       "A car cut across the bike lane turning right onto Frey",
