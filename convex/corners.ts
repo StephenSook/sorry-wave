@@ -20,7 +20,7 @@ import { query, type QueryCtx } from "./_generated/server";
 import { localDate, zoneOfCity } from "./localDate";
 import { cornerLexicon } from "./parse/corners";
 import { scrubKept } from "./parse/scrub";
-import { cornerFields, roomKind, roomLive, sourceKind, vehicle } from "./schema";
+import { cornerFields, roomKind, roomLive, sourceKind } from "./schema";
 import { cornerTally } from "./tallies";
 
 // Convex functions read their deployment's environment variables through process.env.
@@ -73,33 +73,19 @@ function inFirstSeed(corner: Doc<"corners">): boolean {
 }
 
 /**
- * An NYC or Chicago crash record as the page draws it: no source key, corner id or seed
- * bookkeeping, and its local date as text, never a time of day.
+ * A crash record as the map draws it, and nothing more: its point, its local date as text (never
+ * a time of day) and, for an NYC or Chicago record, the movement it is drawn and counted under.
+ * The movement is `${leg}:${maneuver}` of a vehicle on the record (seed:movementKeyOf), so the
+ * page draws the arrow from it alone. The vehicles, collision type, pedestrian flag, source key
+ * and seed bookkeeping stay on the server. A Georgia record never has a movement.
  */
-const arrowsRecordView = v.object({
+const recordView = v.object({
   _id: v.id("records"),
   date: v.string(),
   x: v.number(),
   y: v.number(),
-  collisionType: v.union(v.string(), v.null()),
-  vehicles: v.array(vehicle),
   movementKey: v.optional(v.string()),
-  pedBike: v.union(v.boolean(), v.null()),
 });
-
-/**
- * A Georgia crash record: its point, its date and GDOT's own collision type, nothing else. No
- * vehicles, pedestrian flag, movement or source key leaves the server for a Georgia row.
- */
-const dotsRecordView = v.object({
-  _id: v.id("records"),
-  date: v.string(),
-  x: v.number(),
-  y: v.number(),
-  collisionType: v.union(v.string(), v.null()),
-});
-
-const recordView = v.union(arrowsRecordView, dotsRecordView);
 
 /**
  * A room as anyone holding its id sees it: the arrow, the progress and the stamp, never the
@@ -190,26 +176,15 @@ export const pile = query({
       rowsHidden,
       records: shown
         .filter((r) => gdotPublic || r.source !== "gdot")
-        .map((r) =>
-          r.source === "gdot"
-            ? {
-                _id: r._id,
-                date: localDate(r.occurredAt, zone),
-                x: r.x,
-                y: r.y,
-                collisionType: r.collisionType,
-              }
-            : {
-                _id: r._id,
-                date: localDate(r.occurredAt, zone),
-                x: r.x,
-                y: r.y,
-                collisionType: r.collisionType,
-                vehicles: r.vehicles,
-                ...(r.movementKey === undefined ? {} : { movementKey: r.movementKey }),
-                pedBike: r.pedBike,
-              },
-        ),
+        .map((r) => ({
+          _id: r._id,
+          date: localDate(r.occurredAt, zone),
+          x: r.x,
+          y: r.y,
+          ...(r.source === "gdot" || r.movementKey === undefined
+            ? {}
+            : { movementKey: r.movementKey }),
+        })),
     };
   },
 });

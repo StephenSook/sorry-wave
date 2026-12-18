@@ -41,6 +41,12 @@ The log below is history, newest first; an older entry can describe something th
 
 ## Log
 
+### 2026-12-18 - the pile sends the point, the day and the movement
+
+- `corners.pile` now sends each crash record's id, local day, x, y and movement key, and nothing else. The vehicles, collision type and pedestrian flag stay on the server. The page never read them: the years view draws the arrow from the movement key (#130, live first, so pages opened before this change keep their arrows).
+- Pile bytes per first visit to each corner page before this change, measured on the live site at release c11915b: Halsted x Roosevelt 100,118 B (384 records), Atlantic x Flatbush 153,712 B (674), Chastain x Frey 26,400 B (226), Frey x Skipspann 11,909 B (98).
+- Going from the home page to a corner inside the app downloads the pile a second time. That is a separate change.
+
 ### 2026-12-18 - a quote from A Better Cobb
 
 - The README's "What people said" carries one line from Sam Foster, Board Member, A Better Cobb, in a reply-all email to Stephen on 2026-12-18: "Visualizing all of these crashes in one place is amazing". Quoted word for word, named with his title, and nowhere in the product's screens.

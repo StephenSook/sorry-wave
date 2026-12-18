@@ -289,16 +289,14 @@ async function seedInBatches(t: T, slug: Slug, rows: Row[], sha: string) {
 
 /** A snapshot row as corners.pile shows it, without the _id. */
 /** A Chicago row as corners.pile shows it: its local Chicago date, never a time of day. */
+/** A Chicago row as corners.pile sends it: the point, the local date and the movement. */
 function viewOf(row: Row) {
   const movementKey = movementKeyOf(row.vehicles);
   return {
     date: localDate(Date.parse(row.date), "America/Chicago"),
     x: row.x,
     y: row.y,
-    collisionType: row.collisionType,
-    vehicles: row.vehicles,
     ...(movementKey === undefined ? {} : { movementKey }),
-    pedBike: row.pedBike,
   };
 }
 
@@ -1563,23 +1561,23 @@ describe("corners.pile", () => {
     }
   });
 
-  it("returns records oldest first, without source keys or seed bookkeeping", async () => {
+  it("returns records oldest first, with only the point, the day and the movement", async () => {
     const t = newTest();
     await seed(t, "chi-halsted-roosevelt", [...CHI_ROWS].reverse());
     const pile = await t.query(api.corners.pile, { slug: "chi-halsted-roosevelt" });
     expect(pile?.corner.title).toBe("Halsted St x Roosevelt Rd");
     // Local Chicago dates: the second row is 23:00 Central on the 23rd, 04:00 UTC on the 24th.
     expect(pile?.records.map((r) => r.date)).toEqual(["2015-08-29", "2015-09-23", "2015-09-25"]);
+    // The vehicles, collision type and pedestrian flag stay on the server: the map draws the
+    // arrow from the movement alone (src/machine/glyphs.ts).
     expect(pile?.records[0]).toEqual({
       _id: expect.any(String),
       date: "2015-08-29",
       x: 6.86,
       y: 10.9,
-      collisionType: "REAR END",
-      vehicles: CHI_ROWS[0].vehicles,
       movementKey: "roosevelt-w:STRAIGHT",
-      pedBike: false,
     });
+    expect(JSON.stringify(pile)).not.toMatch(/collisionType|vehicles|pedBike|maneuver/);
   });
 
   it("leaves out removed records", async () => {
@@ -1629,7 +1627,7 @@ describe("corners.pile with the SW_GDOT_PUBLIC switch", () => {
     },
   );
 
-  it('returns each Georgia row with exactly five keys when the switch is "1"', async () => {
+  it('returns each Georgia row with exactly four keys when the switch is "1"', async () => {
     vi.stubEnv("SW_GDOT_PUBLIC", "1");
     const t = newTest();
     await seedAll(t);
@@ -1637,17 +1635,16 @@ describe("corners.pile with the SW_GDOT_PUBLIC switch", () => {
     expect(pile?.rowsHidden).toBe(false);
     expect(pile?.records).toHaveLength(GA_SYNTHETIC_ROWS.length);
     for (const record of pile?.records ?? []) {
-      expect(Object.keys(record).sort()).toEqual(["_id", "collisionType", "date", "x", "y"]);
+      expect(Object.keys(record).sort()).toEqual(["_id", "date", "x", "y"]);
       // The local date only, as plain text: no time of day leaves the server.
       expect(record.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     }
-    // GDOT's own collision-type value, unaltered.
+    // The point and the local day; GDOT's collision type stays on the server.
     expect(pile?.records[0]).toEqual({
       _id: expect.any(String),
       date: "2025-01-15",
       x: GA_SYNTHETIC_ROWS[0].x,
       y: GA_SYNTHETIC_ROWS[0].y,
-      collisionType: "SYNTHETIC",
     });
     expect(JSON.stringify(pile)).not.toContain("synthetic-ga-");
   });
@@ -1679,11 +1676,8 @@ describe("corners.pile with the SW_GDOT_PUBLIC switch", () => {
     expect(off.chi?.records).toHaveLength(CHI_ROWS.length);
     expect(Object.keys(off.nyc?.records[1] ?? {}).sort()).toEqual([
       "_id",
-      "collisionType",
       "date",
       "movementKey",
-      "pedBike",
-      "vehicles",
       "x",
       "y",
     ]);
