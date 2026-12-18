@@ -29,6 +29,20 @@ const kernelState = vi.hoisted(() => ({
 }));
 vi.mock("../kernel/useKernel", () => ({ useKernel: () => kernelState.shown }));
 
+// Every start of the crash light, counted; the light itself runs as it does on the page. It
+// starts in a layout effect, so once the records are drawn the count is final.
+const lightRuns = vi.hoisted(() => ({ count: 0 }));
+vi.mock("../motion/timeline", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../motion/timeline")>();
+  return {
+    ...real,
+    playPileLight: (...args: Parameters<typeof real.playPileLight>) => {
+      lightRuns.count += 1;
+      return real.playPileLight(...args);
+    },
+  };
+});
+
 // The road file as useGeometry hands it out: the file, "failed", or undefined while it loads.
 const geometryState = vi.hoisted(() => ({ shown: undefined as unknown }));
 vi.mock("../corner/useGeometry", () => ({ useGeometry: () => geometryState.shown }));
@@ -72,6 +86,7 @@ beforeEach(() => {
   asked.length = 0;
   kernelState.shown = kernelState.loaded;
   geometryState.shown = chicagoFile;
+  lightRuns.count = 0;
   for (const key of Object.keys(queries)) delete queries[key];
 });
 
@@ -86,6 +101,7 @@ describe("HomeCorner", () => {
     await waitFor(() =>
       expect(screen.getByTestId("record-layer")).toHaveAttribute("data-lit", "2"),
     );
+    expect(lightRuns.count).toBeGreaterThan(0);
     expect(screen.getByTestId("home-corner")).toHaveAccessibleName(
       "Halsted St and Roosevelt Rd. 3 crashes on file within 40 m.",
     );
@@ -96,8 +112,11 @@ describe("HomeCorner", () => {
     setQueries({ neighboursPublic: 0 });
     render(<HomeCorner corner="chi-halsted-roosevelt" />);
     expect(await screen.findByText("No stories yet")).toBeVisible();
-    await waitFor(() => expect(screen.getByTestId("record-layer")).toHaveAttribute("data-records"));
+    await waitFor(() =>
+      expect(screen.getByTestId("record-layer")).toHaveAttribute("data-records", "3"),
+    );
     expect(screen.queryByTestId("voice-arrow")).toBeNull();
+    expect(lightRuns.count).toBe(0);
     expect(screen.getByTestId("record-layer")).not.toHaveAttribute("data-lit");
   });
 
@@ -113,8 +132,11 @@ describe("HomeCorner", () => {
     kernelState.shown = null;
     setQueries({ neighboursPublic: 2, latestMovement: "roosevelt-w:LEFT" });
     render(<HomeCorner corner="chi-halsted-roosevelt" />);
-    await waitFor(() => expect(screen.getByTestId("record-layer")).toHaveAttribute("data-records"));
+    await waitFor(() =>
+      expect(screen.getByTestId("record-layer")).toHaveAttribute("data-records", "3"),
+    );
     expect(screen.queryByTestId("voice-arrow")).toBeNull();
+    expect(lightRuns.count).toBe(0);
     // No arrow, so no crash is lit or dimmed for one.
     expect(screen.getByTestId("record-layer")).not.toHaveAttribute("data-lit");
   });
@@ -122,8 +144,11 @@ describe("HomeCorner", () => {
   it("draws no arrow for a movement it cannot place, and lights nothing for it", async () => {
     setQueries({ neighboursPublic: 1, latestMovement: "no-such-leg:LEFT" });
     render(<HomeCorner corner="chi-halsted-roosevelt" />);
-    await waitFor(() => expect(screen.getByTestId("record-layer")).toHaveAttribute("data-records"));
+    await waitFor(() =>
+      expect(screen.getByTestId("record-layer")).toHaveAttribute("data-records", "3"),
+    );
     expect(screen.queryByTestId("voice-arrow")).toBeNull();
+    expect(lightRuns.count).toBe(0);
     expect(screen.getByTestId("record-layer")).not.toHaveAttribute("data-lit");
   });
 
