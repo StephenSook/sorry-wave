@@ -918,6 +918,23 @@ describe("accounts.add: what is stored", () => {
     );
   });
 
+  it("takes an edit whose scrub labels more than the whole telling's did", async () => {
+    const t = setup();
+    await seedChicago(t);
+    const roomId = await openRoom(t);
+    // TEST DATA. "after leaving school" is not a time; with "leaving" taken out, "after
+    // school" is, so the edit's scrub has a label the telling's has not. No word is added.
+    const text =
+      "A car on Roosevelt turning left onto Halsted almost hit me. I was walking after leaving school.";
+    const words =
+      "A car on Roosevelt turning left onto Halsted almost hit me. I was walking after school.";
+    await claim(t, roomId, "roosevelt-w", "LEFT");
+    await add(t, roomId, text, KEEP_WORDS, { words });
+    expect((await accountRows(t))[0].wordsKept).toBe(
+      "A car on Roosevelt turning left onto Halsted almost hit me. I was walking [time].",
+    );
+  });
+
   it("keeps a month bucket only, never a day or minute", async () => {
     const t = setup();
     await seedChicago(t);

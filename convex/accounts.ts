@@ -58,6 +58,19 @@ function wordsOf(text: string): string[] {
   return text.split(/\s+/u).filter((w) => w !== "");
 }
 
+const REMOVAL_LABEL = /\[(?:name|plate|phone|time|fault|vehicle_model)\]/gu;
+
+/**
+ * The words a scrubbed text keeps, with its removal labels and bare punctuation set aside:
+ * scrubbing an edit can label more than the whole telling did ("after school" is a time,
+ * "after leaving school" is not), and a label is never a word the person said.
+ */
+function saidWords(text: string): string {
+  return wordsOf(text.replace(REMOVAL_LABEL, " "))
+    .filter((w) => /[\p{L}\p{N}]/u.test(w))
+    .join(" ");
+}
+
 /** Whether `edit` is `from` with some tokens taken out and none added, changed or moved. */
 function onlyRemoves(from: string, edit: string): boolean {
   const source = wordsOf(from);
@@ -238,7 +251,8 @@ async function addAccount(ctx: MutationCtx, args: AddArgs): Promise<Infer<typeof
     // takes out the cue a later pass needs ("[time]-my" before "name is maria") must still
     // store no word the full scrub of the telling would remove.
     const kept = scrubKept(args.words ?? args.text, { corner: lexicon });
-    if (args.words !== undefined && !onlyRemoves(scrubKept(args.text, { corner: lexicon }), kept)) {
+    const full = scrubKept(args.text, { corner: lexicon });
+    if (args.words !== undefined && !onlyRemoves(saidWords(full), saidWords(kept))) {
       refuse("EDIT_NOT_A_REMOVAL");
     }
     wordsKept = kept.trim() === "" ? undefined : kept;

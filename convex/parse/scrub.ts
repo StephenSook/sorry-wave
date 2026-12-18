@@ -241,6 +241,12 @@ const PLACE_END = String.raw`(?=\s+(?:on|near|at|by|in|crossing)(?![\p{L}\p{N}_]
 
 // Spoken times. A part of day marks the number before it as a time (and is removed itself, below).
 const spokenTimes: readonly RegExp[] = [
+  // A 24-hour time said in words: "at nineteen thirty", "at eighteen hundred", "at twenty two
+  // fifteen". First, so the shorter "two fifteen" below does not leave "twenty" behind.
+  new RegExp(
+    `${BEFORE}${TIME_LEAD}(?:thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty(?:[\\s-]+(?:one|two|three))?)\\s+(?:hundred|${MINUTES})(?:\\s+hours)?${AFTER}`,
+    "giu",
+  ),
   new RegExp(`${BEFORE}${HOUR}[\\s-]+${MINUTES}(?:\\s*${MERIDIEM})?(?:-?ish)?${AFTER}`, "giu"),
   new RegExp(`${BEFORE}${HOUR_OR_DIGITS}\\s*o['’]?\\s*clock${AFTER}`, "giu"),
   new RegExp(`${BEFORE}${HOUR}\\s*${MERIDIEM}`, "giu"),
@@ -262,17 +268,6 @@ const spokenTimes: readonly RegExp[] = [
   ),
   new RegExp(`${BEFORE}${HOUR_OR_DIGITS}-?ish${AFTER}`, "giu"),
   new RegExp(`${BEFORE}${TIME_LEAD}${HOUR_OR_DIGITS}(?=\\s+${PART_OF_DAY}${AFTER})`, "giu"),
-  // "seven at night", "six in the morning": these parts of day mark an hour said as a word with
-  // no lead word. Digits need a lead ("Route 1 at night" keeps its road).
-  new RegExp(
-    `${BEFORE}(?<!\\b(?:route|highway|hwy|exit|interstate|lane|bus|number|gate|bay|row|level|floor)\\s+)(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?=\\s+(?:at\\s+night|in\\s+the\\s+(?:morning|afternoon|evening))${AFTER})`,
-    "giu",
-  ),
-  // A 24-hour time said in words: "at nineteen thirty", "at eighteen hundred".
-  new RegExp(
-    `${BEFORE}${TIME_LEAD}(?:thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty(?:[\\s-]+(?:one|two|three))?)\\s+(?:hundred|${MINUTES})(?:\\s+hours)?${AFTER}`,
-    "giu",
-  ),
 ];
 
 // Days, dates and times of day. With the corner and the month, a weekday, a date or a time of
@@ -358,6 +353,11 @@ const daysAndTimesOfDay: readonly RegExp[] = [
     "giu",
   ),
   new RegExp(`${BEFORE}(?:wed|sat)[\\s-]+${DAY_PART}${AFTER}`, "giu"),
+  // "this Sun morning": "sun" before a part of day is Sunday only after a day cue.
+  new RegExp(
+    `${BEFORE}(?<=\\b(?:on|last|next|this|every|since|until|till|from|by)\\s+)sun[\\s-]+${DAY_PART}${AFTER}`,
+    "giu",
+  ),
   // A date with no month: "on the 17th", "it was the third", "of the 3rd", "on the 3rd or 4th".
   // A rank keeps the noun after it ("on the 3rd lane"), so a date needs a clause end after it.
   new RegExp(
@@ -365,14 +365,27 @@ const daysAndTimesOfDay: readonly RegExp[] = [
     "giu",
   ),
   new RegExp(`${BEFORE}the\\s+${ORDINAL_DIGITS}${AFTER}(?=\\s*(?:[.!?,;:]|$))`, "giu"),
+  // "on 17th", "since the 17": a day of the month. After a turn or a move ("left on 3rd",
+  // "walking on 17th") an ordinal is a numbered street and stays; "the 17" is always a day.
   new RegExp(
-    `${BEFORE}(?<=\\b(?:on|since|until|till|by)\\s+)(?:${ORDINAL_DIGITS}|the\\s+${DAY_NUMBER})${HOUR_AFTER}${DATE_END}`,
+    `${BEFORE}(?<!\\b(?:left|right|straight|around|turn|turns|turned|turning|onto|corner|stopped|waiting|parked|crossing|crossed|walking|walked|driving|drove|riding|rode|going|went|heading|headed|north|south|east|west|northbound|southbound|eastbound|westbound)\\s+on\\s+)(?<=\\b(?:on|since|until|till|by)\\s+)${ORDINAL_DIGITS}${HOUR_AFTER}${DATE_END}`,
+    "giu",
+  ),
+  new RegExp(
+    `${BEFORE}(?<=\\b(?:on|since|until|till|by)\\s+)the\\s+${DAY_NUMBER}${HOUR_AFTER}${DATE_END}`,
     "giu",
   ),
   // At the start of a sentence, "the 17th" before a verb or a clause end is a date: "The 17th
   // was cold". "The third car" keeps its rank.
   new RegExp(
     `${BEFORE}(?<=(?:^|[.!?]\\s+))the\\s+${ORDINAL}${AFTER}(?=\\s*[,;:]|\\s+(?:was|is|were|it|i|we|he|she|they|a|an)(?![\\p{L}\\p{N}_]))`,
+    "giu",
+  ),
+  // "seven at night", "six in the morning": these parts of day mark an hour said as a word with
+  // no lead word. Digits need a lead ("Route 1 at night" keeps its road). After names, so a
+  // surname that is also a number ("Anna Six") goes with its name.
+  new RegExp(
+    `${BEFORE}(?<!\\b(?:route|highway|hwy|exit|interstate|lane|bus|number|gate|bay|row|level|floor)\\s+)(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?=\\s+(?:at\\s+night|in\\s+the\\s+(?:morning|afternoon|evening))${AFTER})`,
     "giu",
   ),
   // "noon", "midnight", "tonight", "dawn", "rush hour", "after school", "during the day".
@@ -663,7 +676,12 @@ export function scrub(
     /(?<=\b(?:at|around|about|by|until|till|before|after|past)\s+)(?:[01]?\d|2[0-3])\s+[0-5]\d(?:\s*[ap]\.?m)?\b/giu,
     "time",
   );
-  scan(/(?<=\bat\s+)(?:0?[1-9]|1[0-2])[ap](?![\p{L}\p{N}_])/giu, "time");
+  // "at 5p", only before a clause end or a short word, so never the start of a plate
+  // ("at 5P-0123", "at 5P 0123", "at 5P KJH").
+  scan(
+    /(?<=\bat\s+)(?:0?[1-9]|1[0-2])[ap](?=\s*(?:[.,!?;:](?!\s*\p{N})|$)|\s+(?:and|when|while|i|we|he|she|they|then|a|an|the|on|near|crossing|tonight)(?![\p{L}\p{N}_]))/giu,
+    "time",
+  );
   scan(/\b(?:0?[1-9]|1[0-2])\s*[ap]\.?m\b/giu, "time");
 
   scan(
@@ -683,12 +701,13 @@ export function scrub(
   );
   // A day and month with no year after a day cue: "on 12.17", "on 17-12".
   scan(
-    /(?<=\b(?:on|since|by|until|till)\s+)(?:3[01]|[12]\d|0?[1-9])[-./](?:3[01]|[12]\d|0?[1-9])(?![\p{L}\p{N}_]|[-./]\p{N})/gu,
+    /(?<=\b(?:on|since|by|until|till)\s+)(?:3[01]|[12]\d|0?[1-9])[-./](?:3[01]|[12]\d|0?[1-9])(?![\p{L}\p{N}_]|[-./][\p{L}\p{N}])/giu,
     "time",
   );
-  // A clock time run together, as speech to text can write it: "at 730", "around 615".
+  // A clock time run together, as speech to text can write it: "at 730", "around 615 pm". It
+  // never ends where more digits follow ("at 555. 0142" is a phone).
   scan(
-    /(?<=\b(?:at|around)\s+)[1-9][0-5]\d(?=\s*(?:[.,!?;:](?![\p{N}])|$)|\s+(?:[ap]\.?m|and|when|while|i|we|he|she|they|then|a|an|the|on|near|crossing)(?![\p{L}\p{N}_]))/giu,
+    /(?<=\b(?:at|around)\s+)[1-9][0-5]\d(?:\s*[ap]\.?\s?m\b\.?)?(?=\s*(?:[.,!?;:](?!\s*\p{N})|$)|\s+(?:and|when|while|i|we|he|she|they|then|a|an|the|on|near|crossing|in\s+the\s+(?:morning|afternoon|evening)|at\s+night|tonight)(?![\p{L}\p{N}_]))/giu,
     "time",
   );
   // Clock times written other ways: "5:30ish", "7.30am", "7 p m", and after a time word
