@@ -654,6 +654,42 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
     }
   });
 
+  it("gives a corrected turn the streets said right after the correction", () => {
+    const comma = movement(
+      parseFinal("A car turned left, sorry, right, on Frey and hit me", CHASTAIN_FREY),
+    );
+    expect(comma.toStreet).toBe("frey");
+    const onto = movement(
+      parseFinal("A car turned left on Chastain, sorry, right onto Frey and hit me", CHASTAIN_FREY),
+    );
+    expect(onto.toStreet).toBe("frey");
+    const off = movement(
+      parseFinal("A car turned left, sorry, right off Frey onto Chastain", CHASTAIN_FREY),
+    );
+    expect(off.fromStreet).toBe("frey");
+    expect(off.toStreet).toBe("chastain");
+    const later = movement(
+      parseFinal("A car turned left, sorry, right and I was stopped on Chastain", CHASTAIN_FREY),
+    );
+    expect(later.toStreet).toBeUndefined();
+  });
+
+  it("does not give the mover a street another road user came from", () => {
+    const truck = movement(
+      parseFinal(
+        "I was coming from Frey when a truck heading north on Chastain turned right",
+        CHASTAIN_FREY,
+      ),
+    );
+    expect(truck.movement).toBe("RIGHT");
+    expect(truck.fromStreet).toBe("chastain");
+    const mine = movement(
+      parseFinal("I turned left and a car coming from Frey hit me", CHASTAIN_FREY),
+    );
+    expect(mine.mover).toBe("self");
+    expect(mine.fromStreet).toBeUndefined();
+  });
+
   it("does not read a left turn lane or signal as a turn", () => {
     for (const text of [
       "A car in the left turn lane went straight from Frey and hit me",

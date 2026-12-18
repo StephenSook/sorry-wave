@@ -580,11 +580,23 @@ export function parseFinal(text: string, corner: CornerLexicon): ParseResult {
   // word placed the mover.
   let leftAfterTurn: string | undefined;
   let leftBefore: string | undefined;
+  // The street named right after a spoken correction ("left, sorry, right onto Frey").
+  let correctedTo: string | undefined;
+  const afterCorrection = (s: StreetHit, re: RegExp): boolean =>
+    lastCorrection !== undefined && s.start >= turnEnd && re.test(lower.slice(turnEnd, s.start));
+  const moverNamed = namedSubjectOf(lower, chosen.hit);
   for (const s of streetsHeard) {
     evidence.push({ role: "street", start: s.start, end: s.end, text: s.heard });
     const role = streetRole(lower, s);
-    if (role === "from") fromStreet ??= s.streetId;
-    else if (role === "to") toStreet ??= s.streetId;
+    if (afterCorrection(s, /^[\s,]*(?:on|onto|into|on\s+to)\s+(?:the\s+)?$/)) {
+      correctedTo ??= s.streetId;
+    }
+    if (role === "from") {
+      // Someone else's "from" is not the mover's: in "I was coming from Frey when a truck
+      // heading north on Chastain turned right", Frey is the speaker's.
+      const owner = namedSubjectOf(lower, s);
+      if (!owner || !moverNamed || sameSubject(owner, moverNamed)) fromStreet ??= s.streetId;
+    } else if (role === "to") toStreet ??= s.streetId;
     else if (role === "crossed") crossedStreet ??= s.streetId;
     else if (role === "off") {
       // A street left behind, only when the mover's own words say so: right after the turn
@@ -592,7 +604,10 @@ export function parseFinal(text: string, corner: CornerLexicon): ParseResult {
       // pulling out of Chastain"). Not "a lot just off Chastain", and not the speaker leaving
       // one while someone else turned ("a car turned right while I pulled out of Frey").
       const lead = lower.slice(Math.max(0, s.start - 40), s.start);
-      if (s.start >= chosen.hit.end && TURNED_OFF.test(lower.slice(chosen.hit.end, s.start))) {
+      if (
+        (s.start >= chosen.hit.end && TURNED_OFF.test(lower.slice(chosen.hit.end, s.start))) ||
+        afterCorrection(s, TURNED_OFF)
+      ) {
         leftAfterTurn ??= s.streetId;
       } else if (
         (chosen.mover === "self" && SELF_LEAVING.test(lead)) ||
@@ -606,11 +621,7 @@ export function parseFinal(text: string, corner: CornerLexicon): ParseResult {
         // Flatbush" means along it. A turn's street is in its own clause: in "turned left,
         // i.e. vehicles heading west on M St", M St is not the street turned onto.
         if (!turning) fromStreet ??= s.streetId;
-        else if (
-          allMatches(lower.slice(chosen.hit.end, s.start), CLAUSE_BREAK).length === 0 ||
-          (s.start >= turnEnd &&
-            allMatches(lower.slice(turnEnd, s.start), CLAUSE_BREAK).length === 0)
-        ) {
+        else if (allMatches(lower.slice(chosen.hit.end, s.start), CLAUSE_BREAK).length === 0) {
           toStreet ??= s.streetId;
         }
       } else if (
@@ -625,6 +636,8 @@ export function parseFinal(text: string, corner: CornerLexicon): ParseResult {
     }
   }
   fromStreet ??= leftAfterTurn ?? leftBefore;
+  // A spoken correction's own street replaces the one the first words gave.
+  if (correctedTo && turning) toStreet = correctedTo;
   // A crossing names its own approach: later words ("looking for traffic on Kansas") do not.
   if (crossing) fromStreet = crossing.fromStreet;
   // A turning vehicle meets a walker on the street it turns onto.
