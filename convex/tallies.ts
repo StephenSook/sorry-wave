@@ -11,6 +11,7 @@
 import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
+import { SOURCES } from "../data/record-checks.mjs";
 
 /** Bump when a tally's shape or meaning changes: older tallies are then ignored and rebuilt. */
 export const TALLY_VERSION = 1;
@@ -133,14 +134,24 @@ type StoredCounts = Pick<Doc<"cornerTallies">, "version" | "snapshotSha256" | "r
 /**
  * Stored counts are read only when they are stamped for this version and the corner's shown
  * snapshot, their total is the record count bound to that snapshot (seed:upsertCorner, which
- * seed:finishRecords holds the shown records to), and no more records count under a movement
- * than in all. A corner with no bound count is counted from its records.
+ * seed:finishRecords holds the shown records to), every movement holds a whole number of
+ * records, no more records count under a movement than in all, and a Georgia corner counts
+ * none under any movement (seed:upsertRecords refuses a Georgia row with a movementKey). A
+ * corner with no bound count is counted from its records.
+ *
+ * What these checks cannot see: counts and points changed together, consistently, by something
+ * other than writeTally. Only seed.ts writes crash records and only this file writes the tally
+ * tables (convex/corners.test.ts checks both), so that takes a direct edit of the database.
  */
 function countsCurrent(counts: StoredCounts | null, corner: Doc<"corners">) {
   if (counts === null || !stampedFor(counts, corner)) return false;
   if (corner.rowCount === undefined || counts.recordsTotal !== corner.rowCount) return false;
-  const underMovements = Object.values(counts.byMovement).reduce((sum, n) => sum + n, 0);
-  return underMovements <= counts.recordsTotal;
+  const values = Object.values(counts.byMovement);
+  if (!values.every((n) => Number.isInteger(n) && n >= 0)) return false;
+  if (SOURCES[corner.slug as keyof typeof SOURCES] === "gdot" && values.some((n) => n > 0)) {
+    return false;
+  }
+  return values.reduce((sum, n) => sum + n, 0) <= counts.recordsTotal;
 }
 
 /** Shown points per movementKey; a point with no movementKey counts under none. */

@@ -1760,8 +1760,13 @@ describe("corners.live", () => {
     });
     const counted = { recordsTotal: 3, neighboursPublic: 0, byMovement: {} };
     expect(await t.query(api.corners.live, { slug: "ga-chastain-frey" })).toEqual(counted);
-    // The backfill stores the same counts, and corners.live then reads them from the tally.
-    expect(await t.action(internal.seed.backfillTallies, {})).toEqual({ written: 1, current: 0 });
+    // Three records against the snapshot's bound count of two: the backfill reports the tally
+    // as unusable, and corners.live keeps counting the records.
+    expect(await t.action(internal.seed.backfillTallies, {})).toEqual({
+      written: 0,
+      current: 0,
+      unusable: 1,
+    });
     expect(await t.query(api.corners.live, { slug: "ga-chastain-frey" })).toEqual(counted);
   });
 
@@ -1955,13 +1960,25 @@ describe("stored tallies (convex/tallies.ts)", () => {
       });
     await dropStored(["cornerTallies", "cornerPoints"]);
     expect(await pagesRead(t)).toEqual(fromTallies);
-    expect(await t.action(internal.seed.backfillTallies, {})).toEqual({ written: 4, current: 0 });
+    expect(await t.action(internal.seed.backfillTallies, {})).toEqual({
+      written: 4,
+      current: 0,
+      unusable: 0,
+    });
     await expectTalliesMatchRecords(t, 4);
-    expect(await t.action(internal.seed.backfillTallies, {})).toEqual({ written: 0, current: 4 });
+    expect(await t.action(internal.seed.backfillTallies, {})).toEqual({
+      written: 0,
+      current: 4,
+      unusable: 0,
+    });
     expect(await pagesRead(t)).toEqual(fromTallies);
     // Only the judge door's points missing: the backfill writes that one corner.
     await dropStored(["cornerPoints"]);
-    expect(await t.action(internal.seed.backfillTallies, {})).toEqual({ written: 1, current: 3 });
+    expect(await t.action(internal.seed.backfillTallies, {})).toEqual({
+      written: 1,
+      current: 3,
+      unusable: 0,
+    });
     await expectTalliesMatchRecords(t, 4);
     expect(await pagesRead(t)).toEqual(fromTallies);
   });
@@ -2052,6 +2069,8 @@ describe("stored tallies (convex/tallies.ts)", () => {
       { recordsTotal: real! + 1 },
       { recordsTotal: real! - 1 },
       { byMovement: { ...marked, [MARKER]: real! + 1 } },
+      { byMovement: { ...marked, [MARKER]: 0.5 } },
+      { byMovement: { ...marked, [MARKER]: -1 } },
     ]) {
       await patchCounts(bad);
       expect(await liveReadStored(), JSON.stringify(bad)).toBe(false);
@@ -2082,8 +2101,71 @@ describe("stored tallies (convex/tallies.ts)", () => {
     expect(await parity()).toEqual(fromRecords);
     // The backfill rewrites a tally that does not add up.
     await patchCounts({ recordsTotal: real! + 1 });
-    expect(await t.action(internal.seed.backfillTallies, {})).toEqual({ written: 1, current: 3 });
+    expect(await t.action(internal.seed.backfillTallies, {})).toEqual({
+      written: 1,
+      current: 3,
+      unusable: 0,
+    });
     await expectTalliesMatchRecords(t, 4);
+  });
+
+  it("counts a Georgia corner's records when its stored counts put any under a movement, and reports an unbound corner", async () => {
+    const t = newTest();
+    await seedAll(t);
+    const tallyOfCorner = (slug: Slug) =>
+      t.run(async (ctx) => {
+        const corner = (await ctx.db
+          .query("corners")
+          .withIndex("by_slug", (q) => q.eq("slug", slug))
+          .unique())!;
+        const counts = (await ctx.db
+          .query("cornerTallies")
+          .withIndex("by_corner", (q) => q.eq("cornerId", corner._id))
+          .unique())!;
+        return { corner, counts };
+      });
+    // Positive control: a movement-free marker added to a Georgia corner's counts is read.
+    const ga = "ga-chastain-frey";
+    const { corner, counts } = await tallyOfCorner(ga);
+    expect(counts.byMovement).toEqual({});
+    const patch = (byMovement: Record<string, number>) =>
+      t.run((ctx) => ctx.db.patch("cornerTallies", counts._id, { byMovement }));
+    await patch({ "synthetic-marker": 0 });
+    expect((await t.query(api.corners.live, { slug: ga }))?.byMovement).toEqual({
+      "synthetic-marker": 0,
+    });
+    // SYNTHETIC: one Georgia record counted under a movement. Georgia rows never have one.
+    await patch({ "synthetic-leg:LEFT": 1 });
+    expect((await t.query(api.corners.live, { slug: ga }))?.byMovement).toEqual({});
+    expect(await t.action(internal.seed.backfillTallies, {})).toEqual({
+      written: 1,
+      current: 3,
+      unusable: 0,
+    });
+    await expectTalliesMatchRecords(t, 4);
+
+    // A corner seeded before snapshots were bound to a record count: its stored counts are
+    // never read, and the backfill says so on every run.
+    await t.run((ctx) => ctx.db.patch("corners", corner._id, { rowCount: undefined }));
+    await patch({ "synthetic-marker": 0 });
+    expect((await t.query(api.corners.live, { slug: ga }))?.byMovement).toEqual({});
+    for (let run = 0; run < 2; run++)
+      expect(await t.action(internal.seed.backfillTallies, {})).toEqual({
+        written: 0,
+        current: 3,
+        unusable: 1,
+      });
+  });
+
+  it("is right only while tallies.ts is the one module that writes the tally tables", async () => {
+    const write =
+      /\bdb\.(?:insert|patch|replace|delete)\(\s*["'](?:cornerTallies|cornerPoints)["']/;
+    expect(write.test('await ctx.db.replace("cornerPoints", id, next);')).toBe(true);
+    const dir = new URL(".", import.meta.url);
+    const files = readdirSync(dir).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"));
+    expect(files.length).toBeGreaterThanOrEqual(20);
+    const writers = files.filter((f) => write.test(readFileSync(new URL(f, dir), "utf8")));
+    expect(writers).toEqual(["tallies.ts"]);
   });
 
   it("is right only while seed.ts is the one module that writes crash records", async () => {

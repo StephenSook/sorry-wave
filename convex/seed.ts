@@ -585,18 +585,28 @@ export const cornerIds = internalQuery({
 
 /**
  * Writes one corner's tally when its stored tally is missing or out of date, from its records.
- * A corner whose tally is current is not read past its tally. "skipped": a staging corner (no
- * shown records yet) or a corner removed since its id was listed.
+ * "current": the readers already read its stored tally, which is not read past. "written": they
+ * read the one just written. "unusable": they still count the records, because the corner has
+ * no record count bound to its snapshot (seeded before seed:upsertCorner bound one) or its
+ * records do not match that count; a full seed of the corner fixes it. "skipped": a staging
+ * corner (no shown records yet) or a corner removed since its id was listed.
  */
 export const backfillCornerTally = internalMutation({
   args: { cornerId: v.id("corners") },
-  returns: v.union(v.literal("written"), v.literal("current"), v.literal("skipped")),
+  returns: v.union(
+    v.literal("written"),
+    v.literal("current"),
+    v.literal("unusable"),
+    v.literal("skipped"),
+  ),
   handler: async (ctx, { cornerId }) => {
     const corner = await ctx.db.get("corners", cornerId);
     if (corner === null || corner.staging === true) return "skipped";
     // A stale or missing tally comes back counted from the records, read once.
     const { stored, ...counted } = await cornerTally(ctx, corner, { points: true });
-    return !stored && (await writeTally(ctx, corner._id, counted)) ? "written" : "current";
+    if (stored) return "current";
+    await writeTally(ctx, corner._id, counted);
+    return (await cornerTally(ctx, corner, { points: true })).stored ? "written" : "unusable";
   },
 });
 
@@ -605,19 +615,18 @@ export const backfillCornerTally = internalMutation({
  * its own transaction, so the backfill reads no more records at once than seed:finishRecords
  * already did for that corner. Idempotent: a second run writes nothing. scripts/deploy.sh runs
  * it after each backend deploy, so tallies exist for corners seeded before tallies did, and a
- * new TALLY_VERSION is rebuilt at once.
+ * new TALLY_VERSION is rebuilt at once. `unusable` counts the corners whose pages still read
+ * every record (see backfillCornerTally); the deploy log shows it.
  */
 export const backfillTallies = internalAction({
   args: {},
-  returns: v.object({ written: v.number(), current: v.number() }),
-  handler: async (ctx): Promise<{ written: number; current: number }> => {
-    let written = 0;
-    let current = 0;
+  returns: v.object({ written: v.number(), current: v.number(), unusable: v.number() }),
+  handler: async (ctx): Promise<{ written: number; current: number; unusable: number }> => {
+    const counts = { written: 0, current: 0, unusable: 0 };
     for (const cornerId of await ctx.runQuery(internal.seed.cornerIds, {})) {
       const result = await ctx.runMutation(internal.seed.backfillCornerTally, { cornerId });
-      if (result === "written") written++;
-      else if (result === "current") current++;
+      if (result !== "skipped") counts[result]++;
     }
-    return { written, current };
+    return counts;
   },
 });

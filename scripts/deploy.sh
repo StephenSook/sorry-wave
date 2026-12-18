@@ -35,6 +35,8 @@ npx convex run geo:indexCorners '{}'
 # the pages read these instead of every crash record. seed:finishRecords writes them with each
 # seed; this fills in a corner seeded before they existed, or after TALLY_VERSION changes.
 # Idempotent: when every tally is current it reads only the stored tallies and writes nothing. A missing tally is never wrong, only slower: the pages count the records instead.
+# It prints how many corners it wrote, found current, and found unusable: an unusable corner's
+# pages still count every record until the corner is seeded again (seed:backfillCornerTally).
 npx convex run seed:backfillTallies '{}'
 
 # The release exists and is finalized before its source maps are uploaded.
