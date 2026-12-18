@@ -647,6 +647,15 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
   const landedKey = step.kind === "landed" ? `${step.move.fromLeg}:${step.movement}` : null;
   useLandSignal(corner, landedId, landedKey);
 
+  // Saving closes the sheet that held the Save button, and focus would fall to the page itself
+  // (WCAG 2.4.3). Move it to the line that says what landed. Focus elsewhere, such as the mic
+  // button, stays where the person put it.
+  useEffect(() => {
+    if (landedId === null) return;
+    const active = document.activeElement;
+    if (active === null || active === document.body) talk.current?.focusNotice();
+  }, [landedId]);
+
   // A link lights records without creating an account or signaling a new land.
   const search = useSyncExternalStore(subscribe, () => window.location.search);
   const sharedKey = step.kind === "idle" && legs ? parseMovement(search, legs) : null;

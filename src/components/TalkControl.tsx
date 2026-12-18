@@ -3,6 +3,7 @@ import {
   useId,
   useImperativeHandle,
   useLayoutEffect,
+  useRef,
   useState,
   useSyncExternalStore,
   type FormEvent,
@@ -66,6 +67,8 @@ export interface TalkControlProps {
 export interface TalkHandle {
   /** Ends a voice session that is starting or live. Anything it still sends is ignored. */
   stopVoice(): void;
+  /** Moves focus to the line that says what landed ("Same way as 6 on file"). */
+  focusNotice(): void;
 }
 
 function serverNotice(stamp: ServerStamp): Notice {
@@ -126,7 +129,12 @@ export function TalkControl({
   }, [store, corner, onMovement, onPartial, onStart, onStop]);
   useEffect(() => () => store.dispose(), [store]);
   useEffect(() => listenForSpeech(store), [store]);
-  useImperativeHandle(ref, () => ({ stopVoice: () => store.stop() }), [store]);
+  const noticeRef = useRef<HTMLDivElement>(null);
+  useImperativeHandle(
+    ref,
+    () => ({ stopVoice: () => store.stop(), focusNotice: () => noticeRef.current?.focus() }),
+    [store],
+  );
 
   const status = state.speech.status;
   const listening = status === "connecting" || status === "live";
@@ -145,8 +153,10 @@ export function TalkControl({
       <LiveWords words={words} segments={segments} />
 
       <div
+        ref={noticeRef}
         role="status"
-        className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1 empty:sr-only"
+        tabIndex={-1}
+        className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1 outline-offset-4 empty:sr-only"
       >
         {notice?.stamp && <Stamp kind={notice.stamp} />}
         {notice?.line && <span className="text-body text-ink-body">{notice.line}</span>}
