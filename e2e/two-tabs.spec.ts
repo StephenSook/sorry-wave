@@ -148,14 +148,14 @@ test("the page: both screens count a published story and only the owner sees the
     const ownerPage = await owner.newPage();
     await openCorner(ownerPage);
     // Nothing about a telling goes to the room until the person opens a second screen. It
-    // opens the room page in a new tab; the screen here then says the words will show there.
+    // opens the room page in a new tab; the screen here then says the arrow will show there.
     const popup = ownerPage.waitForEvent("popup");
     await ownerPage.getByRole("button", { name: "Big screen" }).click();
     const tab = await popup;
     await tab.waitForURL(new RegExp(`/c/${SLUG}/r/[A-Za-z0-9]+$`), { timeout: 15_000 });
     const roomPath = new URL(tab.url()).pathname;
     expect(await tab.evaluate(() => window.opener === null)).toBe(true);
-    const notice = "Spoken and drawn words appear on the big screen.";
+    const notice = "Your arrow appears on the big screen. Your words stay on this phone.";
     await expect(ownerPage.getByText(notice)).toBeVisible();
     await expect(
       ownerPage.getByRole("button", { name: "Tell what happened" }),
@@ -189,7 +189,9 @@ test("the page: both screens count a published story and only the owner sees the
     const secondArrow = secondPage.getByTestId("voice-arrow");
     await expect(secondArrow).toHaveAttribute("data-from-leg", "roosevelt-w", { timeout: 15_000 });
     await expect(secondArrow).toHaveAttribute("data-look", "solid");
-    await expect(secondPage.getByTestId("room-words")).toHaveText(TEXT);
+    // A public room's words never reach a second screen.
+    await expect(secondPage.getByTestId("room-words")).toHaveCount(0);
+    expect(await secondPage.content()).not.toContain(TEXT);
     const before = await settledNeighbors(secondPage);
     const ownerBefore = await settledNeighbors(ownerPage);
     expect(ownerBefore).toBe(before);

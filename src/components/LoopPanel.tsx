@@ -158,7 +158,8 @@ const LOOP_LINES = {
   notReady: "The corner is still loading. Try again in a moment.",
   saveFailed: "Could not save. Try again.",
   replayFailed: "The recorded example did not load.",
-  screen: "Spoken and drawn words appear on the big screen.",
+  screen: "Your arrow appears on the big screen. Your words stay on this phone.",
+  judgeScreen: "Spoken and drawn words appear on the big screen.",
   screenFailed: "The big screen did not open.",
   takenBack: "Taken back. It no longer counts, and its words are deleted.",
   held: "Saved, but this corner is busy right now, so it will not show.",
@@ -927,7 +928,9 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
             sharing.current = checkTab() ? screen : null;
           }}
           onStop={client.stop}
-          screenNotice={screen ? LOOP_LINES.screen : undefined}
+          screenNotice={
+            screen ? (kind === "judge" ? LOOP_LINES.judgeScreen : LOOP_LINES.screen) : undefined
+          }
           screenButton={
             <button
               type="button"

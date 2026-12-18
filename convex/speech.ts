@@ -71,6 +71,29 @@ export type MintResult =
       retryAfterMs?: number;
     };
 
+/** The answer, to the device that asked: a short-lived token, or why there is none. */
+const mintResult = v.union(
+  v.object({
+    ok: v.literal(true),
+    token: v.string(),
+    expiresInSeconds: v.number(),
+    maxSessionSeconds: v.number(),
+    model: v.string(),
+  }),
+  v.object({
+    ok: v.literal(false),
+    reason: v.union(
+      v.literal("PAUSED"),
+      v.literal("DEVICE_LIMIT"),
+      v.literal("BUSY"),
+      v.literal("DAILY_LIMIT"),
+      v.literal("SPEND_LIMIT"),
+      v.literal("UPSTREAM"),
+    ),
+    retryAfterMs: v.optional(v.number()),
+  }),
+);
+
 type Claim =
   | { ok: true }
   | {
@@ -116,6 +139,7 @@ export const claimMint = internalMutation({
 
 export const mintToken = action({
   args: { keyHash: v.string(), roomId: v.optional(v.id("rooms")) },
+  returns: mintResult,
   handler: async (ctx, { keyHash, roomId }): Promise<MintResult> => {
     if (!KEY_HASH.test(keyHash)) {
       throw new ConvexError("keyHash must be 32 to 64 lowercase hex characters");

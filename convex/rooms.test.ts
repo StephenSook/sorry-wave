@@ -258,7 +258,7 @@ describe("rooms.pushPartial", () => {
     return row.expiresAt;
   }
 
-  it("writes the live words, leg, movement and progress for the second screen", async () => {
+  it("writes the live words for the owner, and the leg, movement and progress for the second screen", async () => {
     const t = setup();
     const roomId = await openRoom(t);
     const result = await t.mutation(api.rooms.pushPartial, {
@@ -273,14 +273,14 @@ describe("rooms.pushPartial", () => {
     expect(result).toEqual({ written: true });
     const live = await t.query(api.corners.live, { slug: SLUG, roomId });
     expect(live?.room?.live).toEqual({
-      words: "a car on Roosevelt turning left",
       fromLeg: "roosevelt-w",
       movement: "LEFT",
       progress: 0.5,
       engine: "voice",
     });
-    // The owner's own view keeps the time of the last write.
+    // The owner's own view keeps the words and the time of the last write.
     const mine = await t.query(api.rooms.current, { roomId, keyHash: KEY });
+    expect(mine?.live?.words).toBe("a car on Roosevelt turning left");
     expect((mine?.live?.updatedAt ?? 0) - NOW).toBeLessThan(1000);
   });
 
@@ -329,7 +329,7 @@ describe("rooms.pushPartial", () => {
     expect((await t.query(api.corners.live, { slug: SLUG, roomId }))?.room?.expired).toBe(true);
   });
 
-  it("scrubs live words again on the public view, so words written before a rule leave without what it removes", async () => {
+  it("never shows a public room's words to anyone but its owner", async () => {
     const t = setup();
     const roomId = await openRoom(t);
     await t.mutation(api.rooms.pushPartial, {
@@ -339,6 +339,38 @@ describe("rooms.pushPartial", () => {
       progress: 0.1,
       engine: "voice",
     });
+    const view = await t.query(api.corners.live, { slug: SLUG, roomId });
+    expect(view?.room?.live?.progress).toBe(0.1);
+    expect(JSON.stringify(view)).not.toContain("Roosevelt turning");
+    expect(await t.query(api.corners.judgeWords, { slug: SLUG, roomId })).toBeNull();
+    // The owner, holding the room's key, still reads them.
+    expect((await t.query(api.rooms.current, { roomId, keyHash: KEY }))?.live?.words).toBe(
+      "a car on Roosevelt turning left",
+    );
+  });
+
+  it("shows a judge room's words on its second screen, scrubbed again with today's rules", async () => {
+    const t = setup();
+    await seedCorner(t);
+    const { roomId } = await t.mutation(api.rooms.open, {
+      cornerSlug: SLUG,
+      keyHash: KEY,
+      kind: "judge",
+    });
+    await t.mutation(api.rooms.pushPartial, {
+      roomId,
+      keyHash: KEY,
+      words: "a car on Roosevelt turning left",
+      progress: 0.1,
+      engine: "voice",
+    });
+    expect(await t.query(api.corners.judgeWords, { slug: SLUG, roomId })).toEqual({
+      words: "a car on Roosevelt turning left",
+    });
+    // The room view carries no words, judge room or not.
+    expect(JSON.stringify(await t.query(api.corners.live, { slug: SLUG, roomId }))).not.toContain(
+      "Roosevelt turning",
+    );
     // Words written under an older scrub, which kept the day and the time of day.
     await t.run(async (ctx) => {
       const row = await ctx.db.get("rooms", roomId);
@@ -347,8 +379,13 @@ describe("rooms.pushPartial", () => {
         live: { ...row.live, words: "Monday at noon a car on Roosevelt turning left" },
       });
     });
-    const view = await t.query(api.corners.live, { slug: SLUG, roomId });
-    expect(view?.room?.live?.words).toBe("[time] at [time] a car on Roosevelt turning left");
+    expect(await t.query(api.corners.judgeWords, { slug: SLUG, roomId })).toEqual({
+      words: "[time] at [time] a car on Roosevelt turning left",
+    });
+    // Another corner's slug, or the room past its end, reads nothing.
+    expect(await t.query(api.corners.judgeWords, { slug: "nowhere", roomId })).toBeNull();
+    vi.setSystemTime(NOW + ROOM_TTL_MS + 1000);
+    expect(await t.query(api.corners.judgeWords, { slug: SLUG, roomId })).toBeNull();
   });
 
   it("scrubs plates, phone numbers and times out of the live words before writing them", async () => {
