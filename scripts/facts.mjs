@@ -493,10 +493,20 @@ async function generate() {
     .map((f) => f.slice(0, -5));
   if (!slugs.length) throw Error("No corner files");
   const { CORNER_SLUGS } = await load("./src/routes/corners.ts");
+  const corners = slugs.flatMap(cornerFacts);
+  // /proof's scorecard adds the corners up. The sum is as sure as its least sure part.
+  const counts = corners.filter((f) => f.name.endsWith(" crash records"));
+  if (counts.length !== slugs.length) throw Error("A corner has no crash record count");
+  const total = (counts.every((f) => f.tag === "MEASURED") ? measured : sourced)(
+    "Crash records at all corners",
+    counts.reduce((sum, f) => sum + f.value, 0),
+    `sum of ${counts.map((f) => `"${f.name}"`).join(", ")}`,
+  );
   const facts = [
     measured("Snapshot corners", slugs.length, "data/corners/*.json file count"),
     measured("Routed corners", CORNER_SLUGS.length, "src/routes/corners.ts CORNER_SLUGS length"),
-    ...slugs.flatMap(cornerFacts),
+    ...corners,
+    total,
     ...(await speechFacts()),
     ...textFacts(),
     ...gatewayFacts(),

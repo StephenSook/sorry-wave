@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ConnectedApp } from "../../App";
 import { api } from "../../../convex/_generated/api";
 import { getFunctionName, type FunctionReturnType } from "convex/server";
@@ -9,6 +9,7 @@ import result from "../../../data/evals/setB/result.json";
 import manifest from "../../../data/snapshots/chi-halsted-roosevelt/manifest.json";
 import { KERNEL_SHA256 } from "../../kernel/artifact";
 import { ALLOWED } from "../../telemetry";
+import { navigate, settle } from "../history";
 import { ProofPage, Scoring, Texting, VoiceSpend } from "./ProofPage";
 
 const { useQuery, demo } = vi.hoisted(() => ({ useQuery: vi.fn(), demo: vi.fn() }));
@@ -43,7 +44,7 @@ const timings: FunctionReturnType<typeof api.timings.p50> = ALLOWED.timings.map(
   name === "stt.first_partial" ? { name, n: 37, p50: 411.6 } : { name, n: 0, p50: null },
 );
 
-it("renders the live proof query and copyable API commands at /proof", () => {
+it("renders the live proof query and copyable API commands at /proof", async () => {
   vi.stubEnv("VITE_CONVEX_URL", "http://127.0.0.1:3210");
   window.history.replaceState(null, "", "/proof");
   useQuery.mockImplementation((ref) => {
@@ -59,12 +60,15 @@ it("renders the live proof query and copyable API commands at /proof", () => {
             : { ok: true };
   });
   render(<ConnectedApp />);
+  // The page is its own chunk: the heading and loading line show while it downloads.
+  expect(screen.getByRole("heading", { level: 1, name: "Proof" })).toBeVisible();
+  expect(await screen.findByRole("heading", { name: "Scored every day" })).toBeInTheDocument();
   const queried = useQuery.mock.calls.map(([ref]) => getFunctionName(ref));
   expect(queried).toContain("proof:summary");
   expect(queried).toContain("timings:p50");
   expect(queried).toContain("gateway:status");
   expect(queried).toContain("mastraEvals:latest");
-  expect(screen.getByRole("heading", { name: "Scored every day" })).toBeInTheDocument();
+  expect(queried).toContain("photon:proof");
   const main = screen.getByRole("main");
   for (const value of [
     manifest.row_count,
@@ -96,10 +100,11 @@ it("distinguishes a failed parity check from no check and no snapshots", () => {
   const view = render(
     <ProofPage summary={{ ...summary, kernelParity: { slug, matches: false } }} />,
   );
-  expect(screen.getByText("Counts differ")).toBeVisible();
+  const parity = () => screen.getByRole("heading", { name: "Kernel parity" }).closest("section")!;
+  expect(within(parity()).getByText("Counts differ")).toBeVisible();
   view.rerender(<ProofPage summary={{ ...summary, corners: [], kernelParity: null }} />);
   expect(screen.getByText("No snapshots yet.")).toBeVisible();
-  expect(screen.getByText("Not checked")).toBeVisible();
+  expect(within(parity()).getByText("Not checked")).toBeVisible();
 });
 
 it("lists only steps with samples, each with its median from the browsers that ran them", () => {
@@ -133,7 +138,8 @@ it("shows a step with one sample as one try, never as a median", () => {
   render(<ProofPage summary={summary} timings={one} />);
   const speed = screen.getByRole("list", { name: "Speed" });
   const row = within(speed).getByText("Whole voice session").closest("li");
-  expect(row).toHaveTextContent("Whole voice session2480 msfrom 1 try");
+  // Past a second, a time reads in seconds.
+  expect(row).toHaveTextContent("Whole voice session2.5 sfrom 1 try");
   expect(speed).not.toHaveTextContent(/median of 1\b/);
 });
 
@@ -397,7 +403,7 @@ it("shows Text it instead counts only while it is on", () => {
       .map((li) => li.textContent),
   ).toEqual([
     "4 messages in, texts and voice notes",
-    "1 voice notes heard by AssemblyAI",
+    "1 voice note heard by AssemblyAI",
     "2 threads",
     "10000+ saved after a YES and not taken down",
   ]);
@@ -457,4 +463,205 @@ it("shows the newest Mastra scoring run, or says there is none yet", () => {
     "dateTime",
     "2026-12-17T11:17:04.000Z",
   );
+});
+
+describe("the scorecard at the top", () => {
+  // Test data: a second corner, so the strip adds them up.
+  const two: FunctionReturnType<typeof api.proof.summary> = {
+    ...summary,
+    corners: [
+      ...summary.corners,
+      { ...summary.corners[0], slug: "nyc-atlantic-flatbush", recordsTotal: 1000 },
+    ],
+  };
+  const save: FunctionReturnType<typeof api.timings.p50> = ALLOWED.timings.map((name) =>
+    name === "convex.save_account" ? { name, n: 12, p50: 304.4 } : { name, n: 0, p50: null },
+  );
+  // Test data: a daily scoring run, its turn count deliberately not perfect.
+  const daily = {
+    runId: "3f2c1a9e-run",
+    at: Date.UTC(2026, 11, 17, 11, 17, 4),
+    fixtures: 228,
+    scores: {
+      legMatch: { right: 227, n: 228 },
+      movementMatch: { right: 225, n: 228 },
+      streetResolved: { right: 226, n: 228 },
+    },
+  };
+  const strip = () => screen.getByRole("list", { name: "At a glance" });
+  const cell = (href: string) =>
+    within(strip()).getByRole("link", { name: (_, el) => el.getAttribute("href") === href });
+
+  it("shows four figures, each linking to its section, before any section", () => {
+    render(
+      <ProofPage summary={two} timings={save} daily={daily} scoring={<Scoring run={daily} />} />,
+    );
+    const links = within(strip()).getAllByRole("link");
+    expect(links.map((a) => a.getAttribute("href"))).toEqual([
+      "#proof-records",
+      "#proof-scoring",
+      "#proof-drawn",
+      "#proof-parity",
+      "#proof-speed",
+    ]);
+    for (const a of links) {
+      const id = a.getAttribute("href")!.slice(1);
+      expect(document.getElementById(id)).not.toBeNull();
+    }
+    expect(within(strip()).getAllByRole("listitem")).toHaveLength(4);
+    expect(cell("#proof-records")).toHaveTextContent(
+      `${(manifest.row_count + 1000).toLocaleString("en-US")}crash records at 2 corners`,
+    );
+    // Reading words: the generated-speech check and the real comments side by side, each
+    // with what it measures.
+    expect(cell("#proof-scoring").closest("li")).toBe(cell("#proof-drawn").closest("li"));
+    expect(cell("#proof-scoring")).toHaveTextContent(
+      "225 of 228generated speech at our corners, turn read correctly, scored daily",
+    );
+    expect(cell("#proof-drawn")).toHaveTextContent(
+      `${result.right} of ${result.n}real comments from DC and Boston drawn right`,
+    );
+    expect(cell("#proof-drawn")).toHaveTextContent(
+      `${result.refusals} drew no arrow, ${result.wrong} drew the wrong one; ${result.confidence}% interval ${(result.lo * 100).toFixed(1)}% to ${(result.hi * 100).toFixed(1)}%`,
+    );
+    expect(cell("#proof-parity")).toHaveTextContent("Counts match");
+    expect(cell("#proof-speed")).toHaveTextContent("304 ms");
+    expect(cell("#proof-speed")).toHaveTextContent("median of 12");
+    // The strip comes before the first section heading.
+    const first = screen.getAllByRole("heading", { level: 2 })[0];
+    expect(strip().compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("names the cities set B's comments come from", () => {
+    expect(Object.keys(setBManifest.sources)).toEqual(["dc", "bos"]);
+  });
+
+  it("keeps set B in the strip with no scoring run, and marks the run as live", () => {
+    const view = render(<ProofPage summary={summary} daily={null} />);
+    expect(within(strip()).queryByRole("link", { name: /generated speech/ })).toBeNull();
+    expect(cell("#proof-drawn")).toHaveTextContent(`${result.right} of ${result.n}`);
+    view.rerender(<ProofPage summary={summary} daily={daily} scoring={<Scoring run={daily} />} />);
+    expect(cell("#proof-scoring").closest("[data-live]")).not.toBeNull();
+    expect(cell("#proof-drawn").closest("[data-live]")).toBeNull();
+  });
+
+  it("marks the save time as a live reading, and says when it has none", () => {
+    const view = render(<ProofPage summary={summary} timings={save} />);
+    expect(cell("#proof-speed").closest("li")).toHaveAttribute("data-live");
+    expect(cell("#proof-records").closest("li")).not.toHaveAttribute("data-live");
+    view.rerender(
+      <ProofPage
+        summary={summary}
+        timings={ALLOWED.timings.map((name) => ({ name, n: 0, p50: null }))}
+      />,
+    );
+    expect(cell("#proof-speed")).toHaveTextContent("Not measured yet");
+  });
+
+  it("shows a failed or missing parity check as it is", () => {
+    const view = render(
+      <ProofPage summary={{ ...summary, kernelParity: { slug, matches: false } }} />,
+    );
+    expect(cell("#proof-parity")).toHaveTextContent("Counts differ");
+    view.rerender(<ProofPage summary={{ ...summary, kernelParity: null }} />);
+    expect(cell("#proof-parity")).toHaveTextContent("Not checked");
+  });
+});
+
+it("goes to a linked section that appears after the rest of the page", () => {
+  // Text it instead reads its own query, so it can arrive after the summary.
+  const scrolled = vi.fn();
+  const before = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = scrolled;
+  try {
+    window.history.replaceState(null, "", "/");
+    navigate("/proof#proof-texting");
+    const view = render(<ProofPage summary={summary} timings={timings} />);
+    settle();
+    expect(scrolled).not.toHaveBeenCalled();
+    view.rerender(
+      <ProofPage
+        summary={summary}
+        timings={timings}
+        texting={
+          <Texting
+            counts={{ on: true, messages: 1, voiceHeard: 1, threads: 1, saved: 1, cap: 10_000 }}
+          />
+        }
+      />,
+    );
+    expect(scrolled).toHaveBeenCalledTimes(1);
+    expect(scrolled.mock.contexts[0]).toBe(document.getElementById("proof-texting"));
+  } finally {
+    Element.prototype.scrollIntoView = before;
+  }
+});
+
+describe("the jump links", () => {
+  it("lists every section on the page, in order, each pointing at a heading that exists", () => {
+    render(
+      <ProofPage
+        summary={summary}
+        timings={timings}
+        clerk={
+          <section>
+            <h2 id="clerk">Corner clerk</h2>
+          </section>
+        }
+        scoring={<Scoring run={null} />}
+        voice={<VoiceSpend usage={undefined} />}
+        texting={
+          <Texting
+            counts={{ on: true, messages: 1, voiceHeard: 1, threads: 1, saved: 1, cap: 10_000 }}
+          />
+        }
+      />,
+    );
+    const nav = screen.getByRole("navigation", { name: "On this page" });
+    const links = within(nav).getAllByRole("link");
+    expect(links.map((a) => a.textContent)).toEqual([
+      "Crash records",
+      "Kernel parity",
+      "Drawn right",
+      "Scored every day",
+      "Sources",
+      "What is real",
+      "Corner clerk",
+      "Speed",
+      "Voice spend",
+      "Text it instead",
+      "Read-only API",
+    ]);
+    for (const a of links) {
+      expect(document.getElementById(a.getAttribute("href")!.slice(1))).not.toBeNull();
+    }
+  });
+
+  it("leaves out the sections this page does not show", () => {
+    render(<ProofPage summary={summary} timings={timings} />);
+    const nav = screen.getByRole("navigation", { name: "On this page" });
+    const names = within(nav)
+      .getAllByRole("link")
+      .map((a) => a.textContent);
+    for (const gone of ["Scored every day", "Corner clerk", "Voice spend", "Text it instead"])
+      expect(names).not.toContain(gone);
+  });
+});
+
+it("says one voice note and one thread, not one voice notes", () => {
+  render(
+    <Texting
+      counts={{ on: true, messages: 1, voiceHeard: 1, threads: 1, saved: 1, cap: 10_000 }}
+    />,
+  );
+  expect(
+    within(screen.getByRole("list"))
+      .getAllByRole("listitem")
+      .map((li) => li.textContent),
+  ).toEqual([
+    "1 message in, texts and voice notes",
+    "1 voice note heard by AssemblyAI",
+    "1 thread",
+    "1 saved after a YES and not taken down",
+  ]);
 });

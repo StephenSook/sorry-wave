@@ -26,6 +26,25 @@ const focusMarks = new Map<string, FocusMark>();
 let intent: ScrollIntent | null = null;
 let moveFocus = false;
 let returnTo: FocusMark | null = null;
+/**
+ * What the last move could not finish because its page was not drawn yet: the anchor it names,
+ * and the heading it focused, which a page that loads later replaces with its own.
+ */
+interface Late {
+  id: string | null;
+  focus: boolean;
+  /** The element settle() focused, to tell when it left the page. */
+  focused: Element | null;
+  /** Where settle() left the window, to tell when the reader scrolled. */
+  y: number;
+}
+let late: Late | null = null;
+/**
+ * Anything the reader does ends the wait: the page is theirs from then on. Focus landing anywhere
+ * counts too (a screen reader can move it with no key event), except where the router puts it.
+ */
+const READER_INPUT = ["pointerdown", "keydown", "wheel", "touchstart", "focusin"] as const;
+let focusing = false;
 let entryKey = "";
 let entryCount = 0;
 
@@ -143,6 +162,8 @@ export function navigate(to: string, options: { replace?: boolean; from?: Elemen
   intent = hash.length > 1 ? anchorIntent(hash) : { kind: "top" };
   moveFocus = true;
   returnTo = null;
+  // What the last page left unfinished is not this page's to finish.
+  setLate(null);
 
   if (to === getLocation()) {
     // Already here: no new history entry, but still go to the top or the anchor.
@@ -166,7 +187,12 @@ function focusWithoutScroll(target: Element | null): boolean {
   // A heading or a section needs a tabindex to take focus. A link or a button
   // does not, and must keep its place in the Tab order.
   if (target.tabIndex < 0 && !target.hasAttribute("tabindex")) target.tabIndex = -1;
-  target.focus({ preventScroll: true });
+  focusing = true;
+  try {
+    target.focus({ preventScroll: true });
+  } finally {
+    focusing = false;
+  }
   return document.activeElement === target;
 }
 
@@ -200,6 +226,7 @@ export function settle() {
   moveFocus = false;
   returnTo = null;
   if (!pending) return;
+  setLate(null);
 
   if (pending.kind === "anchor") {
     const target = pending.id ? document.getElementById(pending.id) : null;
@@ -210,16 +237,75 @@ export function settle() {
     }
   }
   window.scrollTo(0, pending.kind === "restore" ? pending.y : 0);
-  if (!focus) return;
+  const missing = pending.kind === "anchor" ? pending.id || null : null;
+  if (!focus) {
+    if (missing) setLate({ id: missing, focus, focused: null, y: window.scrollY });
+    return;
+  }
   const heading = document.querySelector("[data-page-title]");
   if (pending.kind !== "restore") {
     focusWithoutScroll(heading);
+    setLate({ id: missing, focus, focused: heading, y: window.scrollY });
     return;
   }
   const choices = [mark ? markedControl(mark) : null, heading, document.querySelector("main")];
   for (const choice of choices) {
-    if (choice && onScreen(choice) && focusWithoutScroll(choice)) return;
+    if (choice && onScreen(choice) && focusWithoutScroll(choice)) {
+      // A page that loads as its own chunk replaces the heading it showed while it loaded.
+      if (choice === heading) setLate({ id: null, focus, focused: heading, y: window.scrollY });
+      return;
+    }
   }
+}
+
+/**
+ * Finishes a move whose page was drawn after settle(): a page that loads as its own chunk, or
+ * one whose sections wait for data. Call it each time such a page has drawn more. It goes to
+ * the anchor once that exists, and puts focus back on the page heading when the one settle()
+ * focused was replaced. Once the reader has scrolled or moved focus, it leaves both alone.
+ */
+export function settleLate() {
+  const pending = late;
+  if (!pending) return;
+  // The reader scrolled, or focus is on something the move did not put it on.
+  const active = document.activeElement;
+  const moved =
+    window.scrollY !== pending.y ||
+    (active !== null && active !== document.body && active !== pending.focused);
+  if (moved) {
+    setLate(null);
+    return;
+  }
+  if (pending.id) {
+    const target = document.getElementById(pending.id);
+    if (target) {
+      setLate(null);
+      target.scrollIntoView?.();
+      if (pending.focus) focusWithoutScroll(target);
+      return;
+    }
+  }
+  // The heading settle() focused is gone, and with it the focus: give it to the new heading.
+  if (
+    pending.focused?.isConnected === false &&
+    focusWithoutScroll(document.querySelector("[data-page-title]"))
+  )
+    pending.focused = document.activeElement;
+  // Still waiting for the anchor's section; the heading needs no more waiting.
+  if (!pending.id) setLate(null);
+}
+
+function setLate(next: Late | null) {
+  const options = { capture: true, passive: true };
+  if (!late && next)
+    for (const type of READER_INPUT) window.addEventListener(type, forgetLate, options);
+  if (late && !next)
+    for (const type of READER_INPUT) window.removeEventListener(type, forgetLate, options);
+  late = next;
+}
+
+function forgetLate() {
+  if (!focusing) setLate(null);
 }
 
 function onPopState(event: PopStateEvent) {
@@ -233,6 +319,7 @@ function onPopState(event: PopStateEvent) {
     saved === null && hash.length > 1 ? anchorIntent(hash) : { kind: "restore", y: saved ?? 0 };
   moveFocus = true;
   returnTo = focusMarks.get(entryKey) ?? null;
+  setLate(null);
   emit();
 }
 
@@ -277,11 +364,13 @@ export function startRouter(): () => void {
   else intent = null;
   moveFocus = false;
   returnTo = null;
+  setLate(null);
 
   document.addEventListener("click", onClick);
   window.addEventListener("popstate", onPopState);
   window.addEventListener("pagehide", savePosition);
   return () => {
+    setLate(null);
     document.removeEventListener("click", onClick);
     window.removeEventListener("popstate", onPopState);
     window.removeEventListener("pagehide", savePosition);

@@ -22,10 +22,19 @@ test("the browser shows only documented numbers on the proof page", async ({ pag
   const scanned = await main.evaluate((root, digests) => {
     for (const el of root.querySelectorAll("[data-live]")) el.style.display = "none";
     let kept = 0;
+    let hid = 0;
     for (const item of root.querySelectorAll('[data-testid^="proof-"]')) {
       if (digests.includes(item.querySelector("code")?.textContent ?? "")) kept++;
-      else item.style.display = "none";
+      else {
+        item.style.display = "none";
+        hid++;
+      }
     }
+    // The scorecard adds every corner up, so with test data on the page its total is test
+    // data too. With only committed snapshots it is checked like any other number.
+    const total = root.querySelector('a[href="#proof-records"]');
+    if (!total) throw Error("No crash records total in the scorecard");
+    if (hid) total.style.display = "none";
     return kept;
   }, committed);
   // The two public city snapshots are always seeded, so a scan that kept fewer read nothing.
@@ -49,6 +58,56 @@ test("the proof page links the labeled comments and shows the movement score", a
   await expect(section).toContainText(
     "Set A (NHTSA CISS) dropped: its public crash files carry no narratives.",
   );
+});
+
+test("a shared link to a section opens the page at that section", async ({ page }) => {
+  // The page loads as its own chunk and its sections wait for data, both after the router
+  // first looks for the anchor.
+  await page.goto("/proof#proof-speed");
+  const speed = page.getByRole("heading", { level: 2, name: "Speed" });
+  await expect(speed).toBeInViewport();
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+});
+
+test("opening /proof from a link leaves focus on its heading after the page loads", async ({
+  page,
+}) => {
+  await page.goto("/about");
+  await expect(page.getByRole("heading", { level: 1, name: "About" })).toBeVisible();
+  await page.getByRole("banner").getByRole("link", { name: "Proof", exact: true }).click();
+  await expect(page.getByRole("list", { name: "At a glance" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Proof" })).toBeFocused();
+});
+
+test("a jump link opened cold in a new tab lands on its section", async ({ page, context }) => {
+  await page.goto("/proof");
+  const href = await page
+    .getByRole("navigation", { name: "On this page" })
+    .getByRole("link", { name: "Read-only API" })
+    .getAttribute("href");
+  const tab = await context.newPage();
+  await tab.goto(`/proof${href}`);
+  await expect(tab.getByRole("heading", { level: 2, name: "Read-only API" })).toBeInViewport();
+});
+
+test("at 390 px the page fits the screen and only the jump links scroll sideways", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/proof");
+  const nav = page.getByRole("navigation", { name: "On this page" });
+  await expect(nav.getByRole("link", { name: "Read-only API" })).toBeAttached();
+  await expect(page.getByRole("list", { name: "At a glance" })).toBeVisible();
+  const widths = await nav.evaluate((el) => ({
+    page: document.documentElement.scrollWidth,
+    screen: window.innerWidth,
+    shown: el.clientWidth,
+    links: el.scrollWidth,
+  }));
+  expect(widths.page).toBeLessThanOrEqual(widths.screen);
+  // The links are wider than the screen, so the row itself scrolls.
+  expect(widths.links).toBeGreaterThan(widths.shown);
+  expect(widths.shown).toBeLessThanOrEqual(widths.screen);
 });
 
 test("the local clerk shows both test refusals on demand", async ({ page }) => {

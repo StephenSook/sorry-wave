@@ -42,6 +42,8 @@ Partner counts include each shipped file once per partner, including type import
 
 - **nyc-atlantic-flatbush last date**: 2026-12-04 (SOURCED). `data/snapshots/nyc-atlantic-flatbush/manifest.json window_end`
 
+- **Crash records at all corners**: 1382 (SOURCED). `sum of "chi-halsted-roosevelt crash records", "ga-chastain-frey crash records", "ga-frey-skipspann crash records", "nyc-atlantic-flatbush crash records"`
+
 - **Generated speech, not human recordings: takes**: 228 (MEASURED). `fixtures/speech/*.json rows count`
 
 - **Generated speech, not human recordings: voices**: 19 (MEASURED). `fixtures/speech/*.json rows distinct voice`

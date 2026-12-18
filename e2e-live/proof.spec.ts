@@ -46,7 +46,10 @@ test("the deployed proof and counts agree with the seeded Georgia manifest", asy
     await expect(corner).toContainText(value);
   }
   await expect(page.getByText(KERNEL_SHA256)).toBeVisible();
-  await expect(page.getByText("Counts match")).toBeVisible();
+  // The scorecard at the top repeats the verdict; this is the section that shows its working.
+  const parity = page.locator("section", { has: page.locator("#proof-parity") });
+  await expect(parity.getByText("Counts match", { exact: true })).toBeVisible();
+  await expect(page.getByRole("list", { name: "At a glance" })).toContainText("Counts match");
   await expect(page.getByRole("table", { name: "What is real" })).toContainText("WorkOS clerk");
   await expect(page.getByText(`curl ${new URL(path, baseURL)}`)).toBeVisible();
   // The crash report link points at a real report, not the app shell.

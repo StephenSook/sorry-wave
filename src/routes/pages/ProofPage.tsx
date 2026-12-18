@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useState, type ReactNode } from "react";
 import { useQuery, useAction } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
@@ -10,6 +10,7 @@ import { CornerTitle } from "../../components/CornerName";
 import { Page } from "../../components/Page";
 import { PageHeading } from "../../components/PageHeading";
 import type { TimingName } from "../../telemetry";
+import { settleLate } from "../history";
 
 /**
  * Checked by convex/publicWords.test.ts: no public function returns a person's words to anyone
@@ -25,6 +26,10 @@ export function ConnectedProofPage() {
   const summary = useQuery(api.proof.summary);
   const timings = useQuery(api.timings.p50);
   const gatewayStatus = useQuery(api.gateway.status);
+  // Read here, so the jump links leave Text it instead out while it is off.
+  const texted = useQuery(api.photon.proof);
+  // Read here, so the scorecard shows the daily run beside the real comments.
+  const daily = useQuery(api.mastraEvals.latest);
   return (
     <ProofPage
       summary={summary}
@@ -32,8 +37,9 @@ export function ConnectedProofPage() {
       modelLive={gatewayStatus?.on}
       clerk={<CornerClerk />}
       voice={<ConnectedVoiceSpend />}
-      texting={<ConnectedTexting />}
-      scoring={<ConnectedScoring />}
+      texting={texted?.on ? <Texting counts={texted} /> : undefined}
+      scoring={<Scoring run={daily} />}
+      daily={daily}
     />
   );
 }
@@ -46,6 +52,11 @@ const STEP_LABELS: Record<TimingName, string> = {
   "convex.save_account": "Save answered",
   "corner.voice": "Whole voice session",
 };
+
+/** A time as people read it: milliseconds under a second, seconds from there. */
+function readableMs(ms: number): string {
+  return Math.round(ms) < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
+}
 
 function Speed({ timings }: { timings: Timings }) {
   const order = Object.keys(STEP_LABELS) as TimingName[];
@@ -69,9 +80,7 @@ function Speed({ timings }: { timings: Timings }) {
           className="flex flex-wrap items-baseline gap-x-3 border-t border-line pt-2"
         >
           <span className="text-ink">{STEP_LABELS[row.name]}</span>
-          <strong className="font-display text-accent tabular-nums">
-            {Math.round(row.p50)} ms
-          </strong>
+          <strong className="font-display text-accent tabular-nums">{readableMs(row.p50)}</strong>
           {/* One sample is one try, not a median. */}
           <span className="text-ink-dim tabular-nums">
             {row.n === 1 ? "from 1 try" : `median of ${row.n}`}
@@ -104,6 +113,101 @@ function apiOrigin() {
 }
 
 const heading = "mb-4 font-display text-lg tracking-[0.15em] text-ink uppercase";
+/** Running text stops at about 70 characters a line. */
+const prose = "max-w-[70ch]";
+
+const cell = "flex h-full flex-col gap-1 p-4 hover:bg-ink/5 focus-visible:bg-ink/5";
+const figure = "font-display text-2xl font-light text-accent tabular-nums md:text-3xl";
+const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
+
+/**
+ * Four figures before any section, each a link to the section that shows its working. Reading
+ * words puts the daily generated-speech run beside the real comments of set B, each saying what
+ * it measures. The save time and the daily run change as the site runs, so they are marked live.
+ */
+function Scorecard({
+  summary,
+  timings,
+  daily,
+}: {
+  summary: Summary;
+  timings?: Timings | null;
+  daily?: ScoringRun;
+}) {
+  const { corners, kernelParity } = summary;
+  const total = corners.reduce((sum, c) => sum + c.recordsTotal, 0);
+  const save = timings?.find((t) => t.name === "convex.save_account");
+  const saved = save && save.p50 !== null ? { ...save, p50: save.p50 } : null;
+  return (
+    <ul
+      aria-label="At a glance"
+      className="grid grid-cols-2 border-t border-l border-line lg:grid-cols-4"
+    >
+      <li className="border-r border-b border-line">
+        <a href="#proof-records" className={cell}>
+          <strong className={figure}>
+            {corners.length ? total.toLocaleString("en-US") : "None"}
+          </strong>
+          <span>
+            {corners.length
+              ? `crash records at ${corners.length} ${corners.length === 1 ? "corner" : "corners"}`
+              : "No snapshots yet"}
+          </span>
+        </a>
+      </li>
+      <li className="flex flex-col border-r border-b border-line">
+        {daily && (
+          <div data-live className="border-b border-line">
+            <a href="#proof-scoring" className={cell}>
+              <strong className={figure}>
+                {daily.scores.movementMatch.right} of {daily.scores.movementMatch.n}
+              </strong>
+              <span>generated speech at our corners, turn read correctly, scored daily</span>
+            </a>
+          </div>
+        )}
+        <a href="#proof-drawn" className={cell}>
+          <strong className={figure}>
+            {score.right} of {score.n}
+          </strong>
+          {/* Set B's two sources: data/evals/setB/manifest.json, pinned by a test. */}
+          <span>real comments from DC and Boston drawn right</span>
+          <span className="text-sm text-ink-dim tabular-nums">
+            {score.refusals} drew no arrow, {score.wrong} drew the wrong one; {score.confidence}%
+            interval {pct(score.lo)} to {pct(score.hi)}
+          </span>
+        </a>
+      </li>
+      <li className="border-r border-b border-line">
+        <a href="#proof-parity" className={cell}>
+          <strong
+            className={`font-display text-2xl font-light md:text-3xl ${
+              kernelParity ? (kernelParity.matches ? "text-pass" : "text-fail") : "text-ink-dim"
+            }`}
+          >
+            {kernelParity
+              ? kernelParity.matches
+                ? "Counts match"
+                : "Counts differ"
+              : "Not checked"}
+          </strong>
+          <span>kernel parity on the most common movements</span>
+        </a>
+      </li>
+      <li data-live className="border-r border-b border-line">
+        <a href="#proof-speed" className={cell}>
+          <strong className={figure}>
+            {saved ? readableMs(saved.p50) : timings ? "Not measured yet" : "Loading"}
+          </strong>
+          <span>
+            save answered
+            {saved && (saved.n === 1 ? ", from 1 try" : `, median of ${saved.n}`)}
+          </span>
+        </a>
+      </li>
+    </ul>
+  );
+}
 
 /**
  * The model street check on set B, item by item against the grammar. `live` is this
@@ -115,7 +219,7 @@ function ModelCheck({ live }: { live: boolean | undefined }) {
   const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
   const time = gatewayDev.latency;
   return (
-    <div className="mt-4" data-testid="model-check">
+    <div className={`mt-4 ${prose}`} data-testid="model-check">
       <p>
         A second reader
         {live === true && (
@@ -164,6 +268,7 @@ export function ProofPage({
   texting,
   scoring,
   modelLive,
+  daily,
 }: {
   clerk?: ReactNode;
   voice?: ReactNode;
@@ -173,7 +278,13 @@ export function ProofPage({
   timings?: Timings | null;
   /** Whether this deployment runs the model street check; undefined while unknown. */
   modelLive?: boolean;
+  /** The newest daily scoring run, for the scorecard; the scoring section reads the same run. */
+  daily?: ScoringRun;
 }) {
+  // This page loads after the move that opened it, and its sections after their own data, some
+  // from queries of their own: after each render, finish the move's anchor and heading focus.
+  // Once that is done, settleLate() returns at once.
+  useLayoutEffect(() => settleLate());
   if (!summary)
     return (
       <Page>
@@ -191,12 +302,47 @@ export function ProofPage({
     ...corners.flatMap(({ slug }) => [`corners/${slug}`, `corners/${slug}/counts`]),
   ];
   const origin = apiOrigin();
+  // The sections in page order, each only when this page shows it.
+  const jumps: [string, string][] = [
+    ["proof-records", "Crash records"],
+    ["proof-parity", "Kernel parity"],
+    ["proof-drawn", "Drawn right"],
+    ...(scoring ? [["proof-scoring", "Scored every day"] as [string, string]] : []),
+    ["proof-sources", "Sources"],
+    ["proof-status", "What is real"],
+    ...(clerk ? [["clerk", "Corner clerk"] as [string, string]] : []),
+    ["proof-speed", "Speed"],
+    ...(voice ? [["proof-voice", "Voice spend"] as [string, string]] : []),
+    ...(texting ? [["proof-texting", "Text it instead"] as [string, string]] : []),
+    ["proof-api", "Read-only API"],
+  ];
   return (
     <Page className="gap-12 text-ink-body">
       <PageHeading>Proof</PageHeading>
-      <p>{WORDS_LINE}</p>
+      <p className={prose}>{WORDS_LINE}</p>
+      <div className="flex flex-col gap-4">
+        <Scorecard summary={summary} timings={timings} daily={daily} />
+        {/* On a phone the links scroll sideways in one row. w-0 min-w-full: the row's own width
+            never widens the page, and it still fills the column. */}
+        <nav aria-label="On this page" className="w-0 min-w-full overflow-x-auto">
+          <ul className="flex gap-x-6 whitespace-nowrap">
+            {jumps.map(([id, label]) => (
+              <li key={id}>
+                <a
+                  href={`#${id}`}
+                  className="inline-flex min-h-11 items-center font-display text-label tracking-wider text-ink-body uppercase underline-offset-4 hover:text-ink hover:underline"
+                >
+                  {label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      </div>
       <section>
-        <h2 className={heading}>Crash records</h2>
+        <h2 id="proof-records" className={heading}>
+          Crash records
+        </h2>
         {!corners.length && <p>No snapshots yet.</p>}
         <ul className="grid gap-x-10 md:grid-cols-2">
           {corners.map((c) => (
@@ -222,7 +368,7 @@ export function ProofPage({
             </li>
           ))}
         </ul>
-        <p className="mt-2 text-sm text-ink-dim">
+        <p className={`mt-2 text-sm text-ink-dim ${prose}`}>
           <a className="underline" href="/stats/report.html">
             The crash report
           </a>{" "}
@@ -231,8 +377,10 @@ export function ProofPage({
         </p>
       </section>
       <section>
-        <h2 className={heading}>Kernel parity</h2>
-        <p>
+        <h2 id="proof-parity" className={heading}>
+          Kernel parity
+        </h2>
+        <p className={prose}>
           {kernelParity ? (
             <>
               <strong className={kernelParity.matches ? "text-pass" : "text-fail"}>
@@ -250,7 +398,7 @@ export function ProofPage({
         <h2 id="proof-drawn" className={heading}>
           Drawn right
         </h2>
-        <p>
+        <p className={prose}>
           Drawn right{" "}
           <strong className="font-display text-accent tabular-nums">
             {score.right} of {score.n}
@@ -265,7 +413,7 @@ export function ProofPage({
           </a>
           , {score.labelStatus}.
         </p>
-        <p className="mt-2">
+        <p className={`mt-2 ${prose}`}>
           Drew an arrow on{" "}
           <strong className="font-display tabular-nums">
             {score.falseDraws} of {score.noneN}
@@ -275,7 +423,7 @@ export function ProofPage({
         </p>
         <Digest hash={score.sha256} />
         <ModelCheck live={modelLive} />
-        <p className="mt-2 text-sm text-ink-dim">
+        <p className={`mt-2 text-sm text-ink-dim ${prose}`}>
           Set A (NHTSA CISS) dropped: its public crash files carry no{" "}
           <a
             className="underline"
@@ -288,7 +436,9 @@ export function ProofPage({
       </section>
       {scoring}
       <section className="max-w-3xl">
-        <h2 className={heading}>Sources</h2>
+        <h2 id="proof-sources" className={heading}>
+          Sources
+        </h2>
         {corners.map((c) => (
           <div key={c.slug} className="space-y-2 border-t border-line py-4">
             <h3 className="font-semibold text-ink">
@@ -351,7 +501,7 @@ export function ProofPage({
         <h2 id="proof-speed" className={heading}>
           Speed
         </h2>
-        <p className="mb-4 text-ink-dim">
+        <p className={`mb-4 text-ink-dim ${prose}`}>
           Timed in the browsers of people using the site, our own test tellings included, the most
           recent tries per step. The first two count from when the speech service connects; a whole
           voice session covers setup, speaking and shutdown. The same timings go to Sentry.
@@ -361,7 +511,9 @@ export function ProofPage({
       {voice}
       {texting}
       <section>
-        <h2 className={heading}>Read-only API</h2>
+        <h2 id="proof-api" className={heading}>
+          Read-only API
+        </h2>
         <ul className="space-y-3 text-sm">
           {paths.map((path) => (
             <li key={path}>
@@ -379,10 +531,6 @@ type Answers = FunctionReturnType<typeof api.clerk.demoRefusal>;
 type Usage = FunctionReturnType<typeof api.speech.usage>;
 type Texted = FunctionReturnType<typeof api.photon.proof>;
 type ScoringRun = FunctionReturnType<typeof api.mastraEvals.latest>;
-
-function ConnectedTexting() {
-  return <Texting counts={useQuery(api.photon.proof)} />;
-}
 
 /**
  * Text it instead, by the numbers: how many texts came in, how many voice notes were heard,
@@ -403,15 +551,16 @@ export function Texting({ counts }: { counts: Texted | undefined }) {
       </p>
       <ul data-live className="space-y-2 tabular-nums">
         <li className="border-t border-line pt-2">
-          <strong className="font-display text-accent">{n(counts.messages)}</strong> messages in,
-          texts and voice notes
+          <strong className="font-display text-accent">{n(counts.messages)}</strong>{" "}
+          {counts.messages === 1 ? "message" : "messages"} in, texts and voice notes
         </li>
         <li className="border-t border-line pt-2">
-          <strong className="font-display text-accent">{heard}</strong> voice notes heard by
-          AssemblyAI
+          <strong className="font-display text-accent">{heard}</strong>{" "}
+          {heard === "1" ? "voice note" : "voice notes"} heard by AssemblyAI
         </li>
         <li className="border-t border-line pt-2">
-          <strong className="font-display text-accent">{n(counts.threads)}</strong> threads
+          <strong className="font-display text-accent">{n(counts.threads)}</strong>{" "}
+          {counts.threads === 1 ? "thread" : "threads"}
         </li>
         <li className="border-t border-line pt-2">
           <strong className="font-display text-accent">{n(counts.saved)}</strong> saved after a YES
@@ -420,10 +569,6 @@ export function Texting({ counts }: { counts: Texted | undefined }) {
       </ul>
     </section>
   );
-}
-
-function ConnectedScoring() {
-  return <Scoring run={useQuery(api.mastraEvals.latest)} />;
 }
 
 /**
@@ -441,7 +586,7 @@ export function Scoring({ run }: { run: ScoringRun | undefined }) {
       <h2 id="proof-scoring" className={heading}>
         Scored every day
       </h2>
-      <p className="mb-4 text-ink-dim">
+      <p className={`mb-4 text-ink-dim ${prose}`}>
         Our street and movement scorers run as a Mastra workflow over the speech fixtures (generated
         speech, not human), once a day on this deployment.
       </p>
@@ -471,7 +616,7 @@ export function Scoring({ run }: { run: ScoringRun | undefined }) {
           </p>
         </div>
       )}
-      <p className="mt-2 text-sm text-ink-dim">
+      <p className={`mt-2 text-sm text-ink-dim ${prose}`}>
         The scorers can fail: in{" "}
         <a
           className="underline"
@@ -503,7 +648,7 @@ export function VoiceSpend({ usage }: { usage: Usage | undefined }) {
       <h2 id="proof-voice" className={heading}>
         Voice spend
       </h2>
-      <p className="mb-4 text-ink-dim">
+      <p className={`mb-4 text-ink-dim ${prose}`}>
         AssemblyAI streaming, voice notes texted to the line and the model street check, in the
         current one-day window. Each reserves the most it can cost when it starts.
       </p>

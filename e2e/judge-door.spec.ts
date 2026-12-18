@@ -41,7 +41,9 @@ test("the About itinerary leads to a typed judge save and its evidence", async (
   await expect(chicago.getByText(/crashes within/)).toBeVisible();
   await expect(chicago.getByText(/^sha256 [a-f0-9]{64}$/)).toBeVisible();
   await expect(page.getByRole("heading", { name: "Kernel parity" })).toBeVisible();
-  await expect(page.getByText("Counts match", { exact: true })).toBeVisible();
+  // The scorecard at the top repeats the verdict; this is the section that shows its working.
+  const parity = page.locator("section", { has: page.locator("#proof-parity") });
+  await expect(parity.getByText("Counts match", { exact: true })).toBeVisible();
   for (const command of commands)
     await expect(page.getByText(command, { exact: true })).toBeVisible();
 });
