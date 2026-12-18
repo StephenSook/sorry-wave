@@ -77,11 +77,25 @@ jobs:
             exit 1
           fi
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
-          echo "Testing release $sha, the commit the live site serves." | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "The live site serves $sha." | tee -a "$GITHUB_STEP_SUMMARY"
+      # main with its whole history first, so the check below is main's own copy and can see
+      # every commit on main.
       - if: steps.window.outputs.active == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ steps.release.outputs.sha }}
+          ref: main
+          fetch-depth: 0
+      # Only a commit on main runs: a wrong or forged /status.json fails the run, and can never
+      # pick the code it runs (a fork's or an unmerged branch's commit).
+      - name: Check out the live release, if it is on main
+        if: steps.window.outputs.active == 'true'
+        shell: bash
+        env:
+          SHA: ${{ steps.release.outputs.sha }}
+        run: |
+          if out="$(bash scripts/release-on-main.sh "$SHA" HEAD 2>&1)"; then rc=0; else rc=$?; fi
+          echo "$out" | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "$rc"
       - if: steps.window.outputs.active == 'true'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:

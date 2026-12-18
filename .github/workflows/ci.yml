@@ -33,6 +33,8 @@ jobs:
       - run: node scripts/check-workflows.mjs
       # Which merges deploy: docs and tests skip, anything else deploys (deploy.yml uses it).
       - run: bash scripts/deploy-paths.sh --selftest
+      # The daily Live run's guard: only a commit on main runs (live.yml).
+      - run: bash scripts/release-on-main.sh --selftest
       # The last deploy attempt, read from the Actions API: a failed deploy forces the next one.
       - run: node scripts/last-deploy.mjs --selftest
 
