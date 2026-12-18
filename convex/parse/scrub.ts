@@ -225,7 +225,7 @@ const CLOCK_END = String.raw`(?=\s*(?:[^\p{L}\p{N}\s[]|$)|\s+(?:${MERIDIEM}|o['â
 const PLACE_TIME_LEAD = String.raw`(?<=\b(?:at|about|around)\s+)`;
 const PLACE_END = String.raw`(?=\s+(?:on|near|at|by|in|crossing)(?![\p{L}\p{N}_]))`;
 
-// Spoken times. A part of day only marks the number before it as a time; it stays.
+// Spoken times. A part of day marks the number before it as a time (and is removed itself, below).
 const spokenTimes: readonly RegExp[] = [
   new RegExp(`${BEFORE}${HOUR}\\s+${MINUTES}(?:\\s*${MERIDIEM})?${AFTER}`, "giu"),
   new RegExp(`${BEFORE}${HOUR_OR_DIGITS}\\s+o['â€™]?\\s?clock${AFTER}`, "giu"),
@@ -248,6 +248,46 @@ const spokenTimes: readonly RegExp[] = [
   ),
   new RegExp(`${BEFORE}${HOUR_OR_DIGITS}-?ish${AFTER}`, "giu"),
   new RegExp(`${BEFORE}${TIME_LEAD}${HOUR_OR_DIGITS}(?=\\s+${PART_OF_DAY}${AFTER})`, "giu"),
+];
+
+// Days, dates and times of day. Words shown on a corner say the month at most: with the corner
+// and the month, a weekday, a date or a time of day can point to one person. A day said
+// relative to the telling ("yesterday") stays, since the telling's own day is never shown.
+const WEEKDAY = String.raw`(?:mon|tues|wednes|thurs|fri|satur|sun)days?`;
+const DAY_PART = String.raw`(?:morning|afternoon|evening|night)s?`;
+const ORDINAL_DIGITS = String.raw`(?:3[01]|[12]\d|0?[1-9])(?:st|nd|rd|th)`;
+const ORDINAL_WORD = String.raw`(?:(?:(?:twenty|thirty)[\s-]+)?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth)|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|thirtieth)`;
+const MONTH_NAME = String.raw`(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)`;
+// "May" and "March" are also verbs ("I may first turn"), so a spelled day only follows the others.
+const MONTH_NOT_VERB = String.raw`(?:jan(?:uary)?|feb(?:ruary)?|apr(?:il)?|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)`;
+// What may follow "on the 17th" for it to be a date and not a rank ("on the 3rd lane").
+const DATE_END = String.raw`(?=\s*(?:[^\p{L}\p{N}\s[]|$)|\s+(?:at|around|about|in|and|when|while|i|we|he|she|they|this|so|but|or|then|a|an|the)(?![\p{L}\p{N}_]))`;
+
+const daysAndTimesOfDay: readonly RegExp[] = [
+  // "the 17th of December", "the seventeenth of May".
+  new RegExp(
+    `${BEFORE}(?:the\\s+)?(?:${ORDINAL_DIGITS}|${ORDINAL_WORD})\\s+of\\s+${MONTH_NAME}${AFTER}`,
+    "giu",
+  ),
+  // "December the 17th", "December seventeenth", "December the seventeenth".
+  new RegExp(`${BEFORE}${MONTH_NAME}\\.?\\s+the\\s+${ORDINAL_DIGITS}${AFTER}`, "giu"),
+  new RegExp(`${BEFORE}${MONTH_NOT_VERB}\\.?\\s+(?:the\\s+)?${ORDINAL_WORD}${AFTER}`, "giu"),
+  // "on the 17th," with no month.
+  new RegExp(`${BEFORE}(?<=\\bon\\s+)the\\s+${ORDINAL_DIGITS}${AFTER}${DATE_END}`, "giu"),
+  // "Monday", "Sundays", "Friday night".
+  new RegExp(`${BEFORE}${WEEKDAY}(?:\\s+${DAY_PART})?${AFTER}`, "giu"),
+  // "noon", "midnight", "tonight".
+  new RegExp(`${BEFORE}(?:noon|midday|midnight|tonight|overnight)${AFTER}`, "giu"),
+  // "this evening", "last night", "early in the morning", "night".
+  new RegExp(
+    `${BEFORE}(?:(?:early|late)\\s+(?:in\\s+the\\s+)?|(?:this|last|yesterday|today|tomorrow)\\s+)?${DAY_PART}${AFTER}`,
+    "giu",
+  ),
+  // A bare hour after a time word, at the end of a clause: "at 8", "about seven, I".
+  new RegExp(
+    `${BEFORE}(?<=\\b(?:at|around|about|until|till)\\s+)${HOUR_OR_DIGITS}${AFTER}${CLOCK_END}`,
+    "giu",
+  ),
 ];
 
 type Word = {
@@ -478,6 +518,9 @@ export function scrub(
   scan(/\b\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])\b/gu, "time");
 
   for (const pattern of spokenTimes) {
+    scan(pattern, "time");
+  }
+  for (const pattern of daysAndTimesOfDay) {
     scan(pattern, "time");
   }
 

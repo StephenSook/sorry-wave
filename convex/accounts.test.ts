@@ -987,6 +987,57 @@ describe("accounts.matches and corners.live: wordsKept", () => {
     expect(matches).toHaveLength(3);
   });
 
+  it("keeps no day, date or time of day in words saved from the page and published", async () => {
+    const t = setup();
+    await seedChicago(t, CHI_ROWS.slice(0, 3));
+    const roomId = await openRoom(t);
+    const text = `On Monday at noon, on the 17th of December, ${LEFT_TEXT}`;
+    const saved = await add(t, roomId, text, KEEP_WORDS, { fromLeg: "roosevelt-w" });
+    const row = (await accountRows(t)).find((a) => a._id === saved.accountId);
+    if (row === undefined) throw new Error("test setup: the account was not saved");
+    expect(row.status).toBe("published");
+    const json = JSON.stringify(
+      await t.query(api.accounts.matches, {
+        cornerSlug: CHI,
+        fromLeg: row.fromLeg,
+        movement: row.movement,
+        pile: "public",
+      }),
+    );
+    expect(json).toContain("[time]");
+    for (const said of ["Monday", "noon", "17th"]) {
+      expect(row.wordsKept, said).not.toContain(said);
+      expect(json, said).not.toContain(said);
+    }
+  });
+
+  it("takes a day or time of day out of words saved before the scrub removed them", async () => {
+    const t = setup();
+    await seedChicago(t, CHI_ROWS.slice(0, 3));
+    await plant(t);
+    // A row saved by an older scrub that kept the day and the time.
+    await t.run(async (ctx) => {
+      const a = (await ctx.db.query("accounts").collect()).find(
+        (r) => r.wordsKept === "planted words A",
+      );
+      if (a === undefined) throw new Error("test setup: no planted row A");
+      await ctx.db.patch("accounts", a._id, {
+        wordsKept: "planted words A, on Monday at noon",
+      });
+    });
+    const json = JSON.stringify(
+      await t.query(api.accounts.matches, {
+        cornerSlug: CHI,
+        fromLeg: "roosevelt-w",
+        movement: "LEFT",
+        pile: "public",
+      }),
+    );
+    expect(json).toContain("planted words A, on [time] at [time]");
+    expect(json).not.toContain("Monday");
+    expect(json).not.toContain("noon");
+  });
+
   it("corners.live returns no account words at all", async () => {
     const t = setup();
     await seedChicago(t, CHI_ROWS.slice(0, 3));

@@ -163,8 +163,11 @@ See [AssemblyAI documentation](https://www.assemblyai.com/docs).
   words, but words still leave the browser: speech goes to AssemblyAI, an unclear spoken
   telling goes to the model street check, and Save sends them to be scrubbed. On confirmation,
   `accounts.add` clears the live words and saves the movement, month and consent.
-  It keeps scrubbed words only with permission. Private and held stories stay out
-  of the public count.
+  It keeps scrubbed words only with permission. The scrub takes out names, plates, phone
+  numbers, weekdays, dates, clock times and times of day (`convex/parse/scrub.ts`), so the
+  words say the month at most, and `accounts.matches` scrubs kept words again before it
+  returns them. `wordsRescrub.batch`, run by hand, re-scrubs words saved before a rule
+  existed. Private and held stories stay out of the public count.
 
 See [Convex documentation](https://docs.convex.dev/).
 

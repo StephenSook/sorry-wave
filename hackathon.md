@@ -38,6 +38,14 @@ The log below is history, newest first; an older entry can describe something th
 
 ## Log
 
+### 2026-12-18 - kept words lose the day and the time of day
+A second-model review of the Stories list found that the scrub kept weekdays, some dates and times of day ("on Monday at noon", "on the 17th of December at noon"). Those words were already returned by the public `accounts.matches` query for published stories whose consent stores words, so a story's words could say more than the month the site promises.
+- Before the fix, a read-only scan of production's public queries (`corners.list`, `corners.pile`, then `accounts.matches` for every corner, leg, turn and room) found 0 published stories, so 0 with a day or time in their words. `corners.live` agreed: 0 published public stories at all 4 corners.
+- `convex/parse/scrub.ts` now removes weekdays, dates said with an ordinal ("the 17th of December", "December the 17th", "on the 17th,"), noon, midnight, tonight, parts of day (morning, afternoon, evening, night, with "this", "last" or "early in the") and a bare hour after at, around, about, until or till at the end of a clause ("at 8"). Each becomes `[time]`. The month and a day said relative to the telling ("yesterday") stay, and ordinals that rank ("the third car", "on the 3rd lane") stay. This reverses an earlier rule that kept parts of day: "at night" no longer survives, though it says something about the light.
+- Every words path uses this one scrub: saving, the clerk's second scrub, a room's live words and texted words. `accounts.matches` also scrubs kept words again before returning them, so words saved before the rule leave without the day or time.
+- `wordsRescrub.batch` (internal, run by hand) re-scrubs saved words a page at a time, with a dry run that only counts. It has not been run on production.
+- Tests: 25 new scrub cases, all red before the fix; a page-to-query test and a stored-words test in `convex/accounts.test.ts`, both red before; three tests for the re-scrub. Planted faults (a dry run that writes, a cursor ignored, the second guard removed) each turn one red.
+
 ### 2026-12-18 - the time view's crash-density haze (T506), off by default
 Stephen lifted the plan's heatmap bar on 2026-12-17 (an excerpt of his words, with other items cut): "you can absolutely do all the stuff that we don't need for real users, which is: ... the heat map." Risk scores, rankings and "safe" or "dangerous" stay barred.
 - Under the time view's legend, a checkbox "Where crash reports pile up" turns on a faint gold haze inside the time cube where crash records cluster, clipped at the date handle. One line comes with it: "More traffic means more reports. This is not a safety rating." The swatch beside the words fades like the haze, the canvas label names it, and every record stays drawn on top. No number is drawn from it.

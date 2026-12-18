@@ -323,7 +323,8 @@ const matchView = v.object({
 /**
  * Published accounts at a corner that moved the same way, newest first. `wordsKept` is
  * returned only when the account's consent stores words; no date finer than the month is
- * returned. Null for an unknown corner.
+ * returned. The words are scrubbed again on the way out, so words saved before a scrub rule
+ * existed (a weekday, a date, a time of day) still leave without it. Null for an unknown corner.
  */
 export const matches = query({
   args: { cornerSlug: v.string(), fromLeg: v.string(), movement: turnClass, pile },
@@ -334,6 +335,7 @@ export const matches = query({
       .withIndex("by_slug", (q) => q.eq("slug", args.cornerSlug))
       .unique();
     if (corner === null) return null;
+    const lexicon = cornerLexicon(corner.slug);
     const published = await ctx.db
       .query("accounts")
       .withIndex("by_corner_pile_status_leg_movement", (q) =>
@@ -352,14 +354,14 @@ export const matches = query({
           .query("consents")
           .withIndex("by_account", (q) => q.eq("accountId", a._id))
           .first();
-        const showWords = given?.storeWords === true && a.wordsKept !== undefined;
+        const words = given?.storeWords === true ? a.wordsKept : undefined;
         return {
           accountId: a._id,
           seat: a.seat,
           ...(a.otherParty === undefined ? {} : { otherParty: a.otherParty }),
           monthBucket: a.monthBucket,
           engine: a.engine,
-          ...(showWords ? { wordsKept: a.wordsKept } : {}),
+          ...(words === undefined ? {} : { wordsKept: scrub(words, { corner: lexicon }).kept }),
         };
       }),
     );

@@ -89,11 +89,6 @@ const positiveCases: [RemovedKind, string, string, string][] = [
   ["time", "at eight pm", "at [time]", "eight pm"],
   ["time", "at Nine AM", "at [time]", "Nine AM"],
   ["time", "at seven thirty pm", "at [time]", "seven thirty pm"],
-  ["time", "it was seven in the morning", "it was [time] in the morning", "seven"],
-  ["time", "like nine at night", "like [time] at night", "nine"],
-  ["time", "at 7 in the morning", "at [time] in the morning", "7"],
-  ["time", "at seven tonight", "at [time] tonight", "seven"],
-  ["time", "around six last night", "around [time] last night", "six"],
   ["time", "at sevenish", "at [time]", "sevenish"],
   ["time", "at seven-ish", "at [time]", "seven-ish"],
   ["time", "half past seven", "[time]", "half past seven"],
@@ -104,7 +99,6 @@ const positiveCases: [RemovedKind, string, string, string][] = [
   ["time", "It happened at seven zero five.", "It happened at [time].", "seven zero five"],
   ["time", "at five past six", "at [time]", "five past six"],
   ["time", "at 10 past 7", "at [time]", "10 past 7"],
-  ["time", "about ten after six in the morning", "about [time] in the morning", "ten after six"],
   ["time", "around twenty-five to nine", "around [time]", "twenty-five to nine"],
   ["time", "at ten to seven I was walking", "at [time] I was walking", "ten to seven"],
   // After at, about or around, a place word after the time also ends its clause.
@@ -213,19 +207,22 @@ const negativeCases: [RemovedKind, string][] = [
   ["phone", "555-01423"],
   ["phone", "55501423"],
   ["phone", "AB5550142"],
-  ["time", "Monday morning"],
-  ["time", "Friday night"],
-  ["time", "at noon"],
-  ["time", "at night"],
-  ["time", "at 8"],
-  ["time", "at seven"],
   ["time", "seven cars ran the light"],
   ["time", "two of them"],
-  ["time", "no one at night stops here"],
-  ["time", "every one in the morning"],
   ["time", "two thirty-year-olds"],
   ["time", "I saw seven yesterday"],
-  ["time", "Route 1 at night"],
+  // The month and a day said relative to the telling stay: the page already shows the month.
+  ["time", "it was in December"],
+  ["time", "back in December 2026"],
+  ["time", "I saw it yesterday"],
+  ["time", "today a car ran the light"],
+  ["time", "the other day"],
+  // An ordinal that counts or ranks, not a date.
+  ["time", "the third car ran the light"],
+  ["time", "the 2nd car stopped"],
+  ["time", "I was on the 3rd lane"],
+  ["time", "I may first turn left"],
+  ["time", "looked at seven cars"],
   // Counts that look like "ten to seven".
   ["time", "two to three cars ran the light"],
   ["time", "there were two to three, maybe more"],
@@ -284,7 +281,7 @@ function lexiconOf(slug: string) {
 // Street and landmark words of the corner the account is about, used as places there.
 const placeCases: [slug: string, input: string][] = [
   ["chi-halsted-roosevelt", "Halsted was packed."],
-  ["chi-halsted-roosevelt", "We crossed Halsted Roosevelt at night"],
+  ["chi-halsted-roosevelt", "We crossed Halsted Roosevelt on foot"],
   ["ga-chastain-frey", "at Chastain and Frey Lighter ran the red"],
   ["ga-chastain-frey", "I was on Frey Road"],
   ["ga-chastain-frey", "I crossed Chastain Frey near Barrett Lakes"],
@@ -371,6 +368,43 @@ describe("scrub", () => {
     expect(start).toBeGreaterThanOrEqual(0);
     expect(kept).toBe(expected);
     expect(removed).toEqual([{ kind, span: [start, start + original.length] }]);
+  });
+
+  // Words that are shown on the corner say the month at most: a day, a date or a time of day
+  // with the month and the corner can point to one person.
+  it.each([
+    ["on Monday at noon", "on [time] at [time]"],
+    ["on the 17th of December at noon", "on [time] at [time]"],
+    ["on the seventeenth of December", "on [time]"],
+    ["December the 17th", "[time]"],
+    ["on December seventeenth", "on [time]"],
+    ["on the 17th, a car turned left", "on [time], a car turned left"],
+    ["on Sundays the light is short", "on [time] the light is short"],
+    ["Monday morning", "[time]"],
+    ["Friday night", "[time]"],
+    ["at noon", "at [time]"],
+    ["at midnight", "at [time]"],
+    ["at night", "at [time]"],
+    ["this evening", "[time]"],
+    ["early in the morning", "[time]"],
+    ["it was seven in the morning", "it was [time] in the [time]"],
+    ["about ten after six in the morning", "about [time] in the [time]"],
+    ["like nine at night", "like [time] at [time]"],
+    ["at 7 in the morning", "at [time] in the [time]"],
+    ["at seven tonight", "at [time] [time]"],
+    ["around six last night", "around [time] [time]"],
+    ["at 8", "at [time]"],
+    ["at seven", "at [time]"],
+    ["about 6, I was walking", "about [time], I was walking"],
+    ["no one at night stops here", "no one at [time] stops here"],
+    ["every one in the morning", "every one in the [time]"],
+    ["Route 1 at night", "Route 1 at [time]"],
+  ])("removes the day or time in %s", (input, expected) => {
+    const { kept, removed } = scrub(input);
+    expect(kept).toBe(expected);
+    expect(removed.every((r) => r.kind === "time")).toBe(true);
+    // Scrubbing the kept words again finds nothing more.
+    expect(scrub(kept).kept).toBe(kept);
   });
 
   it.each(negativeCases)("keeps the %s lookalike %s", (_kind, input) => {
@@ -1022,11 +1056,12 @@ describe("scrub", () => {
     expect(scrub(input)).toEqual({ kept: input, removed: [] });
   });
 
-  it("keeps movement, seat, vehicle class and day or night words", () => {
+  it("keeps movement, seat and vehicle class words, and takes out the day and time of day", () => {
     const input =
-      "Monday night walking crossing biking driving turning left right straight u-turn on red ran the light car SUV truck bus taxi bike scooter speeding";
+      "walking crossing biking driving turning left right straight u-turn on red ran the light car SUV truck bus taxi bike scooter speeding";
 
     expect(scrub(input)).toEqual({ kept: input, removed: [] });
+    expect(scrub(`Monday night ${input}`).kept).toBe(`[time] ${input}`);
   });
 
   it("uses word boundaries for blame terms", () => {
