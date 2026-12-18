@@ -6,10 +6,12 @@
 #   - the format_turns streaming option (formatTurns in the SDK), which is not in the
 #     current streaming spec; finals arrive formatted without it
 #   - ultralytics (licence)
+#   - the device's location (navigator.geolocation) and any place lookup (a geocoder): the
+#     home page's nearest corner comes only from a point picked on its drawn map
 # Usage: bash scripts/check-banned.sh [--selftest]
 set -euo pipefail
 
-banned_re='createTemporaryToken|/v3/token|format_turns|formatTurns|ultralytics'
+banned_re='createTemporaryToken|/v3/token|format_turns|formatTurns|ultralytics|geolocation|geocod'
 
 scan() {
   local root="$1" files=() browser=() f
@@ -34,7 +36,8 @@ scan() {
   else
     [ "$?" -eq 1 ] || return 1
   fi
-  if grep -n -I -E -e "$banned_re" -- "${files[@]}" >&2; then
+  # Without case, so GEOCODER_URL and Geolocation count too.
+  if grep -n -I -i -E -e "$banned_re" -- "${files[@]}" >&2; then
     echo "check-banned: banned call path above." >&2
     return 1
   fi
@@ -58,6 +61,12 @@ selftest() {
   rm "$tmp/src/b.ts"
   echo 'new StreamingTranscriber({ formatTurns: true });' > "$tmp/src/c.ts"
   if scan "$tmp" > /dev/null 2>&1; then echo "selftest FAILED: formatTurns passed" >&2; ok=1; else echo "selftest ok: formatTurns fails"; fi
+  rm "$tmp/src/c.ts"
+  echo 'navigator.geolocation.getCurrentPosition(done);' > "$tmp/src/d.ts"
+  if scan "$tmp" > /dev/null 2>&1; then echo "selftest FAILED: device location passed" >&2; ok=1; else echo "selftest ok: device location fails"; fi
+  rm "$tmp/src/d.ts"
+  echo 'await fetch(GEOCODER_URL + place);' > "$tmp/src/e.ts"
+  if scan "$tmp" > /dev/null 2>&1; then echo "selftest FAILED: place lookup passed" >&2; ok=1; else echo "selftest ok: place lookup fails"; fi
   rm -rf "$tmp"
   return "$ok"
 }
