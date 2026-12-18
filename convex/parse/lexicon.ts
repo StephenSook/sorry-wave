@@ -141,6 +141,7 @@ const LANE_KINDS = new Set([
   "shared",
   "exit",
   "merge",
+  "only",
 ]);
 
 /** Words before "drive" that make it a verb, not a street: "drivers drive", "cars drive". */
@@ -197,13 +198,19 @@ export function findUnknownStreets(text: string, corner: CornerLexicon): string[
     const name = words[words.length - 1];
     const pair = words.join(" ");
     if (GENERIC_BEFORE_SUFFIX.has(name) || GENERIC_BEFORE_SUFFIX.has(pair)) continue;
-    // A capital mid-sentence names a street ("from Major Avenue", "Center Ln", "Will Drive"),
-    // so the word lists below only cover lowercase words, sentence starts and "I".
+    // Some words name a street even when they are on the lists below: a capital mid-sentence
+    // ("from Major Avenue", "Will Drive"), a capital suffix ("Major Avenue is where"), or a
+    // word for leaving or entering a street right before ("from center ln", "onto I Drive").
+    // Text in one case only (all caps, or lowercase speech) says nothing by its capitals.
     const nameStart = start + m[1].length - name.length;
+    const suffixStart = end - m[2].length;
+    const cased = /[a-z]/.test(text) && /[A-Z]/.test(text);
+    const midSentence = !/(?:^|[.!?])\s*$/.test(text.slice(0, nameStart));
     const named =
-      name !== "i" &&
-      /[A-Z]/.test(text[nameStart]) &&
-      !/(?:^|[.!?])\s*$/.test(text.slice(0, nameStart));
+      (cased &&
+        name !== "i" &&
+        ((/[A-Z]/.test(text[nameStart]) && midSentence) || /[A-Z]/.test(text[suffixStart]))) ||
+      /\b(?:from|onto|off|down|along|via)\s+$/.test(lower.slice(0, nameStart));
     if (!named) {
       if (SIZE_WORDS.has(name)) continue;
       if ((m[2] === "lane" || m[2] === "ln") && LANE_KINDS.has(name)) continue;
