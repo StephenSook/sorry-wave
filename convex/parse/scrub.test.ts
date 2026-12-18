@@ -593,6 +593,7 @@ describe("scrub", () => {
     ["I was looking at 5P-0123 on the plate.", "I was looking at [plate] on the plate."],
     ["I was looking at 5P 0123 on the plate.", "I was looking at [plate] on the plate."],
     ["I was looking at 5P KJH on the plate.", "I was looking at [plate] on the plate."],
+    ["on 12.17-my name is maria lopez", "on [time]-my name is [name]"],
   ])("removes the name or plate a time rule stands next to in %s", (input, expected) => {
     expect(scrubKept(input)).toBe(expected);
   });
