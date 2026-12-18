@@ -290,8 +290,9 @@ export function ProofPage({
       <p className={prose}>{WORDS_LINE}</p>
       <div className="flex flex-col gap-4">
         <Scorecard summary={summary} timings={timings} />
-        {/* On a phone the links scroll sideways in one row. */}
-        <nav aria-label="On this page" className="overflow-x-auto">
+        {/* On a phone the links scroll sideways in one row. w-0 min-w-full: the row's own width
+            never widens the page, and it still fills the column. */}
+        <nav aria-label="On this page" className="w-0 min-w-full overflow-x-auto">
           <ul className="flex gap-x-6 whitespace-nowrap">
             {jumps.map(([id, label]) => (
               <li key={id}>

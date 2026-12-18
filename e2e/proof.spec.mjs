@@ -60,6 +60,26 @@ test("the proof page links the labeled comments and shows the movement score", a
   );
 });
 
+test("at 390 px the page fits the screen and only the jump links scroll sideways", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/proof");
+  const nav = page.getByRole("navigation", { name: "On this page" });
+  await expect(nav.getByRole("link", { name: "Read-only API" })).toBeAttached();
+  await expect(page.getByRole("list", { name: "At a glance" })).toBeVisible();
+  const widths = await nav.evaluate((el) => ({
+    page: document.documentElement.scrollWidth,
+    screen: window.innerWidth,
+    shown: el.clientWidth,
+    links: el.scrollWidth,
+  }));
+  expect(widths.page).toBeLessThanOrEqual(widths.screen);
+  // The links are wider than the screen, so the row itself scrolls.
+  expect(widths.links).toBeGreaterThan(widths.shown);
+  expect(widths.shown).toBeLessThanOrEqual(widths.screen);
+});
+
 test("the local clerk shows both test refusals on demand", async ({ page }) => {
   await page.goto("/proof");
   const clerk = page.getByRole("region", { name: "Corner clerk" });
