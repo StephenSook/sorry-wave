@@ -47,6 +47,7 @@ import type * as seed from "../seed.js";
 import type * as sentryCron from "../sentryCron.js";
 import type * as speech from "../speech.js";
 import type * as timings from "../timings.js";
+import type * as wordsRescrub from "../wordsRescrub.js";
 
 import type {
   ApiFromModules,
@@ -94,6 +95,7 @@ declare const fullApi: ApiFromModules<{
   sentryCron: typeof sentryCron;
   speech: typeof speech;
   timings: typeof timings;
+  wordsRescrub: typeof wordsRescrub;
 }>;
 
 /**

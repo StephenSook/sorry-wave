@@ -19,9 +19,13 @@ export function cornerStreets(slug: CornerSlug): readonly [string, string] {
   return CORNERS[slug];
 }
 
+/**
+ * The corner's name as plain text, for the browser title and the AR viewer's title: both are
+ * read aloud, and a screen reader says "ex" for the "x" the pages show, so this says "and".
+ */
 export function cornerName(slug: CornerSlug): string {
   const [first, second] = CORNERS[slug];
-  return `${first} x ${second}`;
+  return `${first} and ${second}`;
 }
 
 /** The short place code that starts the slug, in capitals: GA, NYC or CHI. */

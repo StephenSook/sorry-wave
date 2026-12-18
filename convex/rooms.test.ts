@@ -329,6 +329,28 @@ describe("rooms.pushPartial", () => {
     expect((await t.query(api.corners.live, { slug: SLUG, roomId }))?.room?.expired).toBe(true);
   });
 
+  it("scrubs live words again on the public view, so words written before a rule leave without what it removes", async () => {
+    const t = setup();
+    const roomId = await openRoom(t);
+    await t.mutation(api.rooms.pushPartial, {
+      roomId,
+      keyHash: KEY,
+      words: "a car on Roosevelt turning left",
+      progress: 0.1,
+      engine: "voice",
+    });
+    // Words written under an older scrub, which kept the day and the time of day.
+    await t.run(async (ctx) => {
+      const row = await ctx.db.get("rooms", roomId);
+      if (!row?.live) throw new Error("no live words");
+      await ctx.db.patch("rooms", roomId, {
+        live: { ...row.live, words: "Monday at noon a car on Roosevelt turning left" },
+      });
+    });
+    const view = await t.query(api.corners.live, { slug: SLUG, roomId });
+    expect(view?.room?.live?.words).toBe("[time] at [time] a car on Roosevelt turning left");
+  });
+
   it("scrubs plates, phone numbers and times out of the live words before writing them", async () => {
     const t = setup();
     const roomId = await openRoom(t);

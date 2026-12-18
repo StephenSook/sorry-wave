@@ -1,5 +1,5 @@
 import { gsap } from "gsap";
-import { OrthographicCamera, type Points, Vector3 } from "three";
+import { OrthographicCamera, Points, Vector3 } from "three";
 import type { RootState } from "@react-three/fiber";
 import { loadKernel } from "../kernel/load";
 import { motionMode, onMotionChange } from "../prefs/motion";
@@ -8,8 +8,11 @@ import { dateZ, HEIGHT, monthSnap, type Glyph, type Axis } from "./glyphs";
 import { isSoftwareRenderer } from "./lidar";
 import { animate, mark, motion } from "./motion";
 import { buildScene, STACK_LIMIT } from "./scene";
+import type { VolumeMesh } from "./volumeLayer";
 /** Half the date handle's height plus a small gap, in CSS pixels. */
 const HANDLE_CLEAR_PX = 36;
+/** Where a sampled frame's one-pixel read lands. Its value is never used. */
+const onePixel = new Uint8Array(4);
 
 const dateText = new Intl.DateTimeFormat("en-US", {
   month: "long",
@@ -29,7 +32,10 @@ export type Controls = {
   readout: HTMLSpanElement | null;
   onLidarLoaded: () => void;
   onLidarRemoved: () => void;
+  /** "ready": this GPU can draw the haze. "lost": a haze that was turned on cannot be drawn. */
+  onHaze: (state: HazeState) => void;
 };
+export type HazeState = "ready" | "lost";
 
 export function driver(
   { scene, gl, camera, invalidate }: RootState,
@@ -79,7 +85,7 @@ export function driver(
   gl.compile(scene, camera);
   canvas.style.opacity = "0";
   canvas.dataset.phase = "warming";
-  canvas.dataset.lidar = "off";
+  canvas.dataset.lidar = canvas.dataset.volume = "off";
   let glyphCalls = 0;
   for (const mesh of view.batches)
     mesh.onBeforeRender = () => {
@@ -89,23 +95,40 @@ export function driver(
   const tweenTargets = [canvas, story, clock, pose, u.uBlend, u.uPulse];
   const pointers = new Set<number>();
   let lidar: Points | undefined;
-  let lidarDrawTimes: number[] | undefined;
+  type Decoration = "lidar" | "volume";
+  type Sample = { name: Decoration; times: number[] };
+  const remove = { lidar: view.removeLidar, volume: view.removeVolume };
+  let sample: Sample | undefined;
+  // The haze is drawn only while someone has it turned on, and only on a GPU.
+  let hazeWanted = false;
+  let hazeTicket = 0;
+  let volume: VolumeMesh | undefined;
+  let gpu: boolean | undefined;
   let cancelIdle: (() => void) | undefined;
   function press(event: PointerEvent) {
     pointers.add(event.pointerId);
   }
   function release(event: PointerEvent) {
     pointers.delete(event.pointerId);
-    scheduleLidar();
+    scheduleDecoration();
   }
-  window.addEventListener("pointerdown", press, true);
-  window.addEventListener("pointerup", release, true);
-  window.addEventListener("pointercancel", release, true);
+  let tracking = false;
+  function startTracking() {
+    if (tracking) return;
+    tracking = true;
+    // Untracked presses are unknown. A click that turned the haze on has already ended.
+    pointers.clear();
+    window.addEventListener("pointerdown", press, true);
+    window.addEventListener("pointerup", release, true);
+    window.addEventListener("pointercancel", release, true);
+  }
   function stopTracking() {
+    tracking = false;
     window.removeEventListener("pointerdown", press, true);
     window.removeEventListener("pointerup", release, true);
     window.removeEventListener("pointercancel", release, true);
   }
+  startTracking();
 
   function ready() {
     // Include delayed tweens and a snap that has not reached its first tick yet.
@@ -116,53 +139,137 @@ export function driver(
       !gsap.getTweensOf(tweenTargets).some((tween) => tween.progress() < 1)
     );
   }
-  function scheduleLidar() {
-    if (!lidar || cancelIdle || !ready()) return;
+  function scheduleDecoration() {
+    // Measure one new layer at a time. A slow draw can only retire that layer.
+    if ((!lidar && !volume) || sample || cancelIdle || !ready()) return;
     if (typeof window.requestIdleCallback === "function") {
-      const id = window.requestIdleCallback(attachLidar, { timeout: 2000 });
+      const id = window.requestIdleCallback(attachDecoration, { timeout: 2000 });
       cancelIdle = () => window.cancelIdleCallback(id);
     } else {
-      const id = window.setTimeout(attachLidar, 0);
+      const id = window.setTimeout(attachDecoration, 0);
       cancelIdle = () => window.clearTimeout(id);
     }
   }
-  function failLidar() {
-    canvas.dataset.lidar = "failed";
-    stopTracking();
-    view.removeLidar();
+  function settleTracking() {
+    const loading = canvas.dataset.lidar === "loading" || canvas.dataset.volume === "loading";
+    if (!loading) stopTracking();
+    else scheduleDecoration();
   }
-  function attachLidar() {
-    cancelIdle = undefined;
-    // A press or tween can start after the request, even when the timeout fires.
-    if (!lidar || !ready()) return;
-    const points = lidar;
-    lidar = undefined;
-    try {
-      gl.compile(points, camera, scene);
-    } catch {
-      // Keep the road texture if the optional shader cannot compile.
-      return failLidar();
-    }
-    if (!view.addLidar(points)) return failLidar();
-    stopTracking();
-    canvas.dataset.lidar = "drawn";
-    lidarDrawTimes = [];
-    repaint();
-    controls.onLidarLoaded();
+  function finishLoading(name: Decoration, state: "failed" | "drawn" | "skipped") {
+    canvas.dataset[name] = state;
+    if (state === "failed") remove[name]();
+    // A haze that was asked for and cannot be drawn takes its switch off the page.
+    if (name === "volume" && state !== "drawn") controls.onHaze("lost");
+    settleTracking();
   }
 
-  function recordLidarDraw(times: number[], elapsed: number) {
+  function attachDecoration() {
+    cancelIdle = undefined;
+    // A press or tween can start after the request, even when the timeout fires.
+    if ((!lidar && !volume) || sample || !ready()) return;
+    // Prefer an available scan. The haze is built before it waits here.
+    const name = lidar ? "lidar" : "volume";
+    const object = lidar ?? volume!;
+    lidar = undefined;
+    if (name === "volume") volume = undefined;
+    watchShaders();
+    try {
+      gl.compile(object, camera, scene);
+      const added =
+        !shaderFailed &&
+        (object instanceof Points ? view.addLidar(object) : view.addVolume(object));
+      if (!added) throw Error("The layer could not be added");
+    } catch {
+      unwatchShaders?.();
+      return finishLoading(name, "failed");
+    }
+    sample = { name, times: [] };
+    finishLoading(name, "drawn");
+    repaint();
+    if (name === "lidar") controls.onLidarLoaded();
+  }
+
+  // three.js reports a shader that fails to compile or link through renderer.debug and
+  // never throws. Listen from a layer's compile until its sampled draws end.
+  let shaderFailed = false;
+  let unwatchShaders: (() => void) | undefined;
+  function watchShaders() {
+    unwatchShaders?.();
+    const { debug } = gl;
+    const previous = debug.onShaderError;
+    shaderFailed = false;
+    debug.onShaderError = (context, program, vertex, fragment) => {
+      shaderFailed = true;
+      previous?.(context, program, vertex, fragment);
+    };
+    unwatchShaders = () => {
+      debug.onShaderError = previous;
+      unwatchShaders = undefined;
+    };
+  }
+  /** Takes away a layer whose shader failed during its sampled draws. */
+  function dropBroken(name: Decoration) {
+    sample = undefined;
+    unwatchShaders?.();
+    if (name === "lidar") controls.onLidarRemoved();
+    finishLoading(name, "failed");
+    repaint();
+  }
+
+  function recordDraw({ name, times }: Sample, elapsed: number) {
     times.push(elapsed);
     // This view renders on demand. Finish sampling before the next interaction.
     if (times.length < 4) return repaint();
-    lidarDrawTimes = undefined;
+    sample = undefined;
+    unwatchShaders?.();
     times.sort((a, b) => a - b);
     if ((times[1] + times[2]) / 2 > 24) {
-      view.removeLidar();
-      canvas.dataset.lidar = "dropped";
+      remove[name]();
+      canvas.dataset[name] = "dropped";
       repaint();
-      controls.onLidarRemoved();
+      if (name === "lidar") controls.onLidarRemoved();
+      else controls.onHaze("lost");
     }
+    settleTracking();
+  }
+
+  function loadVolume() {
+    if (!gpu || rows.length < 3) return finishLoading("volume", "skipped");
+    canvas.dataset.volume = "loading";
+    startTracking();
+    const ticket = hazeTicket;
+    const current = () => !disposed && hazeWanted && ticket === hazeTicket;
+    view.prepareVolume(current).then(
+      (mesh) => {
+        if (!current()) return;
+        if (!mesh) return finishLoading("volume", "skipped");
+        volume = mesh;
+        scheduleDecoration();
+      },
+      () => {
+        if (current()) finishLoading("volume", "failed");
+      },
+    );
+  }
+  /** Turns the crash-density haze on or off. It waits for the first frame to know the GPU. */
+  function haze(on: boolean) {
+    if (disposed || on === hazeWanted) return;
+    hazeWanted = on;
+    hazeTicket++;
+    volume = undefined;
+    if (on) {
+      if (gpu !== undefined) loadVolume();
+      return;
+    }
+    if (sample?.name === "volume") {
+      sample = undefined;
+      unwatchShaders?.();
+    }
+    view.removeVolume();
+    // Keep "skipped", "failed" or "dropped": they say why the haze is gone.
+    if (["loading", "drawn"].includes(canvas.dataset.volume!)) canvas.dataset.volume = "off";
+    repaint();
+    settleTracking();
   }
 
   let skipped = false;
@@ -184,7 +291,7 @@ export function driver(
     window.removeEventListener("pointerdown", stopIntro, true);
     window.removeEventListener("keydown", stopIntro, true);
     repaint();
-    scheduleLidar();
+    scheduleDecoration();
   }
   function start() {
     select(pendingKey);
@@ -194,7 +301,7 @@ export function driver(
     }
     if (reduced()) {
       settle();
-      gsap.to(canvas, { opacity: 1, duration: 0.2, onComplete: scheduleLidar });
+      gsap.to(canvas, { opacity: 1, duration: 0.2, onComplete: scheduleDecoration });
       return;
     }
     canvas.style.opacity = "1";
@@ -241,7 +348,7 @@ export function driver(
         duration: 0.35,
         ease: (t: number) => 1 - Math.exp(-5 * t) * (1 - t ** 8),
         onUpdate: repaint,
-        onComplete: scheduleLidar,
+        onComplete: scheduleDecoration,
       });
     repaint();
   }
@@ -249,7 +356,7 @@ export function driver(
   async function arrive(key: string | undefined, own: boolean, initial: boolean) {
     const ticket = ++generation;
     gsap.killTweensOf(story);
-    scheduleLidar();
+    scheduleDecoration();
     story.lift = story.opacity = 0;
     repaint();
     if (!key) return;
@@ -270,7 +377,7 @@ export function driver(
     const endRise = motion("trace.rise");
     const end = () => {
       endRise();
-      scheduleLidar();
+      scheduleDecoration();
     };
     gsap.to(story, {
       lift: 1,
@@ -294,7 +401,7 @@ export function driver(
         opacity: 1,
         duration: 0.3,
         onUpdate: repaint,
-        onComplete: scheduleLidar,
+        onComplete: scheduleDecoration,
       });
     }
   }
@@ -351,11 +458,11 @@ export function driver(
     const done = () => {
       handle.dataset.snapped = "true";
       showDate();
-      scheduleLidar();
+      scheduleDecoration();
     };
     if (!snap) {
       showDate();
-      scheduleLidar();
+      scheduleDecoration();
       return;
     }
     const time = monthSnap(axis, clock.time);
@@ -402,7 +509,7 @@ export function driver(
           value: 0,
           duration: 0.3,
           onUpdate: repaint,
-          onComplete: scheduleLidar,
+          onComplete: scheduleDecoration,
         });
       },
     });
@@ -469,9 +576,16 @@ export function driver(
     stem.material.opacity = story.lift;
     tip.material.opacity = arrow.material.opacity = story.opacity;
     glyphCalls = 0;
-    const startDraw = lidarDrawTimes ? performance.now() : 0;
+    const startDraw = sample ? performance.now() : 0;
     gl.render(scene, camera);
-    if (lidarDrawTimes) recordLidarDraw(lidarDrawTimes, performance.now() - startDraw);
+    if (sample) {
+      // gl.render returns once the commands are sent. Reading one pixel back waits for the
+      // GPU to finish them, so the cost counts GPU work too. Only the four sampled frames wait.
+      const context = gl.getContext();
+      context.readPixels(0, 0, 1, 1, context.RGBA, context.UNSIGNED_BYTE, onePixel);
+      if (shaderFailed) dropBroken(sample.name);
+      else recordDraw(sample, performance.now() - startDraw);
+    }
     canvas.dataset.frames = String(++frames);
     canvas.dataset.calls = String(gl.info.render.calls);
     canvas.dataset.glyphCalls = String(glyphCalls);
@@ -482,15 +596,21 @@ export function driver(
       const debug = context.getExtension("WEBGL_debug_renderer_info");
       const renderer = context.getParameter(debug?.UNMASKED_RENDERER_WEBGL ?? context.RENDERER);
       if (isSoftwareRenderer(renderer)) {
-        canvas.dataset.lidar = "skipped";
+        gpu = false;
+        canvas.dataset.lidar = canvas.dataset.volume = "skipped";
+        if (hazeWanted) controls.onHaze("lost");
         return stopTracking();
       }
+      gpu = true;
       canvas.dataset.lidar = "loading";
+      // The haze switch appears only where a haze can be drawn.
+      if (rows.length >= 3) controls.onHaze("ready");
+      if (hazeWanted) loadVolume();
       void view.prepareLidar().then((points) => {
         if (disposed) return;
-        if (!points) return failLidar();
+        if (!points) return finishLoading("lidar", "failed");
         lidar = points;
-        scheduleLidar();
+        scheduleDecoration();
       });
     } else if (!warm) {
       warm = true;
@@ -500,10 +620,11 @@ export function driver(
 
   function dispose() {
     disposed = true;
-    canvas.dataset.lidar = "off";
+    canvas.dataset.lidar = canvas.dataset.volume = "off";
     cancelIdle?.();
-    lidar = undefined;
-    lidarDrawTimes = undefined;
+    volume = lidar = undefined;
+    sample = undefined;
+    unwatchShaders?.();
     stopTracking();
     stop();
     window.removeEventListener("pointerdown", stopIntro, true);
@@ -514,6 +635,6 @@ export function driver(
     controls.labels.replaceChildren();
     view.dispose();
   }
-  return { frame, focus, scrub, select, arrive, dispose };
+  return { frame, focus, scrub, select, arrive, haze, dispose };
 }
 export type Driver = ReturnType<typeof driver>;

@@ -25,13 +25,13 @@ function mockReducedMotion(reduce: boolean) {
   };
 }
 
-const button = () => screen.getByRole("button", { name: "Reduce motion" });
+const button = () => screen.getByRole("button", { name: "Motion" });
 
 describe("MotionToggle", () => {
   it("starts reduced when the system asks for reduced motion", () => {
     mockReducedMotion(true);
     render(<MotionToggle />);
-    expect(button()).toHaveAttribute("aria-pressed", "true");
+    expect(button()).toHaveAttribute("aria-pressed", "false");
     expect(button()).toHaveTextContent("Reduced");
     expect(document.documentElement.dataset.motion).toBe("reduce");
   });
@@ -39,34 +39,43 @@ describe("MotionToggle", () => {
   it("starts full when the system does not", () => {
     mockReducedMotion(false);
     render(<MotionToggle />);
-    expect(button()).toHaveAttribute("aria-pressed", "false");
+    expect(button()).toHaveAttribute("aria-pressed", "true");
     expect(button()).toHaveTextContent("Full");
     expect(document.documentElement.dataset.motion).toBe("full");
   });
 
+  it("keeps one name in both states; aria-pressed alone says which", () => {
+    mockReducedMotion(false);
+    render(<MotionToggle />);
+    expect(button()).toHaveAccessibleName("Motion");
+    fireEvent.click(button());
+    expect(button()).toHaveAccessibleName("Motion");
+    expect(button()).toHaveAttribute("aria-pressed", "false");
+  });
+
   it("starts full when the browser has no matchMedia", () => {
     render(<MotionToggle />);
-    expect(button()).toHaveAttribute("aria-pressed", "false");
+    expect(button()).toHaveAttribute("aria-pressed", "true");
   });
 
   it("lets the user override the system setting, and keeps the override", () => {
     mockReducedMotion(true);
     const first = render(<MotionToggle />);
     fireEvent.click(button());
-    expect(button()).toHaveAttribute("aria-pressed", "false");
+    expect(button()).toHaveAttribute("aria-pressed", "true");
     expect(window.localStorage.getItem("sw:motion")).toBe("full");
     expect(document.documentElement.dataset.motion).toBe("full");
 
     first.unmount();
     render(<MotionToggle />);
-    expect(button()).toHaveAttribute("aria-pressed", "false");
+    expect(button()).toHaveAttribute("aria-pressed", "true");
   });
 
   it("lets the user reduce motion when the system does not ask", () => {
     mockReducedMotion(false);
     render(<MotionToggle />);
     fireEvent.click(button());
-    expect(button()).toHaveAttribute("aria-pressed", "true");
+    expect(button()).toHaveAttribute("aria-pressed", "false");
     expect(window.localStorage.getItem("sw:motion")).toBe("reduce");
     expect(document.documentElement.dataset.motion).toBe("reduce");
   });
@@ -75,12 +84,12 @@ describe("MotionToggle", () => {
     const setSystem = mockReducedMotion(false);
     render(<MotionToggle />);
     act(() => setSystem(true));
-    expect(button()).toHaveAttribute("aria-pressed", "true");
+    expect(button()).toHaveAttribute("aria-pressed", "false");
 
     fireEvent.click(button());
-    expect(button()).toHaveAttribute("aria-pressed", "false");
+    expect(button()).toHaveAttribute("aria-pressed", "true");
     act(() => setSystem(false));
     act(() => setSystem(true));
-    expect(button()).toHaveAttribute("aria-pressed", "false");
+    expect(button()).toHaveAttribute("aria-pressed", "true");
   });
 });

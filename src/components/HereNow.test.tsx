@@ -62,6 +62,16 @@ describe("HereNow", () => {
     expect(queried.at(-1)).toEqual({ slug: "chi-halsted-roosevelt" });
   });
 
+  it("is not a live region, so other tabs coming and going are not announced", async () => {
+    render(<HereNow corner="chi-halsted-roosevelt" />);
+    await settle();
+    const count = screen.getByText("2 here now");
+    // <output> is a status region with no attribute, so it is checked by its tag too.
+    expect(
+      count.closest("[aria-live], [role=status], [role=alert], [role=log], [role=timer], output"),
+    ).toBeNull();
+  });
+
   it("says the count stopped at the limit", async () => {
     here = { count: 50, more: true };
     render(<HereNow corner="chi-halsted-roosevelt" />);

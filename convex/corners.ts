@@ -18,6 +18,8 @@ import { type Infer, v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { query, type QueryCtx } from "./_generated/server";
 import { localDate, zoneOfCity } from "./localDate";
+import { cornerLexicon } from "./parse/corners";
+import { scrubKept } from "./parse/scrub";
 import { cornerFields, roomKind, roomLive, sourceKind, vehicle } from "./schema";
 
 // Convex functions read their deployment's environment variables through process.env.
@@ -110,9 +112,16 @@ const roomView = v.object({
   live: v.union(roomLive.omit("updatedAt", "clearGen"), v.null()),
 });
 
-/** The live block without its write time or clear counter, for the public room view. */
-function withoutTime(live: Infer<typeof roomLive>): Infer<typeof roomView>["live"] {
-  const rest: Partial<Infer<typeof roomLive>> = { ...live };
+/**
+ * The live block without its write time or clear counter, for the public room view. The live
+ * words are scrubbed again with today's rules, so words written before a rule existed leave
+ * without what it removes.
+ */
+function withoutTime(live: Infer<typeof roomLive>, slug: string): Infer<typeof roomView>["live"] {
+  const rest: Partial<Infer<typeof roomLive>> = {
+    ...live,
+    words: scrubKept(live.words, { corner: cornerLexicon(slug) }),
+  };
   delete rest.updatedAt;
   delete rest.clearGen;
   return rest as Infer<typeof roomView>["live"];
@@ -280,7 +289,7 @@ export const live = query({
         _id: room._id,
         kind: room.kind,
         expired: Date.now() >= room.expiresAt,
-        live: room.live === undefined ? null : withoutTime(room.live),
+        live: room.live === undefined ? null : withoutTime(room.live, corner.slug),
       },
     };
   },

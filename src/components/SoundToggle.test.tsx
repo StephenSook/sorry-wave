@@ -10,6 +10,15 @@ describe("SoundToggle", () => {
     expect(button).toHaveTextContent("Off");
   });
 
+  it("keeps one name in both states; aria-pressed alone says which", () => {
+    render(<SoundToggle />);
+    const button = screen.getByRole("button", { name: "Sound" });
+    expect(button).toHaveAccessibleName("Sound");
+    fireEvent.click(button);
+    expect(button).toHaveAccessibleName("Sound");
+    expect(button).toHaveAttribute("aria-pressed", "true");
+  });
+
   it("turns on with a press and keeps the choice", () => {
     const first = render(<SoundToggle />);
     fireEvent.click(screen.getByRole("button", { name: "Sound" }));

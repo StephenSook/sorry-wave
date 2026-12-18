@@ -13,10 +13,10 @@ describe("corner names", () => {
   });
 
   it("names each corner by its two streets", () => {
-    expect(cornerName("ga-chastain-frey")).toBe("Chastain Rd x Frey Rd");
-    expect(cornerName("ga-frey-skipspann")).toBe("Frey Rd x Skip Spann Connector");
-    expect(cornerName("nyc-atlantic-flatbush")).toBe("Atlantic Ave x Flatbush Ave");
-    expect(cornerName("chi-halsted-roosevelt")).toBe("Halsted St x Roosevelt Rd");
+    expect(cornerName("ga-chastain-frey")).toBe("Chastain Rd and Frey Rd");
+    expect(cornerName("ga-frey-skipspann")).toBe("Frey Rd and Skip Spann Connector");
+    expect(cornerName("nyc-atlantic-flatbush")).toBe("Atlantic Ave and Flatbush Ave");
+    expect(cornerName("chi-halsted-roosevelt")).toBe("Halsted St and Roosevelt Rd");
   });
 
   it("rejects slugs outside the map, including object keys", () => {

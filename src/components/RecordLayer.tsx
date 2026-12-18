@@ -21,12 +21,20 @@ import {
   type SpotCountLabel,
 } from "../corner/geometry";
 import { canvasFrame, markLit } from "../motion/probe";
-import { dropAt, RING_ALPHA, type LightFrame, type RecordPainter } from "../motion/timeline";
+import {
+  dropAt,
+  PILE_LIGHT,
+  RING_ALPHA,
+  type LightFrame,
+  type RecordPainter,
+} from "../motion/timeline";
 import { spotsLabel } from "./count";
 
 const MAX_DPR = 2;
 /** The glow over a lit mark is this many times as wide as its ring. */
 const GLOW_WIDTH = 3;
+/** --color-accent, the colour kept for a person's story, for the ring around each match. */
+const ACCENT = "#ffd21f";
 const NO_STREETS: readonly LegLabel[] = [];
 
 /** The record layer's handle: the painter, plus how many marks the drop animates. */
@@ -49,13 +57,38 @@ interface LitSpots {
   rest: Spot[];
 }
 
-function ring(g: CanvasRenderingContext2D, spot: Spot, scale: number, radius: number): void {
+/** A circle round a spot, from the top, `sweep` of the way round (1 is the whole circle). */
+function circle(
+  g: CanvasRenderingContext2D,
+  spot: Spot,
+  scale: number,
+  radius: number,
+  sweep = 1,
+): void {
+  const top = -Math.PI / 2;
   g.beginPath();
-  g.arc((spot.x + VIEW_HALF_M) * scale, (VIEW_HALF_M - spot.y) * scale, radius, 0, 2 * Math.PI);
+  g.arc(
+    (spot.x + VIEW_HALF_M) * scale,
+    (VIEW_HALF_M - spot.y) * scale,
+    radius,
+    top,
+    top + 2 * Math.PI * sweep,
+  );
+}
+
+function ring(g: CanvasRenderingContext2D, spot: Spot, scale: number, radius: number): void {
+  circle(g, spot, scale, radius);
   g.stroke();
 }
 
-/** Draws a pile.light frame: dimmed rest, lit matches, then the glow added over the matches. */
+/**
+ * Draws a pile.light frame: the rest dimmed, each match filled solid (so it differs from the
+ * hollow rest by shape, not by brightness alone), the glow added over the matches, then one
+ * accent ring on each match's own edge, so it takes no room a mark does not already take. The
+ * fill and the ring follow the light's own progress, so they add no motion and nothing shows
+ * before the light starts: the fill fades in, and the ring goes round (in reduced motion it
+ * fades in whole instead).
+ */
 function renderLit(
   g: CanvasRenderingContext2D,
   frame: LightFrame,
@@ -69,10 +102,26 @@ function renderLit(
   g.globalAlpha = frame.match;
   for (const spot of lit.match) ring(g, spot, scale, radius);
   if (frame.glow <= 0) return;
+  const drawn = Math.min(1, frame.glow / PILE_LIGHT.glowAlpha);
+  g.globalAlpha = frame.match * drawn;
+  g.fillStyle = "#ffffff";
+  for (const spot of lit.match) {
+    circle(g, spot, scale, radius);
+    g.fill();
+  }
   g.globalCompositeOperation = "lighter";
   g.globalAlpha = frame.glow;
   g.lineWidth = MARK_LINE_PX * dpr * GLOW_WIDTH;
   for (const spot of lit.match) ring(g, spot, scale, radius);
+  const reduce = document.documentElement.dataset.motion === "reduce";
+  g.globalCompositeOperation = "source-over";
+  g.globalAlpha = reduce ? drawn : 1;
+  g.strokeStyle = ACCENT;
+  g.lineWidth = MARK_LINE_PX * dpr;
+  for (const spot of lit.match) {
+    circle(g, spot, scale, radius, reduce ? 1 : drawn);
+    g.stroke();
+  }
 }
 
 /** Draws one frame of the record layer: one ring per spot. */

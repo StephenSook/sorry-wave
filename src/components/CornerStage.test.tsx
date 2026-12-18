@@ -71,6 +71,7 @@ beforeEach(() => {
           arcs += 1;
         },
         stroke() {},
+        fill() {},
       }) as unknown as CanvasRenderingContext2D,
   );
 });

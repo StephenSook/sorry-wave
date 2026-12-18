@@ -4,9 +4,9 @@ import { ChromeBar } from "./ChromeBar";
 
 describe("ChromeBar", () => {
   it.each([
-    ["ga-chastain-frey", "That corner: Chastain Rd x Frey Rd"],
-    ["nyc-atlantic-flatbush", "That corner: Atlantic Ave x Flatbush Ave"],
-    ["chi-halsted-roosevelt", "That corner: Halsted St x Roosevelt Rd"],
+    ["ga-chastain-frey", "That corner: Chastain Rd x and Frey Rd"],
+    ["nyc-atlantic-flatbush", "That corner: Atlantic Ave x and Flatbush Ave"],
+    ["chi-halsted-roosevelt", "That corner: Halsted St x and Roosevelt Rd"],
   ] as const)("names the streets for %s", (corner, text) => {
     render(<ChromeBar route={{ name: "corner", corner }} />);
     const label = screen.getByTestId("corner-label");
@@ -19,12 +19,12 @@ describe("ChromeBar", () => {
       <ChromeBar route={{ name: "room", corner: "ga-chastain-frey", room: "r1" }} />,
     );
     expect(screen.getByTestId("corner-label").textContent).toBe(
-      "That corner: Chastain Rd x Frey Rd",
+      "That corner: Chastain Rd x and Frey Rd",
     );
     unmount();
     render(<ChromeBar route={{ name: "stories", corner: "chi-halsted-roosevelt" }} />);
     expect(screen.getByTestId("corner-label").textContent).toBe(
-      "That corner: Halsted St x Roosevelt Rd",
+      "That corner: Halsted St x and Roosevelt Rd",
     );
   });
 
@@ -49,6 +49,6 @@ describe("ChromeBar", () => {
     );
     expect(within(nav).getByRole("link", { name: "About" })).not.toHaveAttribute("aria-current");
     expect(within(banner).getByRole("button", { name: "Sound" })).toBeInTheDocument();
-    expect(within(banner).getByRole("button", { name: "Reduce motion" })).toBeInTheDocument();
+    expect(within(banner).getByRole("button", { name: "Motion" })).toBeInTheDocument();
   });
 });

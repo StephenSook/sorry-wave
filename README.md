@@ -15,11 +15,11 @@ https://moonlit-salmon-276.convex.site (health check: `/api/health`; the commit 
 
 ![The 3D time view at Halsted St and Roosevelt Rd in Chicago: each crash in the snapshot rises above a lidar scan of the street to the height of its date, with an arrow for the first vehicle in its record that we could place on a street going straight, turning or making a U-turn](docs/images/live-timeview-chi-halsted-roosevelt.webp)
 
-_Halsted St x Roosevelt Rd, Chicago: the crashes within 40 m in our snapshot, stacked by date over a lidar scan of the street. An arrow shows the first vehicle in a record that we could place on a street going straight, turning or making a U-turn; a dot means no vehicle in that record could be placed that way._
+_Halsted St and Roosevelt Rd, Chicago: the crashes within 40 m in our snapshot, stacked by date over a lidar scan of the street. An arrow shows the first vehicle in a record that we could place on a street going straight, turning or making a U-turn; a dot means no vehicle in that record could be placed that way._
 
-| The corner                                                                                                                                                                                                                                             | The proof                                                                                                                                                                                          |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ![The corner page for Chastain Rd and Frey Rd near Kennesaw State: a road map where each mark groups nearby crashes Georgia DOT has on file and shows how many, and a yellow Tell what happened button](docs/images/live-corner-ga-chastain-frey.webp) | ![The Proof page: how often the parser draws a real comment right, with its interval and a hash of the labelled set, and each corner's crash count and snapshot hash](docs/images/live-proof.webp) |
+| The corner                                                                                                                                                                                                                                                                                             | The proof                                                                                                                                                                                          |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ![The corner page for Chastain Rd and Frey Rd near Kennesaw State: a road map where each mark groups nearby crashes Georgia DOT has on file and shows how many, a yellow Tell what happened button, and a count of the tabs that have this corner open](docs/images/live-corner-ga-chastain-frey.webp) | ![The Proof page: how often the parser draws a real comment right, with its interval and a hash of the labelled set, and each corner's crash count and snapshot hash](docs/images/live-proof.webp) |
 
 Real captures of the deployed site.
 
@@ -131,7 +131,8 @@ What exists today:
   says what will go there.
 - `src/machine/`: the optional WebGL2 view. Drag the date or use the month slider. Open Records
   for a table of dates and movements. The view listens for `bb:arrow-land` on `window` with
-  `detail: { slug, movementKey }` when a story lands.
+  `detail: { slug, movementKey, id }` when a story lands, and for `bb:arrow-taken-back` with
+  `detail: { slug, id }` when that story is taken back, which ends its selection.
 - `src/styles/`: the design tokens (`tokens.css`, with the measured contrast of every text
   color), and the two typefaces, Saira and Nunito Sans. The fonts are self-hosted from
   exact-pinned Fontsource packages: weight axis only, latin subset only.

@@ -24,7 +24,7 @@ import {
 import { cornerBySlug } from "./corners";
 import { paused, rateLimiter } from "./limits";
 import { cornerLexicon } from "./parse/corners";
-import { scrub } from "./parse/scrub";
+import { scrubKept } from "./parse/scrub";
 import { engine, roomKind, roomLive, turnClass } from "./schema";
 
 /** A room takes writes for 24 hours after it opens. */
@@ -181,7 +181,7 @@ export const pushPartial = mutation({
     // A partial right after a landed account or an ended session starts a new one: written.
     const talking = last !== undefined && last.landed === undefined && last.ended === undefined;
     if (talking && now - last.updatedAt < PUSH_MIN_GAP_MS) return { written: false };
-    const words = scrub(args.words, { corner: cornerLexicon(corner.slug) }).kept;
+    const words = scrubKept(args.words, { corner: cornerLexicon(corner.slug) });
     // Words appearing where none showed arm a new clear chain under a new counter, which retires
     // any older chain; while words show, the current chain has a check pending.
     let clearGen = last?.clearGen;

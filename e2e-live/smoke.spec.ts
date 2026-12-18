@@ -84,8 +84,14 @@ test("deep links serve the app", async ({ page }) => {
   expect(response?.status()).toBe(200);
   await expect(page.getByRole("heading", { level: 1, name: "Stories" })).toBeVisible();
   await expect(page.getByTestId("corner-label")).toHaveText(
-    "That corner: Atlantic Ave x Flatbush Ave",
+    "That corner: Atlantic Ave x and Flatbush Ave",
   );
+});
+
+test("/stats opens the R crash report", async ({ page }) => {
+  await page.goto("/stats");
+  await expect(page).toHaveURL(/\/stats\/report\.html$/);
+  await expect(page).toHaveTitle("Crash records by movement | Sorry Wave");
 });
 
 test("an unknown address serves the app's own 404 page", async ({ page }) => {

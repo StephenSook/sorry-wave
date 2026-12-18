@@ -1,5 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
-import { openCorner, removeAccount, save, TEXT, typeAndDraw, WEST_ON_ROOSEVELT } from "./loop-page";
+import {
+  CHI,
+  openCorner,
+  removeAccount,
+  removeSaved,
+  save,
+  TEXT,
+  typeAndDraw,
+  WEST_ON_ROOSEVELT,
+} from "./loop-page";
 
 // The loop on the corner page: a refused microphone, and the timing of a land. These save in
 // a public room off the public corner, or in a judge room, so they never move the public
@@ -29,6 +38,8 @@ test("Tap it retries a failed geometry download on the same page", async ({ page
   await expect(page.getByTestId("loop")).toHaveAttribute("data-ready", "false");
   await page.getByRole("button", { name: "Tap it" }).click();
   await expect(page.getByRole("button", { name: WEST_ON_ROOSEVELT })).toBeVisible();
+  // The street buttons appear only once the retry loads, and focus follows them there.
+  await expect(page.getByTestId("leg-picker").getByRole("button").first()).toBeFocused();
   expect(loads).toBe(2);
 });
 
@@ -132,8 +143,55 @@ test("mic denied: MIC BLOCKED shows, the typed path still lands, nothing goes to
   expect(partner).toEqual([]);
 });
 
+/** Pixels of the record layer's 2D canvas: the accent yellow (#ffd21f), and white ink. */
+async function markPixels(page: Page): Promise<{ accent: number; ink: number }> {
+  return page.getByTestId("record-layer").evaluate((canvas: HTMLCanvasElement) => {
+    const g = canvas.getContext("2d")!;
+    const d = g.getImageData(0, 0, canvas.width, canvas.height).data;
+    let accent = 0;
+    let ink = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      const [r, g2, b, a] = [d[i]!, d[i + 1]!, d[i + 2]!, d[i + 3]!];
+      if (a > 0 && r > 200 && g2 > 170 && g2 < 235 && b < 120) accent++;
+      else if (a > 0 && r > 200 && g2 > 200 && b > 200) ink++;
+    }
+    return { accent, ink };
+  });
+}
+const accentPixels = async (page: Page) => (await markPixels(page)).accent;
+
+// The fill and the ring count (unit tests in RecordLayer.test.tsx): this checks that the accent
+// reaches the real canvas only after a land.
+test("after a land, the record layer shows the accent on the matching marks, and none before", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openCorner(page, "&judge");
+  await expect(page.getByTestId("record-layer")).toHaveAttribute("data-spots", /^[1-9]/);
+  // Before a story lands, the marks are white rings (drawn, so the canvas is not blank) with
+  // no accent.
+  await expect.poll(async () => (await markPixels(page)).ink).toBeGreaterThan(100);
+  expect(await accentPixels(page)).toBe(0);
+  await typeAndDraw(page, TEXT);
+  await page.getByRole("button", { name: WEST_ON_ROOSEVELT }).click();
+  await save(page, false);
+  try {
+    await expect(page.getByTestId("record-layer")).toHaveAttribute("data-lit", /^[1-9]/);
+    await expect.poll(() => accentPixels(page)).toBeGreaterThan(30);
+  } finally {
+    await removeSaved(page);
+  }
+});
+
 test("Take it back removes the story this page just saved", async ({ page }) => {
   await openCorner(page, "&judge");
+  // The years view keeps the landed arrow selected until it hears that arrow was taken back.
+  await page.evaluate(() => {
+    const heard: { type: string; detail: unknown }[] = [];
+    (window as unknown as { __heard: typeof heard }).__heard = heard;
+    for (const type of ["bb:arrow-land", "bb:arrow-taken-back"])
+      window.addEventListener(type, (e) => heard.push({ type, detail: (e as CustomEvent).detail }));
+  });
   await typeAndDraw(page, TEXT);
   await page.getByRole("button", { name: WEST_ON_ROOSEVELT }).click();
   await save(page, false);
@@ -146,6 +204,14 @@ test("Take it back removes the story this page just saved", async ({ page }) => 
     page.getByText("Taken back. It no longer counts, and its words are deleted."),
   ).toBeVisible();
   await expect(page.getByTestId("loop")).not.toHaveAttribute("data-account");
+  const heard = await page.evaluate(
+    () => (window as unknown as { __heard: { type: string; detail: { id: string } }[] }).__heard,
+  );
+  // One land, then the take-back of that same arrow.
+  expect(heard.map((h) => h.type)).toEqual(["bb:arrow-land", "bb:arrow-taken-back"]);
+  expect(heard[1]!.detail).toEqual({ slug: CHI, id: heard[0]!.detail.id });
+  // The Take it back button is gone, so focus goes to the start of a new telling (WCAG 2.4.3).
+  await expect(page.getByRole("button", { name: "Tell what happened" })).toBeFocused();
   // The server already removed it: a second removal changes nothing.
   expect(await removeAccount(page, accountId!)).toBe(false);
 });

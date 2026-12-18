@@ -3,6 +3,7 @@ import {
   useId,
   useImperativeHandle,
   useLayoutEffect,
+  useRef,
   useState,
   useSyncExternalStore,
   type FormEvent,
@@ -59,6 +60,8 @@ export interface TalkControlProps {
   screenNotice?: string;
   /** Other ways in (tap, a recorded example), shown beside the talk and type buttons. */
   actions?: ReactNode;
+  /** A sentence the empty typed box offers to fill in with one press (the judge room's sample). */
+  sample?: string;
   /** Lets the caller end voice when the person picks one of those other ways in. */
   ref?: Ref<TalkHandle>;
 }
@@ -66,6 +69,15 @@ export interface TalkControlProps {
 export interface TalkHandle {
   /** Ends a voice session that is starting or live. Anything it still sends is ignored. */
   stopVoice(): void;
+  /** Moves focus to the line that says what landed ("Same way as 6 on file"). */
+  focusNotice(): void;
+  /**
+   * Moves focus to the start of a new telling: Tell what happened, Type it, or the typed box
+   * when voice is off. Given the words of the control that had focus before these controls were
+   * rebuilt, it goes back to a shown button or link here with the same words, if there is one
+   * (a control whose words changed, like Copied, is not found again).
+   */
+  focusStart(like?: string | null): void;
 }
 
 function serverNotice(stamp: ServerStamp): Notice {
@@ -101,6 +113,7 @@ export function TalkControl({
   screenButton,
   screenNotice,
   actions,
+  sample,
   ref,
 }: TalkControlProps) {
   const [store] = useState(() =>
@@ -126,7 +139,40 @@ export function TalkControl({
   }, [store, corner, onMovement, onPartial, onStart, onStop]);
   useEffect(() => () => store.dispose(), [store]);
   useEffect(() => listenForSpeech(store), [store]);
-  useImperativeHandle(ref, () => ({ stopVoice: () => store.stop() }), [store]);
+  const noticeRef = useRef<HTMLDivElement>(null);
+  const startRow = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const boxRef = useRef<HTMLTextAreaElement>(null);
+  useImperativeHandle(
+    ref,
+    () => ({
+      stopVoice: () => store.stop(),
+      focusNotice: () => noticeRef.current?.focus(),
+      focusStart: (like) => {
+        // Only controls that are shown: focus() on a hidden one does nothing in a browser.
+        const shown = (el: HTMLElement) => el.closest("[hidden]") === null;
+        const controls = [
+          ...(rootRef.current?.querySelectorAll<HTMLElement>("button:enabled, a[href]") ?? []),
+        ].filter(shown);
+        const buttons = [
+          ...(startRow.current?.querySelectorAll<HTMLButtonElement>("button:enabled") ?? []),
+        ].filter(shown);
+        const field = boxRef.current;
+        const box = field && !field.disabled && shown(field) ? field : undefined;
+        const targets = [
+          like ? controls.find((control) => control.textContent?.trim() === like) : undefined,
+          buttons.find((button) => button.dataset.start !== undefined),
+          box,
+          buttons[0],
+        ];
+        for (const target of targets) {
+          target?.focus();
+          if (target && document.activeElement === target) return;
+        }
+      },
+    }),
+    [store],
+  );
 
   const status = state.speech.status;
   const listening = status === "connecting" || status === "live";
@@ -141,23 +187,26 @@ export function TalkControl({
   };
 
   return (
-    <div className="flex flex-col gap-4">
+    <div ref={rootRef} className="flex flex-col gap-4">
       <LiveWords words={words} segments={segments} />
 
       <div
+        ref={noticeRef}
         role="status"
-        className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1 empty:sr-only"
+        tabIndex={-1}
+        className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1 outline-offset-4 empty:sr-only"
       >
         {notice?.stamp && <Stamp kind={notice.stamp} />}
         {notice?.line && <span className="text-body text-ink-body">{notice.line}</span>}
       </div>
 
       {(state.typed === "closed" || checking) && sharingNotice}
-      <div className="flex flex-wrap items-center gap-2">
+      <div ref={startRow} className="flex flex-wrap items-center gap-2">
         {!state.voiceOff && (
           <button
             type="button"
             disabled={disabled}
+            data-start=""
             aria-describedby={describedBy}
             onClick={() => {
               setDismissed(stamp);
@@ -181,6 +230,7 @@ export function TalkControl({
           <button
             type="button"
             disabled={disabled}
+            data-start=""
             onClick={() => store.openTyped()}
             className="inline-flex min-h-11 cursor-pointer items-center px-2 font-display text-button text-ink-body uppercase underline-offset-4 hover:text-ink hover:underline"
           >
@@ -205,6 +255,7 @@ export function TalkControl({
           </label>
           {!checking && sharingNotice}
           <textarea
+            ref={boxRef}
             id={inputId}
             aria-describedby={describedBy}
             disabled={disabled}
@@ -218,13 +269,38 @@ export function TalkControl({
             rows={3}
             className="w-full resize-y border border-line bg-panel px-3 py-2 text-base text-ink"
           />
-          <button
-            type="submit"
-            disabled={disabled || text.trim() === ""}
-            className="inline-flex min-h-11 cursor-pointer items-center self-start border border-accent px-4 font-display text-button text-accent uppercase disabled:cursor-not-allowed disabled:border-line disabled:text-ink-dim"
-          >
-            Draw it
-          </button>
+          <div className="flex flex-wrap items-start gap-2">
+            <button
+              type="submit"
+              disabled={disabled || text.trim() === ""}
+              className="inline-flex min-h-11 cursor-pointer items-center self-start border border-accent px-4 font-display text-button text-accent uppercase disabled:cursor-not-allowed disabled:border-line disabled:text-ink-dim"
+            >
+              Draw it
+            </button>
+            {sample && (
+              // Once the box has words the chip is hidden but keeps its room, so nothing under
+              // it moves under a finger that is about to press again.
+              <button
+                type="button"
+                disabled={disabled || text !== ""}
+                aria-hidden={text !== "" || undefined}
+                tabIndex={text !== "" ? -1 : undefined}
+                style={text !== "" ? { visibility: "hidden" } : undefined}
+                onClick={() => {
+                  setText(sample);
+                  onTyping?.();
+                  // The chip leaves with the empty box; focus goes to the words it put there.
+                  boxRef.current?.focus();
+                }}
+                className="min-h-11 min-w-0 flex-1 basis-60 cursor-pointer border border-line px-3 py-2 text-left text-body text-ink-body hover:border-accent hover:text-ink disabled:cursor-not-allowed"
+              >
+                <span className="font-display text-label text-accent uppercase">
+                  Use the sample:
+                </span>{" "}
+                {sample}
+              </button>
+            )}
+          </div>
         </form>
       )}
     </div>
