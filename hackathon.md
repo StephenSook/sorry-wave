@@ -41,6 +41,13 @@ The log below is history, newest first; an older entry can describe something th
 
 ## Log
 
+### 2026-12-18 - what taking a story back keeps, and what a deploy leaves behind
+
+- A taken-back account keeps its corner, room, pile, seat, approach, turn, other party, movement key, month, engine, status ("removed"), clerk fields, parse version and kernel hash; its kept words are deleted. Every line that tells a person what taking back does matches that: the site's "Taken back. It no longer counts, and its words are deleted.", the text line's "Taken back 1234. It no longer counts.", `docs/data-flow.md` and `docs/monitors.md`.
+- SECURITY.md said "Accounts keep the month". The account's own fields do, but Convex stamps every row with its exact creation time, and the scheduled clerk sends that time to WorkOS as its audit event's time (`convex/clerk.ts`, `audit`). The row and the WorkOS bullet now say so. No public query returns an account's creation time.
+- The README's deploy lines now say each deploy's smoke test, and each daily Live run, leaves one removed judge-room account row at chi-halsted-roosevelt, by design, so nobody counts those rows as users.
+- `scripts/deploy-paths.sh` lists `tools/writeup/*` as never deployed: #133 deployed only because its image tools were not on the list. Tailwind scans only `src/`, and nothing the build runs reads `tools/`. Its selftest has three new cases, and the tools-only case fails without the entry.
+
 ### 2026-12-18 - /proof says no story is saved before you confirm; the link card and a big-font phone
 
 - /proof now says "No story is saved until you confirm it: the page shows the arrow, and the text line says the street and turn and waits for YES." It says "no story", not "nothing": before YES the text line holds the words as a draft, and a Big screen room holds live words. It names only the web page and the text line, and a test fails if it names the native apps. The steps it names are tested where they happen (`src/components/CornerLoop.test.tsx`, `convex/photonText.test.ts`).

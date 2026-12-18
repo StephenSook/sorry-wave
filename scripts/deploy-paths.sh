@@ -34,6 +34,8 @@ NEVER_DEPLOYED=(
   'ios/*'
   'cv/*'
   'blender/*'
+  # The README write-up's image tools: Python and a template, read by nothing the build runs.
+  'tools/writeup/*'
   'e2e/*'
   '.github/*'
   '.claude/*'
@@ -173,6 +175,11 @@ selftest() {
   expect_decision false "tests and local e2e only" \
     $'convex/photon.test.ts\nsrc/components/HereNow.test.tsx\ne2e/header.spec.ts'
   expect_decision false "workflows and tooling only" $'.github/workflows/ci.yml\neslint.config.js'
+  expect_decision false "the write-up image tools only" \
+    $'tools/writeup/build.py\ntools/writeup/boards.css\ntools/writeup/index.template.txt'
+  expect_decision true "the write-up image tools beside the deploy script" \
+    $'tools/writeup/build.py\nscripts/deploy.sh'
+  expect_decision true "a tools folder nobody listed" $'tools/other/thing.py'
   expect_decision true "a backend file" $'convex/photonData.ts'
   expect_decision true "a site file among docs" $'docs/FREEZE.md\nsrc/components/HereNow.tsx'
   expect_decision true "the Convex app config (two dots, not a test)" $'convex/convex.config.ts'
