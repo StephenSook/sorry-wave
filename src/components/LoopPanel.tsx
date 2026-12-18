@@ -714,7 +714,9 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
   // and a screen reader follow the loop: a street, then a turn. The street buttons sit on the
   // drawing, which a phone can have scrolled off the top, so it comes on screen first. A pick is
   // the same step while suggestions arrive for it (its telling stays), so they move nothing.
-  // Nothing moves while the person is typing somewhere.
+  // Nothing moves while the person is typing somewhere. Buttons that come late (Tap it before the
+  // drawing's geometry loads) take focus only if it is still where it was when the step opened,
+  // or on the page itself: a person who moved on, as to the mic button, keeps their place.
   const stepOpened =
     step.kind === "pick"
       ? step.told
@@ -729,11 +731,19 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
         ? tappable.length > 0
         : turnStep && kernel !== null && legs !== null;
   const focusedFor = useRef<object | null>(null);
+  const openedFrom = useRef<{ step: object; active: Element | null } | null>(null);
   const turns = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!stepOpened || !shown || !host || focusedFor.current === stepOpened) return;
+    if (!stepOpened || focusedFor.current === stepOpened) return;
+    if (openedFrom.current?.step !== stepOpened) {
+      openedFrom.current = { step: stepOpened, active: document.activeElement };
+    }
+    if (!shown || !host) return;
     focusedFor.current = stepOpened;
-    if (typing()) return;
+    const active = document.activeElement;
+    const movedOn =
+      active !== null && active !== document.body && active !== openedFrom.current.active;
+    if (movedOn || typing()) return;
     if (turnStep) {
       turns.current?.querySelector<HTMLButtonElement>("button:enabled")?.focus();
       return;

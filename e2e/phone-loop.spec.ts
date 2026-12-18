@@ -30,12 +30,12 @@ test("a second pick takes focus again: Tap it after an open question", async ({ 
   await expect(page.getByTestId("leg-picker").getByRole("button").first()).toBeFocused();
 });
 
-test("a street pick never takes focus from the typing box", async ({ page }) => {
+test("the street buttons never take focus from the typing box", async ({ page }) => {
   await openCorner(page, "&judge");
   await page.getByRole("button", { name: "Type it" }).click();
   const box = page.getByRole("textbox", { name: "Type what happened" });
   await box.focus();
-  // Opens the pick the way words arriving from the mic would: with focus left where it is.
+  // Opens the street step without moving focus, so the box still has it when the buttons come.
   await page.getByRole("button", { name: "Tap it" }).dispatchEvent("click");
   await expect(page.getByTestId("leg-picker").getByRole("button").first()).toBeVisible();
   await expect(box).toBeFocused();
@@ -48,14 +48,44 @@ test("from the keyboard: a street, then a turn, then the words to check", async 
   await page.getByRole("button", { name: WEST_ON_ROOSEVELT }).focus();
   await page.keyboard.press("Enter");
   const turns = page.getByRole("group", { name: "Which way did they go?" });
-  await expect(turns.getByRole("button").and(page.locator(":enabled")).first()).toBeFocused();
+  const turn = turns.getByRole("button").and(page.locator(":enabled")).first();
+  await expect(turn).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("region", { name: "Check your words" })).toBeFocused();
+});
 
-  // Words that leave the street open, a street by keyboard, then the sheet to check them.
+test("from the keyboard: words that leave the street open, a street, then the words to check", async ({
+  page,
+}) => {
+  await openCorner(page, "&judge");
   await typeAndDraw(page, TEXT);
   await expect(page.getByRole("button", { name: WEST_ON_ROOSEVELT })).toBeVisible();
   await page.getByRole("button", { name: WEST_ON_ROOSEVELT }).focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("region", { name: "Check your words" })).toBeFocused();
+});
+
+test("street buttons that come late leave focus where the person moved it", async ({ page }) => {
+  // The drawing's geometry fails once, so Tap it waits for a retry, which is held here.
+  let loads = 0;
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\.wasm(?:\?|$)/, async (route) => {
+    if (route.request().resourceType() !== "fetch") return route.continue();
+    if (++loads === 1) return route.fulfill({ status: 503, body: "" });
+    await held;
+    await route.continue();
+  });
+  await page.goto("/c/chi-halsted-roosevelt?nointro");
+  await expect.poll(() => loads).toBe(1);
+  await page.getByRole("button", { name: "Tap it" }).click();
+  await expect.poll(() => loads).toBe(2);
+  // Meanwhile the person moves on, as to the mic button.
+  const elsewhere = page.getByRole("link", { name: "Proof" });
+  await elsewhere.focus();
+  release();
+  await expect(page.getByTestId("leg-picker").getByRole("button").first()).toBeVisible();
+  await expect(elsewhere).toBeFocused();
 });
 
 test("Tap it brings the street buttons on screen too", async ({ page }) => {
