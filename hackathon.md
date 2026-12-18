@@ -13,7 +13,7 @@
 - **Auth:** none for visitors; the corner clerk is a WorkOS Agent Auth agent in the WorkOS staging (test) environment: each run mints its own agent token, WorkOS checks its permission, and an organization API key is the fallback mode
 - **AI models:** AssemblyAI streaming speech-to-text, `assemblyai-stt-3-7-realtime`; AssemblyAI pre-recorded speech-to-text for voice notes texted to the line, `assemblyai-stt-3-7`; `gemini-2.5-flash-lite` through AssemblyAI's LLM Gateway to suggest the street a voice telling came along, on the live site since 2026-12-16 (`SW_GATEWAY=1`)
 - **Started:** 2026-12-15T19:27:23Z
-- **Last updated:** 2026-12-18T00:16:01Z
+- **Last updated:** 2026-12-18T00:26:38Z
 
 ## Partner evidence
 
@@ -36,6 +36,9 @@ The log below is history, newest first; an older entry can describe something th
 - The partner counts in `docs/FACTS.md` come from `npm run facts`, which reads the shipped code: imports, and calls to each partner's hosts.
 
 ## Log
+
+### 2026-12-17 - the live timing checks take the median of three loads
+The two @perf checks on the deployed judge door (`e2e-live/perf.spec.ts`) timed one page load each, so one slow load on a shared runner could fail a deploy or the daily Live run with nothing wrong. Each now loads the page three times, each in a fresh browser context with the same device and target so nothing is cached, prints every load, fails on any load that measured nothing, and checks the median of each number. The budgets did not change. A run against production printed three different loads per test and the right medians (laptop LCP 536, 624 and 660 ms gave 624), and both passed; with the laptop FCP budget set to 100 ms for one run, the test failed on its median of 280 ms, so a slow median still fails.
 
 ### 2026-12-17 - TAKE BACK by text, by number
 A story saved by text can now be taken back. Its "Saved" line ends with "Reply TAKE BACK 1234 to remove it.", where 1234 is a four-digit number worked out from the story's account id (`takeBackCode` in `convex/photonText.ts`), so nothing new is stored. Replying TAKE BACK (or UNDO) with that number, when that is all the turn says, takes back exactly that story through the same steps as the site's "Take it back": it stops counting and leaves the corner (`takeBack` in `convex/photonData.ts`, using `savedUnder` and `takeBackAccount` from `convex/accounts.ts`, which `removeMine` now shares). The turn's revision check and the removal are one transaction. Only the thread's own stories can match, so a guessed number cannot reach anyone else's. A number two of the thread's stories share takes neither. TAKE BACK with no number only says how. The turn sends one reply that names each number with how it went ("Taken back 1234. It no longer counts.", "1234 is already off the corner.", or that no story here has it), so a spent reply budget cannot leave a person with half the answer. A texted story keeps no words, so the reply says nothing about deleting words.
