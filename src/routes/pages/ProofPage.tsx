@@ -28,6 +28,8 @@ export function ConnectedProofPage() {
   const gatewayStatus = useQuery(api.gateway.status);
   // Read here, so the jump links leave Text it instead out while it is off.
   const texted = useQuery(api.photon.proof);
+  // Read here, so the scorecard shows the daily run beside the real comments.
+  const daily = useQuery(api.mastraEvals.latest);
   return (
     <ProofPage
       summary={summary}
@@ -36,7 +38,8 @@ export function ConnectedProofPage() {
       clerk={<CornerClerk />}
       voice={<ConnectedVoiceSpend />}
       texting={texted?.on ? <Texting counts={texted} /> : undefined}
-      scoring={<ConnectedScoring />}
+      scoring={<Scoring run={daily} />}
+      daily={daily}
     />
   );
 }
@@ -118,10 +121,19 @@ const figure = "font-display text-2xl font-light text-accent tabular-nums md:tex
 const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
 
 /**
- * Four figures before any section, each a link to the section that shows its working. The save
- * time is measured in visitors' browsers, so it is marked live like the Speed list.
+ * Four figures before any section, each a link to the section that shows its working. Reading
+ * words puts the daily generated-speech run beside the real comments of set B, each saying what
+ * it measures. The save time and the daily run change as the site runs, so they are marked live.
  */
-function Scorecard({ summary, timings }: { summary: Summary; timings?: Timings | null }) {
+function Scorecard({
+  summary,
+  timings,
+  daily,
+}: {
+  summary: Summary;
+  timings?: Timings | null;
+  daily?: ScoringRun;
+}) {
   const { corners, kernelParity } = summary;
   const total = corners.reduce((sum, c) => sum + c.recordsTotal, 0);
   const save = timings?.find((t) => t.name === "convex.save_account");
@@ -143,14 +155,26 @@ function Scorecard({ summary, timings }: { summary: Summary; timings?: Timings |
           </span>
         </a>
       </li>
-      <li className="border-r border-b border-line">
+      <li className="flex flex-col border-r border-b border-line">
+        {daily && (
+          <div data-live className="border-b border-line">
+            <a href="#proof-scoring" className={cell}>
+              <strong className={figure}>
+                {daily.scores.movementMatch.right} of {daily.scores.movementMatch.n}
+              </strong>
+              <span>generated speech at our corners, turn read correctly, scored daily</span>
+            </a>
+          </div>
+        )}
         <a href="#proof-drawn" className={cell}>
           <strong className={figure}>
             {score.right} of {score.n}
           </strong>
-          <span>real comments drawn right</span>
+          {/* Set B's two sources: data/evals/setB/manifest.json, pinned by a test. */}
+          <span>real comments from DC and Boston drawn right</span>
           <span className="text-sm text-ink-dim tabular-nums">
-            {score.confidence}% interval {pct(score.lo)} to {pct(score.hi)}
+            {score.refusals} drew no arrow, {score.wrong} drew the wrong one; {score.confidence}%
+            interval {pct(score.lo)} to {pct(score.hi)}
           </span>
         </a>
       </li>
@@ -244,6 +268,7 @@ export function ProofPage({
   texting,
   scoring,
   modelLive,
+  daily,
 }: {
   clerk?: ReactNode;
   voice?: ReactNode;
@@ -253,6 +278,8 @@ export function ProofPage({
   timings?: Timings | null;
   /** Whether this deployment runs the model street check; undefined while unknown. */
   modelLive?: boolean;
+  /** The newest daily scoring run, for the scorecard; the scoring section reads the same run. */
+  daily?: ScoringRun;
 }) {
   // This page loads after the move that opened it, and its sections after their data: finish
   // the move's anchor and heading focus once each is drawn.
@@ -294,7 +321,7 @@ export function ProofPage({
       <PageHeading>Proof</PageHeading>
       <p className={prose}>{WORDS_LINE}</p>
       <div className="flex flex-col gap-4">
-        <Scorecard summary={summary} timings={timings} />
+        <Scorecard summary={summary} timings={timings} daily={daily} />
         {/* On a phone the links scroll sideways in one row. w-0 min-w-full: the row's own width
             never widens the page, and it still fills the column. */}
         <nav aria-label="On this page" className="w-0 min-w-full overflow-x-auto">
@@ -542,10 +569,6 @@ export function Texting({ counts }: { counts: Texted | undefined }) {
       </ul>
     </section>
   );
-}
-
-function ConnectedScoring() {
-  return <Scoring run={useQuery(api.mastraEvals.latest)} />;
 }
 
 /**

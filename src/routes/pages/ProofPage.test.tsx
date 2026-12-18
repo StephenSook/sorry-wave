@@ -476,15 +476,29 @@ describe("the scorecard at the top", () => {
   const save: FunctionReturnType<typeof api.timings.p50> = ALLOWED.timings.map((name) =>
     name === "convex.save_account" ? { name, n: 12, p50: 304.4 } : { name, n: 0, p50: null },
   );
+  // Test data: a daily scoring run, its turn count deliberately not perfect.
+  const daily = {
+    runId: "3f2c1a9e-run",
+    at: Date.UTC(2026, 11, 17, 11, 17, 4),
+    fixtures: 228,
+    scores: {
+      legMatch: { right: 227, n: 228 },
+      movementMatch: { right: 225, n: 228 },
+      streetResolved: { right: 226, n: 228 },
+    },
+  };
   const strip = () => screen.getByRole("list", { name: "At a glance" });
   const cell = (href: string) =>
     within(strip()).getByRole("link", { name: (_, el) => el.getAttribute("href") === href });
 
   it("shows four figures, each linking to its section, before any section", () => {
-    render(<ProofPage summary={two} timings={save} />);
+    render(
+      <ProofPage summary={two} timings={save} daily={daily} scoring={<Scoring run={daily} />} />,
+    );
     const links = within(strip()).getAllByRole("link");
     expect(links.map((a) => a.getAttribute("href"))).toEqual([
       "#proof-records",
+      "#proof-scoring",
       "#proof-drawn",
       "#proof-parity",
       "#proof-speed",
@@ -493,12 +507,21 @@ describe("the scorecard at the top", () => {
       const id = a.getAttribute("href")!.slice(1);
       expect(document.getElementById(id)).not.toBeNull();
     }
+    expect(within(strip()).getAllByRole("listitem")).toHaveLength(4);
     expect(cell("#proof-records")).toHaveTextContent(
       `${(manifest.row_count + 1000).toLocaleString("en-US")}crash records at 2 corners`,
     );
-    expect(cell("#proof-drawn")).toHaveTextContent(`${result.right} of ${result.n}`);
+    // Reading words: the generated-speech check and the real comments side by side, each
+    // with what it measures.
+    expect(cell("#proof-scoring").closest("li")).toBe(cell("#proof-drawn").closest("li"));
+    expect(cell("#proof-scoring")).toHaveTextContent(
+      "225 of 228generated speech at our corners, turn read correctly, scored daily",
+    );
     expect(cell("#proof-drawn")).toHaveTextContent(
-      `${result.confidence}% interval ${(result.lo * 100).toFixed(1)}% to ${(result.hi * 100).toFixed(1)}%`,
+      `${result.right} of ${result.n}real comments from DC and Boston drawn right`,
+    );
+    expect(cell("#proof-drawn")).toHaveTextContent(
+      `${result.refusals} drew no arrow, ${result.wrong} drew the wrong one; ${result.confidence}% interval ${(result.lo * 100).toFixed(1)}% to ${(result.hi * 100).toFixed(1)}%`,
     );
     expect(cell("#proof-parity")).toHaveTextContent("Counts match");
     expect(cell("#proof-speed")).toHaveTextContent("304 ms");
@@ -506,6 +529,19 @@ describe("the scorecard at the top", () => {
     // The strip comes before the first section heading.
     const first = screen.getAllByRole("heading", { level: 2 })[0];
     expect(strip().compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("names the cities set B's comments come from", () => {
+    expect(Object.keys(setBManifest.sources)).toEqual(["dc", "bos"]);
+  });
+
+  it("keeps set B in the strip with no scoring run, and marks the run as live", () => {
+    const view = render(<ProofPage summary={summary} daily={null} />);
+    expect(within(strip()).queryByRole("link", { name: /generated speech/ })).toBeNull();
+    expect(cell("#proof-drawn")).toHaveTextContent(`${result.right} of ${result.n}`);
+    view.rerender(<ProofPage summary={summary} daily={daily} scoring={<Scoring run={daily} />} />);
+    expect(cell("#proof-scoring").closest("[data-live]")).not.toBeNull();
+    expect(cell("#proof-drawn").closest("[data-live]")).toBeNull();
   });
 
   it("marks the save time as a live reading, and says when it has none", () => {
