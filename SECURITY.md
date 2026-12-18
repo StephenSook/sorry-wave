@@ -73,8 +73,11 @@ The release check for source maps runs separately against the deployed site.
   the room ID can see the scrubbed live view. Rooms with saved accounts retain the hash
   after expiry so the browser that saved an account can still remove it.
 - A story saved on the web can be taken back from the page right after the save ("Take it
-  back"), and only from the browser that saved it. A story saved by text has no take-back
-  yet: STOP ends the thread but leaves a saved story in place.
+  back"), and only from the browser that saved it. A story saved by text is taken back by
+  replying TAKE BACK with the number its Saved message gives, in the same thread. The number
+  names one of that thread's stories and only those, so a guessed number cannot reach anyone
+  else's. TAKE BACK with no number takes nothing. STOP ends the thread but leaves a saved
+  story in place, and its reply says so.
 - Words leave the browser in three ways, each described above: speech goes to AssemblyAI as it
   is spoken, an unclear spoken telling sends its words to the server for the model street check,
   and Save sends the words to be scrubbed and kept only as the consent allows.

@@ -97,6 +97,12 @@ See [AssemblyAI documentation](https://www.assemblyai.com/docs).
 4. YES opens a room keyed by an HMAC of the space id and saves through `accounts.add`
    with engine `thread` and no words: the account keeps the movement and approach,
    and the held copy is deleted. It shows on the corner once the clerk checks it.
+   Each "Saved" line gives the story a four-digit number, worked out from its account id.
+   TAKE BACK with that number (or UNDO with it), when it is all a turn says, takes back
+   that story the way the site's "Take it back" does: it stops counting and leaves the
+   corner, and a "Saved" line still owed for it is dropped. Only the thread's own stories
+   can match. A number two of them share takes neither, and TAKE BACK with no number only
+   says how. The revision check and the removal are one transaction.
    STOP deletes the held words and marks the seat "releasing" at once, and we schedule the
    line's release at Photon about 20 seconds later; a release that fails is retried every sweep. After STOP nothing is read until the person, holding
    a seat again, texts START; any other text gets one line saying how to restart. A cron every 10 minutes deletes held words and
