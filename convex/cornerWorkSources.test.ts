@@ -8,7 +8,7 @@ import {
   PDF_PAGES,
   READ_COST,
   namesCorner,
-  plainText,
+  quoteText,
   quotedIn,
   searchHit,
   titleOn,
@@ -127,8 +127,10 @@ describe("quotedIn", () => {
     ).toBe(true);
     expect(quotedIn("Fast Buses", page)).toBe(true);
     expect(quotedIn("It opens in May.", page)).toBe(true);
-    expect(quotedIn("- KSU has a plan.", "Intro.\n- KSU has a plan.\n- More.")).toBe(true);
-    expect(quotedIn("KSU has a plan.", "Intro.\n- KSU has a plan.\n- More.")).toBe(true);
+    expect(quotedIn("- KSU has a plan.", "Intro.\n\n- KSU has a plan.\n- More.")).toBe(true);
+    expect(quotedIn("KSU has a plan.", "Intro.\n\n- KSU has a plan.\n- More.")).toBe(true);
+    // With no blank line, a list mark reads as a wrapped line of the paragraph: refused, safely.
+    expect(quotedIn("KSU has a plan.", "Intro.\n- KSU has a plan.\n- More.")).toBe(false);
   });
 
   it("refuses part of a word, part of a sentence, and words the page does not have", () => {
@@ -293,6 +295,143 @@ describe("quotedIn", () => {
     expect(quotedIn("Work begins in 2027.", "> Work begins in 2027.")).toBe(true);
   });
 
+  it("needs the page's own capital where a quote opens, at a block's start too", () => {
+    for (const page of [
+      "The county board voted against the following:\n\n- widening Frey Road to four lanes in 2027\n- a roundabout at Chastain Road",
+      "The county board voted against the following:\n- widening Frey Road to four lanes in 2027",
+    ])
+      expect(quotedIn("Widening Frey Road to four lanes in 2027", page), page).toBe(false);
+    expect(
+      quotedIn(
+        "Adding a third lane on Frey Road between Chastain Road and Skip Spann.",
+        "The following options were studied and rejected:\n\n* adding a third lane on Frey Road between Chastain Road and Skip Spann.\n* closing the median.",
+      ),
+    ).toBe(false);
+    for (const page of [
+      "Residents have asked us about a rumor. It is false that\n\nPage 1 of 2\n\nthe Frey Road bridge will close in 2027. It will stay open.",
+      "Intro.\n\n\tResidents have asked whether\nthe Frey Road bridge will close in 2027. It will not.",
+      "It is not true that\n___\nthe Frey Road bridge will close in 2027.",
+    ])
+      expect(quotedIn("The Frey Road bridge will close in 2027.", page), page).toBe(false);
+    // A block that starts with the page's own capital still matches.
+    expect(quotedIn("Work begins in 2027.", "Notes.\n\nWork begins in 2027.")).toBe(true);
+  });
+
+  it("keeps a line that only held a picture, a link or an address inside its paragraph", () => {
+    for (const middle of [
+      "![](https://www.cobbcounty.gov/icons/info.png)",
+      "[](https://www.cobbcounty.gov/frey)",
+      "https://www.cobbcounty.gov/frey",
+    ])
+      expect(
+        quotedIn(
+          "Frey Road will be widened to six lanes in 2027.",
+          `The county has rejected the claim that\n${middle}\nFrey Road will be widened to six lanes in 2027.`,
+        ),
+        middle,
+      ).toBe(false);
+  });
+
+  it("never lets a list mark or a stray number split a wrapped sentence", () => {
+    expect(
+      quotedIn(
+        "Frey Road will stay open through December",
+        "Frey Road will stay open through December\n1. After that, it closes for two years.",
+      ),
+    ).toBe(false);
+    expect(
+      quotedIn(
+        "The bridge stays open through June",
+        "1. The bridge stays open through June\n15. Repairs start June 16.",
+      ),
+    ).toBe(false);
+    for (const tail of [
+      "- if the referendum passes.",
+      "* pending council approval.",
+      "\u2022 only if funded.",
+    ])
+      expect(
+        quotedIn("Frey Road will be widened in 2027", `Frey Road will be widened in 2027\n${tail}`),
+        tail,
+      ).toBe(false);
+    // A list after a blank line, and the next number of a list, still start items.
+    expect(
+      quotedIn(
+        "Utility relocation begins in spring 2026.",
+        "Steps:\n\n1. Design.\n2. Utility relocation begins in spring 2026.",
+      ),
+    ).toBe(true);
+    expect(
+      quotedIn("Bids open in May.", "Timeline:\n\n- Design ends in March.\n- Bids open in May."),
+    ).toBe(true);
+  });
+
+  it("closes a code fence only on its own mark, and never splits a paragraph at one", () => {
+    expect(
+      quotedIn(
+        "Work will begin this fall.",
+        "It is false that\n```\n```\nWork will begin this fall.",
+      ),
+    ).toBe(false);
+    // A shorter or different fence does not close the code: the claim stays code, never text.
+    expect(
+      quotedIn(
+        "Work will begin this fall.",
+        "Intro.\n\n````\nx\n```\nWork will begin this fall.\n````",
+      ),
+    ).toBe(false);
+    expect(
+      quotedIn(
+        "Work will begin this fall.",
+        "Intro.\n\n~~~\nx\n```\nWork will begin this fall.\n~~~",
+      ),
+    ).toBe(false);
+    // Text after a closed fence and a blank line is text again.
+    expect(
+      quotedIn("Work begins in 2027.", "Intro.\n\n```\ncode\n```\n\nWork begins in 2027."),
+    ).toBe(true);
+  });
+
+  it("keeps a table going until a blank line or another block, rows without bars included", () => {
+    expect(
+      quotedIn(
+        "Work will begin this fall.",
+        "| Claim | Verdict |\n| --- | --- |\n| The road will close. | False |\nWork will begin this fall.",
+      ),
+    ).toBe(false);
+  });
+
+  it("reads an indented line as a list's own text only right after the list", () => {
+    expect(
+      quotedIn(
+        "Work will begin this fall.",
+        "- An item.\n\n## Myths\n\n    Work will begin this fall.",
+      ),
+    ).toBe(false);
+    expect(
+      quotedIn(
+        "Work will begin this fall.",
+        "- An item.\n\nIt is false that\n\n    Work will begin this fall.",
+      ),
+    ).toBe(false);
+    // A list item's own indented paragraph is still its text.
+    expect(quotedIn("Work begins in 2027.", "- Phase one.\n\n    Work begins in 2027.")).toBe(true);
+  });
+
+  it("never opens a sentence after a state, a route number or et al.", () => {
+    for (const page of [
+      "No agency in Kennesaw, Ga. Frey Road will be widened to six lanes.",
+      "No change is planned on S.R. Frey Road will be widened to six lanes.",
+    ])
+      expect(quotedIn("Frey Road will be widened to six lanes.", page), page).toBe(false);
+    expect(
+      quotedIn(
+        "The Frey Road bridge will close in 2027.",
+        "A study by Smith et al. The Frey Road bridge will close in 2027.",
+      ),
+    ).toBe(false);
+  });
+
   it("never matches text that sits only inside a link address", () => {
     expect(quotedIn("Atlantic Avenue", "[Read more](https://x.test/Atlantic Avenue)")).toBe(false);
   });
@@ -313,6 +452,42 @@ describe("titleOn", () => {
     );
     expect(titleOn("Frey Road Widening", "", "Frey Road Widening - Cancelled")).toBe(false);
     expect(titleOn("Frey Road Widening", "", "Frey Road Widening | Cobb County")).toBe(true);
+    // Only a site name may follow the title: any other word may change it.
+    for (const pageTitle of [
+      "Frey Road Widening - Cancelled by Cobb County",
+      "Frey Road Widening - City Council Rejects Funding",
+      "Frey Road Widening | Removed from Transportation Plan",
+      "Frey Road Widening \u2013 Withdrawn by Georgia DOT",
+    ])
+      expect(titleOn("Frey Road Widening", "", pageTitle), pageTitle).toBe(false);
+    expect(
+      titleOn("Atlantic Avenue Bus Lanes", "", "Atlantic Avenue Bus Lanes - Paused, see nyc.gov"),
+    ).toBe(false);
+    for (const site of [
+      "Cobb County",
+      "City of Kennesaw",
+      "NYC DOT",
+      "Chicago Department of Transportation",
+      "Kennesaw State University",
+      "Atlanta Regional Commission",
+      "Georgia Department of Transportation",
+      "Vision Zero Chicago",
+      "Chicago Data Portal",
+      "nyc.gov",
+      "Cobb County, GA",
+    ])
+      expect(titleOn("Frey Road Widening", "", `Frey Road Widening | ${site}`), site).toBe(true);
+    // A title needs the page's own capital, and a line that only held a picture stays in its block.
+    expect(
+      titleOn(
+        "Widening Frey Road To Four Lanes",
+        "The board rejected:\n\n- widening Frey Road to four lanes\n",
+        "",
+      ),
+    ).toBe(false);
+    expect(
+      titleOn("Frey Road Widening", "Frey Road Widening\n![](x.png)\nCancelled in 2024", ""),
+    ).toBe(false);
     // A heading nested in a list item is its own block.
     expect(titleOn("Frey Road Widening", "- ## Frey Road Widening\n  Cancelled", "")).toBe(true);
     expect(quotedIn("Frey Road Widening Cancelled", "- ## Frey Road Widening\n  Cancelled")).toBe(
@@ -326,12 +501,19 @@ describe("titleOn", () => {
   });
 });
 
-describe("plainText", () => {
+describe("quoteText", () => {
   it("keeps the words a reader sees: link text, never link addresses or marks", () => {
     expect(
-      plainText("Rebuilding [Flatbush Avenue](https://x.test/a) **now**,\n  see https://x.test"),
+      quoteText("Rebuilding [Flatbush Avenue](https://x.test/a) **now**,\n  see https://x.test"),
     ).toBe("Rebuilding Flatbush Avenue now, see");
-    expect(plainText("## Plan\n> Speeds > 25 mph drop.")).toBe("Plan Speeds > 25 mph drop.");
+    expect(quoteText("## Plan")).toBe("Plan");
+    expect(quoteText("> Speeds > 25 mph drop.")).toBe("Speeds > 25 mph drop.");
+  });
+
+  it("keeps a mark inside the words, so what a row shows is what was checked", () => {
+    expect(quoteText("Delays on Frey Road\n> 30 minutes are expected.")).toBe(
+      "Delays on Frey Road > 30 minutes are expected.",
+    );
   });
 });
 

@@ -5,7 +5,8 @@ import { api, internal } from "./_generated/api";
 import crons from "./crons";
 import schema from "./schema";
 import { modules } from "./test.setup";
-import { CORNER_WORK_CRON_CREDITS, CORNER_WORK_WEEK_CAP } from "./cornerWork";
+import { CORNER_WORK_CRON_CREDITS, CORNER_WORK_WEEK_CAP, judgePage } from "./cornerWork";
+import { SEARCHES } from "./cornerWorkSources";
 
 const NYC_PAGE = "https://www.nyc.gov/html/dot/html/pr2026/nyc-dot-flatbush.shtml";
 const NYC_PDF =
@@ -573,5 +574,22 @@ describe("the weekly refresh", () => {
       args: [{ budget: CORNER_WORK_CRON_CREDITS }],
       schedule: { type: "weekly" },
     });
+  });
+});
+
+describe("judgePage", () => {
+  it("shows exactly the words it checked against the page", () => {
+    const search = SEARCHES.find((s) => s.id === "frey-agencies")!;
+    const url = "https://www.cobbcounty.gov/transportation/frey-road";
+    const markdown =
+      "# Frey Road Plan\n\nDelays on Frey Road > 30 minutes are expected on weekdays near Chastain Road.";
+    const { rows } = judgePage(search, url, url, markdown, "Frey Road Plan | Cobb County", {
+      aboutThisPlace: true,
+      title: "Frey Road Plan",
+      sentence: "Delays on Frey Road\n> 30 minutes are expected on weekdays near Chastain Road.",
+    });
+    // A row may be refused, but never shown with words the page does not have ("> 30" lost).
+    for (const row of rows) expect(markdown).toContain(row.sentence);
+    expect(rows.length).toBeGreaterThan(0);
   });
 });

@@ -22,7 +22,7 @@ import {
   SEARCHES,
   agencyFor,
   namesCorner,
-  plainText,
+  quoteText,
   quotedIn,
   searchHit,
   titleOn,
@@ -292,8 +292,9 @@ export function judgePage(
     return { reason: "not about this place", rows: [] };
   const rawTitle = typeof reading.title === "string" ? reading.title : "";
   const rawSentence = typeof reading.sentence === "string" ? reading.sentence : "";
-  const title = plainText(rawTitle);
-  const sentence = plainText(rawSentence);
+  // A row shows exactly the text that was checked against the page.
+  const title = quoteText(rawTitle);
+  const sentence = quoteText(rawSentence);
   if (!title || title.length > TITLE_CHARS || !titleOn(rawTitle, markdown, pageTitle))
     return { reason: "title not on the page", rows: [] };
   if (!quotedIn(rawSentence, markdown)) return { reason: "sentence not on the page", rows: [] };
