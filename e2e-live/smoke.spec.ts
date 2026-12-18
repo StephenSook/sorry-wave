@@ -84,7 +84,7 @@ test("deep links serve the app", async ({ page }) => {
   expect(response?.status()).toBe(200);
   await expect(page.getByRole("heading", { level: 1, name: "Stories" })).toBeVisible();
   await expect(page.getByTestId("corner-label")).toHaveText(
-    "That corner: Atlantic Ave x Flatbush Ave",
+    "That corner: Atlantic Ave x and Flatbush Ave",
   );
 });
 

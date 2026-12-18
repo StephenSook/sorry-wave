@@ -58,10 +58,10 @@ describe("home page", () => {
       "/c/chi-halsted-roosevelt",
     ]);
     expect(links.map((a) => a.textContent)).toEqual([
-      "GAChastain Rd x Frey Rd",
-      "GAFrey Rd x Skip Spann Connector",
-      "NYCAtlantic Ave x Flatbush Ave",
-      "CHIHalsted St x Roosevelt Rd",
+      "GAChastain Rd x and Frey Rd",
+      "GAFrey Rd x and Skip Spann Connector",
+      "NYCAtlantic Ave x and Flatbush Ave",
+      "CHIHalsted St x and Roosevelt Rd",
     ]);
   });
 });
@@ -69,10 +69,10 @@ describe("home page", () => {
 describe("routes", () => {
   it.each([
     ["/", "Sorry Wave"],
-    ["/c/ga-chastain-frey", "Chastain Rd x Frey Rd"],
-    ["/c/nyc-atlantic-flatbush", "Atlantic Ave x Flatbush Ave"],
-    ["/c/chi-halsted-roosevelt", "Halsted St x Roosevelt Rd"],
-    ["/c/nyc-atlantic-flatbush/r/room-1", "Atlantic Ave x Flatbush Ave"],
+    ["/c/ga-chastain-frey", "Chastain Rd x and Frey Rd"],
+    ["/c/nyc-atlantic-flatbush", "Atlantic Ave x and Flatbush Ave"],
+    ["/c/chi-halsted-roosevelt", "Halsted St x and Roosevelt Rd"],
+    ["/c/nyc-atlantic-flatbush/r/room-1", "Atlantic Ave x and Flatbush Ave"],
     ["/c/chi-halsted-roosevelt/stories", "Stories"],
     ["/proof", "Proof"],
     ["/about", "About"],
@@ -105,7 +105,7 @@ describe("routes", () => {
     at("/c/ga-chastain-frey/stories");
     const corner = render(<UnconfiguredApp />);
     expect(screen.getByTestId("corner-label").textContent).toBe(
-      "That corner: Chastain Rd x Frey Rd",
+      "That corner: Chastain Rd x and Frey Rd",
     );
     corner.unmount();
 
@@ -163,8 +163,8 @@ describe("routes", () => {
 describe("page title", () => {
   it.each([
     ["/", "Sorry Wave"],
-    ["/c/chi-halsted-roosevelt", "Halsted St x Roosevelt Rd | Sorry Wave"],
-    ["/c/chi-halsted-roosevelt/stories", "Stories: Halsted St x Roosevelt Rd | Sorry Wave"],
+    ["/c/chi-halsted-roosevelt", "Halsted St and Roosevelt Rd | Sorry Wave"],
+    ["/c/chi-halsted-roosevelt/stories", "Stories: Halsted St and Roosevelt Rd | Sorry Wave"],
     ["/proof", "Proof | Sorry Wave"],
     ["/about#judges", "About | Sorry Wave"],
     ["/nope", "Page not found | Sorry Wave"],
@@ -178,12 +178,12 @@ describe("page title", () => {
   it("follows a link, then the back button", async () => {
     render(<UnconfiguredApp />);
     expect(document.title).toBe("Sorry Wave");
-    fireEvent.click(screen.getByRole("link", { name: /Halsted St x Roosevelt Rd/ }));
-    expect(document.title).toBe("Halsted St x Roosevelt Rd | Sorry Wave");
+    fireEvent.click(screen.getByRole("link", { name: /Halsted St and Roosevelt Rd/ }));
+    expect(document.title).toBe("Halsted St and Roosevelt Rd | Sorry Wave");
     fireEvent.click(screen.getByRole("link", { name: "Proof" }));
     expect(document.title).toBe("Proof | Sorry Wave");
     window.history.back();
-    await waitFor(() => expect(document.title).toBe("Halsted St x Roosevelt Rd | Sorry Wave"));
+    await waitFor(() => expect(document.title).toBe("Halsted St and Roosevelt Rd | Sorry Wave"));
     window.history.back();
     await waitFor(() => expect(document.title).toBe("Sorry Wave"));
   });
@@ -238,14 +238,14 @@ describe("moving between pages", () => {
 
   it("returns focus to a page link on the way back", async () => {
     render(<UnconfiguredApp />);
-    fireEvent.click(screen.getByRole("link", { name: /Halsted St x Roosevelt Rd/ }));
+    fireEvent.click(screen.getByRole("link", { name: /Halsted St and Roosevelt Rd/ }));
     expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
     window.history.back();
     await waitFor(() =>
       expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Sorry Wave"),
     );
     // The home page was drawn again, so this is a new element for the same link.
-    expect(screen.getByRole("link", { name: /Halsted St x Roosevelt Rd/ })).toHaveFocus();
+    expect(screen.getByRole("link", { name: /Halsted St and Roosevelt Rd/ })).toHaveFocus();
   });
 
   it("returns focus to a header link on the way back", async () => {
@@ -261,10 +261,10 @@ describe("moving between pages", () => {
 
   it("opens a corner from the home page", () => {
     render(<UnconfiguredApp />);
-    fireEvent.click(screen.getByRole("link", { name: /Halsted St x Roosevelt Rd/ }));
+    fireEvent.click(screen.getByRole("link", { name: /Halsted St and Roosevelt Rd/ }));
     expect(window.location.pathname).toBe("/c/chi-halsted-roosevelt");
     expect(screen.getByTestId("corner-label").textContent).toBe(
-      "That corner: Halsted St x Roosevelt Rd",
+      "That corner: Halsted St x and Roosevelt Rd",
     );
   });
 

@@ -5,11 +5,11 @@ import { routeTitle } from "./title";
 describe("routeTitle", () => {
   it.each([
     ["/", "Sorry Wave"],
-    ["/c/ga-chastain-frey", "Chastain Rd x Frey Rd | Sorry Wave"],
-    ["/c/nyc-atlantic-flatbush", "Atlantic Ave x Flatbush Ave | Sorry Wave"],
-    ["/c/chi-halsted-roosevelt", "Halsted St x Roosevelt Rd | Sorry Wave"],
-    ["/c/chi-halsted-roosevelt/stories", "Stories: Halsted St x Roosevelt Rd | Sorry Wave"],
-    ["/c/nyc-atlantic-flatbush/r/room-1", "Room: Atlantic Ave x Flatbush Ave | Sorry Wave"],
+    ["/c/ga-chastain-frey", "Chastain Rd and Frey Rd | Sorry Wave"],
+    ["/c/nyc-atlantic-flatbush", "Atlantic Ave and Flatbush Ave | Sorry Wave"],
+    ["/c/chi-halsted-roosevelt", "Halsted St and Roosevelt Rd | Sorry Wave"],
+    ["/c/chi-halsted-roosevelt/stories", "Stories: Halsted St and Roosevelt Rd | Sorry Wave"],
+    ["/c/nyc-atlantic-flatbush/r/room-1", "Room: Atlantic Ave and Flatbush Ave | Sorry Wave"],
     ["/proof", "Proof | Sorry Wave"],
     ["/about", "About | Sorry Wave"],
     ["/nope", "Page not found | Sorry Wave"],

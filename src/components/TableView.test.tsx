@@ -50,7 +50,7 @@ describe("TableView", () => {
       "href",
       "intent://arvr.google.com/scene-viewer/1.2?file=" +
         encodeURIComponent(`https://${location.host}/api/models/chi-halsted-roosevelt-ar.glb`) +
-        "&mode=ar_preferred&title=Halsted%20St%20x%20Roosevelt%20Rd" +
+        "&mode=ar_preferred&title=Halsted%20St%20and%20Roosevelt%20Rd" +
         "#Intent;scheme=https;package=com.google.android.googlequicksearchbox;" +
         "action=android.intent.action.VIEW;S.browser_fallback_url=" +
         encodeURIComponent(`${location.origin}/c/chi-halsted-roosevelt`) +
