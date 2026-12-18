@@ -36,7 +36,8 @@ final class LocalTests: XCTestCase {
         let matches = store.matches(slug: slug, receipt: receipt, kind: .judge)
         for try await list in matches.first().values {
             let saved = try XCTUnwrap(list?.first { $0.accountId == receipt.accountId })
-            XCTAssertEqual(saved.wordsKept, draft.kept)
+            // Nobody's words are public: the story comes back with its month, not its words.
+            XCTAssertNotNil(saved.monthBucket.range(of: #"^\d{4}-\d{2}$"#, options: .regularExpression))
             return
         }
         XCTFail("Missing live story")

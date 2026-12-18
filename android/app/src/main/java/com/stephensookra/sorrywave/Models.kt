@@ -55,7 +55,7 @@ data class Saved(
 @Serializable
 data class Story(
     val accountId: String, val seat: String, val otherParty: String? = null,
-    val monthBucket: String, val engine: String, val wordsKept: String? = null,
+    val monthBucket: String, val engine: String,
 )
 
 @Serializable
