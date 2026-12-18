@@ -96,7 +96,7 @@ export function ChromeBar({ route }: { route: Route }) {
               onClick={() => {
                 leaveJudgeRoom();
                 // A big screen shows the judge room by its address, so leave that page too.
-                if (route.name === "room") navigate(paths.corner(route.corner));
+                if (route.name === "room") navigate(paths.corner(route.corner), { replace: true });
               }}
               className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 font-display text-label text-info uppercase transition-colors duration-150 ease-house hover:text-ink max-xl:basis-full max-xl:border-t max-xl:border-line xl:pl-2"
             >
