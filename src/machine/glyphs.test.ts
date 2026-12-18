@@ -30,7 +30,6 @@ const record = {
   x: 3,
   y: -5,
   date: "2020-07-02",
-  vehicles: [{ leg: "west", maneuver: "RIGHT" }],
   movementKey: "west:RIGHT",
 };
 
@@ -41,19 +40,19 @@ it("maps elapsed UTC time to z, including leap day, and clamps both ends", () =>
   expect(dateZ(timeAxis(corner, 0), Date.UTC(2020, 11, 31, 23, 59))).toBeCloseTo(HEIGHT);
 });
 
-it("preserves the spot and uses only a matching placed vehicle", () => {
+it("preserves the spot and draws the arrow from the movement's leg", () => {
   expect(glyphs({ corner, records: [record] }, axis)).toMatchObject([
     { x: 3, y: -5, z: HEIGHT / 2, key: "west:RIGHT", bearing: 270, kind: "arrow" },
   ]);
 });
 
 it.each([
-  ["Georgia (no vehicles, no movement)", { _id: "ga", x: 3, y: -5, date: "2020-07-02" }],
-  ["no vehicles", { ...record, vehicles: undefined }],
-  ["empty vehicles", { ...record, vehicles: [] }],
+  ["Georgia (no movement)", { _id: "ga", x: 3, y: -5, date: "2020-07-02" }],
   ["no key", { ...record, movementKey: undefined }],
-  ["disagreement", { ...record, movementKey: "west:LEFT" }],
-  ["unplaced", { ...record, vehicles: [{ leg: null, maneuver: "RIGHT" }] }],
+  ["a leg the corner does not have", { ...record, movementKey: "east:RIGHT" }],
+  ["a maneuver that is not drawn", { ...record, movementKey: "west:STOPPED" }],
+  ["a key with no maneuver", { ...record, movementKey: "west" }],
+  ["a key with no leg", { ...record, movementKey: ":RIGHT" }],
 ] as const)("draws a dot without direction for %s", (_, row) => {
   const [g] = glyphs({ corner, records: [row] }, axis);
   expect(g.kind).toBe("dot");

@@ -1,3 +1,5 @@
+import { splitMovementKey } from "../kernel/movements";
+
 // x and y are already relative to the centre of the corner. Only z changes units.
 export const HEIGHT = 82;
 export type Axis = { start: number; end: number };
@@ -51,7 +53,6 @@ type Row = {
   x: number;
   y: number;
   date: string;
-  vehicles?: readonly { leg: string | null; maneuver: string }[];
   movementKey?: string;
 };
 type Pile = {
@@ -68,31 +69,27 @@ export type Glyph = Pick<Row, "x" | "y"> & {
   bearing?: number;
 };
 
+/** The maneuvers drawn as an arrow: the ones seed:movementKeyOf writes a movement for. */
+const ARROW_MANEUVERS: ReadonlySet<string> = new Set(["STRAIGHT", "RIGHT", "LEFT", "U_TURN"]);
+
 export function glyphs({ corner, records, rowsHidden }: Pile, axis: Axis): Glyph[] {
   if (rowsHidden) return [];
   const out: Glyph[] = [];
-  for (const { _id, x, y, date, vehicles, movementKey: key } of records) {
+  for (const { _id, x, y, date, movementKey: key } of records) {
     const occurredAt = dayStart(date);
     // A record without a readable day has no place on the time axis, so it is not drawn.
     if (occurredAt === null) continue;
-    out.push(glyph({ id: _id, x, y, occurredAt, z: dateZ(axis, occurredAt) }, vehicles, key));
+    out.push(glyph({ id: _id, x, y, occurredAt, z: dateZ(axis, occurredAt) }, key));
   }
   return out;
 
-  function glyph(
-    point: Omit<Glyph, "kind">,
-    vehicles: Row["vehicles"],
-    key: string | undefined,
-  ): Glyph {
-    // Georgia rows carry no vehicles and no movement, so they always stay dots.
-    if (corner.sourceKind === "arrows" && key) {
-      const vehicle = vehicles?.find(
-        (v) =>
-          v.leg &&
-          v.leg + ":" + v.maneuver === key &&
-          ["STRAIGHT", "RIGHT", "LEFT", "U_TURN"].includes(v.maneuver),
-      );
-      const leg = corner.legs.find((l) => l.legId === vehicle?.leg);
+  function glyph(point: Omit<Glyph, "kind">, key: string | undefined): Glyph {
+    // Georgia rows carry no movement, so they always stay dots. The server writes a record's
+    // movement only from one of its own vehicles that was placed on a leg and went straight or
+    // turned (seed:movementKeyOf), so the key alone says which leg the arrow comes from.
+    const parts = corner.sourceKind === "arrows" && key ? splitMovementKey(key) : null;
+    if (parts && ARROW_MANEUVERS.has(parts.maneuver)) {
+      const leg = corner.legs.find((l) => l.legId === parts.legId);
       if (leg) return { ...point, kind: "arrow", key, bearing: leg.bearingDeg };
     }
     return { ...point, kind: "dot" };

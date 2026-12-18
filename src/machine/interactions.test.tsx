@@ -24,7 +24,6 @@ vi.mock("./useHistory", () => ({
           x: 12.2,
           y: -24.99,
           date: "2015-09-23",
-          vehicles: [{ leg: "halsted-s", maneuver: "STRAIGHT" }],
           movementKey: "halsted-s:STRAIGHT",
         },
       ],
