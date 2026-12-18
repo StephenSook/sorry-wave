@@ -473,6 +473,8 @@ export function parseFinal(text: string, corner: CornerLexicon): ParseResult {
   let corrected = false;
   const corrections = correctionsIn(lower).filter((m) => m.index >= chosen.hit.end);
   const lastCorrection = corrections[corrections.length - 1];
+  // Where the turn's own words end: at a spoken correction when there is one.
+  const turnEnd = lastCorrection ? lastCorrection.index + lastCorrection[0].length : chosen.hit.end;
   if (lastCorrection) {
     const fixed = toManeuver(lastCorrection[1].replace(/[- ]/g, ""));
     corrected = fixed !== movement;
@@ -543,7 +545,11 @@ export function parseFinal(text: string, corner: CornerLexicon): ParseResult {
         // Flatbush" means along it. A turn's street is in its own clause: in "turned left,
         // i.e. vehicles heading west on M St", M St is not the street turned onto.
         if (!turning) fromStreet ??= s.streetId;
-        else if (allMatches(lower.slice(chosen.hit.end, s.start), CLAUSE_BREAK).length === 0) {
+        else if (
+          allMatches(lower.slice(chosen.hit.end, s.start), CLAUSE_BREAK).length === 0 ||
+          (s.start >= turnEnd &&
+            allMatches(lower.slice(turnEnd, s.start), CLAUSE_BREAK).length === 0)
+        ) {
           toStreet ??= s.streetId;
         }
       } else if (

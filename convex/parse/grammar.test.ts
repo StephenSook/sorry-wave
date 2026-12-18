@@ -533,6 +533,18 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
     expect(m.toStreet).toBeUndefined();
   });
 
+  it("keeps the street turned onto around a spoken correction", () => {
+    for (const text of [
+      "A car turned left, sorry, right on Frey and hit me",
+      "A car turned left on Frey, sorry, right",
+    ]) {
+      const m = movement(parseFinal(text, CHASTAIN_FREY));
+      expect(m.movement).toBe("RIGHT");
+      expect(m.corrected).toBe(true);
+      expect(m.toStreet).toBe("frey");
+    }
+  });
+
   it("does not read a left turn lane or signal as a turn", () => {
     for (const text of [
       "A car in the left turn lane went straight from Frey and hit me",
