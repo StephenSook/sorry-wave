@@ -41,6 +41,12 @@ The log below is history, newest first; an older entry can describe something th
 
 ## Log
 
+### 2026-12-18 - the signature check waits minutes, and the daily run tests the live release
+Written 16:41 EST.
+- One retry 30 s later did not clear EMISSINGSIGNATUREKEY: it failed at least 8 times today, and each time a re-run about 20 minutes later passed. `scripts/audit-signatures.sh` now retries only that error code, with tries starting 0, 60 and 180 s after the first. Any other error fails at once. The check moved out of the Unit tests job, whose limit is 3 minutes, into its own Registry signatures job with a 6-minute limit.
+- The daily Live run checked out main's newest commit and compared the deployed site with it. After a merge that has not deployed, that could fail with nothing wrong on the site. It now checks out the commit named in the site's `/status.json`.
+- The road file check now counts only a path under `/assets/`.
+
 ### 2026-12-18 - the pages read stored counts, and each deploy checks a judge room
 Written 16:36 EST.
 - `corners.live` and `proof.summary` read every crash record of a corner on every call, though the shown records change only when a seed finishes. `seed:finishRecords` now writes each corner's counts in the same transaction (`convex/tallies.ts`), and the judge door's points in a second document, so `/proof` still runs the real kernel on them beside a plain recount. Bytes read per call, measured in `convex-test` with all four snapshots seeded: `proof.summary` 483,076 to 25,444; `corners.live` on Halsted x Roosevelt 177,992 to 2,233, on Atlantic x Flatbush 221,307 to 1,544, on Chastain x Frey 58,082 to 1,075, and on Frey x Skipspann 25,695 to 1,009. `corners.pile` is unchanged: it returns the records. A tally from another snapshot or version is never read; the pages count the records instead. `scripts/deploy.sh` runs `seed:backfillTallies` after each backend deploy.
