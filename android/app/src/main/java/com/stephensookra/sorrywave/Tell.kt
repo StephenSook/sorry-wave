@@ -55,6 +55,23 @@ fun Tell(
             stories.orEmpty().mapNotNull { it.wordsKept }.take(5).forEach { Text(it) }
         }
         OutlinedButton(onClick = { notice = null; onSaved(null) }) { Text("Tell another story") }
+        OutlinedButton(enabled = !busy, onClick = {
+            busy = true
+            scope.launch {
+                try {
+                    withTimeout(12000) {
+                        repo.takeBack(saved, withContext(Dispatchers.IO) { deviceHash(context) })
+                    }
+                    notice = null
+                    onSaved(null)
+                } catch (e: Exception) {
+                    ensureActive()
+                    notice = "Could not take it back. Try again."
+                } finally {
+                    busy = false
+                }
+            }
+        }) { Text("Take it back") }
         return
     }
 

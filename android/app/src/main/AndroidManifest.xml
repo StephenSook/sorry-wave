@@ -6,6 +6,15 @@
         android:allowBackup="false"
         android:label="Sorry Wave"
         android:theme="@android:style/Theme.Material.NoActionBar">
+        <!-- Errors and crashes only. The DSN is a public client key. No tracing, replay or logs:
+             story text and speech must never leave the app through Sentry. -->
+        <meta-data android:name="io.sentry.dsn"
+            android:value="https://39a6d14cc6c6b82c999a4348438fc5a6@o4511860708474880.ingest.us.sentry.io/4512620619628544" />
+        <meta-data android:name="io.sentry.environment" android:value="${sentryEnvironment}" />
+        <meta-data android:name="io.sentry.send-default-pii" android:value="false" />
+        <meta-data android:name="io.sentry.attach-screenshot" android:value="false" />
+        <meta-data android:name="io.sentry.attach-view-hierarchy" android:value="false" />
+        <meta-data android:name="io.sentry.traces.sample-rate" android:value="0.0" />
         <activity android:name=".MainActivity" android:exported="true"
             android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize">

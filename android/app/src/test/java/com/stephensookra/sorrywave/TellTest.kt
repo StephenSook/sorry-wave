@@ -43,4 +43,11 @@ class TellTest {
         assertEquals("e", exitLeg(legs, "e", Turn.U_TURN)?.legId)
         assertNull(exitLeg(legs.take(1), "e", Turn.LEFT))
     }
+
+    @Test fun takeBackSendsOnlyTheAccountAndTheDeviceHash() {
+        val saved = Saved("acct1", "e", Turn.LEFT, 0.0, "stamp", "records", false)
+        assertEquals(mapOf("accountId" to "acct1", "keyHash" to "device"), takeBackArgs(saved, "device"))
+        val removed = Json.decodeFromString<Removed>("""{"removed":true}""")
+        assertTrue(removed.removed)
+    }
 }
