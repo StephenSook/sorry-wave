@@ -487,6 +487,16 @@ const draft = v.object({
 });
 
 /** Whether an earlier YES's save is still running on the thread (takeDraft's mark). */
+/** A save an earlier YES took is still running: its mark is set, fresh, and not lost. */
+export const saveRunning = internalQuery({
+  args: { spaceId: v.string() },
+  returns: v.boolean(),
+  handler: async (ctx, { spaceId }) => {
+    const thread = await threadOf(ctx, spaceId);
+    return savingNow(thread, Date.now()) && thread?.saving?.lost !== true;
+  },
+});
+
 function savingNow(thread: Doc<"photonThreads"> | null, now: number): boolean {
   return thread?.saving !== undefined && now - thread.saving.at < SAVING_STALE_MS;
 }
@@ -785,6 +795,7 @@ export const takeDraft = internalMutation({
     v.object({ status: v.literal("no_consent"), resend: v.boolean(), cornerSlug: v.string() }),
     v.object({ status: v.literal("unstated"), draft }),
     v.object({ status: v.literal("saving") }),
+    v.object({ status: v.literal("lost") }),
   ),
   handler: async (ctx, { spaceId, rev, messageIds, since }) => {
     const thread = await threadOf(ctx, spaceId);
@@ -792,10 +803,13 @@ export const takeDraft = internalMutation({
       return { status: "superseded" as const };
     const held = liveDraft(thread, Date.now());
     if (held === null || held.step !== "yes" || held.cornerSlug === undefined) {
-      // A YES sent twice: an earlier YES took the draft and its save is still running.
-      return savingNow(thread, Date.now())
-        ? { status: "saving" as const }
-        : { status: "nothing" as const };
+      // A YES sent twice: an earlier YES took the draft and its save is still running, or
+      // was refused after the draft's day ended (said once, then the mark ends).
+      if (!savingNow(thread, Date.now())) return { status: "nothing" as const };
+      if (thread.saving?.lost !== true) return { status: "saving" as const };
+      await ctx.db.patch("photonThreads", thread._id, { saving: undefined });
+      await dropWords(ctx, spaceId, messageIds);
+      return { status: "lost" as const };
     }
     // Publishing needs the consent line delivered, not only queued.
     const delivered = await consentDelivered(ctx, thread);
@@ -834,22 +848,26 @@ export const takeDraft = internalMutation({
  */
 export const restoreDraft = internalMutation({
   args: { spaceId: v.string(), rev: v.number(), draft },
-  returns: v.null(),
+  returns: v.union(v.literal("restored"), v.literal("lost"), v.literal("kept")),
   handler: async (ctx, { spaceId, rev, draft: held }) => {
     const thread = await threadOf(ctx, spaceId);
-    if (thread === null) return null;
+    if (thread === null) return "kept" as const;
     const ours = thread.saving?.rev === rev;
-    const restore =
-      (thread.rev === rev || ours) &&
-      !thread.stopped &&
-      thread.draft === undefined &&
-      Date.now() - held.heldSince <= PHOTON_HOLD_MS;
-    if (!restore && !ours) return null;
-    await ctx.db.patch("photonThreads", thread._id, {
-      ...(ours ? { saving: undefined } : {}),
-      ...(restore ? { draft: held } : {}),
-    });
-    return null;
+    const free = (thread.rev === rev || ours) && !thread.stopped && thread.draft === undefined;
+    if (free && Date.now() - held.heldSince <= PHOTON_HOLD_MS) {
+      await ctx.db.patch("photonThreads", thread._id, { draft: held, saving: undefined });
+      return "restored" as const;
+    }
+    // Past its hold, the words cannot go back. The mark stays, holding no words, so a YES that
+    // overtook this save also says what happened (takeDraft "lost").
+    if (free) {
+      await ctx.db.patch("photonThreads", thread._id, {
+        saving: { rev, at: Date.now(), lost: true },
+      });
+      return "lost" as const;
+    }
+    if (ours) await ctx.db.patch("photonThreads", thread._id, { saving: undefined });
+    return "kept" as const;
   },
 });
 

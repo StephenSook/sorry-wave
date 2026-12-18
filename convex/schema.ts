@@ -437,7 +437,14 @@ export default defineSchema({
      * A save in flight: set when a YES takes the draft, cleared when the save is recorded or
      * the draft is put back. Holds no words. `rev` is the revision of the turn saving.
      */
-    saving: v.optional(v.object({ rev: v.number(), at: v.number() })),
+    saving: v.optional(
+      v.object({
+        rev: v.number(),
+        at: v.number(),
+        /** The save was refused after the draft's hold ended (PHOTON_HOLD_MS): nothing went back. */
+        lost: v.optional(v.boolean()),
+      }),
+    ),
     /** Accounts saved after a YES. */
     saved: v.number(),
     /**

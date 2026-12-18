@@ -866,15 +866,20 @@ describe("photon thread", () => {
       expect(await heldWords(t)).toEqual([]);
     });
 
-    it("a Saved line owed when the wait ends answers the YES without 'Still saving'", async () => {
+    it("another story's Saved line does not hide that this save is still running", async () => {
       const t = setup();
-      await firstYesTakes(t);
+      const first = await firstYesTakes(t);
       const before = replies().length;
-      // Recorded without ending the mark: the save's line lands as the last check runs.
+      // An older story's line, owed when the second YES's wait ends; this save's mark stays.
       const line = "Saved for Chastain and Frey. Reply TAKE BACK 1234 to remove it.";
-      await t.mutation(internal.photonData.noteSaved, { spaceId: SPACE, text: line, since: 0 });
+      await t.mutation(internal.photonData.noteSaved, {
+        spaceId: SPACE,
+        text: line,
+        since: 0,
+        rev: first.rev - 1,
+      });
       await deliver(t, delivery(text("YES")));
-      expect(replies().slice(before)).toEqual([line]);
+      expect(replies().slice(before)).toEqual([line, LINES.stillSaving]);
     });
 
     it("a correction that clears the reading is not undone by the first save's refusal", async () => {
@@ -890,20 +895,56 @@ describe("photon thread", () => {
       expect(await accounts(t)).toEqual([]);
     });
 
-    it("answers a taken story even when the hour's replies are spent", async () => {
-      const t = setup();
-      const first = await firstYesTakes(t);
+    /** Spends the hour's reply budget. */
+    async function spendReplies(t: T) {
       for (let i = 0; i < PHOTON_REPLIES_PER_HOUR; i++)
         await t.mutation(internal.photonData.takeReply, { spaceId: SPACE });
+    }
+
+    it.each([
+      ["before the second YES is read", false],
+      ["while the second YES waits", true],
+    ])(
+      "a story whose hold ended as it saved is answered, budget spent, refused %s",
+      async (_, waits) => {
+        const t = setup();
+        const first = await firstYesTakes(t);
+        await spendReplies(t);
+        const before = replies().length;
+        if (waits) await secondYesArrives(t);
+        // The first save is refused after the draft's hold ended: its words cannot go back.
+        const old = { ...first.draft, heldSince: Date.now() - PHOTON_HOLD_MS - 1 };
+        const back = await t.mutation(internal.photonData.restoreDraft, {
+          spaceId: SPACE,
+          rev: first.rev,
+          draft: old,
+        });
+        if (waits) await settle(t);
+        else await deliver(t, delivery(text("YES")));
+        expect(replies().slice(before)).toEqual([LINES.pastItsDay]);
+        expect(back).toBe("lost");
+        const thread = (await threads(t))[0]!;
+        expect(thread.draft).toBeUndefined();
+        expect(thread.saving).toBeUndefined();
+        expect(await accounts(t)).toEqual([]);
+        expect(await heldWords(t)).toEqual([]);
+      },
+    );
+
+    it("a refused save that keeps the story is charged to the hour's replies", async () => {
+      const t = setup();
+      const first = await firstYesTakes(t);
+      await spendReplies(t);
       const before = replies().length;
       await secondYesArrives(t);
       // Its own save fails too (the thread key is missing), after the first one is refused.
       vi.stubEnv("SW_PHOTON_HMAC_KEY", "");
       await t.mutation(internal.photonData.restoreDraft, { spaceId: SPACE, ...first });
       await settle(t);
-      expect(replies().slice(before)).toEqual([LINES.couldNotSave]);
+      // No reply past the budget, and the story waits for another YES.
+      expect(replies().slice(before)).toEqual([]);
       expect((await threads(t))[0]!.draft).toMatchObject({ step: "yes" });
-      // A first save still running when the wait ends is answered the same way.
+      // A first save still running when the wait ends is still answered.
       vi.stubEnv("SW_PHOTON_HMAC_KEY", "test-hmac-secret");
       await t.mutation(internal.photonData.takeDraft, {
         spaceId: SPACE,
@@ -912,8 +953,39 @@ describe("photon thread", () => {
         since: Date.now() + MINUTE,
       });
       await deliver(t, delivery(text("YES")));
-      expect(replies().slice(before)).toEqual([LINES.couldNotSave, LINES.stillSaving]);
+      expect(replies().slice(before)).toEqual([LINES.stillSaving]);
       expect(await heldWords(t)).toEqual([]);
+    });
+
+    it("a reply the spent budget cannot pay for does not hold back the one that ends the wait", async () => {
+      const t = setup();
+      await firstYesTakes(t);
+      await spendReplies(t);
+      const before = replies().length;
+      // A voice note that cannot be heard (paused) and a YES, read in one turn.
+      vi.stubEnv("SW_PAUSE", "1");
+      await t.fetch("/photon/webhook", delivery(voiceNote("att_m2", 9_000)));
+      await deliver(t, delivery(text("YES")));
+      expect(replies().slice(before)).toEqual([LINES.stillSaving]);
+    });
+
+    it("a taken-back story's unsent Saved line does not silence 'nothing is waiting'", async () => {
+      const t = setup();
+      await seedGeorgia(t);
+      await deliver(t, delivery(text(SAID)));
+      await deliver(t, delivery(text("YES")));
+      const [saved] = await accounts(t);
+      // A line for that story still owed, then the story is taken back on the corner.
+      await t.mutation(internal.photonData.noteSaved, {
+        spaceId: SPACE,
+        text: "Saved for Chastain and Frey. Reply TAKE BACK 1234 to remove it.",
+        since: 0,
+        accountId: saved!._id,
+      });
+      await t.run((ctx) => ctx.db.patch("accounts", saved!._id, { status: "removed" }));
+      const before = replies().length;
+      await deliver(t, delivery(text("YES")));
+      expect(replies().slice(before)).toEqual([LINES.nothingWaiting]);
     });
 
     it("waits at most 20 seconds, once a second, even if the first save never ends", async () => {

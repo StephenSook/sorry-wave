@@ -336,6 +336,8 @@ export const LINES = {
   askStreet: "Which street were they on before they turned?",
   noExit: "That turn has no way out at this corner. Text it again?",
   couldNotSave: "That did not save. Reply YES again in a few minutes.",
+  pastItsDay:
+    "That story waited too long, so its words were deleted before it could save. Text what happened again.",
   stillSaving: "Still saving it. If no Saved message comes in a few minutes, reply YES again.",
   voiceEarly:
     "I couldn't confirm our message about voice notes went out before that note, so I did not play it. Send it again, or type what happened.",
