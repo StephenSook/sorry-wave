@@ -61,6 +61,15 @@ export const SAVED_LINE_MS = 15 * 60 * 1000;
  * YES within this margin of the reply is asked again rather than taken.
  */
 export const CONFIRM_MARGIN_MS = 2000;
+
+/**
+ * A YES sent twice: the second one's turn waits this long, checking every SAVE_POLL_MS, for
+ * the first one's save to finish (Photon cancels the first turn, so its reply never goes out).
+ */
+export const SAVE_WAIT_MS = 20_000;
+export const SAVE_POLL_MS = 1000;
+/** A save still marked running after this is from a turn that died: no YES waits for it. */
+export const SAVING_STALE_MS = 2 * 60_000;
 /** Most voice notes one thread gets heard in an hour. */
 export const PHOTON_VOICE_PER_HOUR = 6;
 /** Most voice notes heard in a day, site-wide, whatever the spend cap still allows. */

@@ -369,7 +369,9 @@ export const expireHeld = internalMutation({
         q.gt("draft.heldSince", 0).lt("draft.heldSince", now - PHOTON_HOLD_MS),
       )
       .take(EXPIRE_BATCH);
-    for (const row of threads) await ctx.db.patch("photonThreads", row._id, { draft: undefined });
+    // A held story ran out unsaved: the next YES is told to text it again (takeDraft "lost").
+    for (const row of threads)
+      await ctx.db.patch("photonThreads", row._id, { draft: undefined, lost: { at: now } });
     const stale = await ctx.db
       .query("photonSeats")
       .withIndex("by_state_createdAt", (q) =>

@@ -348,6 +348,11 @@ export default defineSchema({
      * createdAt required; without it, the arrival time stands in. Missing on older rows.
      */
     sentAt: v.optional(v.number()),
+    /**
+     * Which clock gave `sentAt`: "photon" (its createdAt), "arrival" (no createdAt came), or
+     * "ahead" (createdAt was later than the arrival, so the arrival stands in). No words.
+     */
+    clock: v.optional(v.union(v.literal("photon"), v.literal("arrival"), v.literal("ahead"))),
     /** Heard after a newer message came in: its YES was said before that message and counts for nothing. */
     voiceLate: v.optional(v.boolean()),
     /**
@@ -428,6 +433,22 @@ export default defineSchema({
         heldSince: v.number(),
       }),
     ),
+    /**
+     * A save in flight: set when a YES takes the draft, cleared when the save is recorded or
+     * the draft is put back. Holds no words. `rev` is the revision of the turn saving.
+     */
+    saving: v.optional(
+      v.object({
+        rev: v.number(),
+        at: v.number(),
+      }),
+    ),
+    /**
+     * A held story ended unsaved because its hold ran out (PHOTON_HOLD_MS): when, and the outbox
+     * key of the line telling the person to text it again once a turn queued it. Holds no words.
+     * Ends once Photon has sent that line, when a new draft starts, and on STOP.
+     */
+    lost: v.optional(v.object({ at: v.number(), key: v.optional(v.string()) })),
     /** Accounts saved after a YES. */
     saved: v.number(),
     /**
@@ -443,6 +464,8 @@ export default defineSchema({
           key: v.optional(v.string()),
           /** The story the line says saved: TAKE BACK drops the line with it. */
           accountId: v.optional(v.id("accounts")),
+          /** The revision of the turn whose save recorded the line: a YES waiting on that save. */
+          rev: v.optional(v.number()),
         }),
       ),
     ),
