@@ -2,7 +2,9 @@
 // Reads .bundle-stats/chunks.json (written by the bundle-stats plugin in
 // vite.config.ts) and dist/, then checks:
 //   - core JS (the entry chunk plus everything it imports statically) is at
-//     most 185 KB gzip
+//     most 185 KB gzip, measured on the app that ships: the core must hold a
+//     Convex deployment URL, since a build without VITE_CONVEX_URL drops the
+//     connected app and measures about 20 KB less than what users download
 //   - three and @react-three are absent from the core
 //   - no file in dist contains a server key name or the CI speech key marker
 //   - a chunk named "deferred" is at most 60 KB gzip, and the lazy time view
@@ -172,6 +174,11 @@ function gz(file) {
   return gzipSync(readFileSync(`dist/${file}`)).length;
 }
 
+/** True when the core holds a Convex deployment URL, so it is the connected app that ships. */
+function connectedCore(texts) {
+  return texts.some((text) => /https:\/\/[a-z0-9-]+\.convex\.cloud/.test(text));
+}
+
 function hasServerKey(text) {
   return /ASSEMBLYAI_API_KEY|SENTRY_AUTH_TOKEN|CONVEX_DEPLOY_KEY|test-only-speech-key-marker/.test(
     text,
@@ -207,6 +214,12 @@ function check() {
   console.log(
     `core JS: ${(coreBytes / KB).toFixed(1)} KB gzip in ${core.length} chunk(s), budget 185 KB`,
   );
+  if (!connectedCore(core.map((f) => readFileSync(`dist/${f}`, "utf8")))) {
+    console.error(
+      "FAIL: the core holds no Convex URL, so this is the unconfigured app, not the one that ships. Build with VITE_CONVEX_URL set.",
+    );
+    bad++;
+  }
   if (coreBytes > BUDGET.core) {
     console.error("FAIL: core JS is over budget.");
     bad++;
@@ -302,6 +315,13 @@ function selftest() {
   );
   expect("a server key reference fails", hasServerKey("process.env.ASSEMBLYAI_API_KEY"), true);
   expect("a public DSN is allowed", hasServerKey("import.meta.env.VITE_SENTRY_DSN"), false);
+  expect(
+    "a core with a Convex URL is the connected app",
+    connectedCore(["x", 'new Ab("https://ci-placeholder.convex.cloud")']),
+    true,
+  );
+  expect("a core with no Convex URL fails", connectedCore(['const a="https://x.test"']), false);
+  expect("a core with no files fails", connectedCore([]), false);
   // A sound font record: the header length agrees with the size, and the
   // content is its own (the hash here stands in for a real sha256).
   const font = (file, bytes) => ({

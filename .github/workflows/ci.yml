@@ -66,6 +66,9 @@ jobs:
         env:
           # Test data only. check-bundle fails if the build exposes this value.
           ASSEMBLYAI_API_KEY: test-only-speech-key-marker
+          # A placeholder, never called: with a Convex URL the build is the connected
+          # app that ships, so check-bundle measures what users download.
+          VITE_CONVEX_URL: https://ci-placeholder.convex.cloud
       - run: node scripts/check-bundle.mjs --selftest
       - run: node scripts/check-bundle.mjs
 
