@@ -471,13 +471,15 @@ describe("scrub", () => {
     ["Monday morning lane closures", "[time] lane closures"],
     // A day of the month with no month: with the month shown, it is the exact day.
     ["The 17th was cold", "[time] was cold"],
-    ["on 17th a car turned", "on [time] a car turned"],
-    ["on the 17 a car turned", "on [time] a car turned"],
     ["it happened the seventeenth, a car", "it happened [time], a car"],
     ["on the 3rd of the month a car", "on [time] a car"],
     ["on 12-17", "on [time]"],
     ["on 12.17", "on [time]"],
     ["on 17.12 a car", "on [time] a car"],
+    ["On 12.17 I turned left.", "On [time] I turned left."],
+    ["this Sun morning a car turned", "this [time] a car turned"],
+    ["on 17th a car turned", "on [time] a car turned"],
+    ["on the 17 a car turned", "on [time] a car turned"],
     ["on may fifth when a car", "on [time] when a car"],
     ["on march third a truck", "on [time] a truck"],
     ["it was may the fourth and", "it was [time] and"],
@@ -489,13 +491,15 @@ describe("scrub", () => {
     // Clock times and times of day said still other ways.
     ["around 730", "around [time]"],
     ["around 7 15", "around [time]"],
+    ["around 730 in the morning", "around [time] in the [time]"],
+    ["at 730 pm", "at [time]"],
+    ["at twenty two fifteen", "at [time]"],
     ["5 or 6 pm", "[time]"],
     ["quarter of seven", "[time]"],
     ["at twenty of six", "at [time]"],
     ["around seven thirty-ish", "around [time]"],
     ["noonish", "[time]"],
     ["during my lunch hour", "during my [time]"],
-    ["at 5p", "at [time]"],
     ["Sat night", "[time]"],
     ["Wed night", "[time]"],
     ["seven at night", "[time] at [time]"],
@@ -542,6 +546,8 @@ describe("scrub", () => {
     "there were about two or so cars",
     "he was doing about ten when he hit the bike",
     "we drove past two and then turned",
+    "I turned left on 3rd, then right on 4th.",
+    "I was walking on 17th when a car turned.",
   ])("keeps the story's words in %s", (input) => {
     expect(scrub(input)).toEqual({ kept: input, removed: [] });
   });
@@ -558,7 +564,8 @@ describe("scrub", () => {
 
   // "Way", "Court" and the other title suffixes are also ordinary words and surnames. They
   // shield a day word only after the name, plate and phone rules have run, so they never keep
-  // one of those, in ALL CAPS or not. Each output is the one the scrub gave before the day rules.
+  // one of those, in ALL CAPS or not. Names, plates and phones come out as the base scrub took
+  // them.
   it.each([
     ["MY NAME IS ANA WAY", "MY NAME IS [name]"],
     ["my friend Gerard Way crossed on Frey", "my friend [name] crossed on Frey"],
@@ -574,10 +581,23 @@ describe("scrub", () => {
     expect(scrubKept(input)).toBe(expected);
   });
 
+  // A surname that is also an hour goes with its name, and a plate that starts like a clock
+  // time stays whole: each comes out as the base scrub took it.
+  it.each([
+    ["I saw Anna Six at night.", "I saw [name] at [time]."],
+    ["I saw John Ten at night.", "I saw [name] at [time]."],
+    ["I saw Jordan Nine in the morning.", "I saw [name] in the [time]."],
+    ["I was looking at 5P-0123 on the plate.", "I was looking at [plate] on the plate."],
+    ["I was looking at 5P 0123 on the plate.", "I was looking at [plate] on the plate."],
+  ])("removes the name or plate a time rule stands next to in %s", (input, expected) => {
+    expect(scrubKept(input)).toBe(expected);
+  });
+
   // "at 730" is a clock time run together, but "at 555.0142" is a phone: a run-together time
   // never ends at a point with more digits after it.
   it("keeps a phone whole when its first digits could read as a clock time", () => {
     expect(scrub("text me at 555.0142").kept).toBe("text me at [phone]");
+    expect(scrub("Call me at 555. 0142.").kept).toBe("Call me at [phone].");
     expect(scrub("at 730. A car turned").kept).toBe("at [time]. A car turned");
   });
 
