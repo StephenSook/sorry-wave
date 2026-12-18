@@ -24,6 +24,8 @@ TRIES_AT=(0 60 180)
 RETRY_CODE=EMISSINGSIGNATUREKEY
 # Seconds one try may run. A try still running then is stopped (exit 142) and fails the audit.
 TRY_LIMIT=45
+# The npm to run. The selftest points it at a path that does not exist.
+NPM=npm
 
 # The clock and the wait: real ones here, fake ones in the selftest.
 now() { echo "$SECONDS"; }
@@ -42,7 +44,10 @@ audit() {
       fi
     fi
     echo "npm audit signatures, try $((i + 1)) of $total, at $(($(now) - start)) s"
-    perl -e 'alarm shift; exec @ARGV' "$TRY_LIMIT" npm audit signatures 2>&1 | tee "$out"
+    # `or die`: when npm cannot be started at all, perl exits non-zero (errno, or 255) instead of
+    # falling off the end of its program with 0, which would read as a pass.
+    perl -e 'alarm shift; exec { $ARGV[0] } @ARGV or die "cannot run $ARGV[0]: $!\n"' \
+      "$TRY_LIMIT" "$NPM" audit signatures 2>&1 | tee "$out"
     code=${PIPESTATUS[0]}
     echo "try $((i + 1)): exit $code"
     if [ "$code" -eq 0 ]; then
@@ -143,6 +148,16 @@ selftest() {
   expect "other" 1 1 "another error fails at once, with no retry" || ok=1
   expect "key other" 1 2 "a missing key, then another error, fails at that try" || ok=1
   expect "hang" 1 1 "a try that runs past the limit fails at once, with no retry" || ok=1
+  # npm that cannot be started: no fake on PATH, and a path that does not exist.
+  out=$( (NPM=/nonexistent/sorry-wave-no-npm && audit) 2>&1)
+  if [ $? -ne 0 ] && [[ "$out" == *"cannot run"* ]] && [[ "$out" != *"try 1: exit 0"* ]] &&
+    [ "$(grep -c '^try [0-9]*: exit' <<< "$out")" -eq 1 ]; then
+    echo "selftest ok: npm that cannot be started fails the audit"
+  else
+    echo "selftest FAILED: npm that cannot be started did not fail the audit" >&2
+    printf '%s\n' "$out" >&2
+    ok=1
+  fi
   out=$(with_fake_npm "hang")
   if [[ "$out" == *"did not finish within 1 s"* ]]; then
     echo "selftest ok: a try past the limit says so"
