@@ -454,6 +454,19 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
     expect(m.corrected).toBe(false);
   });
 
+  it("reads 'no left turn' as a sign only with a sign's words around it", () => {
+    const spoken = movement(
+      parseFinal("a car made a left no right turn from frey and hit me", CHASTAIN_FREY),
+    );
+    expect(spoken.movement).toBe("RIGHT");
+    expect(spoken.corrected).toBe(true);
+    const sign = movement(
+      parseFinal("there is a no left turn sign but a car turned right from Frey", CHASTAIN_FREY),
+    );
+    expect(sign.movement).toBe("RIGHT");
+    expect(sign.corrected).toBe(false);
+  });
+
   it("does not ask which street a lane or a driving verb is", () => {
     for (const text of [
       "A car cut across the bike lane turning right onto Frey",

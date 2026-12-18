@@ -108,9 +108,13 @@ const MANEUVER_PATTERNS: [Maneuver, RegExp[]][] = [
   ],
 ];
 
-/** A turn named as a sign or a rule: "no right on red", "no left turn", "no turns". */
+/**
+ * A turn named as a sign or a rule. "No right on red" and "no turn on red" always are. "No
+ * left turn" is one only with a sign's words around it ("a no left turn sign", "there's no
+ * U-turn"), since "a left, no, right turn" is a spoken correction.
+ */
 const SIGN_NAME =
-  /\bno[- ](?:(?:right|left)[- ](?:on[- ]red|turns?)|u[- ]?turns?|turns?(?:[- ]on[- ]red)?)\b/g;
+  /\bno[- ](?:right|left|turns?)[- ]on[- ]red\b|\b(?:a|the|there's|theres|there\s+is|there\s+are|despite|says|posted)\s+no[- ](?:(?:right|left)[- ]turns?|u[- ]?turns?|turns?)\b|\bno[- ](?:(?:right|left)[- ]turns?|u[- ]?turns?|turns?)(?=\s+signs?\b)/g;
 
 const CORRECTION =
   /\b(?:sorry|no|nope|wait|actually|correction|i\s+mean|i\s+meant)\b[\s,]*(?:it\s+was\s+|they\s+were\s+|he\s+was\s+|she\s+was\s+|i\s+mean\s+|i\s+meant\s+|my\s+)?(?:a\s+)?(?:turning\s+|going\s+|making\s+a\s+)?(left|right|straight|u[- ]?turn)\b/g;
