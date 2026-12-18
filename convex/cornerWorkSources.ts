@@ -197,74 +197,115 @@ export function plainText(markdown: string): string {
     .trim();
 }
 
-/**
- * Visible text folded for comparing: lower case, plain quotes and dashes, emphasis and heading
- * marks gone, spaces collapsed. Line breaks stay, as "\n", since a line edge is a sentence edge.
- */
-function fold(text: string): string {
-  return visible(text)
-    .replace(/^[ \t]*(?:#{1,6}|>+)[ \t]*/gm, "")
+/** A line that starts a block of its own: a list item, a numbered item, a heading or a quote. */
+const BLOCK_MARK = /^[ \t]*(?:[-*+\u2022][ \t]+|\d{1,3}[.)][ \t]+|#{1,6}[ \t]+|>+[ \t]*)/;
+/** A rule line (---, ***, ===) ends a block and is not text. */
+const RULE_LINE = /^[ \t]*(?:[-=*_][ \t]*){3,}$/;
+
+/** Text for comparing: emphasis marks gone, plain quotes and dashes, one space. Case kept. */
+function flatten(text: string): string {
+  return text
     .replace(/[*_`\\]/g, "")
     .replace(/[\u2018\u2019\u201A\u2032]/g, "'")
     .replace(/[\u201C\u201D\u201E\u2033]/g, '"')
     .replace(/[\u2010-\u2015\u2212]/g, "-")
-    .replace(/[^\S\n]+/g, " ")
-    .replace(/ ?\n[\s]*/g, "\n")
-    .trim()
-    .toLowerCase();
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
-const OPENS = ".!?:;|\"'(";
-const CLOSES = ".!?:;|";
-
-// The words before index i end a sentence or a line, or are a list mark at a line's start.
-function opensAt(page: string, i: number): boolean {
-  let j = i - 1;
-  while (j >= 0 && page[j] === " ") j--;
-  if (j < 0 || page[j] === "\n" || OPENS.includes(page[j])) return true;
-  if (page[j] !== "-" && page[j] !== "+") return false;
-  let k = j - 1;
-  while (k >= 0 && page[k] === " ") k--;
-  return k < 0 || page[k] === "\n";
-}
-
-// The quote ends a sentence itself, or what follows it ends one or ends the line.
-function closesAt(page: string, end: number, quote: string): boolean {
-  if (/[.!?]["')]?$/.test(quote)) return true;
-  let j = end;
-  while (j < page.length && page[j] === " ") j++;
-  return j >= page.length || page[j] === "\n" || CLOSES.includes(page[j]);
+/** ASCII lower case, so every index stays where it was. */
+function lower(text: string): string {
+  return text.replace(/[A-Z]/g, (c) => c.toLowerCase());
 }
 
 /**
- * True when the words are one whole sentence, line or list item of the page, word for word: the
- * quote starts where a sentence or line starts and ends where one ends, so "approved" never
- * matches inside "disapproved" and "Work will begin" never drops the "No" before it.
+ * The page's blocks as a reader sees them, each flattened: a paragraph (its lines joined, since
+ * one line break in markdown or in a PDF's text is a wrap inside a sentence), a list item with
+ * its indented lines, a heading, or a table row. A blank line or a rule line ends a block.
+ */
+function blocks(markdown: string): string[] {
+  const out: string[] = [];
+  let current: string[] = [];
+  const end = () => {
+    const block = flatten(current.join(" "));
+    if (block) out.push(block);
+    current = [];
+  };
+  for (const line of visible(markdown).split("\n")) {
+    if (!line.trim() || RULE_LINE.test(line)) {
+      end();
+      continue;
+    }
+    if (/^[ \t]*\|/.test(line)) {
+      end();
+      current.push(line);
+      end();
+      continue;
+    }
+    const mark = BLOCK_MARK.exec(line);
+    if (!mark) {
+      current.push(line);
+      continue;
+    }
+    end();
+    const rest = line.slice(mark[0].length);
+    if (mark[0].includes("#")) {
+      // A heading is one line: what follows starts a new block.
+      current.push(rest.replace(/[ \t]+#+[ \t]*$/, ""));
+      end();
+    } else current.push(rest);
+  }
+  end();
+  return out;
+}
+
+/** The words a model returned, as one block: a list or heading mark it copied is dropped. */
+function quoteText(words: string): string {
+  return flatten(
+    visible(words)
+      .replace(BLOCK_MARK, "")
+      .replace(/[ \t]+#+[ \t]*$/, ""),
+  );
+}
+
+/**
+ * True when the words are one or more whole sentences of the page, word for word, or a whole
+ * block (a heading, a list item, a line of its own). The quote starts at a block's start, or
+ * after a sentence's end (. ! or ? and a space), with a capital or a digit. It ends at the
+ * block's end, or with its own . ! or ? followed by a space and a capital or a digit, so a
+ * period in "St." or "$1.5" never ends it. So "approved" never matches inside "disapproved",
+ * "Work will begin" never drops the "No" before it, and "Myth:" or a table cell never vouches
+ * for the words after it.
  */
 export function quotedIn(words: string, page: string): boolean {
-  const quote = fold(words).replace(/\n/g, " ");
-  if (!quote) return false;
-  const lines = fold(page);
-  const flat = lines.replace(/\n/g, " ");
-  for (let i = flat.indexOf(quote); i >= 0; i = flat.indexOf(quote, i + 1)) {
-    if (opensAt(lines, i) && closesAt(lines, i + quote.length, quote)) return true;
+  const quote = quoteText(words);
+  if (!/^["'(]?[A-Z0-9]/.test(quote)) return false;
+  const want = lower(quote);
+  const ownEnd = /[.!?]["')]?$/.test(quote);
+  for (const block of blocks(page)) {
+    const text = lower(block);
+    for (let i = text.indexOf(want); i >= 0; i = text.indexOf(want, i + 1)) {
+      const after = i + want.length;
+      const opens = i === 0 || /[.!?]["')]? $/.test(block.slice(Math.max(0, i - 3), i));
+      const closes =
+        after === block.length ||
+        (ownEnd && /^ ["'(]?[A-Z0-9]/.test(block.slice(after, after + 3)));
+      if (opens && closes) return true;
+    }
   }
   return false;
 }
 
-/** True when the title is a whole line of the page, or the page's own title before its site name. */
+/**
+ * True when the title is a whole block of the page (a heading, a list item, a line of its own),
+ * or the page's own title before its site name.
+ */
 export function titleOn(title: string, markdown: string, pageTitle: string): boolean {
-  const want = fold(title);
+  const want = lower(quoteText(title));
   if (!want) return false;
-  if (
-    fold(markdown)
-      .split("\n")
-      .some((line) => line.trim() === want)
-  )
-    return true;
-  return fold(pageTitle)
-    .split(/ [-|] /)
-    .some((part) => part.trim() === want);
+  if (blocks(markdown).some((block) => lower(block) === want)) return true;
+  const [first] = lower(flatten(pageTitle)).split(/ [-|] /);
+  return first === want;
 }
 
 /** Credits per search of up to 10 results (Firecrawl billing, read 2026-12-18). */

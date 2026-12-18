@@ -423,7 +423,7 @@ describe("cornerWork.refresh", () => {
     expect(run).toMatchObject({ outcome: "error", spent: 2, searches: 1 });
   });
 
-  it("treats a page the agency site failed to serve as unread, and gives up on it after two tries", async () => {
+  it("treats a page the agency site failed to serve as unread, gives up on it after two tries, and never calls its corner checked", async () => {
     const t = setup();
     const broken = { ...PAGES, [NYC_PAGE]: { ...PAGES[NYC_PAGE], statusCode: 500 } };
     for (const attempt of [1, 2]) {
@@ -437,8 +437,9 @@ describe("cornerWork.refresh", () => {
     const calls = stubFirecrawl({ pages: broken });
     await t.action(internal.cornerWork.refresh, FILL);
     expect(reads(calls)).not.toContain(NYC_PAGE);
+    // Not read is not "nothing found": the corner still says it was not checked.
     expect(await t.query(api.cornerWork.list, { slug: "nyc-atlantic-flatbush" })).toEqual({
-      checkedAt: expect.any(Number),
+      checkedAt: null,
       rows: [],
     });
   });

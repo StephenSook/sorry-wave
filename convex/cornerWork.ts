@@ -207,20 +207,26 @@ export const finishRun = internalMutation({
   },
 });
 
-/** The URLs among these that need no read: judged once, or failed too often. */
+/**
+ * The URLs among these that are not read again: `judged` once, or `retired` after failing too
+ * often. A retired page was never judged, so its search does not count as done.
+ */
 export const checkedUrls = internalQuery({
   args: { urls: v.array(v.string()) },
-  returns: v.array(v.string()),
+  returns: v.object({ judged: v.array(v.string()), retired: v.array(v.string()) }),
   handler: async (ctx, { urls }) => {
-    const seen: string[] = [];
+    const judged: string[] = [];
+    const retired: string[] = [];
     for (const url of urls) {
       const page = await ctx.db
         .query("cornerWorkPages")
         .withIndex("by_url", (q) => q.eq("url", url))
         .first();
-      if (page && (page.failures === undefined || page.failures >= MAX_FAILURES)) seen.push(url);
+      if (!page) continue;
+      if (page.failures === undefined) judged.push(url);
+      else if (page.failures >= MAX_FAILURES) retired.push(url);
     }
-    return seen;
+    return { judged, retired };
   },
 });
 
@@ -329,8 +335,12 @@ class Stop extends Error {
  * Runs every search and reads the new official pages they find, within the credits startRun
  * reserves: at most `budget`, and at most `weekCap` (default CORNER_WORK_WEEK_CAP) across the
  * runs of the last six days. Every search and read is counted at its worst case before it is
- * sent, since a failed call may still be charged; a read Firecrawl reports is then counted at
- * what it reports.
+ * sent, since its cost is known only once it answers; a read Firecrawl reports is then counted
+ * at what it reports. The component retries a failed call up to three times (408, 425, 429 and
+ * 5xx). Firecrawl's billing page says a scrape that returns no document costs 0 credits
+ * (docs.firecrawl.dev/billing, read 2026-12-18), so retried reads cost only their answered
+ * attempt. It does not say what a failed search costs: NOT VERIFIED, so each run's spend is
+ * checked against Firecrawl's own credit usage (hackathon.md).
  */
 export const refresh = internalAction({
   args: { budget: v.number(), weekCap: v.optional(v.number()) },
@@ -381,15 +391,20 @@ export const refresh = internalAction({
           .map((r) => String(r.url));
         const known = KNOWN_PAGES.filter((p) => p.search === search.id).map((p) => p.url);
         const candidates = [...new Set([...found, ...known])].filter((u) => !readThisRun.has(u));
-        const seen = new Set(
-          candidates.length
-            ? await ctx.runQuery(internal.cornerWork.checkedUrls, { urls: candidates })
-            : [],
-        );
+        const { judged, retired } = candidates.length
+          ? await ctx.runQuery(internal.cornerWork.checkedUrls, { urls: candidates })
+          : { judged: [], retired: [] };
+        const seen = new Set(judged);
+        const given = new Set(retired);
 
         let allRead = true;
         for (const url of candidates) {
           if (seen.has(url)) continue;
+          // Not read is not "nothing found", so the corner is not called checked.
+          if (given.has(url)) {
+            allRead = false;
+            continue;
+          }
           if (spent + READ_COST > allowed) throw new Stop("budget");
           readThisRun.add(url);
           spent += READ_COST;

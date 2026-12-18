@@ -147,6 +147,90 @@ describe("quotedIn", () => {
     expect(quotedIn("   ", shell)).toBe(false);
   });
 
+  it("reads one line break as a wrap inside a sentence, never as a sentence edge", () => {
+    for (const page of [
+      "No\nwork will begin this fall.",
+      "The city confirmed that no  \nwork will begin this fall.",
+      "**No**\nwork will begin this fall.",
+      "* No\n  work will begin this fall.",
+    ])
+      expect(quotedIn("Work will begin this fall.", page), page).toBe(false);
+    expect(
+      quotedIn(
+        "The county will not widen Frey Road",
+        "The county will not widen Frey Road\nbefore 2035.",
+      ),
+    ).toBe(false);
+    expect(
+      quotedIn(
+        "The county will widen Frey Road",
+        "The county will widen Frey Road\nonly if the 2027 referendum passes.",
+      ),
+    ).toBe(false);
+    // A blank line, a list item and a heading still start a new block.
+    expect(quotedIn("Work will begin this fall.", "No.\n\nWork will begin this fall.")).toBe(true);
+    expect(quotedIn("Work begins in 2027", "- Funding is set\n- Work begins in 2027")).toBe(true);
+    expect(quotedIn("Work begins in 2027", "# Plan\nWork begins in 2027")).toBe(true);
+  });
+
+  it("never ends a sentence at an abbreviation or a number's point", () => {
+    expect(
+      quotedIn(
+        "A protected bike lane will be built on Halsted St.",
+        "A protected bike lane will be built on Halsted St. only if the City Council approves funding.",
+      ),
+    ).toBe(false);
+    expect(
+      quotedIn(
+        "Bus lanes will be added on Atlantic Ave.",
+        "Bus lanes will be added on Atlantic Ave. if the pilot succeeds.",
+      ),
+    ).toBe(false);
+    expect(
+      quotedIn(
+        "will be closed for six months.",
+        "There is no truth to the claim that Chastain Rd. will be closed for six months.",
+      ),
+    ).toBe(false);
+    expect(
+      quotedIn(
+        "The project will cost $1.",
+        "The project will cost $1.5 million, which has not been funded.",
+      ),
+    ).toBe(false);
+    // A street's "St." inside a whole sentence is fine.
+    expect(
+      quotedIn(
+        "Halsted St. gets new signals in 2027.",
+        "Plans are set. Halsted St. gets new signals in 2027. More later.",
+      ),
+    ).toBe(true);
+  });
+
+  it("starts a sentence only after a sentence's end, never after a colon, a quote mark or a table bar", () => {
+    for (const [quote, page] of [
+      [
+        "The Halsted Street bike lane will be removed in 2027.",
+        "Myth: The Halsted Street bike lane will be removed in 2027.",
+      ],
+      [
+        "Widen Frey Road to four lanes.",
+        "Alternative 3 (not selected): Widen Frey Road to four lanes.",
+      ],
+      [
+        "the bike lane will be removed in 2027.",
+        'The city rejected the claim that "the bike lane will be removed in 2027."',
+      ],
+      [
+        "Construction will start in spring 2027",
+        "Construction will start in spring 2027; this date depends on state funding.",
+      ],
+      ["Frey Road Widening", "| Frey Road Widening | Cancelled |"],
+      ["t widen Frey Road in 2027.", "The county won't widen Frey Road in 2027."],
+    ])
+      expect(quotedIn(quote, page), page).toBe(false);
+  });
+
   it("never matches text that sits only inside a link address", () => {
     expect(quotedIn("Atlantic Avenue", "[Read more](https://x.test/Atlantic Avenue)")).toBe(false);
   });
@@ -161,6 +245,11 @@ describe("titleOn", () => {
     expect(titleOn("Fast Buses", "", "Fast Buses | NYC.gov")).toBe(true);
     expect(titleOn("Fast", "", "Fast Buses - NYC DOT")).toBe(false);
     expect(titleOn("Bus Lanes", "## Fast Bus Lanes Plan\n", "")).toBe(false);
+    // The site's own name after the dash is not a project's title.
+    expect(titleOn("NYC DOT", "", "Fast Buses - NYC DOT")).toBe(false);
+    // A list item or a closed heading is a whole line too.
+    expect(titleOn("Frey Road Widening", "- Frey Road Widening\n- Other", "")).toBe(true);
+    expect(titleOn("Frey Road Widening", "## Frey Road Widening ##\n", "")).toBe(true);
   });
 });
 
