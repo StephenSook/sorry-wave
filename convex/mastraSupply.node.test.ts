@@ -48,6 +48,9 @@ it("registers none of Mastra's public functions and no public function next to M
   // mastraStorage, mastraCache and the native vector query, mutation and action.
   expect(theirs.length).toBeGreaterThanOrEqual(2);
   let checked = 0;
+  // The Convex runtime's global, which the Geospatial client checks for when it loads
+  // (convex/geo.ts). convex-test sets it for its own runs; this test loads modules directly.
+  (globalThis as { Convex?: unknown }).Convex ??= {};
   for (const [path, load] of Object.entries(modules)) {
     const source = readFileSync(new URL(path, import.meta.url), "utf8");
     if (path.endsWith("/convex.config.ts")) {

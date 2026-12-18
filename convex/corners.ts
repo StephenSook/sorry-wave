@@ -129,7 +129,7 @@ const cornerSummary = v.object({
 });
 
 /** The corner the page may see, or null: an unknown slug or a corner still in its first seed. */
-async function cornerBySlug(ctx: QueryCtx, slug: string) {
+export async function cornerBySlug(ctx: QueryCtx, slug: string) {
   const corner = await ctx.db
     .query("corners")
     .withIndex("by_slug", (q) => q.eq("slug", slug))

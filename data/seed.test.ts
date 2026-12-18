@@ -73,6 +73,7 @@ const answers = {
     active: args.sourceKeys?.length ?? 0,
     corner: "unchanged",
   },
+  "geo:indexCorners": { written: 0, kept: 4 },
 };
 process.stdout.write(JSON.stringify(answers[fn]));
 `,
@@ -318,6 +319,12 @@ describe("scripts/seed.mjs", () => {
       .filter((c) => c.fn === "seed:upsertRecords")
       .reduce((n, c) => n + (c.args.records as unknown[]).length, 0);
     expect(sent).toBe(674 + 384);
+    // The nearest-corner index is filled once, after every corner is seeded.
+    expect(fake.calls().filter((c) => c.fn === "geo:indexCorners")).toEqual([
+      { fn: "geo:indexCorners", args: {} },
+    ]);
+    expect(fake.calls().at(-1)?.fn).toBe("geo:indexCorners");
+    expect(r.out).toContain("nearest-corner index: 0 written, 4 kept");
     expect(r.out).toContain(
       "chi-halsted-roosevelt: corner unchanged; records 0 inserted, 0 updated, 384 unchanged; " +
         "0 shown, 0 removed; 384 active",

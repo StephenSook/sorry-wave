@@ -3,6 +3,7 @@ import { CornerContext } from "../../components/CornerContext";
 import { CornerLoop } from "../../components/CornerLoop";
 import { CornerName } from "../../components/CornerName";
 import { CornerStage } from "../../components/CornerStage";
+import { HereNow } from "../../components/HereNow";
 import { Page } from "../../components/Page";
 import { Eyebrow, PageHeading } from "../../components/PageHeading";
 import { TableView } from "../../components/TableView";
@@ -44,7 +45,11 @@ export function CornerPage({ corner, connected }: { corner: CornerSlug; connecte
   return (
     <Page className="min-h-full max-lg:gap-3 max-lg:pt-4 short-wide:grid short-wide:grid-cols-[44%_minmax(0,1fr)] short-wide:items-start short-wide:gap-x-5 short-wide:pt-2">
       <div className="flex flex-col gap-1 lg:gap-3">
-        <Eyebrow>{cornerRegion(corner)}</Eyebrow>
+        {/* "N here now" shares the eyebrow's line, so the drawing keeps its place. */}
+        <div className="flex items-baseline justify-between gap-4">
+          <Eyebrow>{cornerRegion(corner)}</Eyebrow>
+          {connected ? <HereNow corner={corner} /> : null}
+        </div>
         <PageHeading className="text-title max-lg:text-xl max-lg:tracking-wide">
           <CornerName corner={corner} />
         </PageHeading>

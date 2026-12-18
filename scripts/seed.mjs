@@ -96,6 +96,9 @@ function main() {
   const run = localRunner(deployment);
   console.log(`seeding ${deployment}`);
   for (const c of corners) seedCorner(run, c);
+  // Every corner's centre into the nearest-corner index (convex/geo.ts); idempotent.
+  const geo = run("geo:indexCorners", {});
+  console.log(`nearest-corner index: ${geo.written} written, ${geo.kept} kept`);
 }
 
 try {

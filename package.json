@@ -25,6 +25,7 @@
     "e2e:live": "playwright test -c playwright.live.config.ts",
     "sentry:sourcemaps": "bash scripts/sentry-sourcemaps.sh",
     "deploy": "bash scripts/deploy.sh",
+    "map": "node scripts/bake-us-map.mjs",
     "seed": "node scripts/seed.mjs",
     "facts": "node scripts/facts.mjs",
     "check:facts": "node scripts/check-facts.mjs",
@@ -38,6 +39,8 @@
     "check:workflows": "node scripts/check-workflows.mjs"
   },
   "dependencies": {
+    "@convex-dev/geospatial": "0.2.2",
+    "@convex-dev/presence": "0.4.1",
     "@convex-dev/rate-limiter": "0.5.0",
     "@convex-dev/static-hosting": "0.2.2",
     "@fontsource-variable/nunito-sans": "5.3.1",

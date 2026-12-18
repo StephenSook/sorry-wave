@@ -26,6 +26,10 @@ export SENTRY_PROJECT="${SENTRY_PROJECT:-sorry-wave}"
 # Builds with the production VITE_CONVEX_URL, then pushes functions and schema.
 npx convex deploy --cmd "npm run build" --cmd-url-env-var-name VITE_CONVEX_URL
 
+# Every corner's centre into the nearest-corner index (convex/geo.ts). Idempotent: after the
+# first deploy it writes nothing. Runs before the smoke suite, which picks a point on the map.
+npx convex run geo:indexCorners '{}'
+
 # The release exists and is finalized before its source maps are uploaded.
 npx sentry release create "$SENTRY_ORG/$release" --project "$SENTRY_PROJECT" --finalize
 bash scripts/sentry-sourcemaps.sh dist

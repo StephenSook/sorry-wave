@@ -325,7 +325,7 @@
   },
   {
     "name": "Convex files",
-    "value": 41,
+    "value": 45,
     "tag": "MEASURED",
     "source": "npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)",
     "files": [
@@ -336,6 +336,7 @@
       "convex/corners.ts",
       "convex/crons.ts",
       "convex/gateway.ts",
+      "convex/geo.ts",
       "convex/health.ts",
       "convex/http.ts",
       "convex/kernel.ts",
@@ -350,6 +351,7 @@
       "convex/photonTurn.ts",
       "convex/photonVoice.ts",
       "convex/photonWebhook.ts",
+      "convex/presence.ts",
       "convex/proof.ts",
       "convex/rooms.ts",
       "convex/schema.ts",
@@ -362,7 +364,9 @@
       "src/App.tsx",
       "src/components/CornerLoop.tsx",
       "src/components/CornerStage.tsx",
+      "src/components/HereNow.tsx",
       "src/components/LoopPanel.tsx",
+      "src/components/NearestMap.tsx",
       "src/components/RoomScreen.tsx",
       "src/components/TextItInstead.tsx",
       "src/machine/useHistory.ts",
@@ -509,7 +513,7 @@
   },
   {
     "name": "Registered Convex components",
-    "value": 3,
+    "value": 5,
     "tag": "MEASURED",
     "source": "convex/convex.config.ts app.use calls"
   },

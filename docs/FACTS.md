@@ -114,7 +114,7 @@ Partner counts include each shipped file once per partner, including type import
 
 - **Model check call time on the dev set: site's wait (ms)**: 2000 (SOURCED). `data/evals/gateway/dev-result.json latency.timeoutMs`
 
-- **Convex files**: 41 (MEASURED). `npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)`
+- **Convex files**: 45 (MEASURED). `npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)`
   - `convex/accounts.ts`
   - `convex/clerk.ts`
   - `convex/clerkData.ts`
@@ -122,6 +122,7 @@ Partner counts include each shipped file once per partner, including type import
   - `convex/corners.ts`
   - `convex/crons.ts`
   - `convex/gateway.ts`
+  - `convex/geo.ts`
   - `convex/health.ts`
   - `convex/http.ts`
   - `convex/kernel.ts`
@@ -136,6 +137,7 @@ Partner counts include each shipped file once per partner, including type import
   - `convex/photonTurn.ts`
   - `convex/photonVoice.ts`
   - `convex/photonWebhook.ts`
+  - `convex/presence.ts`
   - `convex/proof.ts`
   - `convex/rooms.ts`
   - `convex/schema.ts`
@@ -148,7 +150,9 @@ Partner counts include each shipped file once per partner, including type import
   - `src/App.tsx`
   - `src/components/CornerLoop.tsx`
   - `src/components/CornerStage.tsx`
+  - `src/components/HereNow.tsx`
   - `src/components/LoopPanel.tsx`
+  - `src/components/NearestMap.tsx`
   - `src/components/RoomScreen.tsx`
   - `src/components/TextItInstead.tsx`
   - `src/machine/useHistory.ts`
@@ -216,7 +220,7 @@ Partner counts include each shipped file once per partner, including type import
 
 - **Live smoke width (px), case 2**: 1360 (SOURCED). `e2e-live/smoke.spec.ts width loop`
 
-- **Registered Convex components**: 3 (MEASURED). `convex/convex.config.ts app.use calls`
+- **Registered Convex components**: 5 (MEASURED). `convex/convex.config.ts app.use calls`
 
 - **GitHub workflows**: 5 (MEASURED). `.github/workflows/*.yml and *.yaml file count`
 
