@@ -203,6 +203,23 @@ describe("CornerLoop: typed", () => {
     expect(button).toBeEnabled();
   });
 
+  it.each([
+    ["judge", 1],
+    ["public", 0],
+  ] as const)(
+    "in the %s room, the typed box offers the corner's sample %i time(s)",
+    async (kind, chips) => {
+      render(<CornerLoop corner="chi-halsted-roosevelt" kind={kind} />);
+      await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+      fireEvent.click(screen.getByRole("button", { name: "Type it" }));
+      expect(
+        screen.queryAllByRole("button", {
+          name: "Use the sample: A car on Roosevelt turning left onto Halsted almost hit me while I was walking.",
+        }),
+      ).toHaveLength(chips);
+    },
+  );
+
   it("keeps removed words and public consent across a refused save", async () => {
     handlers["accounts:add"].mockRejectedValueOnce(new ConvexError({ code: "SLOW_DOWN" }));
     render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
