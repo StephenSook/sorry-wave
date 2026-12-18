@@ -96,6 +96,9 @@ Everything below is for developers and for checking the claims above.
 
 Deploy with `npm run deploy` (needs `CONVEX_DEPLOY_KEY` and `SENTRY_AUTH_TOKEN` in the
 environment). Smoke test the deployed site with `npm run e2e:live`.
+Each deploy's smoke test, and each daily Live run, saves one story in a judge room at
+chi-halsted-roosevelt and takes it back, so it leaves one removed judge-room account row there
+by design. Those rows are test runs, not users (`e2e-live/typed.spec.ts`, `docs/monitors.md`).
 
 ## How to run locally
 
