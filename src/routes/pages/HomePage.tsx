@@ -1,3 +1,4 @@
+import { Component, lazy, Suspense, useState, type ReactNode } from "react";
 import { Feedback } from "../../components/Feedback";
 import { CornerName } from "../../components/CornerName";
 import { Page } from "../../components/Page";
@@ -6,6 +7,47 @@ import { HealthStatus, type Health } from "../../HealthStatus";
 import { CORNER_SLUGS, cornerRegion } from "../corners";
 import { Link } from "../Link";
 import { paths } from "../match";
+
+// The map and its drawing load only when someone opens it, never with the core page.
+const NearestMap = lazy(() => import("../../components/NearestMap"));
+
+/** A map chunk that fails to load, or a query that throws, takes only the map away. */
+class MapBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    return this.state.failed ? (
+      <p className="text-body text-ink-dim">The map did not load.</p>
+    ) : (
+      this.props.children
+    );
+  }
+}
+
+function MapPicker() {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="flex flex-col gap-3">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className="inline-flex min-h-11 items-center self-start font-display text-label text-ink-body uppercase underline-offset-4 hover:text-ink hover:underline"
+      >
+        {open ? "Hide the map" : "Or pick a point on the map"}
+      </button>
+      {open ? (
+        <MapBoundary>
+          <Suspense fallback={null}>
+            <NearestMap />
+          </Suspense>
+        </MapBoundary>
+      ) : null}
+    </div>
+  );
+}
 
 function Arrow() {
   return (
@@ -60,6 +102,7 @@ export function HomePage({ health }: { health: Health }) {
               </li>
             ))}
           </ul>
+          {health.kind !== "not-configured" ? <MapPicker /> : null}
         </nav>
       </div>
 

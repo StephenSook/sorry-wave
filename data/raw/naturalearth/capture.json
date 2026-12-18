@@ -1,0 +1,9 @@
+{
+  "kind": "Natural Earth 1:110m admin-1 states and provinces, lakes cut out",
+  "fetched_from": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_110m_admin_1_states_provinces_lakes.geojson",
+  "recorded_at": "2026-12-18T01:48:10Z",
+  "sha256": "8e048ee20587e124e74de5c6bfeea8132ab2313a8f7f4f97e043617f8f37f7f6",
+  "license": "All versions of Natural Earth raster + vector map data found on this website are in the public domain.",
+  "license_url": "https://www.naturalearthdata.com/about/terms-of-use/",
+  "credit": "Made with Natural Earth."
+}

@@ -8,6 +8,7 @@ vi.mock("convex/react", () => ({
     throw new Error("TEST: the records query failed");
   },
   useAction: () => vi.fn(),
+  useMutation: () => vi.fn(async () => ({ ok: true })),
 }));
 
 afterEach(() => {

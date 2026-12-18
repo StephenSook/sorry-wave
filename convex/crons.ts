@@ -17,6 +17,9 @@ crons.interval(
   {},
 );
 
+// "N here now": clears the rows of tabs that closed without saying goodbye (convex/presence.ts).
+crons.daily("presence sweep", { hourUTC: 9, minuteUTC: 41 }, internal.presence.sweep, {});
+
 // Our street and movement scorers, as a Mastra workflow over the speech fixtures, once a day.
 crons.daily("mastra scoring", { hourUTC: 11, minuteUTC: 17 }, internal.mastraEvalRun.run, {});
 

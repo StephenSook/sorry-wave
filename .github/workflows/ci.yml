@@ -185,13 +185,15 @@ jobs:
   claims:
     name: Claims match shipped code
     runs-on: ubuntu-24.04
-    # npm ci for the facts checks adds about 40 s to the 13 s measured run.
+    # npm ci adds about 40 s to the 13 s measured run. It runs first: check-claims reads
+    # convex.config.ts with the TypeScript parser, and the threat and facts checks need it too.
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: .nvmrc
+      - run: npm ci
       - run: node scripts/check-claims.mjs --selftest
       # The About text lives on GitHub, not in the tree, so it is read here and
       # checked like any other surface. A failed read fails this step.
@@ -200,7 +202,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh repo view "$GITHUB_REPOSITORY" --json description --jq .description > "$RUNNER_TEMP/about.txt"
       - run: node scripts/check-claims.mjs --about-file "$RUNNER_TEMP/about.txt"
-      - run: npm ci
       - name: Check threat table proofs
         run: |
           node scripts/check-threats.mjs --selftest

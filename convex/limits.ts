@@ -2,6 +2,7 @@
 // threat table in SECURITY.md can point at each limit by name.
 import { DAY, MINUTE, RateLimiter } from "@convex-dev/rate-limiter";
 import { components } from "./_generated/api";
+import { PRESENCE_DAILY_HEARTBEATS } from "./presenceRules";
 
 // The browser typecheck reaches this file through convex/_generated/api and
 // has no Node types, so the one global used here is declared locally.
@@ -138,6 +139,9 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
   // as streaming voice.
   photonVoicePerThread: { kind: "fixed window", rate: PHOTON_VOICE_PER_HOUR, period: 60 * MINUTE },
   photonVoiceDaily: { kind: "fixed window", rate: PHOTON_VOICE_DAILY, period: DAY },
+  // "N here now" heartbeats, site-wide (convex/presenceRules.ts has the budget). Past it the
+  // heartbeat is refused before the component writes anything, and the page hides the count.
+  presenceDaily: { kind: "fixed window", rate: PRESENCE_DAILY_HEARTBEATS, period: DAY },
 });
 
 /** The spend window: one day. SW_DAILY_USD_CAP is the most paid speech may cost in it. */

@@ -14,11 +14,17 @@
 // 4. The reverse of 1: every partner shipped code uses (docs/facts.json's measured
 //    "<Partner> files" counts) must be listed in hackathon.md's Partner stack and have a
 //    row in README.md's partner table, and each row's call must be on the line it cites.
+// 5. Every Convex component convex/convex.config.ts installs (`app.use(name`) must have a README
+//    partner table row whose call is that line, and every @convex-dev package package.json
+//    depends on must be installed there. README.md must say "Vector search is not used" exactly
+//    while no shipped code defines a vector index or runs a vector search, and must not say it
+//    once one does.
 // Usage: node scripts/check-claims.mjs [--selftest] [--about-file <path>]
 import { runCheck } from "./check-cli.mjs";
 import { execFileSync } from "node:child_process";
 import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 
 /**
  * Evidence each partner or vendor id needs: an import, a call to the vendor's API
@@ -498,6 +504,89 @@ export function claimProblems(used, stackIds, rows, readLine) {
   return problems;
 }
 
+/**
+ * The components convex.config.ts installs: each top-level `app.use(name, ...)` statement, read
+ * with the TypeScript parser so a commented-out or nested call never counts, with its line and
+ * the module `name` is imported from.
+ */
+export function componentInstalls(config) {
+  const sf = ts.createSourceFile("convex.config.ts", config, ts.ScriptTarget.Latest, true);
+  const from = new Map();
+  const installs = [];
+  for (const st of sf.statements) {
+    if (ts.isImportDeclaration(st) && st.importClause?.name) {
+      from.set(st.importClause.name.text, st.moduleSpecifier.text);
+    }
+    if (!ts.isExpressionStatement(st) || !ts.isCallExpression(st.expression)) continue;
+    const call = st.expression;
+    const [first] = call.arguments;
+    if (call.expression.getText(sf) !== "app.use" || !first || !ts.isIdentifier(first)) continue;
+    installs.push({
+      name: first.text,
+      line: sf.getLineAndCharacterOfPosition(call.getStart(sf)).line + 1,
+      module: from.get(first.text),
+    });
+  }
+  return installs;
+}
+
+/** The names convex.config.ts installs, in order. */
+export function installedComponents(config) {
+  return componentInstalls(config).map((c) => c.name);
+}
+
+/** The @convex-dev packages package.json depends on. */
+export function convexComponentDeps(packageJson) {
+  return Object.keys(JSON.parse(packageJson).dependencies ?? {}).filter((n) =>
+    n.startsWith("@convex-dev/"),
+  );
+}
+
+/**
+ * Rule 5, components: every installed component has a README row citing the line of its
+ * `app.use` call, and every @convex-dev dependency is imported and installed there.
+ */
+export function componentProblems(config, deps, rows) {
+  const problems = [];
+  const installs = componentInstalls(config);
+  for (const { name, line } of installs) {
+    const call = new RegExp(`^app\\.use\\(${name}[,)]`);
+    if (
+      !rows.some(
+        (r) => r.file === "convex/convex.config.ts" && r.line === line && call.test(r.call),
+      )
+    )
+      problems.push(
+        `convex/convex.config.ts:${line} installs ${name}, but README.md's partner table has no row citing that line`,
+      );
+  }
+  for (const dep of deps) {
+    if (!installs.some((c) => c.module === `${dep}/convex.config`))
+      problems.push(
+        `package.json depends on ${dep}, but convex/convex.config.ts does not install it`,
+      );
+  }
+  return problems;
+}
+
+export const NO_VECTOR = "Vector search is not used";
+// Dot or bracket access: `.vectorIndex(` and `["vectorIndex"](` both count.
+const VECTOR_USE = [
+  /(?:\.|\[\s*["'`])vectorIndex\b/,
+  /(?:\.|\[\s*["'`])vectorSearch\b/,
+  /\bdefineMastraNativeVectorTable\(/,
+];
+
+/** Rule 5, vector search: README says it is not used exactly while no shipped code uses it. */
+export function vectorProblems(sources, readme) {
+  const hit = sources.find(([, src]) => VECTOR_USE.some((re) => re.test(src)));
+  const says = readme.includes(NO_VECTOR);
+  if (!hit && !says)
+    return [`no shipped code uses vector search, so README.md must say "${NO_VECTOR}"`];
+  if (hit && says) return [`${hit[0]} uses vector search, but README.md says "${NO_VECTOR}"`];
+  return [];
+}
+
 function readLineOf(file, line) {
   if (!existsSync(file)) return undefined;
   return readFileSync(file, "utf8").split("\n")[line - 1];
@@ -550,6 +639,16 @@ function check() {
   const rows = partnerRows(partnersSection(readFileSync("README.md", "utf8")));
   console.log(`partners shipped code uses (docs/facts.json): ${used.join(", ")}`);
   for (const problem of claimProblems(used, stackIds, rows, readLineOf)) {
+    console.error(`FAIL: ${problem}`);
+    bad++;
+  }
+  const config = readFileSync("convex/convex.config.ts", "utf8");
+  const deps = convexComponentDeps(readFileSync("package.json", "utf8"));
+  console.log(`Convex components installed: ${installedComponents(config).join(", ")}`);
+  for (const problem of [
+    ...componentProblems(config, deps, rows),
+    ...vectorProblems(sources, readFileSync("README.md", "utf8")),
+  ]) {
     console.error(`FAIL: ${problem}`);
     bad++;
   }
@@ -797,6 +896,98 @@ function selftest() {
     "a row citing a missing line fails",
     claimProblems([], [], [{ partner: "Convex", call: "a", file: "src/a.tsx", line: 9 }], readLine)
       .length,
+    1,
+  );
+  const config =
+    'import a from "@convex-dev/a/convex.config";\nimport p from "@x/p/convex.config";\n' +
+    'const app = defineApp();\napp.use(a, { httpPrefix: "/" });\n// app.use(skip)\napp.use(p);\n';
+  const cfgRows = [
+    {
+      partner: "Convex",
+      call: 'app.use(a, { httpPrefix: "/" })',
+      file: "convex/convex.config.ts",
+      line: 4,
+    },
+    { partner: "X", call: "app.use(p)", file: "convex/convex.config.ts", line: 6 },
+  ];
+  expect("installed components are read from app.use lines", installedComponents(config), [
+    "a",
+    "p",
+  ]);
+  expect(
+    "only @convex-dev dependencies are components to check",
+    convexComponentDeps('{"dependencies":{"@convex-dev/a":"1.0.0","convex":"1.0.0"}}'),
+    ["@convex-dev/a"],
+  );
+  expect(
+    "installed and cited components pass",
+    componentProblems(config, ["@convex-dev/a"], cfgRows),
+    [],
+  );
+  expect(
+    "an installed component with no README row fails",
+    componentProblems(config, [], cfgRows.slice(0, 1)).length,
+    1,
+  );
+  expect(
+    "a row citing another file does not count for a component",
+    componentProblems(config, [], [cfgRows[0], { ...cfgRows[1], file: "convex/other.ts" }]).length,
+    1,
+  );
+  expect(
+    "a @convex-dev dependency convex.config.ts does not install fails",
+    componentProblems(config, ["@convex-dev/a", "@convex-dev/b"], cfgRows).length,
+    1,
+  );
+  const commented = config.replace("app.use(p);", "// app.use(p);");
+  expect("a commented-out install is not an install", installedComponents(commented), ["a"]);
+  expect(
+    "a dependency imported but only installed in a comment fails",
+    componentProblems(commented.replace("@x/p/", "@convex-dev/p/"), ["@convex-dev/p"], cfgRows)
+      .length,
+    1,
+  );
+  const blocked = config.replace("app.use(p);", "/*\napp.use(p);\n*/");
+  expect("an install inside a block comment is not an install", installedComponents(blocked), [
+    "a",
+  ]);
+  expect(
+    "a row citing another line than the install fails",
+    componentProblems(config, [], [cfgRows[0], { ...cfgRows[1], line: 5 }]).length,
+    1,
+  );
+  expect(
+    "a row for another component with the same prefix does not count",
+    componentProblems(config, [], [cfgRows[0], { ...cfgRows[1], call: "app.use(pp)" }]).length,
+    1,
+  );
+  const plain = [["convex/a.ts", "export const x = 1;"]];
+  const vector = [["convex/schema.ts", 'defineTable({}).vectorIndex("by_e", {})']];
+  expect(
+    "no vector use and the README says so passes",
+    vectorProblems(plain, `x ${NO_VECTOR}.`),
+    [],
+  );
+  expect("no vector use and the README is silent fails", vectorProblems(plain, "x").length, 1);
+  expect(
+    "vector use and the README says it is not used fails",
+    vectorProblems(vector, NO_VECTOR).length,
+    1,
+  );
+  expect("vector use and a README that does not deny it passes", vectorProblems(vector, "x"), []);
+  expect(
+    "a vector search call counts as use",
+    vectorProblems([["convex/a.ts", 'await ctx.vectorSearch("t", "i", {})']], NO_VECTOR).length,
+    1,
+  );
+  expect(
+    "a vector index by bracket access counts as use",
+    vectorProblems([["convex/a.ts", 'defineTable({})["vectorIndex"]("a", {})']], NO_VECTOR).length,
+    1,
+  );
+  expect(
+    "a vector search by bracket access counts as use",
+    vectorProblems([["convex/a.ts", "await ctx['vectorSearch']('t', 'i', {})"]], NO_VECTOR).length,
     1,
   );
   return ok | vendorSelftest();
