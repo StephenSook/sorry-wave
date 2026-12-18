@@ -61,4 +61,20 @@ final class ConvexStore {
         if let fromLeg { args["fromLeg"] = fromLeg }
         return try await client.mutation("accounts:add", with: args)
     }
+
+    /// accounts:removeMine proves ownership with the device key hash alone.
+    nonisolated static func takeBackArgs(accountId: String, keyHash: String) -> [String: String] {
+        ["accountId": accountId, "keyHash": keyHash]
+    }
+
+    func takeBack(_ receipt: Receipt) async throws -> Bool {
+        var args: [String: ConvexEncodable?] = [:]
+        for (key, value) in Self.takeBackArgs(accountId: receipt.accountId, keyHash: Device.keyHash) {
+            args[key] = value
+        }
+        let result: Removed = try await client.mutation("accounts:removeMine", with: args)
+        return result.removed
+    }
 }
+
+struct Removed: Decodable { let removed: Bool }

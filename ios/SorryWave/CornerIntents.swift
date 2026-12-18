@@ -9,9 +9,9 @@ enum ShortcutCorner: String, AppEnum {
 
     static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "Corner")
     static let caseDisplayRepresentations: [Self: DisplayRepresentation] = [
-        .chastainFrey: "Chastain Rd x Frey Rd",
-        .atlanticFlatbush: "Atlantic Ave x Flatbush Ave",
-        .halstedRoosevelt: "Halsted St x Roosevelt Rd"
+        .chastainFrey: "Chastain Rd and Frey Rd",
+        .atlanticFlatbush: "Atlantic Ave and Flatbush Ave",
+        .halstedRoosevelt: "Halsted St and Roosevelt Rd"
     ]
 }
 

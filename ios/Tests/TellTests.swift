@@ -36,4 +36,18 @@ final class TellTests: XCTestCase {
         let chi = try XCTUnwrap(RoadMap.load("chi-halsted-roosevelt"))
         XCTAssertEqual(StoryArrow(legs: chi.legs, from: "roosevelt-w", turn: .left)?.exit.legId, "halsted-n")
     }
+
+    func testTakeBackSendsOnlyTheAccountAndTheDeviceHash() throws {
+        let args = ConvexStore.takeBackArgs(accountId: "acct1", keyHash: "device")
+        XCTAssertEqual(Set(args.keys), ["accountId", "keyHash"])
+        XCTAssertEqual(args["accountId"] as? String, "acct1")
+        XCTAssertEqual(args["keyHash"] as? String, "device")
+        XCTAssertTrue(try JSONDecoder().decode(Removed.self, from: Data(#"{"removed":true}"#.utf8)).removed)
+    }
+
+    func testSpokenCornerTitleSaysAnd() {
+        XCTAssertEqual("Chastain Rd x Frey Rd".spokenCornerTitle, "Chastain Rd and Frey Rd")
+        XCTAssertEqual("Halsted St x Roosevelt Rd".spokenCornerTitle, "Halsted St and Roosevelt Rd")
+        XCTAssertEqual("Xavier Ave".spokenCornerTitle, "Xavier Ave")
+    }
 }

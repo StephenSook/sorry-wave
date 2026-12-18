@@ -8,6 +8,11 @@
 - The local integration test checked the server preview, an ambiguous approach, a saved left turn, matching words in the judge pile and an unchanged public neighbor count. The UI test checked that consent gates saving and reached a private save. I inspected the corner, review and saved turn screenshots.
 - Voice tests exercised audio conversion and transcript handling with test inputs. They did not contact the speech provider.
 
+- On 2026-12-17 the simulator build ran on a Revyl cloud iOS device (iPhone 18 Pro Max, iOS 27.0). Chastain Rd & Frey Rd showed 226 crashes and Halsted St & Roosevelt Rd showed 384, both from the production deployment. Run: https://app.revyl.ai/sessions/report?sessionId=503fc7ee-781e-40c5-b908-8f32f923cb3d . Screenshots: research/build/native-2026-12-17/ios-01 to ios-03.
+- A typed judge-room story with sharing off went through Review, the approach choice, consent and Save, then Take it back removed the story card. Sentry also received its test error from this build. Run: https://app.revyl.ai/sessions/report?sessionId=4280e36a-d8d6-48d6-bc30-fa2c337e0002 . Screenshots: ios-04 to ios-09.
+- Sentry: two test events (one per launch) reached project sorry-wave-ios (issue SORRY-WAVE-IOS-1, events 145f2032df7646eb8d1bf12a039f06fa and 029aa9e41aad485499c5a3282e879550), then the issue was resolved. The test call was removed before commit.
+- Unit tests: 22 passed on the iPhone 18 Pro simulator after the Sentry, Take it back and spoken-title changes (the run before the spoken-title test: 21).
+
 ## NOT VERIFIED
 
 - **Direct shell build and test**. Both `xcodebuild` commands exited 74. The sandbox denied Swift Package Manager access to its manifest cache and blocked CoreSimulator services. XcodeBuildMCP could reach these services. It reported build and test results without numeric process exit codes.
@@ -15,5 +20,6 @@
 - **Latency**. No live recording was timed. Measure time to first words and time from Stop to final text on Wi-Fi and cellular.
 - **Hosted writes and cross-device updates**. The save tests used a local backend. No test story was submitted to the hosted deployment. Inspect live updates on a second client before a public test.
 - **Map parity**. The app draws a curve from the server's approach and movement. It does not run the web drawing kernel. Pixel agreement across all turns and screen sizes was not tested.
-- **Release and App Store review**. No signed archive, physical cold launch, iOS 18 runtime check or iPad run. The app still needs a distribution icon. Check signing, privacy disclosures, speech data handling, export answers, reviewer access and release screenshots before submission.
+- **Revyl runs used a simulator build**, not a signed device build. The last two source edits after that run (removal of the test call, spoken corner titles) have unit tests but no new device run.
+- **Release and App Store review**. No signed archive, physical cold launch, iOS 18 runtime check or iPad run. The icon, privacy manifest and export-compliance key are drafted (see IOS-UPLOAD-STEPS.md) but not checked by App Store Connect. Check signing, privacy disclosures, speech data handling, export answers, reviewer access and release screenshots before submission.
 - **Full web end-to-end suite**. The local seed succeeded. The sandbox blocked Chromium startup at the macOS Mach port registration step. The retry reported 2 passed, 46 failed and 9 did not run.
