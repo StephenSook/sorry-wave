@@ -7,6 +7,12 @@
 # (GitHub serves a fork's commits from the parent repository by SHA), nor a made-up SHA. So a
 # wrong or forged /status.json can only fail the run, never pick its code.
 #
+# Limits, both on the safe side: main moved by a manual fast-forward push to a merge whose
+# second parent is the deployed release would fail the run until the next deploy (merges here go
+# through `gh pr merge --merge`, whose first parent is main); and a push of several linear commits
+# makes each of them acceptable, though main pointed only at the last. Each is still a commit a
+# maintainer put on main.
+#
 # live.yml checks out main with its full history first, so this file is main's copy.
 #
 # Usage:
