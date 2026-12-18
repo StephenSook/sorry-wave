@@ -92,3 +92,25 @@ it("builds the final labels from two blind passes and a written third read", () 
     }
   }
 });
+
+it("keeps set B's score from before the grammar was tuned on it", () => {
+  const root = "data/evals/setB/";
+  const before = JSON.parse(readFileSync(root + "before-tuning.json", "utf8"));
+  const manifest = JSON.parse(readFileSync(root + "manifest.json", "utf8"));
+  const now = JSON.parse(readFileSync(root + "result.json", "utf8"));
+  // Measured by npm run evals -- --check at 673a903, the last commit before the tuning.
+  expect(before).toMatchObject({
+    set: "B",
+    sha256: manifest.sha256,
+    parseVersion: 2,
+    n: manifest.counts.movement,
+    right: 7,
+    refusals: 16,
+    wrong: 8,
+    noneN: manifest.counts.none,
+    falseDraws: 29,
+    date: "2026-12-17",
+  });
+  expect(before.right + before.refusals + before.wrong).toBe(before.n);
+  expect(now.parseVersion).toBeGreaterThan(before.parseVersion);
+});

@@ -62,25 +62,25 @@ Partner counts include each shipped file once per partner, including type import
 
 - **Set B comments with a movement**: 31 (SOURCED). `data/evals/setB/result.json n`
 
-- **Set B drawn right (approach street and movement)**: 7 (SOURCED). `data/evals/setB/result.json right`
+- **Set B drawn right (approach street and movement)**: 18 (SOURCED). `data/evals/setB/result.json right`
 
-- **Set B refusals**: 16 (SOURCED). `data/evals/setB/result.json refusals`
+- **Set B refusals**: 7 (SOURCED). `data/evals/setB/result.json refusals`
 
-- **Set B wrong answers**: 8 (SOURCED). `data/evals/setB/result.json wrong`
+- **Set B wrong answers**: 6 (SOURCED). `data/evals/setB/result.json wrong`
 
 - **Set B Wilson confidence (%)**: 95 (SOURCED). `data/evals/setB/result.json confidence`
 
-- **Set B lower bound (%)**: 11.4 (MEASURED). `data/evals/setB/result.json lo as a percent`
+- **Set B lower bound (%)**: 40.8 (MEASURED). `data/evals/setB/result.json lo as a percent`
 
-- **Set B upper bound (%)**: 39.8 (MEASURED). `data/evals/setB/result.json hi as a percent`
+- **Set B upper bound (%)**: 73.6 (MEASURED). `data/evals/setB/result.json hi as a percent`
 
 - **Set B comments with no movement**: 269 (SOURCED). `data/evals/setB/result.json noneN`
 
-- **Set B arrows drawn on comments with no movement**: 29 (SOURCED). `data/evals/setB/result.json falseDraws`
+- **Set B arrows drawn on comments with no movement**: 33 (SOURCED). `data/evals/setB/result.json falseDraws`
 
-- **Set B false draw lower bound (%)**: 7.6 (MEASURED). `data/evals/setB/result.json falseLo as a percent`
+- **Set B false draw lower bound (%)**: 8.9 (MEASURED). `data/evals/setB/result.json falseLo as a percent`
 
-- **Set B false draw upper bound (%)**: 15.1 (MEASURED). `data/evals/setB/result.json falseHi as a percent`
+- **Set B false draw upper bound (%)**: 16.7 (MEASURED). `data/evals/setB/result.json falseHi as a percent`
 
 - **Set B sha256**: 5f62dc9a11c20f37b0645cc1e01ecbdcd7fb2f7484c3baaf3578f01c57c2c7ea (SOURCED). `data/evals/setB/result.json sha256`
 
@@ -88,19 +88,19 @@ Partner counts include each shipped file once per partner, including type import
 
 - **Model check on set B: runs**: 1 (SOURCED). `data/evals/gateway/setB-result.json runs`
 
-- **Model check on set B: answers changed**: 5 (SOURCED). `data/evals/gateway/setB-result.json disagreement.changed`
+- **Model check on set B: answers changed**: 2 (SOURCED). `data/evals/gateway/setB-result.json disagreement.changed`
 
-- **Model check on set B: changed to right**: 4 (MEASURED). `data/evals/gateway/setB-result.json disagreement.fixedFromRefused + fixedFromWrong`
+- **Model check on set B: changed to right**: 1 (MEASURED). `data/evals/gateway/setB-result.json disagreement.fixedFromRefused + fixedFromWrong`
 
 - **Model check on set B: changed from right to wrong**: 0 (SOURCED). `data/evals/gateway/setB-result.json disagreement.broke`
 
-- **Model check on set B: arrows added with no movement**: 0 (SOURCED). `data/evals/gateway/setB-result.json disagreement.falseDrawsAdded`
+- **Model check on set B: arrows added with no movement**: 1 (SOURCED). `data/evals/gateway/setB-result.json disagreement.falseDrawsAdded`
 
-- **Model check on set B: drawn right**: 11 (SOURCED). `data/evals/gateway/setB-result.json withModel.right`
+- **Model check on set B: drawn right**: 19 (SOURCED). `data/evals/gateway/setB-result.json withModel.right`
 
-- **Model check on set B: lower bound (%)**: 21.1 (MEASURED). `data/evals/gateway/setB-result.json withModel.lo as a percent`
+- **Model check on set B: lower bound (%)**: 43.8 (MEASURED). `data/evals/gateway/setB-result.json withModel.lo as a percent`
 
-- **Model check on set B: upper bound (%)**: 53.1 (MEASURED). `data/evals/gateway/setB-result.json withModel.hi as a percent`
+- **Model check on set B: upper bound (%)**: 76.3 (MEASURED). `data/evals/gateway/setB-result.json withModel.hi as a percent`
 
 - **Model check call time on the dev set: calls timed**: 228 (SOURCED). `data/evals/gateway/dev-result.json latency.measured`
 
