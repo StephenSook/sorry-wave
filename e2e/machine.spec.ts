@@ -101,6 +101,46 @@ test("the entry waits for core-ready or a press and the snapshot fits", async ({
   expect(gzipSync(JSON.stringify(history.pile)).length).toBeLessThanOrEqual(120 * 1024);
 });
 
+/** Pixels of the story yellow (#ffd21f, at any brightness) in the years view, chrome hidden. */
+async function yellowPixels(page: Page): Promise<number> {
+  const png = await canvas(page).screenshot({
+    style: '[data-testid="date-handle"] { visibility: hidden }',
+  });
+  return page.evaluate(async (b64) => {
+    const img = new Image();
+    img.src = "data:image/png;base64," + b64;
+    await img.decode();
+    const c = document.createElement("canvas");
+    c.width = img.width;
+    c.height = img.height;
+    const ctx = c.getContext("2d")!;
+    ctx.drawImage(img, 0, 0);
+    const d = ctx.getImageData(0, 0, c.width, c.height).data;
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      const [r, g, b] = [d[i]!, d[i + 1]!, d[i + 2]!];
+      if (r > 60 && g > 0.6 * r && g < 0.95 * r && b < 0.45 * r) n++;
+    }
+    return n;
+  }, png.toString("base64"));
+}
+
+test("records are drawn in ink, and only the ones that went the landed way turn yellow", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page);
+  await settled(page);
+  // As in the 2D drawing, yellow is kept for a person's story: none before a land.
+  expect(await yellowPixels(page)).toBeLessThan(20);
+  const key = history.pile.records[0]!.movementKey;
+  await page.evaluate(
+    (detail) => window.dispatchEvent(new CustomEvent("bb:arrow-land", { detail })),
+    { slug: chicago.slug, movementKey: key },
+  );
+  await expect.poll(() => yellowPixels(page)).toBeGreaterThan(200);
+});
+
 test("reduced motion shows the final view without a tilt", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await open(page);

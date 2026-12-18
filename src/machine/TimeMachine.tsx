@@ -306,19 +306,13 @@ function History({ pile, live, ...props }: Props & { pile: HistoryPile; live: Li
         <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-ink-body">
           <span>Higher is later.</span>
           <span className="inline-flex items-center gap-1.5">
-            <svg
-              aria-hidden="true"
-              width="13"
-              height="13"
-              viewBox="0 0 16 16"
-              className="fill-accent"
-            >
+            <svg aria-hidden="true" width="13" height="13" viewBox="0 0 16 16" className="fill-ink">
               <path d="M8 1 15 9H10V15H6V9H1Z" />
             </svg>
             Arrow: approach.
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span aria-hidden="true" className="size-2 rounded-full bg-accent" />
+            <span aria-hidden="true" className="size-2 rounded-full bg-ink" />
             Dot: location only.
           </span>
         </p>

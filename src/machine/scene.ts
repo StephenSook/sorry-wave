@@ -44,6 +44,8 @@ const maps = [
   { ...skip, scan: skipScan },
 ];
 const gold = 0xffd21f;
+/** The kerb grey of the 2D drawing (--color-kerb), for the years slab's edge. */
+const kerb = 0x7a8091;
 export const STACK_LIMIT = 40;
 /** The 2D drawing's spot merge distance on a phone (its coarsest), in metres. */
 export const STACK_MERGE_M = spotMergeM(0);
@@ -270,17 +272,18 @@ export function buildScene(slug: string, rows: Glyph[], axis: Axis) {
   }
 
   const slab = new Group();
+  // The "now" slab is chrome, not a story: ink and kerb grey, as the 2D drawing's frame is.
   const fill = new MeshBasicMaterial({
-    color: gold,
+    color: 0xffffff,
     transparent: true,
-    opacity: 0.035,
+    opacity: 0.03,
     depthWrite: false,
   });
   slab.add(
     new Mesh(new CircleGeometry(40, 128), fill),
     new Mesh(
       new RingGeometry(39.6, 40, 128),
-      new MeshBasicMaterial({ color: gold, transparent: true, opacity: 0.85, depthWrite: false }),
+      new MeshBasicMaterial({ color: kerb, transparent: true, opacity: 0.85, depthWrite: false }),
     ),
   );
   slab.position.z = HEIGHT;

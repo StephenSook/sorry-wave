@@ -16,6 +16,8 @@ uniform bool uArrow;
 varying vec2 vUv;
 varying float vOpacity;
 varying float vGlow;
+// 1 for a record that went the selected way, which is drawn in the story's yellow.
+varying float vMatch;
 void main(){
   float t=clamp((uRise*900.0-aDelay)/500.0,0.0,1.0);
   float lift=1.0-pow(1.0-t,3.0);
@@ -24,6 +26,7 @@ void main(){
   float focus=float(aIndex==uFocus);
   vOpacity=mix(aLit,opacity,uBlend);
   vGlow=0.18*matchKey*uBlend+focus*uPulse;
+  vMatch=uLitKey==-1.0?0.0:matchKey;
   vUv=uv*2.0-1.0;
   vec4 center=instanceMatrix[3];
   center.z+=aDate*lift;
