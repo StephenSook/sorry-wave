@@ -95,6 +95,9 @@ jobs:
       # Load every deploy-time live spec without running it, so a spec that cannot load fails
       # here and not in the deploy job after production has already changed.
       - run: npx playwright test -c playwright.live.config.ts --list
+      # The Firecrawl component needs a key on every deployment before a push. The local test
+      # backend gets a placeholder; nothing in the e2e suite calls Firecrawl.
+      - run: bash scripts/local-firecrawl-key.sh
       - run: npm run e2e
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: failure()

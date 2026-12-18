@@ -325,7 +325,7 @@
   },
   {
     "name": "Convex files",
-    "value": 49,
+    "value": 52,
     "tag": "MEASURED",
     "source": "npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)",
     "files": [
@@ -333,6 +333,7 @@
       "convex/clerk.ts",
       "convex/clerkData.ts",
       "convex/convex.config.ts",
+      "convex/cornerWork.ts",
       "convex/corners.ts",
       "convex/crons.ts",
       "convex/gateway.ts",
@@ -362,10 +363,12 @@
       "convex/timings.ts",
       "convex/wordsRescrub.ts",
       "scripts/deploy.sh",
+      "scripts/local-firecrawl-key.sh",
       "scripts/seed-core.mjs",
       "src/App.tsx",
       "src/components/CornerLoop.tsx",
       "src/components/CornerStage.tsx",
+      "src/components/CornerWorkRows.tsx",
       "src/components/HereNow.tsx",
       "src/components/LoopPanel.tsx",
       "src/components/NearestMap.tsx",
@@ -436,6 +439,13 @@
     "tag": "MEASURED",
     "source": "npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)",
     "files": ["convex/mastraEvalRun.ts", "convex/mastraStorage.ts", "convex/schema.ts"]
+  },
+  {
+    "name": "Firecrawl files",
+    "value": 2,
+    "tag": "MEASURED",
+    "source": "npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)",
+    "files": ["convex/convex.config.ts", "convex/cornerWork.ts"]
   },
   {
     "name": "Documented guards with selftests",
@@ -517,7 +527,7 @@
   },
   {
     "name": "Registered Convex components",
-    "value": 5,
+    "value": 6,
     "tag": "MEASURED",
     "source": "convex/convex.config.ts app.use calls"
   },

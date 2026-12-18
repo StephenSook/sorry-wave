@@ -8,7 +8,7 @@
 - **Frontend:** Convex static hosting (@convex-dev/static-hosting), production deployment
 - **Convex deployment:** production moonlit-salmon-276, development whimsical-owl-605 (project sorry-wave)
 - **Components:** @convex-dev/static-hosting, @convex-dev/rate-limiter, @photon-ai/convex, @convex-dev/geospatial, @convex-dev/presence
-- **Partner stack:** convex, sentry, assemblyai, workos, entire, photon, mastra
+- **Partner stack:** convex, sentry, assemblyai, workos, entire, photon, mastra, firecrawl
 - **Convex features:** schema, indexes, queries, mutations, actions, HTTP actions, a cron (the clerk sweep), scheduled functions, realtime queries, five registered components, a second cron (the Photon sweep), a third cron (the voice-note sweep), a fourth (the daily Mastra scoring run), a fifth (the daily presence sweep)
 - **Auth:** none for visitors; the corner clerk is a WorkOS Agent Auth agent in the WorkOS staging (test) environment: each run mints its own agent token, WorkOS checks its permission, and an organization API key is the fallback mode
 - **AI models:** AssemblyAI streaming speech-to-text, `assemblyai-stt-3-7-realtime`; AssemblyAI pre-recorded speech-to-text for voice notes texted to the line, `assemblyai-stt-3-7`; `gemini-2.5-flash-lite` through AssemblyAI's LLM Gateway to suggest the street a voice telling came along, on the live site since 2026-12-16 (`SW_GATEWAY=1`)
