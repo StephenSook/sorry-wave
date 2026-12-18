@@ -287,11 +287,19 @@ describe("CornerLoop: typed", () => {
     await save(false);
     await screen.findByText("Same way as 2 on file");
 
+    const takenBack: unknown[] = [];
+    const onTakenBack = (e: Event) => takenBack.push((e as CustomEvent).detail);
+    window.addEventListener("bb:arrow-taken-back", onTakenBack);
     fireEvent.click(screen.getByRole("button", { name: "Take it back" }));
     fireEvent.click(screen.getByRole("button", { name: "Tap it" }));
     await screen.findByRole("button", { name: "From the west on Roosevelt Rd" });
     const link = window.location.href;
     await act(async () => finish({ removed: true }));
+    window.removeEventListener("bb:arrow-taken-back", onTakenBack);
+    // The page moved on, but a view that selected the removed arrow still lets it go.
+    expect(takenBack).toEqual([
+      { slug: "chi-halsted-roosevelt", id: (lands[0]!.detail as { id: string }).id },
+    ]);
     expect(screen.getByRole("button", { name: "From the west on Roosevelt Rd" })).toBeVisible();
     expect(
       screen.queryByText("Taken back. It no longer counts, and its words are deleted."),
@@ -512,7 +520,7 @@ describe("CornerLoop: typed", () => {
       expect(screen.getByTestId("record-layer")).toHaveAttribute("data-lit", "2"),
     );
     expect(lands.map((e) => e.detail)).toEqual([
-      { slug: "chi-halsted-roosevelt", movementKey: "roosevelt-w:LEFT" },
+      { slug: "chi-halsted-roosevelt", movementKey: "roosevelt-w:LEFT", id: expect.any(String) },
     ]);
   });
 

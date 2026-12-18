@@ -142,27 +142,31 @@ test("mic denied: MIC BLOCKED shows, the typed path still lands, nothing goes to
 
 test("Take it back removes the story this page just saved", async ({ page }) => {
   await openCorner(page, "&judge");
+  // The years view keeps the landed arrow selected until it hears that arrow was taken back.
+  await page.evaluate(() => {
+    const heard: { type: string; detail: unknown }[] = [];
+    (window as unknown as { __heard: typeof heard }).__heard = heard;
+    for (const type of ["bb:arrow-land", "bb:arrow-taken-back"])
+      window.addEventListener(type, (e) => heard.push({ type, detail: (e as CustomEvent).detail }));
+  });
   await typeAndDraw(page, TEXT);
   await page.getByRole("button", { name: WEST_ON_ROOSEVELT }).click();
   await save(page, false);
   await expect(page.getByTestId("voice-arrow")).toHaveAttribute("data-look", "landed");
   const accountId = await page.getByTestId("loop").getAttribute("data-account");
   expect(accountId).not.toBeNull();
-  // The years view keeps the landed arrow selected until it hears the arrow was taken back.
-  await page.evaluate(() => {
-    const heard: unknown[] = [];
-    (window as unknown as { __takenBack: unknown[] }).__takenBack = heard;
-    window.addEventListener("bb:arrow-taken-back", (e) => heard.push((e as CustomEvent).detail));
-  });
 
   await page.getByRole("button", { name: "Take it back" }).click();
   await expect(
     page.getByText("Taken back. It no longer counts, and its words are deleted."),
   ).toBeVisible();
   await expect(page.getByTestId("loop")).not.toHaveAttribute("data-account");
-  expect(
-    await page.evaluate(() => (window as unknown as { __takenBack: unknown[] }).__takenBack),
-  ).toEqual([{ slug: CHI, movementKey: expect.stringMatching(/^.+:.+$/) }]);
+  const heard = await page.evaluate(
+    () => (window as unknown as { __heard: { type: string; detail: { id: string } }[] }).__heard,
+  );
+  // One land, then the take-back of that same arrow.
+  expect(heard.map((h) => h.type)).toEqual(["bb:arrow-land", "bb:arrow-taken-back"]);
+  expect(heard[1]!.detail).toEqual({ slug: CHI, id: heard[0]!.detail.id });
   // The server already removed it: a second removal changes nothing.
   expect(await removeAccount(page, accountId!)).toBe(false);
 });
