@@ -1,10 +1,11 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { CORNER_LEXICONS } from "../../convex/parse/corners";
 import { parseFinal } from "../../convex/parse/grammar";
 import { startSpeech, type StartSpeech } from "../speech/stream";
 import { fakeVoice, turnOf, type FakeVoice } from "../test/speechFakes";
-import { TalkControl, type TalkControlProps } from "./TalkControl";
+import { TalkControl, type TalkControlProps, type TalkHandle } from "./TalkControl";
 
 const ATLANTIC_FLATBUSH = CORNER_LEXICONS["nyc-atlantic-flatbush"];
 const SENTENCE = "a car turning right almost hit me in the crosswalk";
@@ -121,6 +122,50 @@ describe("TalkControl: voice", () => {
     expect(within(screen.getByRole("status")).getByText(/^paused$/i)).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Type what happened" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Tell what happened" })).toBeNull();
+  });
+
+  it("with voice off, the start of a new telling is the typed box, not the Big screen button", async () => {
+    const voice = fakeVoice();
+    voice.mint.mockResolvedValue({ ok: false, reason: "PAUSED" });
+    const handle = createRef<TalkHandle>();
+    renderTalk(voice, { ref: handle, screenButton: <button type="button">Big screen</button> });
+    await pressTalk();
+    await screen.findByText("Voice is paused. Type what happened below.");
+    act(() => handle.current!.focusStart());
+    expect(screen.getByRole("textbox", { name: "Type what happened" })).toHaveFocus();
+  });
+
+  it("never sends focus to the typed box while it is hidden for checking the words", async () => {
+    const voice = fakeVoice();
+    voice.mint.mockResolvedValue({ ok: false, reason: "PAUSED" });
+    const handle = createRef<TalkHandle>();
+    const props = { ref: handle, screenButton: <button type="button">Big screen</button> };
+    const { rerender } = renderTalk(voice, props);
+    await pressTalk();
+    await screen.findByText("Voice is paused. Type what happened below.");
+    rerender(
+      <TalkControl
+        corner={ATLANTIC_FLATBUSH}
+        keyterms={["Atlantic Avenue", "Flatbush Avenue"]}
+        mint={voice.mint}
+        onMovement={() => {}}
+        start={startWith(voice)}
+        checking
+        {...props}
+      />,
+    );
+    act(() => handle.current!.focusStart());
+    expect(screen.getByRole("button", { name: "Big screen" })).toHaveFocus();
+  });
+
+  it("with voice on, the start of a new telling is Tell what happened", () => {
+    const handle = createRef<TalkHandle>();
+    renderTalk(fakeVoice(), {
+      ref: handle,
+      screenButton: <button type="button">Big screen</button>,
+    });
+    act(() => handle.current!.focusStart());
+    expect(screen.getByRole("button", { name: "Tell what happened" })).toHaveFocus();
   });
 
   it("shows BUSY and keeps the talk button when too many sessions are open", async () => {
