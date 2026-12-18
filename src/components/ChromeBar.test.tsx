@@ -47,6 +47,6 @@ describe("ChromeBar", () => {
     );
     expect(within(nav).getByRole("link", { name: "About" })).not.toHaveAttribute("aria-current");
     expect(within(banner).getByRole("button", { name: "Sound" })).toBeInTheDocument();
-    expect(within(banner).getByRole("button", { name: "Reduce motion" })).toBeInTheDocument();
+    expect(within(banner).getByRole("button", { name: "Motion" })).toBeInTheDocument();
   });
 });

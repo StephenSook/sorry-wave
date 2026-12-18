@@ -60,7 +60,9 @@ function Count({ corner }: { corner: CornerSlug }) {
   const here = useQuery(api.presence.hereNow, watching ? { slug: corner } : "skip");
   if (!watching || !here || here.count < 1) return null;
   return (
-    <p className="font-display text-label text-ink-dim uppercase" aria-live="polite">
+    // Not a live region: other people's tabs move this count, and a screen reader should not
+    // queue announcements about them while someone is telling their story. It is read when reached.
+    <p className="font-display text-label text-ink-dim uppercase">
       {here.more ? `${here.count}+` : here.count} here now
     </p>
   );

@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { useSound } from "../prefs/sound";
 import { enableOnNextPress, enableSound } from "../sound/cues";
 import { listenForLandings } from "../sound/signals";
-import { STATE_WORD, TOGGLE, stateWord } from "./toggleStyle";
+import { LABEL_WORD, STATE_WORD, TOGGLE, stateWord } from "./toggleStyle";
 
 const BARS_ON = [5, 11, 15, 9, 4];
 
@@ -45,7 +45,7 @@ export function SoundToggle() {
   return (
     <button type="button" aria-pressed={on} onClick={toggle} className={TOGGLE}>
       <SoundIcon on={on} />
-      <span className="sr-only sm:not-sr-only">Sound</span>
+      <span className={LABEL_WORD}>Sound</span>
       <span aria-hidden="true" className={`min-w-[2.2em] ${STATE_WORD} ${stateWord(on)}`}>
         {on ? "On" : "Off"}
       </span>
