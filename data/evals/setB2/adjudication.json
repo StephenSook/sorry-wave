@@ -1,0 +1,113 @@
+{
+  "note": "A third read of each comment where the two passes disagreed on movement or none, or on the turn or street of a movement. A fresh reader labelled each from its text and the label rule only, without either pass's label, before any parser scored set B2.",
+  "decisions": {
+    "bos:134": {
+      "streets": ["Berkeley", "Arlington"],
+      "gold": {
+        "kind": "none",
+        "why": "signal proposal naming two movements"
+      },
+      "reason": "The comment proposes a Walk signal for walkers crossing Berkeley while cars from Arlington turn right onto Berkeley, so it is a signal proposal that names two different movements."
+    },
+    "bos:144": {
+      "streets": ["brookline Ave", "Longwood"],
+      "gold": {
+        "kind": "none",
+        "why": "left turn approach unnamed; lane confusion too"
+      },
+      "reason": "People turn left from the straight lane but the text never says which street they came from, and the rest is general lane confusion while driving towards Longwood plus a proposal, so the approach is unclear."
+    },
+    "bos:342": {
+      "streets": ["Baker Street", "Spring Street", "Centre Street", "Ansonia Road"],
+      "gold": {
+        "kind": "movement",
+        "fromLeg": "Baker Street",
+        "movement": "straight",
+        "mover": "driver"
+      },
+      "reason": "Cut-through traffic runs along Baker Street from Catholic Memorial across Spring Street on green, a crossing along a named street that counts as straight from Baker Street, and the speed hump and stop sign lines are proposals added on top."
+    },
+    "bos:347": {
+      "streets": ["Longwood Ave", "Riverway"],
+      "gold": {
+        "kind": "none",
+        "why": "competing paths: cyclists through, Riverway left turns"
+      },
+      "reason": "It describes cyclists going through the Longwood Ave and Riverway intersection and drivers on Riverway turning left onto Longwood who fail to yield to crossing pedestrians and cyclists, so these are competing paths."
+    },
+    "bos:74": {
+      "streets": ["Huntington Ave", "Forsyth"],
+      "gold": {
+        "kind": "movement",
+        "fromLeg": "Forsyth",
+        "movement": "straight",
+        "mover": "pedestrian"
+      },
+      "reason": "Pedestrians cross Huntington Ave at its intersection with Forsyth, a crossing along Forsyth that counts as straight, and the drivers they conflict with have no stated path, so this is one pedestrian movement straight from Forsyth."
+    },
+    "dc:1668": {
+      "streets": ["Warder"],
+      "gold": {
+        "kind": "movement",
+        "fromLeg": "Warder",
+        "movement": "straight",
+        "mover": "driver"
+      },
+      "reason": "Drivers roll through or skip stops while they travel north on Warder, so the single movement is through traffic continuing along Warder, which is straight from Warder."
+    },
+    "dc:1684": {
+      "streets": ["H St", "N Capitol"],
+      "gold": {
+        "kind": "movement",
+        "fromLeg": "H St",
+        "movement": "straight",
+        "mover": "driver"
+      },
+      "reason": "Drivers on H St heading towards N Capitol use the bus staging lane to pass the queue and cut back in, so the one mover keeps travelling along H St, which is straight from H St, and the light running is not what sets that direction."
+    },
+    "dc:2343": {
+      "streets": ["5th", "Sheridan"],
+      "gold": {
+        "kind": "none",
+        "why": "two movers; neither approach named"
+      },
+      "reason": "Kids cross 5th at an unnamed crosswalk and drivers speed toward the 5th/Sheridan light on a street the text does not state, and the rest is a proposal, so there are two movers and no named approach."
+    },
+    "dc:2818": {
+      "streets": ["Potomac", "19th St"],
+      "gold": {
+        "kind": "movement",
+        "fromLeg": "Potomac",
+        "movement": "straight",
+        "mover": "driver"
+      },
+      "reason": "Eastbound drivers on Potomac speed through this intersection to get ahead before a later left turn on 19th St, so the movement at this intersection is straight from Potomac and the left turn happens at a different place."
+    },
+    "dc:3292": {
+      "streets": ["North Capitol", "R st"],
+      "gold": {
+        "kind": "none",
+        "why": "competing paths: North Capitol and R st"
+      },
+      "reason": "It names two separate paths, cars going straight on North Capitol and bikes and cars trying to cross North Capitol on R st, so these are competing paths and the rule excludes them."
+    },
+    "dc:3562": {
+      "streets": ["South Dakota", "Kennedy"],
+      "gold": {
+        "kind": "movement",
+        "fromLeg": "Kennedy",
+        "movement": "straight",
+        "mover": "unknown"
+      },
+      "reason": "Someone waits to cross South Dakota at Kennedy, a crossing along Kennedy that the rule counts as straight from Kennedy, but the text does not say whether the mover walks or drives, so the mover is unknown."
+    },
+    "dc:702": {
+      "streets": ["5th St SE"],
+      "gold": {
+        "kind": "none",
+        "why": "competing paths: highway traffic versus 5th St"
+      },
+      "reason": "The comment sets cars coming off an unnamed highway against cars crossing on 5th St SE and adds bikers running the red with no named approach, so it describes competing paths and is none."
+    }
+  }
+}

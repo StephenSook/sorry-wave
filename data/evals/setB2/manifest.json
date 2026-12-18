@@ -1,0 +1,55 @@
+{
+  "set": "B2",
+  "heldOut": "Drawn and pinned by hash (draw.jsonl, commit fac7fa0) before labelling and before any parser change made while looking at set B. Not scored yet: it is scored once, after that work.",
+  "sources": {
+    "dc": {
+      "name": "Washington DC Vision Zero Safety, Open Data DC",
+      "url": "https://maps2.dcgis.dc.gov/dcgis/rest/services/DDOT/VisionZero/FeatureServer/0",
+      "item": "3f28bc3ad77f49079efee0ac05d8464c",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "downloadDate": "2026-12-16",
+      "rawSha256": "7aa6c5e304a336306b25025cd352fdd965f1f5d72b4db17c5c0d40441180ce66",
+      "comment": "COMMENTS",
+      "id": "OBJECTID",
+      "sampleSize": 200,
+      "eligible": 4940,
+      "notInSetB": 4740
+    },
+    "bos": {
+      "name": "Boston Vision Zero Safety Concerns (current), City of Boston",
+      "url": "https://services.arcgis.com/sFnw0xNflSi8J0uh/arcgis/rest/services/survey123_9c1eb48670794d348ba0f99e1d942028/FeatureServer/0",
+      "dataset": "https://data.boston.gov/dataset/vision-zero-safety-concerns-current",
+      "license": "ODC PDDL",
+      "downloadDate": "2026-12-16",
+      "rawSha256": "36c44f001358772b413fdb590e09467a71374c2112f3acee8ffff100d6bec74d",
+      "comment": "additional_comments",
+      "id": "objectid",
+      "sampleSize": 100,
+      "eligible": 616,
+      "notInSetB": 516
+    }
+  },
+  "seed": 218,
+  "sampling": "Set B's rule, from the comments set B did not take: keep rows with a nonblank comment, sort by numeric ID ascending per city, drop set B's ids, then one CPython 3.14 random.Random(seed) with sample(pool, sampleSize), DC then Boston. Starting at 210, use the first seed with no long dashes, @ signs or phone patterns. scripts/evals/draw_heldout.py does this, and first redraws set B exactly from seed 209.",
+  "labelRule": "We added streets in mention order and labeled from text alone before scoring. Count a single identifiable movement from a named approach, including repeated or attempted turns. A crossing along a named street counts as straight. A signal violation alone does not say which way someone went. Exclude competing paths, proposals alone and unclear approaches.",
+  "labelStatus": "labelled blind by two AI models, Codex and Claude, which agreed on movement or none for 289 of 300; a third Claude read settled the 12 comments where they disagreed",
+  "counts": {
+    "movement": 22,
+    "none": 278
+  },
+  "sha256": "0519f1eca7113ba99afd780386fb4032906a01a75aa85e873667ed626d53ed4b",
+  "passes": {
+    "first": "Codex, from the label rule, ids and texts only",
+    "second": "Claude, blind: ids and texts only, same rule",
+    "agreement": {
+      "kind": 289,
+      "of": 300,
+      "kappa": 0.736,
+      "note": "movement or none; where both said movement, street and turn agreed on 16 of 17"
+    },
+    "adjudicated": 12,
+    "third": "Claude, fresh: each disputed comment's text and the rule only, without either pass's label"
+  },
+  "builderExposure": "The builder who tunes the parser ran the draw and the checks, which print counts only, and did not read the comments or labels. The second labeller's report named 7 close-call ids with the street each concerned, and no comment text."
+}
