@@ -632,6 +632,7 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
       "Every time I drive through here someone turns left from Chastain",
       "A CAR TURNED LEFT FROM FREY ACROSS THE BIKE LANE",
       "A driver in the left turn only lane turned right from Frey",
+      "a truck moved from left lane to right lane and turned right from frey",
     ]) {
       expect(parseFinal(text, CHASTAIN_FREY).kind).toBe("movement");
     }
@@ -644,6 +645,8 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
       ["A car turned left from Will Drive and hit me", "will drive"],
       ["a truck turned right from center ln onto frey and hit me", "center ln"],
       ["Major Avenue is where the car turned left onto Frey", "major avenue"],
+      ["A TRUCK HEADING NORTH ON CENTER LN TURNED LEFT ONTO FREY", "center ln"],
+      ["a truck heading north on center ln turned left onto frey", "center ln"],
       ["A car turned left onto I Drive", "i drive"],
     ]) {
       expect(parseFinal(text, CHASTAIN_FREY)).toMatchObject({

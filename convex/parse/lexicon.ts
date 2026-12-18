@@ -198,23 +198,25 @@ export function findUnknownStreets(text: string, corner: CornerLexicon): string[
     const name = words[words.length - 1];
     const pair = words.join(" ");
     if (GENERIC_BEFORE_SUFFIX.has(name) || GENERIC_BEFORE_SUFFIX.has(pair)) continue;
-    // Some words name a street even when they are on the lists below: a capital mid-sentence
-    // ("from Major Avenue", "Will Drive"), a capital suffix ("Major Avenue is where"), or a
-    // word for leaving or entering a street right before ("from center ln", "onto I Drive").
-    // Text in one case only (all caps, or lowercase speech) says nothing by its capitals.
+    // The word lists below cover only a suffix spelled out ("lane", not "ln": no one writes
+    // "bike ln"), and never a name: a capital mid-sentence ("from Major Avenue", "Will
+    // Drive") or a capital suffix ("Major Avenue is where") in text that has both cases. A
+    // size word or "I" right after a word for leaving or entering a street names one too
+    // ("from major avenue", "onto i drive"); a lane kind does not ("from left lane").
     const nameStart = start + m[1].length - name.length;
     const suffixStart = end - m[2].length;
     const cased = /[a-z]/.test(text) && /[A-Z]/.test(text);
     const midSentence = !/(?:^|[.!?])\s*$/.test(text.slice(0, nameStart));
     const named =
-      (cased &&
-        name !== "i" &&
-        ((/[A-Z]/.test(text[nameStart]) && midSentence) || /[A-Z]/.test(text[suffixStart]))) ||
-      /\b(?:from|onto|off|down|along|via)\s+$/.test(lower.slice(0, nameStart));
-    if (!named) {
-      if (SIZE_WORDS.has(name)) continue;
-      if ((m[2] === "lane" || m[2] === "ln") && LANE_KINDS.has(name)) continue;
-      if (m[2] === "drive" && DRIVE_SUBJECTS.has(name)) continue;
+      cased &&
+      name !== "i" &&
+      ((/[A-Z]/.test(text[nameStart]) && midSentence) || /[A-Z]/.test(text[suffixStart]));
+    const entering = /\b(?:from|onto|off|down|along|via)\s+$/.test(lower.slice(0, nameStart));
+    const spelledOut = !/^(?:rd|st|ave|blvd|dr|ln|pkwy|hwy|pl|ct)$/.test(m[2]);
+    if (!named && spelledOut) {
+      if (SIZE_WORDS.has(name) && !entering) continue;
+      if (m[2] === "lane" && LANE_KINDS.has(name)) continue;
+      if (m[2] === "drive" && DRIVE_SUBJECTS.has(name) && !entering) continue;
     }
     // Keep only the word right before the suffix, plus the suffix: "from main street" -> "main street".
     out.push(`${name} ${m[2]}`);
