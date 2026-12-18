@@ -8,6 +8,10 @@ import { initSentry } from "./sentry";
 import { ConnectedApp, UnconfiguredApp } from "./App";
 import "./index.css";
 
+// The crash report built in R is a static page at /stats/report.html. A bare /stats, typed or
+// guessed, opens it instead of the 404 page.
+if (/^\/stats\/?$/.test(window.location.pathname)) window.location.replace("/stats/report.html");
+
 initSentry();
 
 const container = document.getElementById("root");

@@ -88,6 +88,12 @@ test("deep links serve the app", async ({ page }) => {
   );
 });
 
+test("/stats opens the R crash report", async ({ page }) => {
+  await page.goto("/stats");
+  await expect(page).toHaveURL(/\/stats\/report\.html$/);
+  await expect(page).toHaveTitle("Crash records by movement | Sorry Wave");
+});
+
 test("an unknown address serves the app's own 404 page", async ({ page }) => {
   const response = await page.goto("/corner/not-a-real-corner");
   expect(response?.status()).toBe(200);
