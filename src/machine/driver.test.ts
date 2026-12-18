@@ -13,6 +13,7 @@ import {
 import type { RootState } from "@react-three/fiber";
 import { driver } from "./driver";
 import * as motion from "./motion";
+import * as layer from "./volumeLayer";
 import { buildScene, STACK_MERGE_M } from "./scene";
 import { groupSpots } from "../corner/geometry";
 import { loadKernel } from "../kernel/load";
@@ -396,6 +397,7 @@ it("ignores a haze chunk that arrives after the haze was turned off", async () =
   const { api, canvas, controls, prepared, request, scene } = idleScan(volumeRows, {
     scan: false,
   });
+  const build = vi.spyOn(layer, "volumeLayer");
   try {
     await prepared;
     window.dispatchEvent(new KeyboardEvent("keydown"));
@@ -407,6 +409,11 @@ it("ignores a haze chunk that arrives after the haze was turned off", async () =
     expect(request).not.toHaveBeenCalled();
     expect(scene.getObjectByProperty("renderOrder", -2)).toBeUndefined();
     expect(controls.onHaze).not.toHaveBeenCalledWith("lost");
+    // The late chunk builds nothing: no grid, no texture held until the corner closes.
+    expect(build).not.toHaveBeenCalled();
+    api.haze(true);
+    await settle();
+    expect(build).toHaveBeenCalledOnce();
   } finally {
     api.dispose();
   }

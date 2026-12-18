@@ -239,7 +239,7 @@ export function driver(
     startTracking();
     const ticket = hazeTicket;
     const current = () => !disposed && hazeWanted && ticket === hazeTicket;
-    view.prepareVolume().then(
+    view.prepareVolume(current).then(
       (mesh) => {
         if (!current()) return;
         if (!mesh) return finishLoading("volume", "skipped");

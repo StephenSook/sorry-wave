@@ -366,11 +366,15 @@ export function buildScene(slug: string, rows: Glyph[], axis: Axis) {
   }
 
   let volume: VolumeMesh | undefined;
-  /** Resolves undefined with too few records or after disposal; rejects if the chunk fails. */
-  async function prepareVolume(): Promise<VolumeMesh | undefined> {
+  /**
+   * Resolves undefined with too few records, after disposal, or when `wanted` says the
+   * haze was turned off while its code loaded (then nothing is built). Rejects if the
+   * chunk fails.
+   */
+  async function prepareVolume(wanted = () => true): Promise<VolumeMesh | undefined> {
     if (controller.signal.aborted) return;
     const { volumeLayer } = await import("./volumeLayer");
-    if (controller.signal.aborted) return;
+    if (controller.signal.aborted || !wanted()) return;
     return (volume ??= volumeLayer(rows, radius_m, u.uCut, gold));
   }
 
