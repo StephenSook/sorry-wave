@@ -34,7 +34,9 @@ test("a point picked near Chicago answers with Halsted St x Roosevelt Rd, and li
   await openMap(page);
   const chicago = CORNER_CENTRES["chi-halsted-roosevelt"];
   await pick(page, chicago.latitude, chicago.longitude);
-  const link = page.getByRole("link", { name: /Halsted St and Roosevelt Rd/i }).last();
+  // The map's own answer, not the corner list on the same page.
+  const answer = page.locator("p[aria-live]").filter({ hasText: "Nearest:" });
+  const link = answer.getByRole("link", { name: "Halsted St and Roosevelt Rd" });
   await expect(page.getByText(/Nearest:/)).toBeVisible();
   await expect(page.getByText(/ away\./)).toBeVisible();
   await link.click();
