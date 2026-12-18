@@ -82,10 +82,16 @@ const TURN_VERBS =
   "(?:turn(?:s|ing|ed)?|mak(?:e|es|ing)|made|hang(?:s|ing)?|hung|tak(?:e|es|ing)|took|swing(?:s|ing)?|swung|hook(?:s|ed|ing)?|whip(?:s|ped|ping)?)";
 const MODIFIER = "(?:(?:a|an)\\s+)?(?:(?:hard|quick|sharp|fast|wide|sudden)\\s+)?";
 
+/** After "left turn": words that make it a road feature, not a movement ("left turn lane"). */
+const NOT_A_TURN = "(?!\\s+(?:lanes?|signals?|arrows?|only|bays?|pockets?)\\b)";
+
 function turnPatterns(side: "right" | "left"): RegExp[] {
   return [
-    new RegExp(`\\b${TURN_VERBS}\\s+${MODIFIER}${side}(?:[- ]hand)?(?:\\s+turn)?\\b`, "g"),
-    new RegExp(`\\b${side}[- ]?(?:hand\\s+)?turn(?:s|ing|er)?\\b`, "g"),
+    new RegExp(
+      `\\b${TURN_VERBS}\\s+${MODIFIER}(?:to\\s+the\\s+)?${side}(?:[- ]hand)?(?:\\s+turn)?\\b${NOT_A_TURN}`,
+      "g",
+    ),
+    new RegExp(`\\b${side}[- ]?(?:hand\\s+)?turn(?:s|ing|er)?\\b${NOT_A_TURN}`, "g"),
     new RegExp(`\\b${side}\\s+on\\s+(?:a\\s+)?red\\b`, "g"),
   ];
 }
