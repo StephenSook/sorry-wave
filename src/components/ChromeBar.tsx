@@ -17,39 +17,48 @@ function Mark() {
 }
 
 const NAV_LINK =
-  "inline-flex min-h-11 items-center px-2 font-display text-label text-ink-body uppercase transition-colors duration-150 ease-house hover:text-ink aria-[current=page]:text-ink aria-[current=page]:shadow-[inset_0_-2px_0_var(--color-accent)] sm:px-2.5 xl:min-h-[3.4375rem]";
+  "inline-flex min-h-11 items-center px-1.5 font-display text-label text-ink-body uppercase transition-colors duration-150 ease-house hover:text-ink aria-[current=page]:text-ink aria-[current=page]:shadow-[inset_0_-2px_0_var(--color-accent)] max-sm:tracking-[0.1em] sm:px-2.5 xl:min-h-[3.4375rem]";
 
 /**
  * The bar at the top of every page: the way home, the corner the reader is at,
  * the site links, and the motion and sound switches.
  *
- * Small screens get two rows (where you are, then what you can do). From the
- * xl breakpoint the rows merge into one. The order on screen is always the
- * order in the document, so the keyboard and a screen reader move the way the
- * eye does.
+ * Middle widths get two rows (where you are, then what you can do). From the
+ * xl breakpoint the rows merge into one. On a phone they merge too where the
+ * page names its corner right below with a way back (the corner page and its
+ * stories), so the bar leaves the corner out. Elsewhere (a room, and Proof and
+ * About for a judge) the bar is the way back, so a phone keeps two rows. The
+ * order on screen is always the order in the document, so the keyboard and a
+ * screen reader move the way the eye does.
  */
 export function ChromeBar({ route }: { route: Route }) {
   const current = routeCorner(route);
   const { judge, lastCorner } = useJudgeRoom(current);
   const corner = current ?? (route.name === "proof" || route.name === "about" ? lastCorner : null);
+  // One row on a phone, unless the bar is the only way back to the corner.
+  const oneRow = corner === null || route.name === "corner" || route.name === "stories";
+  const merge = oneRow ? " max-md:contents" : "";
   return (
     <header className="relative border-b border-line">
-      <div className="px-inset xl:flex xl:min-h-[3.4375rem] xl:items-stretch xl:gap-8">
-        <div className="flex min-h-14 items-center gap-3 sm:gap-4 xl:contents">
+      <div
+        className={`px-inset xl:flex xl:min-h-[3.4375rem] xl:items-stretch xl:gap-8${oneRow ? " max-md:flex max-md:min-h-14 max-md:flex-wrap max-md:items-center" : ""}`}
+      >
+        <div className={`flex min-h-14 items-center gap-3 sm:gap-4 xl:contents${merge}`}>
           <Link
             to={paths.home()}
             current={route.name === "home"}
             aria-label="Sorry Wave, home"
-            className="-ml-1 inline-flex min-h-11 shrink-0 items-center gap-2.5 px-1 font-display text-[0.8125rem] leading-[1.15] font-semibold tracking-[0.16em] text-ink uppercase xl:self-center"
+            className={`-ml-1 inline-flex min-h-11 shrink-0 items-center gap-2.5 px-1 font-display text-[0.8125rem] leading-[1.15] font-semibold tracking-[0.16em] text-ink uppercase xl:self-center${oneRow ? " max-md:mr-auto max-md:whitespace-nowrap max-md:gap-1.5 max-md:pr-1.5 max-md:text-[0.75rem] max-md:tracking-[0.08em]" : ""}`}
           >
             <Mark />
-            <span className="max-sm:w-min">Sorry Wave</span>
+            {/* Beside the corner name on a phone, the name may take two lines. */}
+            <span className={oneRow ? undefined : "max-sm:w-min"}>Sorry Wave</span>
           </Link>
 
           {corner && (
             <p
               data-testid="corner-label"
-              className="min-w-0 flex-1 border-l border-line pt-3 pl-3 font-display text-label text-balance uppercase max-sm:tracking-[0.1em] sm:py-1 sm:pl-4 xl:flex xl:items-center xl:gap-[0.5em] xl:py-0 xl:pl-8"
+              className={`min-w-0 flex-1 border-l border-line pt-3 pl-3 font-display text-label text-balance uppercase max-sm:tracking-[0.1em] sm:py-1 sm:pl-4 xl:flex xl:items-center xl:gap-[0.5em] xl:py-0 xl:pl-8${oneRow ? " max-md:hidden" : ""}`}
             >
               <span className="text-ink-dim max-sm:block">That corner:</span>{" "}
               {/* A 44 px target. On a phone it grows up over the label line and
@@ -65,8 +74,15 @@ export function ChromeBar({ route }: { route: Route }) {
           )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-x-2 border-t border-line max-xl:-mx-inset max-xl:px-inset xl:contents">
-          <nav aria-label="Site" className="-ml-2 flex items-center sm:-ml-2.5 xl:ml-auto">
+        <div
+          className={`flex flex-wrap items-center justify-between gap-x-2 border-t border-line max-xl:-mx-inset max-xl:px-inset xl:contents${merge}`}
+        >
+          {/* On its own row the first link's padding lines up with the edge. Beside the way
+              home it keeps its margin, so the two targets never overlap. */}
+          <nav
+            aria-label="Site"
+            className={`flex items-center xl:ml-auto ${oneRow ? "md:-ml-2.5" : "-ml-1.5 sm:-ml-2.5"}`}
+          >
             <Link to={paths.proof()} current={route.name === "proof"} className={NAV_LINK}>
               Proof
             </Link>
