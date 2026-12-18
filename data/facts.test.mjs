@@ -74,6 +74,16 @@ describe("fact sheet", () => {
     expect(partnerUses("src/file.ts", declaration + " fetch(url);")).toEqual(["AssemblyAI"]);
   });
 
+  it("counts a Firecrawl Convex component import, never a look-alike package", () => {
+    expect(
+      partnerUses("convex/w.ts", 'import { FirecrawlClient } from "@firecrawl/firecrawl-convex";'),
+    ).toEqual(["Firecrawl"]);
+    expect(
+      partnerUses("convex/c.ts", 'import f from "@firecrawl/firecrawl-convex/convex.config";'),
+    ).toEqual(["Firecrawl"]);
+    expect(partnerUses("convex/x.ts", 'import x from "@firecrawl-fake/sdk";')).toEqual([]);
+  });
+
   it("counts a Photon import and a URL held in a template or another file's constant", () => {
     expect(partnerUses("convex/p.ts", 'import { Photon } from "@photon-ai/convex";')).toEqual([
       "Photon",
