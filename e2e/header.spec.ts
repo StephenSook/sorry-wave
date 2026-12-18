@@ -29,6 +29,45 @@ async function ready(page: Page, path: string) {
   await page.evaluate("document.fonts.ready.then(() => true)");
 }
 
+/**
+ * The page's width, and what reaches past `limit`, so a failure names what is too wide: the
+ * innermost boxes past it (their parents only widen around them) and any text that spills out of
+ * its own box, such as one word wider than its column. Anything inside a box that scrolls or
+ * clips on its own is left out: it cannot widen the page.
+ */
+async function pageWidth(page: Page, limit: number) {
+  return page.evaluate((limit) => {
+    const contained = (node: Node) => {
+      for (let up = node.parentElement; up && up !== document.body; up = up.parentElement)
+        if (getComputedStyle(up).overflowX !== "visible") return true;
+      return false;
+    };
+    const counts = (el: Element) => el.getBoundingClientRect().right > limit && !contained(el);
+    const wide = new Map<Element, number>();
+    for (const el of document.body.querySelectorAll("*"))
+      if (counts(el) && ![...el.children].some(counts))
+        wide.set(el, el.getBoundingClientRect().right);
+    const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const right = range.getBoundingClientRect().right;
+      if (right > limit && node.parentElement && !contained(node))
+        wide.set(node.parentElement, Math.max(right, wide.get(node.parentElement) ?? 0));
+    }
+    return {
+      width: document.documentElement.scrollWidth,
+      wide: [...wide].slice(0, 12).map(([el, right]) => {
+        const id = el.getAttribute("data-testid");
+        const cls = typeof el.className === "string" ? el.className.trim().split(/\s+/)[0] : "";
+        const what = id ? `[data-testid=${id}]` : cls ? `.${cls}` : "";
+        const text = (el.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 40);
+        return `${el.tagName.toLowerCase()}${what} "${text}" right ${right.toFixed(1)}`;
+      }),
+    };
+  }, limit);
+}
+
 for (const path of ["/", "/c/chi-halsted-roosevelt", "/c/ga-chastain-frey"]) {
   test(`at 390 px the header at ${path} is one row of 44 px controls`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -134,18 +173,23 @@ test("no two header controls overlap at any phone width", async ({ page }) => {
   }
 });
 
-// A reader who sets a bigger default font in the browser still gets no sideways scroll from the
-// header. The home page is left out: its corner list is wider than 320 px at this font size on main
-// too, which is a page fix of its own.
-test("at 320 px with a 20 px browser font the header fits on every kind of page", async ({
-  page,
-}) => {
+/** A 320 px phone whose reader set a 20 px default font in the browser. */
+async function bigFont(page: Page) {
   await page.setViewportSize({ width: 320, height: 640 });
   await page.addInitScript(() => {
     document.addEventListener("DOMContentLoaded", () => {
       document.documentElement.style.fontSize = "20px";
     });
   });
+}
+
+// A reader who sets a bigger default font in the browser still gets no sideways scroll from the
+// header. The home page is left out: its corner list is wider than 320 px at this font size on main
+// too, which is a page fix of its own.
+test("at 320 px with a 20 px browser font the header fits on every kind of page", async ({
+  page,
+}) => {
+  await bigFont(page);
   await ready(page, "/c/chi-halsted-roosevelt?judge");
   for (const path of [
     "/c/chi-halsted-roosevelt",
@@ -156,9 +200,33 @@ test("at 320 px with a 20 px browser font the header fits on every kind of page"
     await ready(page, path);
     expect(await page.evaluate(() => document.documentElement.style.fontSize), path).toBe("20px");
     if (path === "/proof") await expect(page.getByTestId("corner-label")).toBeVisible();
+    const { width, wide } = await pageWidth(page, 320);
     expect(
-      await page.evaluate(() => document.documentElement.scrollWidth),
-      path,
+      width,
+      `${path} is wider than 320 px because of:\n${wide.join("\n")}`,
+    ).toBeLessThanOrEqual(320);
+  }
+});
+
+// The figures at the top of /proof change with the data. The save time reads "Not measured yet"
+// until a save has been timed, which other tests may or may not have done by then. So every
+// figure is held at each such text in turn, the longest included, and the page must still fit.
+test("at 320 px with a 20 px browser font the /proof figures fit at their longest", async ({
+  page,
+}) => {
+  await bigFont(page);
+  await ready(page, "/proof");
+  const glance = page.getByRole("list", { name: "At a glance" });
+  await expect(glance).toContainText("save answered");
+  await expect(glance).not.toContainText("Loading");
+  const figures = glance.locator("strong");
+  expect(await figures.count()).toBeGreaterThanOrEqual(4);
+  for (const text of ["Not measured yet", "1234.6 s"]) {
+    await figures.evaluateAll((all, text) => all.forEach((el) => (el.textContent = text)), text);
+    const { width, wide } = await pageWidth(page, 320);
+    expect(
+      width,
+      `with every figure reading "${text}", /proof is wider than 320 px because of:\n${wide.join("\n")}`,
     ).toBeLessThanOrEqual(320);
   }
 });

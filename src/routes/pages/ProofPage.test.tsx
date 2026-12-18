@@ -584,6 +584,8 @@ describe("the scorecard at the top", () => {
       />,
     );
     expect(cell("#proof-speed")).toHaveTextContent("Not measured yet");
+    // Its longest word is wider than half of a 320 px screen at a 20 px font (e2e/header.spec.ts).
+    expect(cell("#proof-speed")).toHaveClass("wrap-anywhere");
   });
 
   it("shows a failed or missing parity check as it is", () => {
