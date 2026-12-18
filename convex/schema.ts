@@ -1,3 +1,4 @@
+import { mastraDocumentsTable, mastraWorkflowSnapshotsTable } from "@mastra/convex/schema";
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
@@ -436,4 +437,27 @@ export default defineSchema({
   })
     .index("by_space", ["spaceId"])
     .index("by_draft_heldSince", ["draft.heldSince"]),
+
+  /**
+   * Mastra's workflow store (convex/mastraStorage.ts), written only through an internal
+   * mutation: each scoring run's state, and Mastra's own records in the generic documents table.
+   */
+  mastra_workflow_snapshots: mastraWorkflowSnapshotsTable,
+  mastra_documents: mastraDocumentsTable,
+
+  /**
+   * One row per Mastra scoring run over the generated-speech fixtures (convex/mastraEvalRun.ts):
+   * its Mastra run id, how many rows it scored, each scorer's tally, and up to 20 missed rows.
+   */
+  mastraEvalRuns: defineTable({
+    runId: v.string(),
+    at: v.number(),
+    fixtures: v.number(),
+    scores: v.object({
+      legMatch: v.object({ right: v.number(), n: v.number() }),
+      movementMatch: v.object({ right: v.number(), n: v.number() }),
+      streetResolved: v.object({ right: v.number(), n: v.number() }),
+    }),
+    misses: v.array(v.object({ id: v.string(), scorer: v.string() })),
+  }),
 });

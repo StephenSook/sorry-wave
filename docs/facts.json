@@ -325,7 +325,7 @@
   },
   {
     "name": "Convex files",
-    "value": 38,
+    "value": 41,
     "tag": "MEASURED",
     "source": "npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)",
     "files": [
@@ -340,6 +340,9 @@
       "convex/http.ts",
       "convex/kernel.ts",
       "convex/limits.ts",
+      "convex/mastraEvalRun.ts",
+      "convex/mastraEvals.ts",
+      "convex/mastraStorage.ts",
       "convex/models.ts",
       "convex/photon.ts",
       "convex/photonData.ts",
@@ -418,6 +421,13 @@
       "convex/photonSeats.ts",
       "convex/photonWebhook.ts"
     ]
+  },
+  {
+    "name": "Mastra files",
+    "value": 3,
+    "tag": "MEASURED",
+    "source": "npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)",
+    "files": ["convex/mastraEvalRun.ts", "convex/mastraStorage.ts", "convex/schema.ts"]
   },
   {
     "name": "Documented guards with selftests",

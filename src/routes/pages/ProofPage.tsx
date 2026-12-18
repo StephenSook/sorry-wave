@@ -25,6 +25,7 @@ export function ConnectedProofPage() {
       clerk={<CornerClerk />}
       voice={<ConnectedVoiceSpend />}
       texting={<ConnectedTexting />}
+      scoring={<ConnectedScoring />}
     />
   );
 }
@@ -153,11 +154,13 @@ export function ProofPage({
   clerk,
   voice,
   texting,
+  scoring,
   modelLive,
 }: {
   clerk?: ReactNode;
   voice?: ReactNode;
   texting?: ReactNode;
+  scoring?: ReactNode;
   summary: Summary | null | undefined;
   timings?: Timings | null;
   /** Whether this deployment runs the model street check; undefined while unknown. */
@@ -272,6 +275,7 @@ export function ProofPage({
           .
         </p>
       </section>
+      {scoring}
       <section className="max-w-3xl">
         <h2 className={heading}>Sources</h2>
         {corners.map((c) => (
@@ -361,6 +365,7 @@ type Answers = FunctionReturnType<typeof api.clerk.demoRefusal>;
 
 type Usage = FunctionReturnType<typeof api.speech.usage>;
 type Texted = FunctionReturnType<typeof api.photon.proof>;
+type ScoringRun = FunctionReturnType<typeof api.mastraEvals.latest>;
 
 function ConnectedTexting() {
   return <Texting counts={useQuery(api.photon.proof)} />;
@@ -400,6 +405,59 @@ export function Texting({ counts }: { counts: Texted | undefined }) {
           and not taken down
         </li>
       </ul>
+    </section>
+  );
+}
+
+function ConnectedScoring() {
+  return <Scoring run={useQuery(api.mastraEvals.latest)} />;
+}
+
+/**
+ * The newest run of our street and movement scorers, a Mastra workflow on this deployment that
+ * scores the generated-speech fixtures once a day (convex/mastraEvalRun.ts).
+ */
+export function Scoring({ run }: { run: ScoringRun | undefined }) {
+  const rows: [keyof NonNullable<ScoringRun>["scores"], string][] = [
+    ["legMatch", "on the written approach and exit legs"],
+    ["movementMatch", "on the written turn"],
+    ["streetResolved", "with every named street found in the transcript"],
+  ];
+  return (
+    <section className="max-w-3xl" aria-labelledby="proof-scoring">
+      <h2 id="proof-scoring" className={heading}>
+        Scored every day
+      </h2>
+      <p className="mb-4 text-ink-dim">
+        Our street and movement scorers run as a Mastra workflow over the speech fixtures (generated
+        speech, not human), once a day on this deployment.
+      </p>
+      {run === undefined ? (
+        <p className="text-ink-dim">Checking</p>
+      ) : run === null ? (
+        <p data-live className="text-ink-dim">
+          No run yet.
+        </p>
+      ) : (
+        <div data-live>
+          <ul className="space-y-2 tabular-nums">
+            {rows.map(([key, label]) => (
+              <li key={key} className="border-t border-line pt-2">
+                <strong className="font-display text-accent">
+                  {run.scores[key].right} of {run.scores[key].n}
+                </strong>{" "}
+                {label}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-sm text-ink-dim">
+            Mastra run <code className="break-all">{run.runId}</code>,{" "}
+            <time dateTime={new Date(run.at).toISOString()}>
+              {new Date(run.at).toISOString().slice(0, 16).replace("T", " ")} UTC
+            </time>
+          </p>
+        </div>
+      )}
     </section>
   );
 }

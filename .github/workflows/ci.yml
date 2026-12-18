@@ -43,6 +43,8 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      # Every installed package must carry a valid npm registry signature.
+      - run: npm audit signatures
       - run: npm test
       - run: npm run evals -- --check
       - run: npm run evals:gateway -- --check
