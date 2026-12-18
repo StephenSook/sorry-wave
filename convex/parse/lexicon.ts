@@ -100,6 +100,72 @@ const GENERIC_BEFORE_SUFFIX = new Set([
   "one",
   "each",
   "every",
+  // Size and kind: "a large road", "a two-lane road".
+  "large",
+  "big",
+  "small",
+  "wide",
+  "narrow",
+  "major",
+  "residential",
+  "two-lane",
+  "four-lane",
+  "one-way",
+]);
+
+/** Words before "lane" that name a kind of lane, not a street: "the bike lane", "turn lane". */
+const LANE_KINDS = new Set([
+  "bike",
+  "bus",
+  "turn",
+  "turning",
+  "travel",
+  "parking",
+  "passing",
+  "through",
+  "center",
+  "centre",
+  "middle",
+  "left",
+  "right",
+  "left-hand",
+  "right-hand",
+  "inside",
+  "outside",
+  "fast",
+  "slow",
+  "protected",
+  "shared",
+  "exit",
+  "merge",
+]);
+
+/** Words before "drive" that make it a verb, not a street: "drivers drive", "cars drive". */
+const DRIVE_SUBJECTS = new Set([
+  "i",
+  "we",
+  "you",
+  "they",
+  "people",
+  "drivers",
+  "cars",
+  "who",
+  "to",
+  "and",
+  "or",
+  "will",
+  "would",
+  "can",
+  "could",
+  "should",
+  "don't",
+  "dont",
+  "didn't",
+  "never",
+  "often",
+  "always",
+  "usually",
+  "still",
 ]);
 
 const NAMED_STREET =
@@ -128,6 +194,8 @@ export function findUnknownStreets(text: string, corner: CornerLexicon): string[
     const name = words[words.length - 1];
     const pair = words.join(" ");
     if (GENERIC_BEFORE_SUFFIX.has(name) || GENERIC_BEFORE_SUFFIX.has(pair)) continue;
+    if ((m[2] === "lane" || m[2] === "ln") && LANE_KINDS.has(name)) continue;
+    if (m[2] === "drive" && DRIVE_SUBJECTS.has(name)) continue;
     // Keep only the word right before the suffix, plus the suffix: "from main street" -> "main street".
     out.push(`${name} ${m[2]}`);
   }

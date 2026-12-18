@@ -348,6 +348,17 @@ describe("street roles: words only, no legs", () => {
   });
 });
 
+describe("parseFinal: travel words, crossings, signs and lanes", () => {
+  it("does not ask which street a lane or a driving verb is", () => {
+    for (const text of [
+      "A car cut across the bike lane turning right onto Frey",
+      "Every time I drive through here someone turns left from Chastain",
+    ]) {
+      expect(parseFinal(text, CHASTAIN_FREY).kind).toBe("movement");
+    }
+  });
+});
+
 describe("parsePartial", () => {
   function words(text: string, finalCount: number): Word[] {
     return text.split(" ").map((w, i) => ({
