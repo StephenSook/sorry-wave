@@ -1,3 +1,4 @@
+import { navigate } from "../routes/history";
 import { Link } from "../routes/Link";
 import { leaveJudgeRoom, useJudgeRoom } from "../routes/judgeRoom";
 import { paths, routeCorner, type Route } from "../routes/match";
@@ -92,7 +93,11 @@ export function ChromeBar({ route }: { route: Route }) {
           {judge && (
             <button
               type="button"
-              onClick={leaveJudgeRoom}
+              onClick={() => {
+                leaveJudgeRoom();
+                // A big screen shows the judge room by its address, so leave that page too.
+                if (route.name === "room") navigate(paths.corner(route.corner));
+              }}
               className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 font-display text-label text-info uppercase transition-colors duration-150 ease-house hover:text-ink max-xl:basis-full max-xl:border-t max-xl:border-line xl:pl-2"
             >
               <span className="sr-only">Leave </span>

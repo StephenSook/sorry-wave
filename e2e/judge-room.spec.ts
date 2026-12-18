@@ -42,3 +42,24 @@ test("the header says when a tab is in the judge room, on every page, with a way
   await expect(page.getByText(/^Judge room\./)).toHaveCount(0);
   await expect(marker).toHaveCount(0);
 });
+
+test("leaving the judge room from the home page leaves its corner links public too", async ({
+  page,
+}) => {
+  // Judge mode kept for the tab, on a plain address: leaving it changes no route.
+  await page.goto("/c/chi-halsted-roosevelt?nointro&judge");
+  await page.goto("/");
+  const corner = page
+    .getByRole("main")
+    .getByRole("link", { name: /Halsted St/ })
+    .first();
+  await expect(corner).toHaveAttribute("href", /\?judge/);
+  await page.getByRole("banner").getByRole("button", { name: "Leave judge room" }).click();
+  await expect(corner).not.toHaveAttribute("href", /judge/);
+});
+
+test("leaving the judge room from its big screen goes to the public corner", async ({ page }) => {
+  await page.goto("/c/chi-halsted-roosevelt/r/a-judge-room?judge");
+  await page.getByRole("banner").getByRole("button", { name: "Leave judge room" }).click();
+  await expect(page).toHaveURL(/\/c\/chi-halsted-roosevelt$/);
+});
