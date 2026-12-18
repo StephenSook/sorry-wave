@@ -17,6 +17,12 @@ export const WARM_STEP_MS = 8;
 const NO_IDLE_WAIT_MS = 50;
 
 /**
+ * Idle slots in a row too short for a step, after which one step runs anyway: a page whose
+ * idle time never reaches WARM_STEP_MS still warms, a step at a time.
+ */
+export const MAX_SHORT_SLOTS = 10;
+
+/**
  * The scrub's patterns are compiled over their first two runs: about 30 and 20 ms in all on a
  * fast laptop, more on a phone, then about 0.1 ms. This runs those two scrubs of a made-up
  * sample while the page is idle, one pattern per step (scrubSteps), so the scrub that opens
@@ -39,18 +45,30 @@ export function warmScrub(corner: CornerLexicon): () => void {
   };
 
   let cancel = () => {};
+  let short = 0;
   const later = () => {
     if (typeof window.requestIdleCallback !== "function") {
       const id = window.setTimeout(() => {
+        // At least one step per slice, so a clock that jumps cannot stall the warm-up.
         const until = performance.now() + SLICE_MS;
-        while (performance.now() < until) if (!step()) return;
+        do if (!step()) return;
+        while (performance.now() < until);
         later();
       }, NO_IDLE_WAIT_MS);
       cancel = () => window.clearTimeout(id);
       return;
     }
     const id = window.requestIdleCallback((deadline) => {
-      while (deadline.timeRemaining() >= WARM_STEP_MS) if (!step()) return;
+      let ran = false;
+      while (deadline.timeRemaining() >= WARM_STEP_MS) {
+        ran = true;
+        if (!step()) return;
+      }
+      if (ran) short = 0;
+      else if (++short >= MAX_SHORT_SLOTS) {
+        short = 0;
+        if (!step()) return;
+      }
       later();
     });
     cancel = () => window.cancelIdleCallback(id);

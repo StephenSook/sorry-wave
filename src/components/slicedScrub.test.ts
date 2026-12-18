@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CORNER_LEXICONS } from "../../convex/parse/corners";
-import { scrub, type Scrubbed } from "../../convex/parse/scrub";
+import { scrub, scrubSteps, type Scrubbed } from "../../convex/parse/scrub";
 import { scrubInSlices } from "./slicedScrub";
 
 // Made-up pieces of a telling: names, plates, phone numbers, days, times, the corner's streets
@@ -67,6 +67,42 @@ function tellings(count: number, seed: number): string[] {
 }
 
 const CORNERS = Object.values(CORNER_LEXICONS);
+
+describe("scrubSteps", () => {
+  it("spreads the patterns over its steps, a few at most in any one step", () => {
+    // Each pattern's first run compiles it, so a step that runs many patterns is a long task.
+    const exec = RegExp.prototype.exec;
+    let ran = new Set<string>();
+    const spy = vi.spyOn(RegExp.prototype, "exec").mockImplementation(function (
+      this: RegExp,
+      text: string,
+    ) {
+      ran.add(`/${this.source}/${this.flags}`);
+      return exec.call(this, text);
+    });
+    try {
+      for (const corner of CORNERS) {
+        for (const text of tellings(5, 7)) {
+          const all = new Set<string>();
+          let most = 0;
+          let count = 0;
+          const steps = scrubSteps(text, { corner });
+          for (let done = false; !done; count++) {
+            ran = new Set();
+            done = steps.next().done === true;
+            most = Math.max(most, ran.size);
+            ran.forEach((pattern) => all.add(pattern));
+          }
+          expect(all.size, text).toBeGreaterThan(50);
+          expect(count, text).toBeGreaterThanOrEqual(40);
+          expect(most, text).toBeLessThanOrEqual(12);
+        }
+      }
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});
 
 describe("scrubInSlices", () => {
   let now = 0;
