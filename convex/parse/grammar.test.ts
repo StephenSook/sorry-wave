@@ -928,6 +928,27 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
     expect(m.fromStreet).toBe("chastain");
   });
 
+  it("takes 'my bus' as someone else, and 'my car' as the speaker", () => {
+    const bus = movement(
+      parseFinal(
+        "I was waiting on Frey and my bus turned right off Chastain and almost hit me.",
+        CHASTAIN_FREY,
+      ),
+    );
+    expect(bus.mover).toBe("other");
+    expect(bus.otherParty?.label).toBe("bus");
+    expect(bus.fromStreet).toBe("chastain");
+    for (const text of [
+      "A truck turning right from Frey hit me while my car was turning left",
+      "My car was turning left when a truck turning right from Frey hit me",
+    ]) {
+      const m = movement(parseFinal(text, CHASTAIN_FREY));
+      expect(m.movement).toBe("RIGHT");
+      expect(m.otherParty?.label).toBe("truck");
+      expect(m.fromStreet).toBe("frey");
+    }
+  });
+
   it("reads 'turned to the left' as a turn", () => {
     const m = movement(
       parseFinal(

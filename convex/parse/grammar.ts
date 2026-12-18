@@ -275,7 +275,10 @@ interface Subject {
   end?: number;
 }
 
-/** The speaker's own, which is never the subject: "my kids", "our two kids". */
+/**
+ * The speaker's own people, who are never the subject: "my kids", "our two kids". A vehicle is
+ * still one ("my bus turned right"), as is "my car" through SELF_SUBJECT.
+ */
 const MY_OWN =
   /\b(?:my|our)\s+(?:(?:two|three|four|both|little|small|young|old|new|own|parked|rental|work|family)\s+)?$/;
 /** After a party noun, words that make it a place: "the bus lane", "a bike rack". */
@@ -290,7 +293,8 @@ function lastSubject(lower: string, from: number, to: number): Subject | undefin
   const before = lower.slice(from);
   const inSpan = (m: RegExpExecArray) => m.index + m[0].length <= to - from;
   let best: { end: number; mover: "self" | "other"; party?: Evidence } | undefined;
-  for (const m of allMatches(before, SELF_SUBJECT).filter(inSpan)) {
+  const selves = allMatches(before, SELF_SUBJECT).filter(inSpan);
+  for (const m of selves) {
     const end = m.index + m[0].length;
     if (!best || end >= best.end) best = { end, mover: "self" };
   }
@@ -302,7 +306,9 @@ function lastSubject(lower: string, from: number, to: number): Subject | undefin
     for (const m of allMatches(before, re).filter(inSpan)) {
       const end = m.index + m[0].length;
       if (NOT_A_PARTY.test(before.slice(end))) continue;
-      if (MY_OWN.test(before.slice(0, m.index))) continue;
+      if (kind !== "vehicle" && MY_OWN.test(before.slice(0, m.index))) continue;
+      // "My car" is the speaker, not a second car.
+      if (selves.some((sm) => sm.index <= m.index && end <= sm.index + sm[0].length)) continue;
       if (!best || end >= best.end) {
         const start = clauseStart + m.index;
         best = {
