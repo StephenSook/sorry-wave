@@ -74,6 +74,13 @@ Two notes on the dashboard itself apply to every Georgia dot:
 - It carries the federal notice that, under 23 U.S.C. 407, these records may not be used as
   evidence in a court case for damages arising at a location they name.
 
+GDOT's answer on reuse (2026-12-18, paraphrased): asked whether these crashes could appear as
+dots on a free public site, with the date, crash type and an approximate location, credited to
+GDOT and keeping the 23 U.S.C. 407 notice, GDOT's crash data team answered by email that this
+is fine as long as the data is not used in a paid app. No separate data agreement was asked for.
+So Sorry Wave stays free wherever Georgia dots show: no paid tier and no in-app purchase, on
+the web, iOS or Android.
+
 The rows are never committed, and the site shows as little of them as it can:
 
 1. `bake_gdot.py` writes Georgia `records.json` outside the repo, to
@@ -334,7 +341,9 @@ python3.13 -m venv ../lidar-venv   # any folder outside the repo
   `attribution.ts` (`CHICAGO_DISCLAIMER`).
 - Georgia: Georgia Department of Transportation, Crash Data Dashboard. GDOT asks for credit
   and gives no set wording; it states no licence. Show `gdotCredit` from `attribution.ts`
-  wherever Georgia dots appear. The 23 U.S.C. 407 notice above applies.
+  wherever Georgia dots appear. The 23 U.S.C. 407 notice above applies. GDOT confirmed by
+  email on 2026-12-18 that showing it in a free app is fine and that it must not be used in a
+  paid app (see the Georgia section above).
 - Corner files are derived from OpenStreetMap data, (c) OpenStreetMap contributors, under
   the Open Database License 1.0 (https://www.openstreetmap.org/copyright). The derived
   corner files are shared under the same licence.

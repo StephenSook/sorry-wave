@@ -41,6 +41,13 @@ The log below is history, newest first; an older entry can describe something th
 
 ## Log
 
+### 2026-12-18 - smoke runs and docs merges stop spending the free backend reads
+Written 14:37 EST. Convex's free plan caps database I/O and data egress at 1 GB a month each, and both were about a quarter used two days into the month. Most of it is reads, and our own deploy smoke runs are the likely main reader (an estimate: there were 42 deploys in a day). Three changes, and a data note:
+- Each deploy's smoke run now loads each kind of page once: 13 tests instead of 27 (25 functional and 2 timed). The timed checks (six loads of one corner) and the repeat loads (three more corners, every stories page, two more widths of the home page) run only in the daily Live run, which still runs all 26.
+- Every live test page sets a localStorage key that makes the corner page send no "here now" heartbeat, except one check on the Georgia corner that must count itself. A local end-to-end test on the production build counts the heartbeat mutations on the websocket: one without the key, none with it. With the key check removed it counted one, and failed.
+- A merge whose changes since the live release are only docs, tests or tooling skips the deploy (`scripts/deploy-paths.sh` keeps the list; a path not on it deploys). The base is the release in the live status.json, so a code merge whose own deploy was skipped still deploys under a docs merge. Its selftest covers 20 cases, including the live mode against a stub; three planted bugs each turned it red.
+- GDOT's crash data team answered by email that showing the Georgia data in a free app is fine, and that it must not be used in a paid app. `data/README.md` records it, paraphrased, and Sorry Wave stays free on every platform while Georgia dots show.
+
 ### 2026-12-18 - the grammar is tuned on set B and scored on held-out set B2
 Written 10:59 EST. Before this, the grammar drew 7 of set B's 31 movement comments right. It was tuned on set B's own comments, so set B became a dev set. Set B moved from 7 to 18 of 31 drawn right, refusals from 16 to 7 and wrong answers from 8 to 6, and false draws rose from 29 to 33 of 269.
 - Held-out set B2 (300 comments from the same two sources, drawn and labelled before any tuning and pinned by hash) was scored once with main's grammar (673a903) and once with the tuned one. Drawn right went from 4 to 6 of 22, refusals from 12 to 10, wrong answers stayed at 6, and false draws rose from 30 to 37 of 278. Most of set B's gain did not carry over, and the intervals overlap, so neither change is clear. No B2 comment was read during the tuning or after the scoring.
