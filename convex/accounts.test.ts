@@ -332,9 +332,9 @@ describe("accounts.add: rooms and piles", () => {
       engine: "voice",
     });
     const result = await add(t, roomId, LEFT_TEXT);
+    expect((await t.query(api.rooms.current, { roomId, keyHash: KEY }))?.live?.words).toBe("");
     const live = (await t.query(api.corners.live, { slug: CHI, roomId }))?.room?.live;
     expect(live).toMatchObject({
-      words: "",
       fromLeg: "roosevelt-w",
       movement: "LEFT",
       progress: 1,
@@ -951,13 +951,13 @@ describe("accounts.add: what is stored", () => {
     });
     expect(matches).toHaveLength(1);
     expect(Object.keys(matches?.[0] ?? {}).sort()).toEqual(
-      ["accountId", "engine", "monthBucket", "otherParty", "seat", "wordsKept"].sort(),
+      ["accountId", "engine", "monthBucket", "otherParty", "seat"].sort(),
     );
     expect(matches?.[0]).toMatchObject({ monthBucket: "2026-12", seat: "walker" });
   });
 });
 
-describe("accounts.matches and corners.live: wordsKept", () => {
+describe("accounts.matches and corners.live: no words", () => {
   /** TEST DATA accounts written straight to the table, one per consent and status case. */
   async function plant(t: T) {
     await t.run(async (ctx) => {
@@ -1008,10 +1008,18 @@ describe("accounts.matches and corners.live: wordsKept", () => {
     });
   }
 
-  it("returns wordsKept only for a published account whose consent stores words", async () => {
+  it("returns no account's words, whatever its consent or when it was saved", async () => {
     const t = setup();
     await seedChicago(t, CHI_ROWS.slice(0, 3));
     await plant(t);
+    // A row saved by an older scrub that kept the day and the time.
+    await t.run(async (ctx) => {
+      const a = (await ctx.db.query("accounts").collect()).find(
+        (r) => r.wordsKept === "planted words A",
+      );
+      if (a === undefined) throw new Error("test setup: no planted row A");
+      await ctx.db.patch("accounts", a._id, { wordsKept: "planted words A, on Monday at noon" });
+    });
     const matches = await t.query(api.accounts.matches, {
       cornerSlug: CHI,
       fromLeg: "roosevelt-w",
@@ -1019,14 +1027,14 @@ describe("accounts.matches and corners.live: wordsKept", () => {
       pile: "public",
     });
     const json = JSON.stringify(matches);
-    expect(json).toContain("planted words A");
-    for (const hidden of ["B", "C", "D", "E"])
-      expect(json).not.toContain(`planted words ${hidden}`);
+    for (const planted of ["A", "B", "C", "D", "E"])
+      expect(json).not.toContain(`planted words ${planted}`);
+    expect(json).not.toContain("Monday");
     // Published accounts are listed (A, B, E); scrubbed and removed ones are not.
     expect(matches).toHaveLength(3);
   });
 
-  it("keeps no day, date or time of day in words saved from the page and published", async () => {
+  it("stores no day, date or time of day for the owner, and shows the words to nobody else", async () => {
     const t = setup();
     await seedChicago(t, CHI_ROWS.slice(0, 3));
     const roomId = await openRoom(t);
@@ -1043,38 +1051,13 @@ describe("accounts.matches and corners.live: wordsKept", () => {
         pile: "public",
       }),
     );
-    expect(json).toContain("[time]");
+    expect(row.wordsKept).toContain("[time]");
+    expect(json).not.toContain("[time]");
+    expect(json).not.toContain("almost hit me");
     for (const said of ["Monday", "noon", "17th"]) {
       expect(row.wordsKept, said).not.toContain(said);
       expect(json, said).not.toContain(said);
     }
-  });
-
-  it("takes a day or time of day out of words saved before the scrub removed them", async () => {
-    const t = setup();
-    await seedChicago(t, CHI_ROWS.slice(0, 3));
-    await plant(t);
-    // A row saved by an older scrub that kept the day and the time.
-    await t.run(async (ctx) => {
-      const a = (await ctx.db.query("accounts").collect()).find(
-        (r) => r.wordsKept === "planted words A",
-      );
-      if (a === undefined) throw new Error("test setup: no planted row A");
-      await ctx.db.patch("accounts", a._id, {
-        wordsKept: "planted words A, on Monday at noon",
-      });
-    });
-    const json = JSON.stringify(
-      await t.query(api.accounts.matches, {
-        cornerSlug: CHI,
-        fromLeg: "roosevelt-w",
-        movement: "LEFT",
-        pile: "public",
-      }),
-    );
-    expect(json).toContain("planted words A, on [time] at [time]");
-    expect(json).not.toContain("Monday");
-    expect(json).not.toContain("noon");
   });
 
   it("corners.live returns no account words at all", async () => {

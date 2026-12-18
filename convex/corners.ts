@@ -101,27 +101,23 @@ const dotsRecordView = v.object({
 const recordView = v.union(arrowsRecordView, dotsRecordView);
 
 /**
- * A room as anyone holding its id sees it. The key hash never leaves the server, and neither
- * does an exact time: no expiresAt (it gives the minute the room opened) and no live
- * updatedAt (it gives the minute an account landed). The owner's rooms.current keeps both.
+ * A room as anyone holding its id sees it: the arrow, the progress and the stamp, never the
+ * words. The key hash never leaves the server, and neither does an exact time: no expiresAt
+ * (it gives the minute the room opened) and no live updatedAt (it gives the minute an account
+ * landed). The owner's rooms.current keeps all three; a judge room's words come from
+ * judgeWords.
  */
 const roomView = v.object({
   _id: v.id("rooms"),
   kind: roomKind,
   expired: v.boolean(),
-  live: v.union(roomLive.omit("updatedAt", "clearGen"), v.null()),
+  live: v.union(roomLive.omit("updatedAt", "clearGen", "words"), v.null()),
 });
 
-/**
- * The live block without its write time or clear counter, for the public room view. The live
- * words are scrubbed again with today's rules, so words written before a rule existed leave
- * without what it removes.
- */
-function withoutTime(live: Infer<typeof roomLive>, slug: string): Infer<typeof roomView>["live"] {
-  const rest: Partial<Infer<typeof roomLive>> = {
-    ...live,
-    words: scrubKept(live.words, { corner: cornerLexicon(slug) }),
-  };
+/** The live block without its words, write time or clear counter, for the room view. */
+function shownLive(live: Infer<typeof roomLive>): Infer<typeof roomView>["live"] {
+  const rest: Partial<Infer<typeof roomLive>> = { ...live };
+  delete rest.words;
   delete rest.updatedAt;
   delete rest.clearGen;
   return rest as Infer<typeof roomView>["live"];
@@ -289,8 +285,26 @@ export const live = query({
         _id: room._id,
         kind: room.kind,
         expired: Date.now() >= room.expiresAt,
-        live: room.live === undefined ? null : withoutTime(room.live, corner.slug),
+        live: room.live === undefined ? null : shownLive(room.live),
       },
     };
+  },
+});
+
+/**
+ * A judge room's live words, for its second screen: the judge's own session, told in front of
+ * them. Null for any other room, an ended or gone room, or a room at another corner, so no one
+ * reads a public room's words through it. The words are scrubbed again with today's rules.
+ */
+export const judgeWords = query({
+  args: { slug: v.string(), roomId: v.id("rooms") },
+  returns: v.union(v.null(), v.object({ words: v.string() })),
+  handler: async (ctx, { slug, roomId }) => {
+    const corner = await cornerBySlug(ctx, slug);
+    if (corner === null) return null;
+    const room = await ctx.db.get("rooms", roomId);
+    if (room === null || room.cornerId !== corner._id || room.kind !== "judge") return null;
+    if (Date.now() >= room.expiresAt || room.live === undefined) return null;
+    return { words: scrubKept(room.live.words, { corner: cornerLexicon(corner.slug) }) };
   },
 });

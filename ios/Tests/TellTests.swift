@@ -61,4 +61,20 @@ final class TellTests: XCTestCase {
         XCTAssertEqual(options.tracesSampleRate?.doubleValue, 0)
         XCTAssertTrue(options.dsn?.hasSuffix("/4512620619694080") == true)
     }
+
+    func testOthersShowAsACountAndTheLatestMonthNeverWords() throws {
+        XCTAssertNil(StoryResult.othersLine([]))
+        let decode = { (id: String, month: String) in
+            try JSONDecoder().decode(Story.self, from: Data("""
+            {"accountId":"\(id)","seat":"walker","monthBucket":"\(month)","engine":"typed",
+            "wordsKept":"planted words"}
+            """.utf8))
+        }
+        let older = try decode("a", "2026-11")
+        XCTAssertEqual(StoryResult.othersLine([older]),
+                       "1 other story told this way, latest in November 2026.")
+        let line = StoryResult.othersLine([older, try decode("b", "2026-12")])
+        XCTAssertEqual(line, "2 other stories told this way, latest in December 2026.")
+        XCTAssertFalse(line?.contains("planted") ?? true)
+    }
 }

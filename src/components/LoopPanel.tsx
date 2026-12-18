@@ -160,7 +160,8 @@ const LOOP_LINES = {
   notReady: "The corner is still loading. Try again in a moment.",
   saveFailed: "Could not save. Try again.",
   replayFailed: "The recorded example did not load.",
-  screen: "Spoken and drawn words appear on the big screen.",
+  screen: "Your arrow appears on the big screen. Your words do not.",
+  judgeScreen: "Spoken and drawn words appear on the big screen.",
   screenFailed: "The big screen did not open.",
   takenBack: "Taken back. It no longer counts, and its words are deleted.",
   held: "Saved, but this corner is busy right now, so it will not show.",
@@ -440,7 +441,8 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
     if (screen && checkTab())
       client.pusher.push(
         {
-          words: told.typedScreen === screen ? told.heard : "",
+          // Only a judge room's big screen shows words; a public room never gets them.
+          words: kind === "judge" && told.typedScreen === screen ? told.heard : "",
           engine: told.engine,
           movement: told.movement.movement,
           fromLeg: move.fromLeg,
@@ -504,7 +506,7 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
       const movement = target.draft?.movement ?? target.committed?.movement;
       client.pusher.push(
         {
-          words: textOf(words),
+          words: kind === "judge" ? textOf(words) : "",
           ...(movement === undefined ? {} : { movement }),
           ...(moves.length === 1 ? { fromLeg: moves[0].fromLeg } : {}),
           progress: agree ? 0.8 : 0.4,
@@ -934,7 +936,9 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
             sharing.current = checkTab() ? screen : null;
           }}
           onStop={client.stop}
-          screenNotice={screen ? LOOP_LINES.screen : undefined}
+          screenNotice={
+            screen ? (kind === "judge" ? LOOP_LINES.judgeScreen : LOOP_LINES.screen) : undefined
+          }
           screenButton={
             <button
               type="button"

@@ -64,12 +64,19 @@ function setLive(live: unknown, neighboursPublic = 4, room: unknown = undefined)
   };
 }
 
+/** A judge room: its view has no words, and its second screen reads them from judgeWords. */
+function setJudge(live: unknown, words: string) {
+  setLive(live, 4, { _id: "room1", kind: "judge", expired: false, live });
+  queries["corners:judgeWords"] = { words };
+}
+
 let lands: CustomEvent[] = [];
 const onLand = (e: Event) => lands.push(e as CustomEvent);
 
 beforeEach(() => {
   lands = [];
   for (const k of Object.keys(asked)) delete asked[k];
+  delete queries["corners:judgeWords"];
   window.addEventListener("bb:arrow-land", onLand);
   window.history.replaceState(null, "", "/c/chi-halsted-roosevelt/r/room1?nointro");
   setPile();
@@ -97,19 +104,15 @@ afterEach(() => {
 });
 
 describe("RoomScreen", () => {
-  it("follows the room: its words and its arrow with the engine that drew it", async () => {
-    setLive({
-      words: "a car on Roosevelt turning left. i stopped.",
-      fromLeg: "roosevelt-w",
-      movement: "LEFT",
-      progress: 0.8,
-      engine: "voice",
-    });
+  it("follows a public room's arrow with the engine that drew it, and never asks for words", async () => {
+    setLive({ fromLeg: "roosevelt-w", movement: "LEFT", progress: 0.8, engine: "voice" });
+    // Even if a words query answered, a public room's screen does not ask it or show words.
+    queries["corners:judgeWords"] = { words: "planted words" };
     render(<RoomScreen corner="chi-halsted-roosevelt" room="room1" />);
     expect(asked["corners:live"]?.[0]).toEqual({ slug: "chi-halsted-roosevelt", roomId: "room1" });
-    expect(screen.getByTestId("room-words")).toHaveTextContent(
-      "A car on Roosevelt turning left. I stopped.",
-    );
+    expect(asked["corners:judgeWords"]?.every((a) => a === "skip")).toBe(true);
+    expect(screen.queryByTestId("room-words")).toBeNull();
+    expect(document.body).not.toHaveTextContent("planted words");
     await waitFor(() => expect(screen.getByTestId("voice-arrow")).toBeVisible());
     const arrow = screen.getByTestId("voice-arrow");
     expect(arrow).toHaveAttribute("data-look", "solid");
@@ -118,19 +121,31 @@ describe("RoomScreen", () => {
     expect(screen.getByText("Voice")).toBeVisible();
   });
 
+  it("shows a judge room's words, read from judgeWords", () => {
+    setJudge({ progress: 0.4, engine: "voice" }, "a car on Roosevelt turning left. i stopped.");
+    render(<RoomScreen corner="chi-halsted-roosevelt" room="room1" />);
+    expect(asked["corners:judgeWords"]?.at(-1)).toEqual({
+      slug: "chi-halsted-roosevelt",
+      roomId: "room1",
+    });
+    expect(screen.getByTestId("room-words")).toHaveTextContent(
+      "A car on Roosevelt turning left. I stopped.",
+    );
+  });
+
   it("keeps the latest words in view as a long telling grows", () => {
-    setLive({ words: "I stopped.", engine: "voice", progress: 0.2 });
+    setJudge({ engine: "voice", progress: 0.2 }, "I stopped.");
     const view = render(<RoomScreen corner="chi-halsted-roosevelt" room="room1" />);
     const words = screen.getByTestId("room-words");
     Object.defineProperty(words, "scrollHeight", { value: 800 });
-    setLive({ words: "I stopped. A car turned.", engine: "voice", progress: 0.4 });
+    setJudge({ engine: "voice", progress: 0.4 }, "I stopped. A car turned.");
     view.rerender(<RoomScreen corner="chi-halsted-roosevelt" room="room1" />);
     expect(words.scrollTop).toBe(800);
     expect(words).toHaveClass("overflow-y-auto", "wrap-anywhere");
   });
 
   it("scales the words for a wide screen", () => {
-    setLive({ words: "I stopped.", engine: "voice", progress: 0.2 });
+    setJudge({ engine: "voice", progress: 0.2 }, "I stopped.");
     render(<RoomScreen corner="chi-halsted-roosevelt" room="room1" />);
     expect(screen.getByTestId("room-words")).toHaveClass("text-[clamp(1.5rem,2.75vw,4rem)]");
   });
@@ -145,7 +160,6 @@ describe("RoomScreen", () => {
 
   it.each(["MATCH", "FIRST_HERE"])("scales the %s stamp above the word size", (stamp) => {
     setLive({
-      words: "",
       engine: "voice",
       progress: 1,
       landed: {
@@ -164,7 +178,6 @@ describe("RoomScreen", () => {
   it("lands with the stamp, lights the pile and counts with the room's update", async () => {
     setLive(
       {
-        words: "",
         fromLeg: "roosevelt-w",
         movement: "LEFT",
         progress: 1,

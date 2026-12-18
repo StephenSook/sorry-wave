@@ -6,8 +6,10 @@
 //
 // The live block (`rooms.live`) is what a second screen draws while the person talks: the
 // words so far, the approach leg and the turn the client has read, and, once accounts.add has
-// saved an account, what it landed on. It is public to anyone holding the room id (see
-// corners.live), so its words are scrubbed before they are written, and they are short-lived:
+// saved an account, what it landed on. Anyone holding the room id sees the arrow through
+// corners.live, never the words: they go back only to the owner (rooms.current, with the key)
+// and, in a judge room, to its big screen (corners.judgeWords). The web sends a public room no
+// words. They are scrubbed before they are written, and they are short-lived:
 // cleared when the person stops or cancels (rooms.stop), when an account lands, when a voice
 // session ends with no final turn (rooms.watchdog), LIVE_WORDS_MS after the last partial
 // whatever happens (rooms.clearQuietWords), and when the room expires (rooms.expire).
@@ -145,8 +147,8 @@ export const current = query({
 
 /**
  * Writes the words so far and what the client has read from them, for every screen on the
- * room. The words are scrubbed first (names, plates, phone numbers, times), because anyone
- * holding the room id can read them. The leg and turn are the client's claim; accounts.add
+ * room. The words are scrubbed first (names, plates, phone numbers, times). They go back only
+ * to the owner and, in a judge room, to its big screen. The leg and turn are the client's claim; accounts.add
  * re-parses the text and its own reading wins.
  */
 export const pushPartial = mutation({

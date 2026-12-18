@@ -337,15 +337,14 @@ const matchView = v.object({
   otherParty: v.optional(partyKind),
   monthBucket: v.string(),
   engine,
-  wordsKept: v.optional(v.string()),
 });
 
 /**
- * Published accounts at a corner that moved the same way, newest first. `wordsKept` is
- * returned only when the account's consent stores words; no field finer than the month is
- * returned. The words are scrubbed again on the way out, so words saved before a scrub rule
- * existed leave without what it removes. The scrub removes the days and times it recognizes;
- * free words can still say a time some other way. Null for an unknown corner.
+ * Published accounts at a corner that moved the same way, newest first: who moved, the month
+ * and how it was told, never the words. Words are free text, and no scrub can promise to take
+ * out every name or time a person might say, so nobody's words are public; only the person who
+ * told them reads them back. No field finer than the month is returned. Null for an unknown
+ * corner. convex/publicWords.test.ts fails if a public function returns words.
  */
 export const matches = query({
   args: { cornerSlug: v.string(), fromLeg: v.string(), movement: turnClass, pile },
@@ -356,7 +355,6 @@ export const matches = query({
       .withIndex("by_slug", (q) => q.eq("slug", args.cornerSlug))
       .unique();
     if (corner === null) return null;
-    const lexicon = cornerLexicon(corner.slug);
     const published = await ctx.db
       .query("accounts")
       .withIndex("by_corner_pile_status_leg_movement", (q) =>
@@ -369,26 +367,13 @@ export const matches = query({
       )
       .order("desc")
       .take(MATCHES_LIMIT);
-    return await Promise.all(
-      published.map(async (a) => {
-        const given = await ctx.db
-          .query("consents")
-          .withIndex("by_account", (q) => q.eq("accountId", a._id))
-          .first();
-        const words =
-          given?.storeWords === true && a.wordsKept !== undefined
-            ? scrubKept(a.wordsKept, { corner: lexicon })
-            : "";
-        return {
-          accountId: a._id,
-          seat: a.seat,
-          ...(a.otherParty === undefined ? {} : { otherParty: a.otherParty }),
-          monthBucket: a.monthBucket,
-          engine: a.engine,
-          ...(words === "" ? {} : { wordsKept: words }),
-        };
-      }),
-    );
+    return published.map((a) => ({
+      accountId: a._id,
+      seat: a.seat,
+      ...(a.otherParty === undefined ? {} : { otherParty: a.otherParty }),
+      monthBucket: a.monthBucket,
+      engine: a.engine,
+    }));
   },
 });
 
