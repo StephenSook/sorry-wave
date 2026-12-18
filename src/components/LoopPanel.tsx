@@ -52,6 +52,7 @@ import type { CornerPile, StageLight } from "./CornerStage";
 import { LegPicker } from "./LegPicker";
 import { textOf } from "./talk";
 import { TalkControl, type ServerStamp, type TalkHandle } from "./TalkControl";
+import { typing } from "./typing";
 import { VoiceArrow, type ArrowLook } from "./VoiceArrow";
 
 interface RoomScreen {
@@ -629,6 +630,15 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
   const landedKey = step.kind === "landed" ? `${step.move.fromLeg}:${step.movement}` : null;
   useLandSignal(corner, landedId, landedKey);
 
+  // Saving closes the sheet that held the Save button, and focus would fall to the page itself
+  // (WCAG 2.4.3). Move it to the line that says what landed. Focus elsewhere, such as the mic
+  // button, stays where the person put it.
+  useEffect(() => {
+    if (landedId === null) return;
+    const active = document.activeElement;
+    if (active === null || active === document.body) talk.current?.focusNotice();
+  }, [landedId]);
+
   // A link lights records without creating an account or signaling a new land.
   const search = useSyncExternalStore(subscribe, () => window.location.search);
   const sharedKey = step.kind === "idle" && legs ? parseMovement(search, legs) : null;
@@ -700,6 +710,46 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
           .filter((leg) => TURNS.some(([turn]) => moveFor(kernel, legs, leg.legId, turn) !== null))
           .map((leg) => leg.legId)
       : [];
+  // Each step that opens new buttons takes focus to them once, when they exist, so the keyboard
+  // and a screen reader follow the loop: a street, then a turn. The street buttons sit on the
+  // drawing, which a phone can have scrolled off the top, so it comes on screen first. A pick is
+  // the same step while suggestions arrive for it (its telling stays), so they move nothing.
+  // Nothing moves while the person is typing somewhere.
+  const stepOpened =
+    step.kind === "pick"
+      ? step.told
+      : step.kind === "tap-leg" || step.kind === "tap-turn"
+        ? step
+        : null;
+  const turnStep = step.kind === "tap-turn";
+  const shown =
+    step.kind === "pick"
+      ? legs !== null
+      : step.kind === "tap-leg"
+        ? tappable.length > 0
+        : turnStep && kernel !== null && legs !== null;
+  const focusedFor = useRef<object | null>(null);
+  const turns = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!stepOpened || !shown || !host || focusedFor.current === stepOpened) return;
+    focusedFor.current = stepOpened;
+    if (typing()) return;
+    if (turnStep) {
+      turns.current?.querySelector<HTMLButtonElement>("button:enabled")?.focus();
+      return;
+    }
+    const box = host.getBoundingClientRect();
+    if (box.top < 0 || box.bottom > window.innerHeight) {
+      const reduce = document.documentElement.dataset.motion === "reduce";
+      host.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
+    }
+    const streets = host.querySelector('[data-testid="leg-picker"]');
+    const first =
+      streets?.querySelector<HTMLButtonElement>("button[data-suggested]") ??
+      streets?.querySelector<HTMLButtonElement>("button");
+    first?.focus({ preventScroll: true });
+  }, [stepOpened, shown, host, turnStep]);
+
   const saving = step.kind === "saving";
   const prompt =
     (step.kind === "confirm" ? step.error : undefined) ??
@@ -769,7 +819,12 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
         </p>
       )}
       {step.kind === "tap-turn" && kernel && legs && (
-        <div role="group" aria-label={LOOP_LINES.tapTurn} className="flex flex-wrap gap-2">
+        <div
+          ref={turns}
+          role="group"
+          aria-label={LOOP_LINES.tapTurn}
+          className="flex flex-wrap gap-2"
+        >
           {TURNS.map(([turn, name]) => (
             <button
               key={turn}

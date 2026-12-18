@@ -5,6 +5,7 @@ import type { CornerLexicon } from "../../convex/parse/lexicon";
 import { scrub } from "../../convex/parse/scrub";
 import { CONSENT_VERSION, type Consent } from "./consent";
 import { HeardKept } from "./HeardKept";
+import { typing } from "./typing";
 
 export interface ConsentSheetProps {
   /** The exact text the account was parsed from. */
@@ -67,9 +68,12 @@ export function ConsentSheet({
   const titleId = useId();
 
   // Bring the card's top into view when it opens and when new words arrive, so Save and
-  // Don't save sit above a phone browser's bottom bar instead of under it.
+  // Don't save sit above a phone browser's bottom bar instead of under it. Focus goes to the
+  // card too, since the street or turn button that opened it is gone (WCAG 2.4.3), unless the
+  // person is typing or choosing in a field.
   useEffect(() => {
     card.current?.scrollIntoView?.({ block: "start" });
+    if (!typing()) card.current?.focus({ preventScroll: true });
   }, [heard]);
 
   // New words to check: start over, with nothing removed and nothing saved.
@@ -122,6 +126,7 @@ export function ConsentSheet({
   return (
     <section
       ref={card}
+      tabIndex={-1}
       aria-labelledby={titleId}
       className="flex scroll-mt-4 flex-col gap-3 border border-line bg-panel p-4"
     >

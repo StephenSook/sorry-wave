@@ -29,6 +29,8 @@ test("Tap it retries a failed geometry download on the same page", async ({ page
   await expect(page.getByTestId("loop")).toHaveAttribute("data-ready", "false");
   await page.getByRole("button", { name: "Tap it" }).click();
   await expect(page.getByRole("button", { name: WEST_ON_ROOSEVELT })).toBeVisible();
+  // The street buttons appear only once the retry loads, and focus follows them there.
+  await expect(page.getByTestId("leg-picker").getByRole("button").first()).toBeFocused();
   expect(loads).toBe(2);
 });
 
