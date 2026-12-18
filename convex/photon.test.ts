@@ -873,6 +873,19 @@ describe("photon thread", () => {
     expect((await threads(t))[0]!.savedLines).toBeUndefined();
   });
 
+  it("a thread that spent its hour's replies still gets the saved line with its take-back number", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await deliver(t, delivery(text(SAID)));
+    for (let i = 0; i < PHOTON_REPLIES_PER_HOUR; i++) {
+      if (!(await t.mutation(internal.photonData.takeReply, { spaceId: SPACE }))) break;
+    }
+    expect(await t.mutation(internal.photonData.takeReply, { spaceId: SPACE })).toBe(false);
+    await deliver(t, delivery(text("YES")));
+    expect((await threads(t))[0]!.saved).toBe(1);
+    expect(savedSends()).toBe(1);
+  });
+
   it("a saved line no turn sent within 15 minutes is dropped", async () => {
     const t = setup();
     await seedGeorgia(t);

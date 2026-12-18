@@ -609,8 +609,8 @@ export const savedOwed = internalMutation({
  * Sends the saved line recorded at `at` as a reply of the turn `turnId`, and records the
  * send's outbox key in the same transaction, so once it is queued no other turn sees it unsent.
  * "skip" when there is nothing to send: the line is gone or another turn is sending it. "stop"
- * when this turn should send nothing more: the thread stopped, the reply budget is spent, or
- * Photon refused the send because a newer message overtook the turn.
+ * when this turn should send nothing more: the thread stopped, or Photon refused the send
+ * because a newer message overtook the turn.
  */
 export const sendSaved = internalMutation({
   args: { spaceId: v.string(), turnId: v.string(), at: v.number() },
@@ -632,7 +632,9 @@ export const sendSaved = internalMutation({
         return "skip";
       }
     }
-    if (!(await rateLimiter.limit(ctx, "photonReplies", { key: spaceId })).ok) return "stop";
+    // Not charged to the hourly reply budget: this line carries the story's take-back number,
+    // its only way back, so a thread that spent its replies still gets it. Saves bound these
+    // lines instead: at most 5 in 10 minutes per thread (accountAddPerDevice).
     const sent = await photon.sendMessage(ctx, {
       spaceId,
       turnId,
