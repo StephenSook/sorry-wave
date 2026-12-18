@@ -6,6 +6,7 @@ import { OSM_CREDIT, OSM_COPYRIGHT_URL } from "../../../data/attribution";
 import gatewayDev from "../../../data/evals/gateway/dev-result.json";
 import gateway from "../../../data/evals/gateway/setB-result.json";
 import score from "../../../data/evals/setB/result.json";
+import { CornerTitle } from "../../components/CornerName";
 import { Page } from "../../components/Page";
 import { PageHeading } from "../../components/PageHeading";
 import type { TimingName } from "../../telemetry";
@@ -196,7 +197,9 @@ export function ProofPage({
               data-testid={`proof-${c.slug}`}
               className="min-w-0 border-t border-line py-5"
             >
-              <h3 className="text-lg font-semibold text-ink">{c.title}</h3>
+              <h3 className="text-lg font-semibold text-ink">
+                <CornerTitle title={c.title} />
+              </h3>
               <p>{c.city}</p>
               <p className="my-2">
                 <strong className="mr-2 font-display text-4xl font-light text-accent tabular-nums">
@@ -227,7 +230,7 @@ export function ProofPage({
               <strong className={kernelParity.matches ? "text-pass" : "text-fail"}>
                 {kernelParity.matches ? "Counts match" : "Counts differ"}
               </strong>{" "}
-              for the most common movements at {checked?.title}.
+              for the most common movements at {checked && <CornerTitle title={checked.title} />}.
             </>
           ) : (
             "Not checked"
@@ -280,7 +283,9 @@ export function ProofPage({
         <h2 className={heading}>Sources</h2>
         {corners.map((c) => (
           <div key={c.slug} className="space-y-2 border-t border-line py-4">
-            <h3 className="font-semibold text-ink">{c.title}</h3>
+            <h3 className="font-semibold text-ink">
+              <CornerTitle title={c.title} />
+            </h3>
             <p className="text-ink-dim">
               {c.retrievedAt ? (
                 <>

@@ -28,6 +28,8 @@ import nycScan from "../../data/lidar/nyc-atlantic-flatbush.bin?url&no-inline";
 import gaScan from "../../data/lidar/ga-chastain-frey.bin?url&no-inline";
 import skipScan from "../../data/lidar/ga-frey-skipspann.bin?url&no-inline";
 import { lidarLayer } from "./lidarLayer";
+// Type only: the haze code loads in its own chunk the first time someone turns it on.
+import type { VolumeMesh } from "./volumeLayer";
 import { TURN, type SorryKernel } from "../kernel/api";
 import { ARC_LANE_OFFSET_M, ARC_POINTS } from "../kernel/place";
 import { HEIGHT, type Glyph, type Axis } from "./glyphs";
@@ -44,6 +46,8 @@ const maps = [
   { ...skip, scan: skipScan },
 ];
 const gold = 0xffd21f;
+/** The kerb grey of the 2D drawing (--color-kerb), for the years slab's edge. */
+const kerb = 0x7a8091;
 export const STACK_LIMIT = 40;
 /** The 2D drawing's spot merge distance on a phone (its coarsest), in metres. */
 export const STACK_MERGE_M = spotMergeM(0);
@@ -270,17 +274,18 @@ export function buildScene(slug: string, rows: Glyph[], axis: Axis) {
   }
 
   const slab = new Group();
+  // The "now" slab is chrome, not a story: ink and kerb grey, as the 2D drawing's frame is.
   const fill = new MeshBasicMaterial({
-    color: gold,
+    color: 0xffffff,
     transparent: true,
-    opacity: 0.035,
+    opacity: 0.03,
     depthWrite: false,
   });
   slab.add(
     new Mesh(new CircleGeometry(40, 128), fill),
     new Mesh(
       new RingGeometry(39.6, 40, 128),
-      new MeshBasicMaterial({ color: gold, transparent: true, opacity: 0.85, depthWrite: false }),
+      new MeshBasicMaterial({ color: kerb, transparent: true, opacity: 0.85, depthWrite: false }),
     ),
   );
   slab.position.z = HEIGHT;
@@ -341,14 +346,18 @@ export function buildScene(slug: string, rows: Glyph[], axis: Axis) {
     }
   }
 
-  function addLidar(points: Points) {
-    if (controller.signal.aborted || points !== layer || points.parent) return false;
+  function attach(object: Points | Mesh, prepared: Points | Mesh | undefined) {
+    if (controller.signal.aborted || object !== prepared || object.parent) return false;
     try {
-      group.add(points);
+      group.add(object);
       return true;
     } catch {
       return false;
     }
+  }
+
+  function addLidar(points: Points) {
+    return attach(points, layer);
   }
 
   function removeLidar() {
@@ -359,9 +368,35 @@ export function buildScene(slug: string, rows: Glyph[], axis: Axis) {
     layer = undefined;
   }
 
+  let volume: VolumeMesh | undefined;
+  /**
+   * Resolves undefined with too few records, after disposal, or when `wanted` says the
+   * haze was turned off while its code loaded (then nothing is built). Rejects if the
+   * chunk fails.
+   */
+  async function prepareVolume(wanted = () => true): Promise<VolumeMesh | undefined> {
+    if (controller.signal.aborted) return;
+    const { volumeLayer } = await import("./volumeLayer");
+    if (controller.signal.aborted || !wanted()) return;
+    return (volume ??= volumeLayer(rows, radius_m, u.uCut, gold));
+  }
+
+  function addVolume(mesh: Mesh) {
+    return attach(mesh, volume);
+  }
+
+  function removeVolume() {
+    if (!volume) return;
+    volume.removeFromParent();
+    volume.geometry.dispose();
+    volume.material.dispose();
+    volume = undefined;
+  }
+
   function dispose() {
     controller.abort();
     removeLidar();
+    removeVolume();
     group.traverse((obj) => {
       if (obj instanceof Mesh || obj instanceof Line || obj instanceof Points) {
         obj.geometry.dispose();
@@ -386,5 +421,8 @@ export function buildScene(slug: string, rows: Glyph[], axis: Axis) {
     prepareLidar,
     addLidar,
     removeLidar,
+    prepareVolume,
+    addVolume,
+    removeVolume,
   };
 }

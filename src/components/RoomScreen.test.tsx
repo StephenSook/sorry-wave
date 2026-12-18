@@ -194,7 +194,7 @@ describe("RoomScreen", () => {
     );
     expect(screen.getByTestId("count-line")).toHaveTextContent(/5 near-miss reports from people/);
     expect(lands.map((e) => e.detail)).toEqual([
-      { slug: "chi-halsted-roosevelt", movementKey: "roosevelt-w:LEFT" },
+      { slug: "chi-halsted-roosevelt", movementKey: "roosevelt-w:LEFT", id: "acc1" },
     ]);
   });
 

@@ -4,15 +4,23 @@ test("a corner opens from the home page without a page load", async ({ page }) =
   await page.goto("/");
   let loads = 0;
   page.on("load", () => loads++);
-  await page.getByRole("link", { name: "Halsted St x Roosevelt Rd" }).click();
+  await page.getByRole("link", { name: "Halsted St and Roosevelt Rd" }).click();
   await expect(page).toHaveURL(/\/c\/chi-halsted-roosevelt$/);
   await expect(page.getByTestId("corner-label")).toHaveText(
-    "That corner: Halsted St x Roosevelt Rd",
+    "That corner: Halsted St x and Roosevelt Rd",
   );
   await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
   await page.goBack();
   await expect(page.getByRole("heading", { level: 1, name: "Sorry Wave" })).toBeVisible();
   expect(loads).toBe(0);
+});
+
+test("/stats opens the crash report instead of the 404 page", async ({ page }) => {
+  for (const path of ["/stats", "/stats/"]) {
+    await page.goto(path);
+    await expect(page).toHaveURL(/\/stats\/report\.html$/);
+    await expect(page).toHaveTitle("Crash records by movement | Sorry Wave");
+  }
 });
 
 test("an unknown corner shows the 404 page", async ({ page }) => {
@@ -26,17 +34,17 @@ test("an unknown corner shows the 404 page", async ({ page }) => {
 test("each page names itself in the browser title", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveTitle("Sorry Wave");
-  await page.getByRole("link", { name: "Halsted St x Roosevelt Rd" }).click();
-  await expect(page).toHaveTitle("Halsted St x Roosevelt Rd | Sorry Wave");
+  await page.getByRole("link", { name: "Halsted St and Roosevelt Rd" }).click();
+  await expect(page).toHaveTitle("Halsted St and Roosevelt Rd | Sorry Wave");
   await page.getByRole("link", { name: "Proof", exact: true }).click();
   await expect(page).toHaveTitle("Proof | Sorry Wave");
   await page.goBack();
-  await expect(page).toHaveTitle("Halsted St x Roosevelt Rd | Sorry Wave");
+  await expect(page).toHaveTitle("Halsted St and Roosevelt Rd | Sorry Wave");
   await page.goBack();
   await expect(page).toHaveTitle("Sorry Wave");
 
   await page.goto("/c/nyc-atlantic-flatbush/stories");
-  await expect(page).toHaveTitle("Stories: Atlantic Ave x Flatbush Ave | Sorry Wave");
+  await expect(page).toHaveTitle("Stories: Atlantic Ave and Flatbush Ave | Sorry Wave");
   await page.goto("/about");
   await expect(page).toHaveTitle("About | Sorry Wave");
   await page.goto("/c/not-a-real-corner");

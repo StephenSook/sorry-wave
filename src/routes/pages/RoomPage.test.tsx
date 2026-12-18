@@ -25,7 +25,7 @@ describe("RoomPage", () => {
     expect(await screen.findByText("This room did not load.")).toBeInTheDocument();
     expect(screen.queryByText("not-a-room")).toBeNull();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
-      "Halsted St x Roosevelt Rd",
+      "Halsted St x and Roosevelt Rd",
     );
     expect(screen.getByTestId("stage")).toBeInTheDocument();
   });
