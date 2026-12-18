@@ -148,6 +148,8 @@ test("Take it back removes the story this page just saved", async ({ page }) => 
     page.getByText("Taken back. It no longer counts, and its words are deleted."),
   ).toBeVisible();
   await expect(page.getByTestId("loop")).not.toHaveAttribute("data-account");
+  // The Take it back button is gone, so focus goes to the start of a new telling (WCAG 2.4.3).
+  await expect(page.getByRole("button", { name: "Tell what happened" })).toBeFocused();
   // The server already removed it: a second removal changes nothing.
   expect(await removeAccount(page, accountId!)).toBe(false);
 });

@@ -69,6 +69,8 @@ export interface TalkHandle {
   stopVoice(): void;
   /** Moves focus to the line that says what landed ("Same way as 6 on file"). */
   focusNotice(): void;
+  /** Moves focus to the first way to tell: Tell what happened, or Type it when voice is off. */
+  focusStart(): void;
 }
 
 function serverNotice(stamp: ServerStamp): Notice {
@@ -130,9 +132,15 @@ export function TalkControl({
   useEffect(() => () => store.dispose(), [store]);
   useEffect(() => listenForSpeech(store), [store]);
   const noticeRef = useRef<HTMLDivElement>(null);
+  const startRow = useRef<HTMLDivElement>(null);
   useImperativeHandle(
     ref,
-    () => ({ stopVoice: () => store.stop(), focusNotice: () => noticeRef.current?.focus() }),
+    () => ({
+      stopVoice: () => store.stop(),
+      focusNotice: () => noticeRef.current?.focus(),
+      focusStart: () =>
+        startRow.current?.querySelector<HTMLButtonElement>("button:enabled")?.focus(),
+    }),
     [store],
   );
 
@@ -163,7 +171,7 @@ export function TalkControl({
       </div>
 
       {(state.typed === "closed" || checking) && sharingNotice}
-      <div className="flex flex-wrap items-center gap-2">
+      <div ref={startRow} className="flex flex-wrap items-center gap-2">
         {!state.voiceOff && (
           <button
             type="button"

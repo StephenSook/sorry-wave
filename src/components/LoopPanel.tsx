@@ -696,6 +696,14 @@ export default function LoopPanel({ corner, kind, pile, host, onLight }: LoopPan
     takeBack && !(step.kind === "landed" && step.accountId && step.accountId !== takeBack.accountId)
       ? takeBack
       : null;
+  // Taking a story back removes the Take it back button, and focus would fall to the page
+  // itself (WCAG 2.4.3). Move it to the start of a new telling. Focus elsewhere stays.
+  const takenBackAt = shownTakeBack?.state === "done" ? shownTakeBack.at : null;
+  useEffect(() => {
+    if (takenBackAt === null) return;
+    const active = document.activeElement;
+    if (active === null || active === document.body) talk.current?.focusStart();
+  }, [takenBackAt]);
   const takeBackFor =
     shownTakeBack && shownTakeBack.state !== "done"
       ? shownTakeBack.accountId
