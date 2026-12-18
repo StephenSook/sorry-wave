@@ -37,6 +37,14 @@ The log below is history, newest first; an older entry can describe something th
 
 ## Log
 
+### 2026-12-18 - nearest corner from a picked point, and "N here now"
+Two more Convex components, pinned exactly: `@convex-dev/geospatial` and `@convex-dev/presence`.
+- Home page: "Or pick a point on the map" opens a drawing of the lower states (Natural Earth, public domain, `src/map/usStates.ts` baked by `npm run map`). A tap or the arrow keys pick a point; `geo.nearestCorner` answers with the nearest corner and its distance, or says no corner is within `NEAREST_WITHIN_M` of that point. The app never asks for the device's location and never looks up a typed place. The map loads only when opened, so the core bundle does not grow.
+- Corner page: "N here now", a count of open tabs and nothing else (`src/components/HereNow.tsx`, `convex/presence.ts`). The presence room is the corner's public slug, never a storytelling room, and no presence token leaves the server. A visible tab sends one heartbeat at a time, the next `PRESENCE_INTERVAL_MS` after the last is answered, and watches the count only once it is counted; a hidden or closed tab says goodbye and stops watching. The whole site takes `PRESENCE_DAILY_HEARTBEATS` heartbeats a day (`presenceDaily`), about a fifth of Convex Free's monthly function calls at the worst case; past that the heartbeat is refused and the page hides the count. A daily sweep clears tabs that left without a goodbye, `SWEEP_BATCH` per run, scheduling the next run while more remain.
+- `scripts/check-claims.mjs` now fails when `convex/convex.config.ts` installs a component with no README row citing that line (read with the TypeScript parser, so a commented-out install does not count), when a `@convex-dev` dependency is not installed, and when the README does not say "Vector search is not used" while no code uses it. No embeddings and no vector search: they need a paid model.
+- `scripts/check-banned.sh` now fails on any use of the device's location or a geocoder in shipped code.
+- Nothing here draws a heatmap, scores risk or labels a corner safe or dangerous.
+
 ### 2026-12-18 - /proof says the scorers can fail
 The first Mastra run on production (run 3acd44c5-6029-4ec5-a911-b3882282eeef, dispatched by hand after the deploy of 6d44ab7) scored 228 of 228 on all three scorers, and /proof shows it. Three perfect counts read as untested, so the "Scored every day" block now ends with one line: "The scorers can fail: in the tests, a planted wrong leg, turn or street lowers its own count." It links to `convex/mastraEvals.node.test.ts`, where those planted rows are. The ProofPage test checks the line and the link.
 
