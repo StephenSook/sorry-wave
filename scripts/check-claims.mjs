@@ -48,7 +48,11 @@ const PARTNER_EVIDENCE = {
   photon: [/from\s+["']@photon-ai\//, /api\.photon\.codes/],
   treg: [/treg\.to\/call\//],
   anchorbrowser: [/from\s+["']anchorbrowser["']/, /api\.anchorbrowser\.io/],
-  firecrawl: [/from\s+["']@mendable\/firecrawl-js["']/, /api\.firecrawl\.dev/],
+  firecrawl: [
+    /from\s+["']@mendable\/firecrawl-js["']/,
+    /from\s+["']@firecrawl\/firecrawl-convex["']/,
+    /api\.firecrawl\.dev/,
+  ],
   tinyfish: [/agent\.tinyfish\.ai/],
   apify: [/from\s+["']apify(?:-client)?["']/, /api\.apify\.com/],
   instabox: [],
@@ -252,6 +256,16 @@ const VENDOR_EXCEPTIONS = [
       "**Set B labels**: labelled blind by two AI models, Codex and Claude, which agreed on 282 of 300; a third Claude read settled the other 18",
     reason:
       "Identifies who labeled the public evaluation comments. The app runs the local grammar.",
+  },
+  {
+    file: "hackathon.md",
+    name: "Firecrawl",
+    phrase:
+      "a Convex action searched official agency sites with the Firecrawl component and read" +
+      " each page it found",
+    reason:
+      "history: the log records the corner work panel, run in production and cut on" +
+      " 2026-12-18; no shipped code calls Firecrawl since",
   },
   ...["ElevenLabs", "Cartesia", "Deepgram"].map((name) => ({
     file: "hackathon.md",
@@ -629,10 +643,11 @@ export function envNamesInExample(text) {
 }
 
 /** Env names a JS or TS source reads, by dot or by quoted bracket. */
+// `app.env.NAME` is a Convex app binding its env var to a component (convex/convex.config.ts).
 export function jsEnvReads(source) {
   const names = [];
   const re =
-    /(?:process\.env|import\.meta\.env)(?:\.([A-Z][A-Z0-9_]*)|\[\s*["'`]([A-Z][A-Z0-9_]*)["'`]\s*\])/g;
+    /(?:process\.env|import\.meta\.env|\bapp\.env)(?:\.([A-Z][A-Z0-9_]*)|\[\s*["'`]([A-Z][A-Z0-9_]*)["'`]\s*\])/g;
   for (const m of source.matchAll(re)) names.push(m[1] ?? m[2]);
   return names;
 }
@@ -790,6 +805,16 @@ function selftest() {
     "env reads found",
     [...envNamesReadIn('process.env.FOO; import.meta.env.VITE_X; echo "${BAR:?x}" $BAZ')].sort(),
     ["BAR", "BAZ", "FOO", "VITE_X"],
+  );
+  expect(
+    "a Convex app's env binding is a read",
+    jsEnvReads("app.use(c, { env: { K: app.env.FIRECRAWL_API_KEY } }); myapp.env.NOT_IT"),
+    ["FIRECRAWL_API_KEY"],
+  );
+  expect(
+    "the Firecrawl Convex component counts",
+    PARTNER_EVIDENCE.firecrawl.some((re) => re.test('from "@firecrawl/firecrawl-convex"')),
+    true,
   );
   expect(
     "bracket env reads found",

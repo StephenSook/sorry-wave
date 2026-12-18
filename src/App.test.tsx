@@ -23,7 +23,7 @@ describe("home page", () => {
   it("says what the app does on the first screen", () => {
     useQuery.mockReturnValue(undefined);
     render(<ConnectedApp />);
-    expect(screen.getByText(/^Tell how you almost got hit/)).toBeVisible();
+    expect(screen.getByText(/^Nearly got hit crossing\? Say what happened\./)).toBeVisible();
   });
 
   it("shows connecting while the health query is loading", () => {
@@ -34,12 +34,12 @@ describe("home page", () => {
     expect(status).toHaveTextContent("Backend: connecting");
   });
 
-  it("shows ok when the health query answers", () => {
+  it("shows live when the health query answers", () => {
     useQuery.mockReturnValue({ ok: true, lastCheckedAt: null });
     render(<ConnectedApp />);
     const status = screen.getByTestId("backend-status");
     expect(status).toHaveAttribute("data-state", "ok");
-    expect(status).toHaveTextContent("Backend: ok");
+    expect(status).toHaveTextContent("Backend: live");
   });
 
   it("says the backend is not configured when there is no Convex URL", () => {

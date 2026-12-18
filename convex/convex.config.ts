@@ -8,7 +8,9 @@ import presence from "@convex-dev/presence/convex.config";
 // The static site (the Vite build in dist/) is served from "/" by the
 // static-hosting component. This app's own HTTP routes in convex/http.ts
 // move under "/api".
-const app = defineApp({ httpPrefix: "/api" });
+const app = defineApp({
+  httpPrefix: "/api",
+});
 app.use(staticHosting, { httpPrefix: "/" });
 app.use(rateLimiter);
 // Text it instead (convex/photon.ts). Its webhook route is our own, in convex/http.ts.

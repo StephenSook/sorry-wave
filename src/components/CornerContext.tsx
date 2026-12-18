@@ -1,5 +1,5 @@
-import { useState } from "react";
 import type { CornerSlug } from "../routes/corners";
+import { Disclosure } from "./Disclosure";
 
 const items = [
   {
@@ -15,43 +15,24 @@ const items = [
 ];
 
 export function CornerContext({ corner }: { corner: CornerSlug }) {
-  const [open, setOpen] = useState(false);
   if (corner !== "ga-chastain-frey") return null;
 
   return (
-    <section className="max-w-prose short-wide:col-span-full">
-      <h2>
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-          className="group inline-flex min-h-11 items-center gap-3 text-left font-display text-button leading-snug text-accent uppercase hover:text-ink"
-        >
-          What KSU already knows
-          <span
-            aria-hidden="true"
-            className="size-2 shrink-0 rotate-45 border-r-2 border-b-2 group-aria-expanded:rotate-225"
-          />
-        </button>
-      </h2>
-      {open && (
-        <div className="mt-2 space-y-4 text-body text-ink-body">
-          {items.map(({ text, source, url }) => (
-            <div key={url}>
-              <p>{text}</p>
-              <a
-                href={url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-sm text-accent underline underline-offset-4 hover:text-ink"
-              >
-                {source}
-              </a>
-            </div>
-          ))}
-          <p>Sorry Wave adds what those studies cannot count: the near misses people tell here.</p>
+    <Disclosure title="What KSU already knows">
+      {items.map(({ text, source, url }) => (
+        <div key={url}>
+          <p>{text}</p>
+          <a
+            href={url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-sm text-accent underline underline-offset-4 hover:text-ink"
+          >
+            {source}
+          </a>
         </div>
-      )}
-    </section>
+      ))}
+      <p>Sorry Wave adds what those studies cannot count: the near misses people tell here.</p>
+    </Disclosure>
   );
 }

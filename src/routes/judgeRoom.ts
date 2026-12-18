@@ -2,6 +2,9 @@ import { useLayoutEffect, useSyncExternalStore } from "react";
 import { isCornerSlug, type CornerSlug } from "./corners";
 import { getLocation, navigate } from "./history";
 
+/** The corner of the judge room that About and home link to. */
+export const JUDGE_ROOM_CORNER: CornerSlug = "chi-halsted-roosevelt";
+
 // A tab can enter at any page. Once it visits a corner, keep its return link too.
 const KEY = "sw:judge";
 const listeners = new Set<() => void>();
@@ -58,6 +61,12 @@ export function useJudgeRoom(corner: CornerSlug | null) {
 /** Paths are built without queries. Put the flag before any section anchor. */
 export function judgePath(path: string) {
   return active() ? path.replace(/#|$/, "?judge$&") : path;
+}
+
+/** The judge room's corner, with the flag that opens the room whatever mode the tab is in. */
+export function judgeRoomPath() {
+  const path = judgePath(`/c/${JUDGE_ROOM_CORNER}`);
+  return path.endsWith("?judge") ? path : `${path}?judge`;
 }
 
 export function leaveJudgeRoom() {

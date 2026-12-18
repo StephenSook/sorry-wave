@@ -1,0 +1,210 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { getFunctionName } from "convex/server";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { CHICAGO_CREDIT, CHICAGO_DISCLAIMER, OSM_CREDIT } from "../../data/attribution";
+import chicagoFile from "../../data/corners/chi-halsted-roosevelt.json";
+import { SorryKernel } from "../kernel/api";
+import { HomePage } from "../routes/pages/HomePage";
+import HomeCorner, { STREETS_FAILED_LINE } from "./HomeCorner";
+
+// TEST DATA: the records and counts below are made up for this test. They are not real crashes.
+
+const queries: Record<string, unknown> = {};
+const asked: { name: string; args: unknown }[] = [];
+
+vi.mock("convex/react", () => ({
+  useQuery: (ref: unknown, args: unknown) => {
+    const name = getFunctionName(ref as never);
+    asked.push({ name, args });
+    return queries[name];
+  },
+}));
+
+// The real kernel, handed out the way useKernel does: null until it loads, or when it fails.
+const kernelState = vi.hoisted(() => ({
+  loaded: null as SorryKernel | null,
+  shown: null as SorryKernel | null,
+}));
+vi.mock("../kernel/useKernel", () => ({ useKernel: () => kernelState.shown }));
+
+// Every start of the crash light, counted; the light itself runs as it does on the page. It
+// starts in a layout effect, so once the records are drawn the count is final.
+const lightRuns = vi.hoisted(() => ({ count: 0 }));
+vi.mock("../motion/timeline", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../motion/timeline")>();
+  return {
+    ...real,
+    playPileLight: (...args: Parameters<typeof real.playPileLight>) => {
+      lightRuns.count += 1;
+      return real.playPileLight(...args);
+    },
+  };
+});
+
+// The road file as useGeometry hands it out: the file, "failed", or undefined while it loads.
+const geometryState = vi.hoisted(() => ({ shown: undefined as unknown }));
+vi.mock("../corner/useGeometry", () => ({ useGeometry: () => geometryState.shown }));
+
+beforeAll(async () => {
+  const bytes = await readFile(join(process.cwd(), "convex/kernel/sorry_kernel.wasm"));
+  const { instance } = await WebAssembly.instantiate(bytes, {});
+  kernelState.loaded = new SorryKernel(instance);
+});
+
+const RECORDS = [
+  { _id: "r0", x: -20, y: -3, movementKey: "roosevelt-w:LEFT", collisionType: "ANGLE" },
+  { _id: "r1", x: -18, y: -3, movementKey: "roosevelt-w:LEFT", collisionType: "ANGLE" },
+  { _id: "r2", x: 10, y: 20, movementKey: "halsted-n:STRAIGHT", collisionType: "ANGLE" },
+];
+
+function setQueries(live: Record<string, unknown>) {
+  queries["corners:pile"] = {
+    corner: {
+      _id: "c1",
+      _creationTime: 0,
+      slug: "chi-halsted-roosevelt",
+      title: "Test corner",
+      city: "Test city",
+      sourceKind: "arrows",
+      radiusM: 40,
+      legs: chicagoFile.legs,
+      snapshotSha256: "0".repeat(64),
+      windowStart: "2024-01-01",
+      windowEnd: "2026-11-30",
+      attribution: [CHICAGO_CREDIT, CHICAGO_DISCLAIMER, OSM_CREDIT],
+      judgeDoor: true,
+    },
+    rowsHidden: false,
+    records: RECORDS,
+  };
+  queries["corners:live"] = { recordsTotal: 3, byMovement: {}, ...live };
+}
+
+beforeEach(() => {
+  asked.length = 0;
+  kernelState.shown = kernelState.loaded;
+  geometryState.shown = chicagoFile;
+  lightRuns.count = 0;
+  for (const key of Object.keys(queries)) delete queries[key];
+});
+
+describe("HomeCorner", () => {
+  it("draws the corner's crashes and the newest public story's arrow, lighting its way", async () => {
+    setQueries({ neighboursPublic: 2, latestMovement: "roosevelt-w:LEFT" });
+    render(<HomeCorner corner="chi-halsted-roosevelt" />);
+    const arrow = await screen.findByTestId("voice-arrow");
+    expect(arrow).toHaveAttribute("data-engine", "story");
+    expect(arrow).toHaveAttribute("data-look", "landed");
+    expect(arrow).toHaveTextContent("Newest story");
+    await waitFor(() =>
+      expect(screen.getByTestId("record-layer")).toHaveAttribute("data-lit", "2"),
+    );
+    expect(lightRuns.count).toBeGreaterThan(0);
+    expect(screen.getByTestId("home-corner")).toHaveAccessibleName(
+      "Halsted St and Roosevelt Rd. 3 crashes on file within 40 m.",
+    );
+    expect(screen.queryByText("No stories yet")).toBeNull();
+  });
+
+  it("with no public story, shows the crashes only and says so", async () => {
+    setQueries({ neighboursPublic: 0 });
+    render(<HomeCorner corner="chi-halsted-roosevelt" />);
+    expect(await screen.findByText("No stories yet")).toBeVisible();
+    await waitFor(() =>
+      expect(screen.getByTestId("record-layer")).toHaveAttribute("data-records", "3"),
+    );
+    expect(screen.queryByTestId("voice-arrow")).toBeNull();
+    expect(lightRuns.count).toBe(0);
+    expect(screen.getByTestId("record-layer")).not.toHaveAttribute("data-lit");
+  });
+
+  it("asks for the public counts only, never a room's", () => {
+    setQueries({ neighboursPublic: 2, latestMovement: "roosevelt-w:LEFT" });
+    render(<HomeCorner corner="chi-halsted-roosevelt" />);
+    const live = asked.filter((a) => a.name === "corners:live");
+    expect(live.length).toBeGreaterThan(0);
+    for (const call of live) expect(call.args).toEqual({ slug: "chi-halsted-roosevelt" });
+  });
+
+  it("keeps the crashes when the kernel cannot load, and draws no arrow", async () => {
+    kernelState.shown = null;
+    setQueries({ neighboursPublic: 2, latestMovement: "roosevelt-w:LEFT" });
+    render(<HomeCorner corner="chi-halsted-roosevelt" />);
+    await waitFor(() =>
+      expect(screen.getByTestId("record-layer")).toHaveAttribute("data-records", "3"),
+    );
+    expect(screen.queryByTestId("voice-arrow")).toBeNull();
+    expect(lightRuns.count).toBe(0);
+    // No arrow, so no crash is lit or dimmed for one.
+    expect(screen.getByTestId("record-layer")).not.toHaveAttribute("data-lit");
+  });
+
+  it("draws no arrow for a movement it cannot place, and lights nothing for it", async () => {
+    setQueries({ neighboursPublic: 1, latestMovement: "no-such-leg:LEFT" });
+    render(<HomeCorner corner="chi-halsted-roosevelt" />);
+    await waitFor(() =>
+      expect(screen.getByTestId("record-layer")).toHaveAttribute("data-records", "3"),
+    );
+    expect(screen.queryByTestId("voice-arrow")).toBeNull();
+    expect(lightRuns.count).toBe(0);
+    expect(screen.getByTestId("record-layer")).not.toHaveAttribute("data-lit");
+  });
+
+  it("says so when the road file does not load, and draws no crash or arrow on an empty square", () => {
+    geometryState.shown = "failed";
+    setQueries({ neighboursPublic: 2, latestMovement: "roosevelt-w:LEFT" });
+    render(<HomeCorner corner="chi-halsted-roosevelt" />);
+    expect(screen.getByText(STREETS_FAILED_LINE)).toBeVisible();
+    expect(screen.queryByTestId("record-layer")).toBeNull();
+    expect(screen.queryByTestId("voice-arrow")).toBeNull();
+    expect(screen.queryByText(OSM_CREDIT)).toBeNull();
+  });
+
+  it("credits the crash data's source under the corner", () => {
+    setQueries({ neighboursPublic: 0 });
+    render(<HomeCorner corner="chi-halsted-roosevelt" />);
+    expect(screen.getByText(CHICAGO_CREDIT)).toBeVisible();
+    expect(screen.getByText(OSM_CREDIT)).toBeVisible();
+  });
+});
+
+describe("HomePage", () => {
+  const LINE =
+    "Nearly got hit crossing? Say what happened. Watch it land on the real corner, next to every crash on file.";
+
+  it("says what happens in one line and opens the judge room from Tell yours", () => {
+    setQueries({ neighboursPublic: 0 });
+    render(<HomePage health={{ kind: "ok" }} />);
+    expect(screen.getByText(LINE)).toBeVisible();
+    expect(screen.getByRole("link", { name: "Tell yours" })).toHaveAttribute(
+      "href",
+      "/c/chi-halsted-roosevelt?judge",
+    );
+  });
+
+  it("offers no Tell yours without a backend, where the corner page cannot take a story", () => {
+    render(<HomePage health={{ kind: "not-configured" }} />);
+    expect(screen.getByText(LINE)).toBeVisible();
+    expect(screen.queryByRole("link", { name: "Tell yours" })).toBeNull();
+  });
+
+  it("shows the crash data's full notice on the page, once, with the live corner", async () => {
+    setQueries({ neighboursPublic: 0 });
+    render(<HomePage health={{ kind: "ok" }} />);
+    expect(await screen.findByText(CHICAGO_DISCLAIMER)).toBeInTheDocument();
+    expect(screen.getAllByText(CHICAGO_DISCLAIMER)).toHaveLength(1);
+    expect(screen.getAllByText(CHICAGO_CREDIT)).toHaveLength(1);
+  });
+
+  it("loads the live corner only with a backend", async () => {
+    setQueries({ neighboursPublic: 0 });
+    const view = render(<HomePage health={{ kind: "not-configured" }} />);
+    expect(screen.queryByTestId("home-corner")).toBeNull();
+    expect(asked).toEqual([]);
+    view.unmount();
+    render(<HomePage health={{ kind: "ok" }} />);
+    expect(await screen.findByTestId("home-corner")).toBeInTheDocument();
+  });
+});
