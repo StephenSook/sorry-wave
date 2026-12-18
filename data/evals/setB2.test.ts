@@ -102,6 +102,16 @@ it("builds the final labels from two blind passes and a blind third read of ever
   const disputed = first.filter((r, i) => disagree(r.gold, second[i].gold)).map((r) => r.id);
   expect(disputed.sort()).toEqual(Object.keys(third).sort());
   expect(disputed).toHaveLength(manifest.passes.adjudicated);
+  // The label line on /proof says where the disputes came from, so its counts must add up.
+  const split = first.filter((r, i) => isMove(r.gold) !== isMove(second[i].gold)).length;
+  const turn = first.filter((r, i) => {
+    const [a, b] = [r.gold, second[i].gold];
+    return a.kind === "movement" && b.kind === "movement" && a.movement !== b.movement;
+  }).length;
+  expect(split + turn).toBe(disputed.length);
+  expect(manifest.labelStatus).toContain(
+    `split on movement or none for ${split} of ${n} comments and picked a different turn for ${turn} more; a third Claude read settled those ${disputed.length}`,
+  );
   for (const [i, row] of final.entries()) {
     const decision = third[row.id];
     const source = decision ?? first[i];

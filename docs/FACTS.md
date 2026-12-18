@@ -92,13 +92,17 @@ Partner counts include each shipped file once per partner, including type import
 
 - **Set B before the grammar was tuned on it: arrows drawn on comments with no movement**: 29 (SOURCED). `data/evals/setB/before-tuning.json falseDraws`
 
-- **Set B2 (held out) labels**: labelled blind by two AI models, Codex and Claude, which agreed on movement or none for 289 of 300; a third Claude read settled the 12 comments where they disagreed (SOURCED). `data/evals/setB2/result.json labelStatus`
+- **Set B2 (held out) labels**: labelled blind by two AI models, Codex and Claude, which split on movement or none for 11 of 300 comments and picked a different turn for 1 more; a third Claude read settled those 12 (SOURCED). `data/evals/setB2/result.json labelStatus`
 
 - **Set B2 (held out) sample size**: 300 (SOURCED). `data/evals/setB2/result.json sampleSize`
 
 - **Set B2 (held out) labels both passes agreed on**: 289 (SOURCED). `data/evals/setB2/manifest.json passes.agreement.kind`
 
 - **Set B2 (held out) labels settled by a third read**: 12 (SOURCED). `data/evals/setB2/manifest.json passes.adjudicated`
+
+- **Set B2 (held out) labels the passes split on, movement or none**: 11 (MEASURED). `data/evals/setB2/manifest.json passes.agreement.of - passes.agreement.kind`
+
+- **Set B2 (held out) labels where both passes said movement and picked a different turn**: 1 (MEASURED). `data/evals/setB2/manifest.json passes.adjudicated - the split above (data/evals/setB2.test.ts counts both from the label files)`
 
 - **Set B2 (held out) comments with a movement**: 22 (SOURCED). `data/evals/setB2/result.json n`
 

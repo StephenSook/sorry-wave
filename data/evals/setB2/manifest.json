@@ -33,7 +33,7 @@
   "seed": 218,
   "sampling": "Set B's rule, from the comments set B did not take: keep rows with a nonblank comment, sort by numeric ID ascending per city, drop set B's ids, then one CPython 3.14 random.Random(seed) with sample(pool, sampleSize), DC then Boston. Starting at 210, use the first seed with no long dashes, @ signs or phone patterns. scripts/evals/draw_heldout.py does this, and first redraws set B exactly from seed 209.",
   "labelRule": "We added streets in mention order and labeled from text alone before scoring. Count a single identifiable movement from a named approach, including repeated or attempted turns. A crossing along a named street counts as straight. A signal violation alone does not say which way someone went. Exclude competing paths, proposals alone and unclear approaches.",
-  "labelStatus": "labelled blind by two AI models, Codex and Claude, which agreed on movement or none for 289 of 300; a third Claude read settled the 12 comments where they disagreed",
+  "labelStatus": "labelled blind by two AI models, Codex and Claude, which split on movement or none for 11 of 300 comments and picked a different turn for 1 more; a third Claude read settled those 12",
   "counts": {
     "movement": 22,
     "none": 278

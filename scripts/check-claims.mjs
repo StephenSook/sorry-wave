@@ -261,7 +261,7 @@ const VENDOR_EXCEPTIONS = [
     file: "docs/FACTS.md",
     name: "Codex",
     phrase:
-      "**Set B2 (held out) labels**: labelled blind by two AI models, Codex and Claude, which agreed on movement or none for 289 of 300; a third Claude read settled the 12 comments where they disagreed",
+      "**Set B2 (held out) labels**: labelled blind by two AI models, Codex and Claude, which split on movement or none for 11 of 300 comments and picked a different turn for 1 more; a third Claude read settled those 12",
     reason:
       "Identifies who labeled the held-out evaluation comments. The app runs the local grammar.",
   },
@@ -269,7 +269,7 @@ const VENDOR_EXCEPTIONS = [
     file: "docs/FACTS.md",
     name: "Claude",
     phrase:
-      "**Set B2 (held out) labels**: labelled blind by two AI models, Codex and Claude, which agreed on movement or none for 289 of 300; a third Claude read settled the 12 comments where they disagreed",
+      "**Set B2 (held out) labels**: labelled blind by two AI models, Codex and Claude, which split on movement or none for 11 of 300 comments and picked a different turn for 1 more; a third Claude read settled those 12",
     reason:
       "Identifies who labeled the held-out evaluation comments. The app runs the local grammar.",
   },

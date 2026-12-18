@@ -177,6 +177,8 @@ function heldOutFacts() {
   const manifest = "data/evals/setB2/manifest.json";
   const r = json(file);
   const label = "Set B2 (held out)";
+  const { agreement } = json(manifest).passes;
+  const split = agreement.of - agreement.kind;
   return [
     sourced(`${label} labels`, r.labelStatus, `${file} labelStatus`),
     sourced(`${label} sample size`, r.sampleSize, `${file} sampleSize`),
@@ -189,6 +191,16 @@ function heldOutFacts() {
       `${label} labels settled by a third read`,
       json(manifest).passes.adjudicated,
       `${manifest} passes.adjudicated`,
+    ),
+    measured(
+      `${label} labels the passes split on, movement or none`,
+      split,
+      `${manifest} passes.agreement.of - passes.agreement.kind`,
+    ),
+    measured(
+      `${label} labels where both passes said movement and picked a different turn`,
+      json(manifest).passes.adjudicated - split,
+      `${manifest} passes.adjudicated - the split above (data/evals/setB2.test.ts counts both from the label files)`,
     ),
     sourced(`${label} comments with a movement`, r.n, `${file} n`),
     sourced(`${label} drawn right (approach street and movement)`, r.right, `${file} right`),
