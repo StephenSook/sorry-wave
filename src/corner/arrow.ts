@@ -17,12 +17,15 @@ import { svgPath, type Pt } from "./geometry";
 
 /** How an account was told. Every arrow carries one of these. */
 export type ArrowEngine = "voice" | "typed" | "tap" | "replay";
+/** An arrow's tag: how it was told, or "story" for home's newest public story, however told. */
+export type ArrowTag = ArrowEngine | "story";
 
-export const ENGINE_LABEL: Readonly<Record<ArrowEngine, string>> = {
+export const ENGINE_LABEL: Readonly<Record<ArrowTag, string>> = {
   voice: "Voice",
   typed: "Typed",
   tap: "Tap",
   replay: "Recorded example",
+  story: "Newest story",
 };
 
 /** The arrow for one approach leg and turn: the kernel snaps the exit and draws the path. */

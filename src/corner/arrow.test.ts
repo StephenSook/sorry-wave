@@ -85,12 +85,13 @@ describe("one Movement from voice, typing and tapping", () => {
     expect(legSide("barrett-lakes-se")).toBe("southeast");
   });
 
-  it("labels every arrow with how it was told", () => {
+  it("labels every arrow with how it was told, and home's newest story as that", () => {
     expect(ENGINE_LABEL).toEqual({
       voice: "Voice",
       typed: "Typed",
       tap: "Tap",
       replay: "Recorded example",
+      story: "Newest story",
     });
   });
 });

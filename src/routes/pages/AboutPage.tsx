@@ -4,6 +4,7 @@ import { api } from "../../../convex/_generated/api";
 import { Page } from "../../components/Page";
 import { PageHeading } from "../../components/PageHeading";
 import { JUDGE_SAMPLES } from "../../corner/samples";
+import { judgeRoomPath } from "../judgeRoom";
 import { Link } from "../Link";
 import { paths } from "../match";
 
@@ -118,8 +119,7 @@ function WordsWithSwitch() {
 
 /** `connected` is false when the build has no Convex backend; then no API commands are shown. */
 export function AboutPage({ connected }: { connected: boolean }) {
-  const corner = paths.corner("chi-halsted-roosevelt");
-  const room = corner.endsWith("?judge") ? corner : corner + "?judge";
+  const room = judgeRoomPath();
   const origin = connected ? apiOrigin() : null;
 
   return (

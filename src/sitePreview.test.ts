@@ -8,7 +8,7 @@ const read = (path: string) => file(path).toString("utf8");
 
 const SITE = "https://moonlit-salmon-276.convex.site";
 const LINE =
-  "Tell how you almost got hit, and watch it land on the real corner, beside the crashes on record there.";
+  "Nearly got hit crossing? Say what happened. Watch it land on the real corner, next to every crash on file.";
 
 function meta(html: string, attr: "name" | "property", key: string): string | undefined {
   // Long tags are wrapped across lines by the formatter, so any whitespace may follow "<meta".

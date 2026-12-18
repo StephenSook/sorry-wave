@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
-import { arrowParts, ENGINE_LABEL, type ArrowEngine, type Segment } from "../corner/arrow";
+import { arrowParts, ENGINE_LABEL, type ArrowTag, type Segment } from "../corner/arrow";
 import { VIEW_HALF_M, viewPercent } from "../corner/geometry";
 import type { PlacedMove } from "../kernel/place";
 import { lerpArc, playArrowFollow, playArrowLand, type Running } from "../motion/timeline";
@@ -52,7 +52,7 @@ export function VoiceArrow({
 }: {
   moves: readonly PlacedMove[];
   look: ArrowLook;
-  engine: ArrowEngine;
+  engine: ArrowTag;
   litSegments?: ReadonlySet<Segment>;
 }) {
   const groups = useRef<(SVGGElement | null)[]>([]);

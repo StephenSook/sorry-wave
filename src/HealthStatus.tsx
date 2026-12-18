@@ -3,7 +3,7 @@ export type Health = { kind: "not-configured" } | { kind: "connecting" } | { kin
 const WORD: Record<Health["kind"], string> = {
   "not-configured": "not configured",
   connecting: "connecting",
-  ok: "ok",
+  ok: "live",
 };
 
 /** The dot's shape changes with the state, so colour is never the only sign. */

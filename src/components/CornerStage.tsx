@@ -2,8 +2,8 @@ import type { FunctionReturnType } from "convex/server";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { api } from "../../convex/_generated/api";
 import { OSM_CREDIT } from "../../data/attribution";
-import { loadCornerGeometry } from "../corner/cornerFiles";
-import { legLabels, roadPaths, type CornerGeometry, type Pt } from "../corner/geometry";
+import { useGeometry } from "../corner/useGeometry";
+import { legLabels, roadPaths, type Pt } from "../corner/geometry";
 import { markCoreReady, resetProbe } from "../motion/probe";
 import { playCornerDraw, playPileLight, playRecordsDrop, type Running } from "../motion/timeline";
 import { motionMode, onMotionChange } from "../prefs/motion";
@@ -32,22 +32,6 @@ const RECORDS_FAILED_LINE = "Records did not load.";
 function introMode(): Intro {
   if (new URLSearchParams(window.location.search).has("nointro")) return "none";
   return motionMode() === "reduce" ? "reduce" : "full";
-}
-
-/** The corner's road file, or "failed", or undefined while it loads. */
-function useGeometry(corner: CornerSlug): CornerGeometry | "failed" | undefined {
-  const [state, setState] = useState<{ corner: CornerSlug; geometry: CornerGeometry | "failed" }>();
-  useEffect(() => {
-    let alive = true;
-    loadCornerGeometry(corner).then(
-      (geometry) => alive && setState({ corner, geometry }),
-      () => alive && setState({ corner, geometry: "failed" }),
-    );
-    return () => {
-      alive = false;
-    };
-  }, [corner]);
-  return state?.corner === corner ? state.geometry : undefined;
 }
 
 /**
