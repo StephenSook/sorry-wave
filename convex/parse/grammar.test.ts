@@ -504,6 +504,59 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
     expect(m.fromStreet).toBe("chastain");
   });
 
+  it("still takes someone else's truck as the one who turned", () => {
+    const m = movement(
+      parseFinal(
+        "i was going straight on frey and their truck turned right from chastain",
+        CHASTAIN_FREY,
+      ),
+    );
+    expect(m.movement).toBe("RIGHT");
+    expect(m.otherParty?.label).toBe("truck");
+    expect(m.fromStreet).toBe("chastain");
+  });
+
+  it("takes 'my two kids' as the speaker's side, but not cars after 'my friend'", () => {
+    const kids = movement(
+      parseFinal(
+        "I was driving my two kids to school, turning left when a truck going straight from Frey hit me",
+        CHASTAIN_FREY,
+      ),
+    );
+    expect(kids.movement).toBe("STRAIGHT");
+    expect(kids.otherParty?.label).toBe("truck");
+    expect(kids.fromStreet).toBe("frey");
+    const friend = movement(parseFinal("I told my friend cars turn left from Frey", CHASTAIN_FREY));
+    expect(friend.mover).toBe("other");
+    expect(friend.otherParty?.label).toBe("cars");
+  });
+
+  it("does not read 'another minute' or 'the bus lane' as a road user", () => {
+    const minute = movement(
+      parseFinal(
+        "I waited another minute before turning left when a truck went straight from Chastain",
+        CHASTAIN_FREY,
+      ),
+    );
+    expect(minute.movement).toBe("STRAIGHT");
+    expect(minute.otherParty?.label).toBe("truck");
+    const lane = movement(
+      parseFinal("A car cut across the bus lane turning left from Frey", CHASTAIN_FREY),
+    );
+    expect(lane.otherParty?.label).toBe("car");
+  });
+
+  it("ends the sentence at an abbreviation's period before 'suddenly'", () => {
+    const m = movement(
+      parseFinal(
+        "i was stopped on frey rd. suddenly they turned right from chastain",
+        CHASTAIN_FREY,
+      ),
+    );
+    expect(m.mover).toBe("other");
+    expect(m.fromStreet).toBe("chastain");
+  });
+
   it("lets a spoken correction settle 'left or right'", () => {
     const m = movement(
       parseFinal(

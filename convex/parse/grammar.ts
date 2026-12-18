@@ -137,7 +137,7 @@ const PARTY_NOUNS: [RegExp, PartyKind][] = [
     "walker",
   ],
   // An unnamed person who turned or ran a light was driving more often than not.
-  [/\b(?:somebody|someone|guy|dude|lady|another)\b/g, "vehicle"],
+  [/\b(?:somebody|someone|guy|dude|lady)\b|\banother(?=\s+(?:one|[a-z]+(?:ing|ed))\b)/g, "vehicle"],
 ];
 
 const SELF_SUBJECT = /\b(?:i|i'm|im|we|we're)\b|\bmy\s+(?:car|bike|bicycle|scooter)\b/g;
@@ -169,7 +169,7 @@ const ME_OBJECT =
 const ABBREVIATION = "\\b(?:[a-z]|st|ave|av|rd|blvd|dr|ln|pl|ct|sq|pkwy|hwy|mass|conn|penn|mt|ft)";
 /** Words that open a new sentence after such a period: "Frey Rd. They turned". */
 const NEW_SUBJECT =
-  "\\s+(?:i|we|they|he|she|it|you|the|a|an|there|then|my|our|his|her|their|this|that)\\b";
+  "\\s+(?:i|we|they|he|she|it|you|the|a|an|there|then|my|our|his|her|their|this|that|suddenly|next|later|afterwards|meanwhile|unfortunately|luckily|thankfully|somehow|anyway|now|all|one|someone|somebody)\\b";
 
 /**
  * Words and punctuation that end a clause when looking back for a subject. The period of a
@@ -229,23 +229,32 @@ interface Subject {
   party?: Evidence;
 }
 
-/** The latest subject in lower[from, to), or undefined when the span names none. */
-/** A possessive right before a noun: "my", "our", "your", "his", "her", "their". */
-const POSSESSED = /\b(?:my|our|your|his|her|their)\s+$/;
+/** The speaker's own: "my car", "our truck", "my two kids", "my little car". */
+const MY_OWN =
+  /\b(?:my|our)\s+(?:(?:two|three|four|both|little|small|young|old|new|own|parked|rental|work|family)\s+)?$/;
+/** After a party noun, words that make it a place: "the bus lane", "a bike rack". */
+const NOT_A_PARTY = /^\s+(?:lanes?|stops?|shelters?|racks?|paths?|routes?|parking|share|wash)\b/;
 
+/** The latest subject in lower[from, to), or undefined when the span names none. */
 function lastSubject(lower: string, from: number, to: number): Subject | undefined {
   const clauseStart = from;
-  const before = lower.slice(from, to);
+  // Match on the rest of the text, so a lookahead can see past `to` ("another turning").
+  const before = lower.slice(from);
+  const inSpan = (m: RegExpExecArray) => m.index + m[0].length <= to - from;
   let best: { end: number; mover: "self" | "other"; party?: Evidence } | undefined;
-  for (const m of allMatches(before, SELF_SUBJECT)) {
+  for (const m of allMatches(before, SELF_SUBJECT).filter(inSpan)) {
     const end = m.index + m[0].length;
     if (!best || end >= best.end) best = { end, mover: "self" };
   }
   for (const [re, kind] of PARTY_NOUNS) {
-    for (const m of allMatches(before, re)) {
+    for (const m of allMatches(before, re).filter(inSpan)) {
       const end = m.index + m[0].length;
-      // Someone's own car or kids is not the subject: "my car was turning", "driving my kids".
-      if (POSSESSED.test(before.slice(0, m.index))) continue;
+      if (NOT_A_PARTY.test(before.slice(end))) continue;
+      // The speaker's own car or kids are the speaker's side: "my car was turning left".
+      if (MY_OWN.test(before.slice(0, m.index))) {
+        if (!best || end >= best.end) best = { end, mover: "self" };
+        continue;
+      }
       if (!best || end >= best.end) {
         const start = clauseStart + m.index;
         best = {
