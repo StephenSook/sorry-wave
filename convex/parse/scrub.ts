@@ -699,9 +699,11 @@ export function scrub(
     /(?<![\p{L}\p{N}_./-])(?:\d{1,2}[-./]\d{1,2}[-./](?:\d{4}|\d{2})|\d{4}[-./]\d{1,2}[-./]\d{1,2})(?![\p{L}\p{N}_]|[-./]\p{N})/gu,
     "time",
   );
-  // A day and month with no year after a day cue: "on 12.17", "on 17-12".
+  // A day and month with no year after a day cue: "on 12.17", "on 17-12". Never the start of a
+  // plate ("on 12-17-AB"), but a short word glued on by speech to text ("on 12.17-my name")
+  // does not stop it.
   scan(
-    /(?<=\b(?:on|since|by|until|till)\s+)(?:3[01]|[12]\d|0?[1-9])[-./](?:3[01]|[12]\d|0?[1-9])(?![\p{L}\p{N}_]|[-./][\p{L}\p{N}])/giu,
+    /(?<=\b(?:on|since|by|until|till)\s+)(?:3[01]|[12]\d|0?[1-9])[-./](?:3[01]|[12]\d|0?[1-9])(?![\p{L}\p{N}_]|[-./](?!(?:my|i|we|he|she|they|and|then|when|the|a|an|at|so|but)(?![\p{L}\p{N}_]))[\p{L}\p{N}])/giu,
     "time",
   );
   // A clock time run together, as speech to text can write it: "at 730", "around 615 pm". It
