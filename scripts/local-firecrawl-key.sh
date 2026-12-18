@@ -16,13 +16,18 @@ if npx convex env get FIRECRAWL_API_KEY >/dev/null 2>&1; then
   exit 0
 fi
 
+# The one error this script expects, word for word as the Convex CLI prints it.
+expected="Environment variable FIRECRAWL_API_KEY is declared as required in convex.config.ts but its value was not set."
 log=$(mktemp)
-if ! npx convex dev --once >"$log" 2>&1; then
-  if ! grep -q "FIRECRAWL_API_KEY" "$log"; then
-    cat "$log"
-    echo "FAIL: the first local push failed for a reason other than the Firecrawl key." >&2
-    exit 1
-  fi
-  echo "first local push stopped at the missing key, as expected"
+if npx convex dev --once >"$log" 2>&1; then
+  # The push worked, so the backend already has a key. Never overwrite it.
+  echo "local push worked; the backend already has FIRECRAWL_API_KEY"
+  exit 0
 fi
+if ! grep -qF "$expected" "$log"; then
+  cat "$log"
+  echo "FAIL: the first local push failed for a reason other than the missing Firecrawl key." >&2
+  exit 1
+fi
+echo "first local push stopped at the missing key, as expected"
 npx convex env set FIRECRAWL_API_KEY fc-local-placeholder
