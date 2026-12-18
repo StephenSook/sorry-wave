@@ -11,6 +11,7 @@ import {
   quoteText,
   quotedIn,
   searchHit,
+  sentenceSays,
   titleOn,
 } from "./cornerWorkSources";
 
@@ -79,6 +80,76 @@ describe("agencyFor", () => {
         ).toBe(true);
       }
     }
+  });
+});
+
+describe("GDOT's document host", () => {
+  const HANDOUT =
+    "https://mydocs.dot.ga.gov/PublicOutreach/0010157/PDF/PI%200010157%20PIOH%20Entire%20Handout%20Packet.pdf";
+  it("counts GDOT's public outreach documents as GDOT's, but not their temporary copies", () => {
+    expect(agencyFor(HANDOUT)).toBe("Georgia DOT (GDOT)");
+    expect(agencyFor(HANDOUT.replace("/PublicOutreach/", "/PublicOutreachTemp/"))).toBeNull();
+    expect(agencyFor("https://mydocs.dot.ga.gov.example.com/PublicOutreach/x.pdf")).toBeNull();
+  });
+
+  it("is searched on its own for the Kennesaw corners, before the other searches", () => {
+    expect(SEARCHES[0]).toMatchObject({
+      domains: ["mydocs.dot.ga.gov"],
+      corners: ["ga-chastain-frey", "ga-frey-skipspann"],
+    });
+  });
+});
+
+describe("sentenceSays", () => {
+  const SLUG = "nyc-atlantic-flatbush";
+  it("refuses a sentence that only repeats the title", () => {
+    expect(sentenceSays(SLUG, "COMPREHENSIVE SAFETY PLAN", "COMPREHENSIVE SAFETY PLAN")).toBe(
+      false,
+    );
+    expect(sentenceSays(SLUG, "Comprehensive Safety Plan", "comprehensive  safety plan.")).toBe(
+      false,
+    );
+    // A piece of the title is the title again.
+    expect(
+      sentenceSays(
+        SLUG,
+        "Atlantic Avenue and Flatbush Avenue Safety Plan",
+        "Atlantic Avenue and Flatbush Avenue",
+      ),
+    ).toBe(false);
+  });
+
+  it("refuses a sentence that names neither one of the corner's streets nor the project", () => {
+    expect(
+      sentenceSays(
+        SLUG,
+        "Comprehensive Safety Plan",
+        "The plan was shared with the community board.",
+      ),
+    ).toBe(false);
+  });
+
+  it("keeps a sentence that names a street of the corner or the project by its title", () => {
+    expect(
+      sentenceSays(
+        SLUG,
+        "Comprehensive Safety Plan",
+        "NYC DOT proposes new crossings where Flatbush Avenue meets Atlantic Avenue.",
+      ),
+    ).toBe(true);
+    expect(
+      sentenceSays(
+        SLUG,
+        "Comprehensive Safety Plan",
+        "The Comprehensive Safety Plan adds shorter crossings for people on foot.",
+      ),
+    ).toBe(true);
+  });
+
+  it("reads street names as words, so a name inside another word does not count", () => {
+    expect(
+      sentenceSays("ga-chastain-frey", "Campus Plan", "The plan adds lanes near Freyburg Hall."),
+    ).toBe(false);
   });
 });
 

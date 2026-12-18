@@ -39,6 +39,13 @@ export const AGENCIES: readonly AgencyRule[] = [
     agency: "Georgia DOT (GDOT)",
   },
   {
+    // GDOT's document library: project handouts for public meetings. PublicOutreachTemp holds
+    // copies of the same files, so only one of each is paid for.
+    hosts: ["mydocs.dot.ga.gov"],
+    path: /^\/publicoutreach\//i,
+    agency: "Georgia DOT (GDOT)",
+  },
+  {
     hosts: ["atlantaregional.org", "www.atlantaregional.org"],
     path: /^\//,
     agency: "Atlanta Regional Commission",
@@ -121,9 +128,18 @@ export type CornerSearch = {
 const FREY = "Frey Road between Chastain Road and the Skip Spann Connector in Kennesaw, Georgia";
 const GA_CORNERS = ["ga-chastain-frey", "ga-frey-skipspann"] as const;
 
-// Quoted phrases return nothing together with a domain list (tried on 2026-12-18), so the
-// words are plain. The two Kennesaw corners are one stretch of Frey Road and share searches.
+// Quoted phrases, and site: in the words, return nothing together with a domain list (tried on
+// 2026-12-18), so the words are plain. The two Kennesaw corners are one stretch of Frey Road and
+// share searches. A run stops at its budget, so the search most likely to find a page is first.
+// A domain list does not reach a site's other hosts: GDOT's documents need their own.
 export const SEARCHES: readonly CornerSearch[] = [
+  {
+    id: "frey-gdot",
+    query: "Skip Spann Connector Frey Road Chastain Road",
+    domains: ["mydocs.dot.ga.gov"],
+    corners: GA_CORNERS,
+    place: FREY,
+  },
   {
     id: "nyc",
     query: "Atlantic Avenue Flatbush Avenue project",
@@ -133,8 +149,15 @@ export const SEARCHES: readonly CornerSearch[] = [
   },
   {
     id: "chicago",
-    query: "Roosevelt Road Halsted Street project",
+    query: "Roosevelt Halsted",
     domains: ["chicago.gov", "data.cityofchicago.org"],
+    corners: ["chi-halsted-roosevelt"],
+    place: "Roosevelt Road and Halsted Street in Chicago, Illinois",
+  },
+  {
+    id: "chicago-vision-zero",
+    query: "Vision Zero Halsted Roosevelt",
+    domains: ["chicago.gov"],
     corners: ["chi-halsted-roosevelt"],
     place: "Roosevelt Road and Halsted Street in Chicago, Illinois",
   },
@@ -170,6 +193,26 @@ export const KNOWN_PAGES: readonly { url: string; search: string }[] = [
     search: "frey-ksu",
   },
 ];
+
+/** Words for comparing a sentence with a title: case, marks and spacing gone. */
+function bare(text: string): string {
+  return lower(flatten(text))
+    .replace(/[^a-z0-9 ]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * True when a row's sentence says something its title does not: it is not the title, nor a
+ * piece of it, and it names one of the corner's streets or the project by its title.
+ */
+export function sentenceSays(slug: string, title: string, sentence: string): boolean {
+  const said = bare(sentence);
+  const named = bare(title);
+  if (!said || named.includes(said)) return false;
+  if ((STREET_WORDS[slug] ?? []).some((s) => s.test(sentence))) return true;
+  return named.length > 0 && ` ${said} `.includes(` ${named} `);
+}
 
 /** A search result worth paying to read: official, and naming one of its corners' streets. */
 export function searchHit(

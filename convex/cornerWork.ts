@@ -12,7 +12,13 @@ import { ConvexError, v } from "convex/values";
 import { RATING_WORDS } from "../src/kernel/ratingWords";
 import { components, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { internalAction, internalMutation, internalQuery, query } from "./_generated/server";
+import {
+  internalAction,
+  internalMutation,
+  internalQuery,
+  query,
+  type QueryCtx,
+} from "./_generated/server";
 import {
   KNOWN_PAGES,
   PDF_PAGES,
@@ -22,6 +28,7 @@ import {
   SEARCHES,
   agencyFor,
   namesCorner,
+  sentenceSays,
   quoteText,
   quotedIn,
   searchHit,
@@ -67,7 +74,8 @@ function readingPrompt(place: string): string {
     "This is a page from a public agency. Say whether it describes a public project, study or " +
     `plan at, or on a road that runs through, ${place}. aboutThisPlace is true only then. ` +
     "title: the name of that project, study or plan, copied word for word from the page. " +
-    "sentence: one whole sentence copied word for word from the page that says what it does. " +
+    "sentence: one whole sentence copied word for word from the page that says what it does " +
+    "there, naming the place or the project. The sentence is never the title again. " +
     "Copy; do not write new words. If the page has no such project, set aboutThisPlace to false " +
     "and leave title and sentence empty."
   );
@@ -119,7 +127,9 @@ export const list = query({
       .take(ROWS_SHOWN);
     return {
       checkedAt: checked?.finishedAt ?? null,
+      // A row kept before a rule existed shows only if it passes that rule too.
       rows: rows
+        .filter((r) => sentenceSays(slug, r.title, r.sentence))
         .map(({ title, agency, sentence, url, fetchedAt }) => ({
           title,
           agency,
@@ -207,6 +217,22 @@ export const finishRun = internalMutation({
   },
 });
 
+/** True when one of the rows this page kept still passes the rules for showing it. */
+async function keepsAShownRow(
+  ctx: QueryCtx,
+  url: string,
+  slugs: readonly string[],
+): Promise<boolean> {
+  for (const slug of slugs) {
+    const rows = await ctx.db
+      .query("cornerWork")
+      .withIndex("by_slug", (q) => q.eq("slug", slug))
+      .collect();
+    if (rows.some((r) => r.url === url && sentenceSays(slug, r.title, r.sentence))) return true;
+  }
+  return false;
+}
+
 /**
  * The URLs among these that are not read again: `judged` once, or `retired` after failing too
  * often. A retired page was never judged, so its search does not count as done.
@@ -223,8 +249,11 @@ export const checkedUrls = internalQuery({
         .withIndex("by_url", (q) => q.eq("url", url))
         .first();
       if (!page) continue;
-      if (page.failures === undefined) judged.push(url);
-      else if (page.failures >= MAX_FAILURES) retired.push(url);
+      if (page.failures === undefined) {
+        // A page whose every stored row fails a rule added since is read again, once more.
+        if (page.kept.length && !(await keepsAShownRow(ctx, url, page.kept))) continue;
+        judged.push(url);
+      } else if (page.failures >= MAX_FAILURES) retired.push(url);
     }
     return { judged, retired };
   },
@@ -259,6 +288,16 @@ export const recordPage = internalMutation({
     const failures = failed ? (page?.failures ?? 0) + 1 : undefined;
     if (page) await ctx.db.patch(page._id, { ...base, failures });
     else await ctx.db.insert("cornerWorkPages", failures ? { ...base, failures } : base);
+    // A judged read replaces what an earlier read of the same page kept.
+    if (!failed && page) {
+      for (const slug of new Set([...page.kept, ...rows.map((r) => r.slug)])) {
+        const old = await ctx.db
+          .query("cornerWork")
+          .withIndex("by_slug", (q) => q.eq("slug", slug))
+          .collect();
+        for (const r of old) if (r.url === url) await ctx.db.delete(r._id);
+      }
+    }
     for (const row of rows) {
       const existing = await ctx.db
         .query("cornerWork")
@@ -302,8 +341,10 @@ export function judgePage(
     return { reason: "sentence too short or too long", rows: [] };
   if (RATING_WORDS.test(title) || RATING_WORDS.test(sentence))
     return { reason: "rates or ranks", rows: [] };
-  const corners = search.corners.filter((slug) => namesCorner(slug, markdown));
-  if (!corners.length) return { reason: "does not name the corner's streets", rows: [] };
+  const named = search.corners.filter((slug) => namesCorner(slug, markdown));
+  if (!named.length) return { reason: "does not name the corner's streets", rows: [] };
+  const corners = named.filter((slug) => sentenceSays(slug, title, sentence));
+  if (!corners.length) return { reason: "sentence repeats the title or names no street", rows: [] };
   return {
     reason: "kept",
     rows: corners.map((slug) => ({ slug, title, agency, sentence })),
