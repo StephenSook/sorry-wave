@@ -59,6 +59,21 @@ async function plant(words: (string | undefined)[]) {
   return { t, wordsOf };
 }
 
+it("stores words that scrub to nothing, or were empty, as no words", async () => {
+  const { t, wordsOf } = await plant(["", "   ", "Monday", "planted words"]);
+  const run = await t.mutation(internal.wordsRescrub.batch, { cursor: null, dryRun: false });
+  expect(run).toMatchObject({ scanned: 4, changed: 3 });
+  expect(await wordsOf()).toEqual([null, null, "[time]", "planted words"]);
+});
+
+it("reaches words a first pass leaves behind in one run", async () => {
+  const { t, wordsOf } = await plant(["planted words, at 8:42-my name is maria lopez yeah"]);
+  await t.mutation(internal.wordsRescrub.batch, { cursor: null, dryRun: false });
+  expect(await wordsOf()).toEqual(["planted words, at [time]-my name is [name] yeah"]);
+  const again = await t.mutation(internal.wordsRescrub.batch, { cursor: null, dryRun: false });
+  expect(again.changed).toBe(0);
+});
+
 const OLD = [
   "planted words, on Monday at noon a car turned left",
   "planted words, a car turned left on Halsted",

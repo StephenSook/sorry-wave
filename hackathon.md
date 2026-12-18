@@ -41,10 +41,21 @@ The log below is history, newest first; an older entry can describe something th
 ### 2026-12-18 - kept words lose the day and the time of day
 A second-model review of the Stories list found that the scrub kept weekdays, some dates and times of day ("on Monday at noon", "on the 17th of December at noon"). Those words were already returned by the public `accounts.matches` query for published stories whose consent stores words, so a story's words could say more than the month the site promises.
 - Before the fix, a read-only scan of production's public queries (`corners.list`, `corners.pile`, then `accounts.matches` for every corner, leg, turn and room) found 0 published stories, so 0 with a day or time in their words. `corners.live` agreed: 0 published public stories at all 4 corners.
-- `convex/parse/scrub.ts` now removes weekdays, dates said with an ordinal ("the 17th of December", "December the 17th", "on the 17th,"), noon, midnight, tonight, parts of day (morning, afternoon, evening, night, with "this", "last" or "early in the") and a bare hour after at, around, about, until or till at the end of a clause ("at 8"). Each becomes `[time]`. The month and a day said relative to the telling ("yesterday") stay, and ordinals that rank ("the third car", "on the 3rd lane") stay. This reverses an earlier rule that kept parts of day: "at night" no longer survives, though it says something about the light.
-- Every words path uses this one scrub: saving, the clerk's second scrub, a room's live words and texted words. `accounts.matches` also scrubs kept words again before returning them, so words saved before the rule leave without the day or time.
-- `wordsRescrub.batch` (internal, run by hand) re-scrubs saved words a page at a time, with a dry run that only counts. It has not been run on production.
-- Tests: 25 new scrub cases, all red before the fix; a page-to-query test and a stored-words test in `convex/accounts.test.ts`, both red before; three tests for the re-scrub. Planted faults (a dry run that writes, a cursor ignored, the second guard removed) each turn one red.
+- `convex/parse/scrub.ts` now removes:
+  - weekdays, short forms ("Tues", and "Sat" after "on" or "last"), possessive and joined ones ("Friday's", "Friday-night");
+  - dates ("the 17th of December", "3rd December", "May first", "on the 3rd," and "17/12");
+  - holidays, noon, midnight, dawn, dusk, rush hour and after school;
+  - parts of day ("in the morning", "late-night", "nighttime");
+  - clock times in other forms ("7.30am", "19h", "0730", "seven-thirty", "half seven", "10 minutes past 7");
+  - a bare hour or range after at, around, about, after or before ("at 8", "at 7 or 8").
+
+  Each becomes `[time]`. The month, a day said relative to the telling ("yesterday"), ranks ("on the 3rd and final lane"), speeds ("about 10-12 mph") and counts ("at 2 or 3 cars") stay. This reverses an earlier rule that kept parts of day, so "at night" no longer survives, though it says something about the light.
+- The day and time rules run after the name rules. A first version ran them before, and a second-model review found it split names: "On Fridays Jordan crossed" kept "Jordan". The name rules now see the same words they always did. A time word before a lowercase "road", "street" or "lane" is no longer read as a street name ("at night street lights").
+- Stored and shown words are scrubbed until a pass removes nothing (`scrubKept`). One pass was not always enough: in "at 8:42-my name is maria lopez" the name only shows once "8:42" is a label. Two passes were the most any of about 650,000 mixed test sentences needed.
+- Every words path uses it: saving, the clerk's second scrub, a room's live words and texted words. `accounts.matches` and `corners.live` scrub words again before returning them, so words saved before a rule leave without what it removes.
+- `wordsRescrub.batch` (internal, run by hand) re-scrubs saved words a page at a time, with a dry run that only counts. Words that scrub to nothing are stored as no words.
+- Words are free text. A time said in a form the scrub does not know can still get through, so the docs no longer promise that the words say the month at most.
+- Tests: 77 new scrub cases were red before the fix (a day or time removed, a story word kept, a name kept whole); the other new keep cases already passed and stay as controls. Also red before: a page-to-query test and a stored-words test in `convex/accounts.test.ts`, a live-words test in `convex/rooms.test.ts`, and five re-scrub tests. Each of nine planted faults turns tests red: a dry run that writes, a cursor ignored, the second guard removed, one pass only, live words not re-scrubbed, empty words kept, day rules before names, street words protecting time words, and hours read after plates.
 
 ### 2026-12-18 - the time view's crash-density haze (T506), off by default
 Stephen lifted the plan's heatmap bar on 2026-12-17 (an excerpt of his words, with other items cut): "you can absolutely do all the stuff that we don't need for real users, which is: ... the heat map." Risk scores, rankings and "safe" or "dangerous" stay barred.

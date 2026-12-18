@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CORNER_LEXICONS, cornerLexicon } from "./corners";
 import { parseFinal } from "./grammar";
-import { FAULT_PHRASES, scrub, VEHICLE_MAKES, VEHICLE_MODELS } from "./scrub";
+import { FAULT_PHRASES, scrub, scrubKept, VEHICLE_MAKES, VEHICLE_MODELS } from "./scrub";
 import type { RemovedKind } from "./scrub";
 
 const example =
@@ -399,12 +399,129 @@ describe("scrub", () => {
     ["no one at night stops here", "no one at [time] stops here"],
     ["every one in the morning", "every one in the [time]"],
     ["Route 1 at night", "Route 1 at [time]"],
+    // Short, possessive and joined weekdays, and a date with no month.
+    ["on Mon.", "on [time]."],
+    ["last Tues", "last [time]"],
+    ["on Sat, a car", "on [time], a car"],
+    ["last Wed", "last [time]"],
+    ["on Friday's commute", "on [time] commute"],
+    ["Friday-night", "[time]"],
+    ["Friday-Dec 3", "[time]-[time]"],
+    ["Monday-June 3", "[time]-[time]"],
+    ["it was the 3rd", "it was [time]"],
+    ["on the third", "on [time]"],
+    ["on the 3rd near Halsted", "on [time] near Halsted"],
+    ["on the 3rd or 4th, at noon", "on [time], at [time]"],
+    ["on Monday the 3rd", "on [time]"],
+    ["on the morning of the 3rd", "on the [time] of [time]"],
+    ["the 3rd.", "[time]."],
+    ["3rd December", "[time]"],
+    ["17 December", "[time]"],
+    ["May first", "[time]"],
+    ["March the third", "[time]"],
+    ["on 3 May", "on [time]"],
+    ["December twenty five", "[time]"],
+    ["on 17/12", "on [time]"],
+    ["on 12-17-2026", "on [time]"],
+    ["on 17.12.2026", "on [time]"],
+    ["on christmas eve", "on [time]"],
+    ["on thanksgiving", "on [time]"],
+    ["on new year's eve", "on [time]"],
+    // Clock times written other ways.
+    ["at 19h", "at [time]"],
+    ["at 17.30", "at [time]"],
+    ["at 7.30", "at [time]"],
+    ["at 7.30am", "at [time]"],
+    ["5:30ish", "[time]"],
+    ["at 5:30ish", "at [time]"],
+    ["at 7o'clock", "at [time]"],
+    ["at 7 o  clock", "at [time]"],
+    ["at 0730", "at [time]"],
+    ["at 7 p m", "at [time]"],
+    ["at 7 a car turned", "at [time] a car turned"],
+    ["at 7 on Tuesday", "at [time] on [time]"],
+    ["at seven on Halsted", "at [time] on Halsted"],
+    ["at seven-thirty", "at [time]"],
+    ["half seven", "[time]"],
+    ["after seven", "after [time]"],
+    ["10 minutes past 7", "[time]"],
+    ["at 7 or 8", "at [time]"],
+    ["between 7 and 8, a car", "between [time], a car"],
+    ["at 7 or so", "at [time] or so"],
+    // Times of day said other ways.
+    ["rush hour", "[time]"],
+    ["after school", "[time]"],
+    ["at dawn", "at [time]"],
+    ["at dusk", "at [time]"],
+    ["at sunrise", "at [time]"],
+    ["at sunset", "at [time]"],
+    ["after dark", "[time]"],
+    ["at lunchtime", "at [time]"],
+    ["at lunch", "at [time]"],
+    ["nighttime", "[time]"],
+    ["daytime", "[time]"],
+    ["mid-morning", "[time]"],
+    ["late-night", "[time]"],
+    ["during the day", "[time]"],
+    // A time word before an ordinary "road", "street" or "lane" is not a street name.
+    ["at 19:30 road work started", "at [time] road work started"],
+    ["at 7:30 street lights came on", "at [time] street lights came on"],
+    ["on Friday road work started", "on [time] road work started"],
+    ["at night street lights were out", "at [time] street lights were out"],
+    ["Monday morning lane closures", "[time] lane closures"],
   ])("removes the day or time in %s", (input, expected) => {
     const { kept, removed } = scrub(input);
     expect(kept).toBe(expected);
     expect(removed.every((r) => r.kind === "time")).toBe(true);
     // Scrubbing the kept words again finds nothing more.
     expect(scrub(kept).kept).toBe(kept);
+  });
+
+  // A day or time rule never takes words that tell the story: a street named for a day, a
+  // month used as a verb, a rank, a speed or a count.
+  it.each([
+    "I crossed Sunday Court",
+    "I turned onto Friday Way",
+    "I turned left on Monday Street",
+    "I turned on May Avenue",
+    "I turned on March Drive",
+    "I turned left on Sunset Boulevard",
+    "we march first",
+    "a second later",
+    "I had to stop on the 3rd and final lane",
+    "on the 3rd and last car",
+    "I was on the third floor",
+    "I was the 3rd in line",
+    "I was doing about 10-12 mph",
+    "I was going about ten or twelve mph",
+    "we were going at 7.5 mph",
+    "I was looking at one, then the other",
+    "I looked at 2 or 3 cars",
+    "the sun was in my eyes",
+    "I sat at the light",
+    "since 2020 the light has been short",
+  ])("keeps the story's words in %s", (input) => {
+    expect(scrub(input)).toEqual({ kept: input, removed: [] });
+  });
+
+  // The day and time rules run after names, so a day word next to a name never splits it and
+  // leaves part of the name behind. Each output is the one the scrub gave before those rules.
+  it.each([
+    ["On Fridays Jordan crossed", "On [name] crossed"],
+    ["At Midday Jordan turned left", "At [name] turned left"],
+    ["My friend Sunday Smith was walking", "My friend [name] was walking"],
+  ])("removes the whole name next to a day word in %s", (input, expected) => {
+    expect(scrub(input).kept).toBe(expected);
+  });
+
+  // One pass can leave a name a removal label uncovers: "42-my" reads as one word, so the
+  // introduction only shows once "8:42" is a label. The stored and shown words take every pass.
+  it("scrubs until nothing more comes out, so a name a label uncovers is removed too", () => {
+    const input = "at 8:42-my name is maria lopez yeah";
+    expect(scrub(input).kept).toContain("maria lopez");
+    const kept = scrubKept(input);
+    expect(kept).toBe("at [time]-my name is [name] yeah");
+    expect(scrubKept(kept)).toBe(kept);
   });
 
   it.each(negativeCases)("keeps the %s lookalike %s", (_kind, input) => {

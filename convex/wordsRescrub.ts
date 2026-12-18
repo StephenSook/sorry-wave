@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import { internalMutation } from "./_generated/server";
 import { cornerLexicon } from "./parse/corners";
-import { scrub } from "./parse/scrub";
+import { scrubKept } from "./parse/scrub";
 
 /** Accounts one call reads when the caller does not say. */
 const BATCH = 100;
@@ -10,9 +10,10 @@ const BATCH = 100;
 /**
  * Scrubs every saved account's kept words again with today's rules, one page of accounts a
  * call. Words saved before a rule existed (a weekday, a date, a time of day) lose what the rule
- * removes; words with nothing to remove are left alone, so a second run changes nothing. It runs
- * only by hand (`npx convex run wordsRescrub:batch`), never on a schedule. With dryRun it only
- * counts what it would change.
+ * removes. Each row is scrubbed until a pass removes nothing (scrubKept), and words with nothing
+ * to remove are left alone, so a second run with the same rules changes nothing. Words that
+ * scrub to nothing are stored as no words. It runs only by hand (`npx convex run
+ * wordsRescrub:batch`), never on a schedule. With dryRun it only counts what it would change.
  */
 export const batch = internalMutation({
   args: {
@@ -38,13 +39,13 @@ export const batch = internalMutation({
       }
       const slug = slugs.get(account.cornerId);
       if (!slug) throw new Error(`Account ${account._id} has no corner`);
-      const kept = scrub(account.wordsKept, { corner: cornerLexicon(slug) }).kept;
-      if (kept === account.wordsKept) continue;
+      const kept = scrubKept(account.wordsKept, { corner: cornerLexicon(slug) });
+      // Words that scrub to nothing are no words: an empty field, not an empty string.
+      const next = kept === "" ? undefined : kept;
+      if (next === account.wordsKept) continue;
       changed++;
       if (!dryRun) {
-        await ctx.db.patch("accounts", account._id, {
-          wordsKept: kept.trim() === "" ? undefined : kept,
-        });
+        await ctx.db.patch("accounts", account._id, { wordsKept: next });
       }
     }
     return {
