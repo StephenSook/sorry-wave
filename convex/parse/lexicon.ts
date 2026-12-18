@@ -100,7 +100,10 @@ const GENERIC_BEFORE_SUFFIX = new Set([
   "one",
   "each",
   "every",
-  // Size and kind: "a large road", "a two-lane road".
+]);
+
+/** Size and kind before a street suffix: "a large road", "a two-lane road". */
+const SIZE_WORDS = new Set([
   "large",
   "big",
   "small",
@@ -194,8 +197,18 @@ export function findUnknownStreets(text: string, corner: CornerLexicon): string[
     const name = words[words.length - 1];
     const pair = words.join(" ");
     if (GENERIC_BEFORE_SUFFIX.has(name) || GENERIC_BEFORE_SUFFIX.has(pair)) continue;
-    if ((m[2] === "lane" || m[2] === "ln") && LANE_KINDS.has(name)) continue;
-    if (m[2] === "drive" && DRIVE_SUBJECTS.has(name)) continue;
+    // A capital mid-sentence names a street ("from Major Avenue", "Center Ln", "Will Drive"),
+    // so the word lists below only cover lowercase words, sentence starts and "I".
+    const nameStart = start + m[1].length - name.length;
+    const named =
+      name !== "i" &&
+      /[A-Z]/.test(text[nameStart]) &&
+      !/(?:^|[.!?])\s*$/.test(text.slice(0, nameStart));
+    if (!named) {
+      if (SIZE_WORDS.has(name)) continue;
+      if ((m[2] === "lane" || m[2] === "ln") && LANE_KINDS.has(name)) continue;
+      if (m[2] === "drive" && DRIVE_SUBJECTS.has(name)) continue;
+    }
     // Keep only the word right before the suffix, plus the suffix: "from main street" -> "main street".
     out.push(`${name} ${m[2]}`);
   }

@@ -550,6 +550,20 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
     }
   });
 
+  it("still asks which street a capitalized name is", () => {
+    for (const [text, unknown] of [
+      ["A car turning right from Major Avenue hit me.", "major avenue"],
+      ["A truck turned right from Center Ln onto Frey and hit me", "center ln"],
+      ["A car turned left from Will Drive and hit me", "will drive"],
+    ]) {
+      expect(parseFinal(text, CHASTAIN_FREY)).toMatchObject({
+        kind: "refusal",
+        reason: "SAY_WHICH_STREET",
+        unknownStreets: [unknown],
+      });
+    }
+  });
+
   it("does not take a street in a later clause as the street turned onto", () => {
     const m = movement(
       parseFinal("A car turned left, and I was waiting on Roosevelt", HALSTED_ROOSEVELT),
