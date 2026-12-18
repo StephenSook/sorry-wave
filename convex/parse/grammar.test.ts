@@ -379,6 +379,38 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
     expect(m.fromStreet).toBe("halsted");
   });
 
+  it("reads a crossing at a named street as straight along that street", () => {
+    const m = movement(
+      parseFinal("A woman crossing Atlantic at Flatbush was nearly hit", ATLANTIC_FLATBUSH),
+    );
+    expect(m.movement).toBe("STRAIGHT");
+    expect(m.fromStreet).toBe("flatbush");
+  });
+
+  it("reads a crossing along a named street", () => {
+    const m = movement(
+      parseFinal("Once cyclists cross Atlantic along Flatbush, it gets tricky", ATLANTIC_FLATBUSH),
+    );
+    expect(m.movement).toBe("STRAIGHT");
+    expect(m.fromStreet).toBe("flatbush");
+  });
+
+  it("keeps the crossing's own approach over a later street", () => {
+    const m = movement(
+      parseFinal(
+        "Cars on Frey often miss walkers when trying to cross Chastain, because they look for traffic on Chastain",
+        CHASTAIN_FREY,
+      ),
+    );
+    expect(m.movement).toBe("STRAIGHT");
+    expect(m.fromStreet).toBe("frey");
+  });
+
+  it("does not read a requested crosswalk as a crossing", () => {
+    const r = parseFinal("We need a crosswalk across Atlantic at Flatbush", ATLANTIC_FLATBUSH);
+    expect(r).toMatchObject({ kind: "refusal", reason: "NO_MOVEMENT" });
+  });
+
   it("does not read a sign's name as a movement", () => {
     const r = parseFinal("This corner needs a no right on red sign", CHASTAIN_FREY);
     expect(r).toMatchObject({ kind: "refusal", reason: "NO_MOVEMENT" });

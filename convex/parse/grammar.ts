@@ -365,6 +365,52 @@ function toManeuver(word: string): Maneuver {
   return "U_TURN";
 }
 
+/** A crossing on foot or by car, and the street the crosser came along. */
+interface Crossing {
+  hit: ManeuverHit;
+  fromStreet: string;
+}
+
+/**
+ * Someone crossing one street along another, which goes straight: "a pedestrian crossing
+ * Massachusetts at 7th", "trying to cross Ellicott on the west side of Wisconsin", "cyclists
+ * cross Charlesgate East along Comm Ave", "cars on Quincy trying to cross Kansas". Only the
+ * verb counts, not "across": "a crosswalk across Georgia at Missouri" is a request, not a
+ * movement.
+ */
+function crossingAlong(lower: string, streets: StreetHit[]): Crossing | undefined {
+  for (const [i, crossed] of streets.entries()) {
+    const verb = /\bcross(?:es|ing|ed)?\s+(?:the\s+)?$/.exec(
+      lower.slice(Math.max(0, crossed.start - 24), crossed.start),
+    );
+    if (!verb) continue;
+    const verbStart = crossed.start - verb[0].length;
+    const hit: ManeuverHit = { maneuver: "STRAIGHT", start: verbStart, end: crossed.start };
+    const along = streets
+      .slice(i + 1)
+      .find(
+        (s) =>
+          s.streetId !== crossed.streetId &&
+          /^\s+(?:at|along|on|on\s+the\s+(?:north|south|east|west)\s+side\s+of)\s+(?:the\s+)?$/.test(
+            lower.slice(crossed.end, s.start),
+          ),
+      );
+    if (along) return { hit, fromStreet: along.streetId };
+    const on = streets
+      .slice(0, i)
+      .reverse()
+      .find(
+        (s) =>
+          s.streetId !== crossed.streetId &&
+          streetRole(lower, s) === "on" &&
+          verbStart - s.end <= 60 &&
+          !/[.;!?]/.test(lower.slice(s.end, verbStart)),
+      );
+    if (on) return { hit, fromStreet: on.streetId };
+  }
+  return undefined;
+}
+
 /** Parses one finished account. The server stores this result, never the client's claim. */
 export function parseFinal(text: string, corner: CornerLexicon): ParseResult {
   const lower = lowerSameLength(text);
@@ -374,6 +420,10 @@ export function parseFinal(text: string, corner: CornerLexicon): ParseResult {
   }
 
   const maneuvers = findManeuvers(lower);
+  // With no turn or straight word, a crossing along a named street is the movement.
+  const crossing =
+    maneuvers.length === 0 ? crossingAlong(lower, findStreets(text, corner)) : undefined;
+  if (crossing) maneuvers.push(crossing.hit);
   if (maneuvers.length === 0) return { kind: "refusal", reason: "NO_MOVEMENT", heard: text };
 
   const evidence: Evidence[] = [];
@@ -470,6 +520,8 @@ export function parseFinal(text: string, corner: CornerLexicon): ParseResult {
     }
   }
   fromStreet ??= leftAfterTurn ?? leftBefore;
+  // A crossing names its own approach: later words ("looking for traffic on Kansas") do not.
+  if (crossing) fromStreet = crossing.fromStreet;
   // A turning vehicle meets a walker on the street it turns onto.
   if (!toStreet && crossedStreet && chosen.mover === "other" && turning) {
     toStreet = crossedStreet;
