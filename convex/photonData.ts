@@ -53,12 +53,21 @@ async function consentDelivered(
   ctx: MutationCtx,
   thread: Doc<"photonThreads">,
 ): Promise<number | "waiting" | "failed" | null> {
-  if (thread.consentKey === undefined) return null;
+  return await lineDelivered(ctx, thread.spaceId, thread.consentKey);
+}
+
+/** When Photon delivered the reply queued under `key`, as consentDelivered says it. */
+async function lineDelivered(
+  ctx: MutationCtx,
+  spaceId: string,
+  key: string | undefined,
+): Promise<number | "waiting" | "failed" | null> {
+  if (key === undefined) return null;
   const sends = await ctx.runQuery(components.photon.outbox.list, {
-    spaceId: thread.spaceId,
+    spaceId,
     limit: SEND_LOOKBACK,
   });
-  const line = sends.find((s) => s.idempotencyKey === thread.consentKey);
+  const line = sends.find((s) => s.idempotencyKey === key);
   if (line === undefined) return "failed";
   if (line.status === "sent" && line.sentAt !== undefined) return line.sentAt;
   if (line.status === "pending" || line.status === "sending") return "waiting";
@@ -464,6 +473,7 @@ const draft = v.object({
   fromLeg: v.optional(v.string()),
   legOptions: v.optional(v.array(v.string())),
   movement: v.optional(turnClass),
+  statedKey: v.optional(v.string()),
   heldSince: v.number(),
 });
 
@@ -727,14 +737,21 @@ export const takeBack = internalMutation({
  * been shown the consent line for.
  */
 export const takeDraft = internalMutation({
-  args: { spaceId: v.string(), rev: v.number(), messageIds: v.array(v.string()) },
+  args: {
+    spaceId: v.string(),
+    rev: v.number(),
+    messageIds: v.array(v.string()),
+    /** When the oldest message of the turn arrived: the YES itself. */
+    since: v.number(),
+  },
   returns: v.union(
     v.object({ status: v.literal("taken"), draft }),
     v.object({ status: v.literal("superseded") }),
     v.object({ status: v.literal("nothing") }),
     v.object({ status: v.literal("no_consent"), resend: v.boolean() }),
+    v.object({ status: v.literal("unstated") }),
   ),
-  handler: async (ctx, { spaceId, rev, messageIds }) => {
+  handler: async (ctx, { spaceId, rev, messageIds, since }) => {
     const thread = await threadOf(ctx, spaceId);
     if (thread === null || thread.rev !== rev || thread.stopped)
       return { status: "superseded" as const };
@@ -747,6 +764,10 @@ export const takeDraft = internalMutation({
       if (delivered !== "waiting") await clearConsent(ctx, thread);
       return { status: "no_consent" as const, resend: delivered !== "waiting" };
     }
+    // A YES confirms only a reading the person was sent before they said it: not one still
+    // being sent, one a newer message cancelled, or one from before replies were tracked.
+    const stated = await lineDelivered(ctx, spaceId, held.statedKey);
+    if (typeof stated !== "number" || stated > since) return { status: "unstated" as const };
     await ctx.db.patch("photonThreads", thread._id, { draft: undefined });
     await dropWords(ctx, spaceId, messageIds);
     return { status: "taken" as const, draft: held };
@@ -783,6 +804,23 @@ export const markSaved = internalMutation({
 });
 
 /** The consent line was queued on the line, under the outbox key `key`. */
+/**
+ * Records the reply that asked for YES on the thread's waiting reading, once it is queued.
+ * Only while no message arrived since the turn that wrote the reading (its revision is
+ * unchanged): a later message may have replaced the reading.
+ */
+export const markStated = internalMutation({
+  args: { spaceId: v.string(), rev: v.number(), key: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { spaceId, rev, key }) => {
+    const thread = await threadOf(ctx, spaceId);
+    if (thread === null || thread.rev !== rev || thread.stopped) return null;
+    if (thread.draft?.step !== "yes") return null;
+    await ctx.db.patch("photonThreads", thread._id, { draft: { ...thread.draft, statedKey: key } });
+    return null;
+  },
+});
+
 export const markConsent = internalMutation({
   args: { spaceId: v.string(), key: v.string() },
   returns: v.null(),

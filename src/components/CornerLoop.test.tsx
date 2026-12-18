@@ -282,7 +282,12 @@ describe("CornerLoop: typed", () => {
     const arrow = () => screen.getByTestId("voice-arrow");
     const leftTo = arrow().getAttribute("data-to-leg");
     await save(false);
-    await screen.findByText("Your words read differently now. Check the arrow, then save.");
+    // The new reading is said in words too: the drawing itself is hidden from screen readers.
+    expect(
+      await screen.findByText(
+        "Your words now read: turning right from the west on Roosevelt Rd. Check the arrow, then save.",
+      ),
+    ).toHaveAttribute("role", "status");
     expect(handlers["accounts:add"].mock.calls[0][0]).toMatchObject({
       fromLeg: "roosevelt-w",
       movement: "LEFT",
@@ -302,6 +307,33 @@ describe("CornerLoop: typed", () => {
       movement: "RIGHT",
     });
   });
+
+  it.each([
+    [
+      "a changed reading the page cannot draw",
+      { code: "READING_CHANGED", options: ["roosevelt-e", "roosevelt-w"], movement: "RIGHT" },
+    ],
+    [
+      "an approach the server's reading does not allow",
+      { code: "PICK_A_LEG", options: ["roosevelt-e"] },
+    ],
+  ])(
+    "ends the telling and asks for a reload on %s, instead of a Save that is refused again",
+    async (_, data) => {
+      handlers["accounts:add"].mockRejectedValueOnce(new ConvexError(data));
+      render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+      await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+      await typeIt(SENTENCE);
+      fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
+      await save(false);
+      expect(
+        await screen.findByText("This page is out of date. Reload it, then tell it again."),
+      ).toBeVisible();
+      expect(screen.queryByRole("region", { name: "Check your words" })).toBeNull();
+      expect(screen.queryByTestId("voice-arrow")).toBeNull();
+      expect(handlers["accounts:add"]).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("takes back the story I just saved, with this browser's room key", async () => {
     render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
@@ -769,6 +801,33 @@ describe("CornerLoop: typed", () => {
     expect(cleared).not.toHaveProperty("movement");
     expect(handlers["rooms:pushPartial"]).toHaveBeenCalledTimes(1);
     expect(handlers["accounts:add"]).not.toHaveBeenCalled();
+  });
+});
+
+describe("CornerLoop: a changed reading on the big screen", () => {
+  it("shows the server's arrow on the big screen when it redraws the one waiting for Save", async () => {
+    const db = await roomDatabase();
+    stubTab();
+    handlers["accounts:add"].mockRejectedValueOnce(
+      new ConvexError({ code: "READING_CHANGED", fromLeg: "roosevelt-w", movement: "RIGHT" }),
+    );
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    fireEvent.click(screen.getByRole("button", { name: "Big screen" }));
+    await screen.findByText(SCREEN_LINE);
+    const roomId = await db.run(async (ctx) => (await ctx.db.query("rooms").unique())!._id);
+    const live = async () => (await db.run(async (ctx) => await ctx.db.get("rooms", roomId)))?.live;
+    await typeIt(SENTENCE);
+    fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
+    await waitFor(async () =>
+      expect(await live()).toMatchObject({ fromLeg: "roosevelt-w", movement: "LEFT" }),
+    );
+    await save(false);
+    await screen.findByText(/^Your words now read: turning right/);
+    await waitFor(
+      async () => expect(await live()).toMatchObject({ fromLeg: "roosevelt-w", movement: "RIGHT" }),
+      { timeout: PUSH_EVERY_MS + 1000 },
+    );
   });
 });
 

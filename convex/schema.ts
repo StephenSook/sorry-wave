@@ -417,6 +417,8 @@ export default defineSchema({
         legOptions: v.optional(v.array(v.string())),
         /** The turn the reply stated; a YES saves only while the words still read it. */
         movement: v.optional(turnClass),
+        /** The reply that asked for YES on this reading; a YES counts only after it was sent. */
+        statedKey: v.optional(v.string()),
         heldSince: v.number(),
       }),
     ),

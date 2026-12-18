@@ -294,8 +294,16 @@ const TURN_WORDS: Record<string, string> = {
   U_TURN: "making a U-turn",
 };
 
-/** The facts read from the words, never the words themselves: the outbox keeps every reply. */
-export function heardLine(result: Exclude<ParseResult, { kind: "refusal" }>, slug: string): string {
+/**
+ * The facts read from the words, never the words themselves: the outbox keeps every reply.
+ * `approach`, the placed leg in the words of the pick list ("From the east on Chastain Rd"),
+ * says which side: a street can reach the corner from two sides.
+ */
+export function heardLine(
+  result: Exclude<ParseResult, { kind: "refusal" }>,
+  slug: string,
+  approach?: string,
+): string {
   const lexicon = CORNER_LEXICONS[slug];
   const street = (id: string | undefined) => lexicon?.streets.find((s) => s.id === id)?.name;
   const who =
@@ -306,8 +314,10 @@ export function heardLine(result: Exclude<ParseResult, { kind: "refusal" }>, slu
         : result.otherParty?.kind === "walker"
           ? "Someone walking was"
           : "A car was";
-  const from = street(result.fromStreet);
-  return `${who} ${TURN_WORDS[result.movement] ?? "moving"}${from ? ` from ${from}` : ""}.`;
+  const from = approach
+    ? approach.replace(/^From/, "from")
+    : street(result.fromStreet) && `from ${street(result.fromStreet)}`;
+  return `${who} ${TURN_WORDS[result.movement] ?? "moving"}${from ? ` ${from}` : ""}.`;
 }
 
 // The thread's replies. Every line is plain text, short, and states facts read from the
@@ -381,6 +391,11 @@ export interface Draft {
    * `fromLeg`; a draft from before readings were kept has none and is read again.
    */
   movement?: Maneuver;
+  /**
+   * The outbox key of the reply that asked for YES on this reading. A YES counts only once
+   * that reply was sent before the YES arrived (photonData.takeDraft).
+   */
+  statedKey?: string;
   /** When the oldest of these words arrived. Clarifying keeps it, so words never outlive a day. */
   heldSince: number;
 }
@@ -533,8 +548,8 @@ export async function decide(input: {
     if (placed.status === "no_exit") return { replies: [LINES.noExit], draft: null };
     if (placed.status === "no_corner")
       return { replies: [WHICH_CORNER], draft: { words, step: "corner", heldSince } };
-    const heard = heardLine(result, slug);
     if (placed.status === "options") {
+      const heard = heardLine(result, slug);
       const list = placed.options.map((leg, i) => `${i + 1} ${legLabel(slug, leg)}`).join(", ");
       return {
         replies: [`${heard} Which way were they coming? ${list}`],
@@ -548,6 +563,7 @@ export async function decide(input: {
         },
       };
     }
+    const heard = heardLine(result, slug, legLabel(slug, placed.fromLeg));
     return {
       replies: [`${heard} ${yesPrompt(slug)}`],
       draft: {

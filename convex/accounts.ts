@@ -236,13 +236,27 @@ async function addAccount(ctx: MutationCtx, args: AddArgs): Promise<Infer<typeof
       ? { fromLeg: live.fromLeg, movement: live.movement }
       : {};
   const { kernel, kernelHash } = await getKernel();
-  const move = chooseMove(placeMovement(kernel, corner.legs, parsed), claimed.fromLeg, sent);
+  const placement = placeMovement(kernel, corner.legs, parsed);
   const movement = parsed.movement;
   // The person saw and confirmed a turn. If the words now read another, saving the server's
-  // reading would put an arrow on the corner that nobody confirmed.
+  // reading would put an arrow on the corner that nobody confirmed. Checked before the
+  // approach, which a new turn can change too: the refusal names the new reading's approach
+  // when there is one (the confirmed one if the words still allow it), else the approaches
+  // the words now allow.
   if (args.movement !== undefined && args.movement !== movement) {
-    refuse("READING_CHANGED", { fromLeg: move.fromLeg, movement });
+    if (placement.status === "no_exit") refuse("NO_EXIT");
+    const legs = (placement.status === "placed" ? [placement.move] : placement.options)
+      .map((o) => o.fromLeg)
+      .sort();
+    const fromLeg =
+      claimed.fromLeg !== undefined && legs.includes(claimed.fromLeg)
+        ? claimed.fromLeg
+        : legs.length === 1
+          ? legs[0]
+          : undefined;
+    refuse("READING_CHANGED", fromLeg ? { fromLeg, movement } : { options: legs, movement });
   }
+  const move = chooseMove(placement, claimed.fromLeg, sent);
   const mismatch = {
     ...(claimed.fromLeg !== undefined && claimed.fromLeg !== move.fromLeg
       ? { fromLeg: claimed.fromLeg }
