@@ -428,6 +428,8 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
       "I never cross Chastain at Frey",
       "I wasn't crossing Chastain at Frey",
       "I was waiting for the light to cross Chastain at Frey",
+      "I didn't even cross Chastain from Frey",
+      "I waited for the light to change to cross Chastain from Frey but stayed on the curb",
     ]) {
       expect(parseFinal(text, CHASTAIN_FREY)).toMatchObject({
         kind: "refusal",
@@ -453,15 +455,27 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
       ["I was stopped on Frey when they crossed Chastain from Barrett Lakes", "barrett-lakes"],
       ["I was on Frey when a cyclist crossed Chastain from Barrett Lakes", "barrett-lakes"],
       ["A cyclist riding along Frey Rd. crossed Chastain", "frey"],
-      ["Coming from Barrett Lakes, a cyclist crossed Chastain", "barrett-lakes"],
+      ["The signal isn't visible to pedestrians trying to cross Chastain at Frey", "frey"],
+      [
+        "I was walking along Barrett Lakes, he waited on Frey, and I crossed Chastain",
+        "barrett-lakes",
+      ],
     ]) {
       const m = movement(parseFinal(text, CHASTAIN_FREY));
       expect(m.movement).toBe("STRAIGHT");
       expect(m.fromStreet).toBe(from);
     }
-    expect(
-      parseFinal("I was stopped on Frey when they crossed Chastain", CHASTAIN_FREY),
-    ).toMatchObject({ kind: "refusal", reason: "NO_MOVEMENT" });
+    // A street with no subject of its own, or someone else's, is not the crosser's.
+    for (const text of [
+      "I was stopped on Frey when they crossed Chastain",
+      "I was stopped on Frey and he crossed Chastain",
+      "Coming from Barrett Lakes, a cyclist crossed Chastain",
+    ]) {
+      expect(parseFinal(text, CHASTAIN_FREY)).toMatchObject({
+        kind: "refusal",
+        reason: "NO_MOVEMENT",
+      });
+    }
   });
 
   it("refuses road users turning both ways", () => {

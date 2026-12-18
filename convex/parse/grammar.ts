@@ -460,11 +460,12 @@ interface Crossing {
  * verb counts, not "across": "a crosswalk across Georgia at Missouri" is a request, not a
  * movement.
  */
-/** Before "cross": words that say no crossing happened ("waiting to cross", "never cross"). */
+/**
+ * In the crossing's own clause, words that say no crossing happened: "waiting for the light to
+ * cross", "I didn't even cross", "never cross", "about to cross".
+ */
 const NOT_CROSSED =
-  /(?:\b(?:afraid|scared|unable|about|never|not|wasn't|wasnt|weren't|werent|isn't|isnt|aren't|arent|don't|dont|doesn't|doesnt|didn't|didnt|can't|cant|cannot|couldn't|couldnt|won't|wont|wouldn't|wouldnt)\s+(?:to\s+)?|\bwait(?:s|ed|ing)?(?:\s+[a-z']+){0,4}?\s+to\s+)$/;
-/** A pronoun for someone else: the crosser is not the speaker, though not named. */
-const OTHER_PRONOUN = /\b(?:they|he|she)\b/;
+  /\b(?:afraid|scared|unable|about\s+to|never|not|no|[a-z]+n['\u2019]t|wasnt|werent|isnt|arent|dont|doesnt|didnt|cant|cannot|couldnt|wont|wouldnt|wait(?:s|ed|ing)?)\b/;
 
 function crossingAlong(lower: string, streets: StreetHit[]): Crossing | undefined {
   for (const [i, crossed] of streets.entries()) {
@@ -473,8 +474,13 @@ function crossingAlong(lower: string, streets: StreetHit[]): Crossing | undefine
     );
     if (!verb) continue;
     const verbStart = crossed.start - verb[0].length;
-    if (NOT_CROSSED.test(lower.slice(Math.max(0, verbStart - 48), verbStart))) continue;
     const hit: ManeuverHit = { maneuver: "STRAIGHT", start: verbStart, end: crossed.start };
+    const crosser = namedSubjectOf(lower, hit);
+    // The crosser's own words, after its subject: "pedestrians trying to cross" is not undone
+    // by "the signal isn't visible to" before it.
+    const clauseStart = verbStart - clauseBefore(lower, hit).length;
+    const own = lower.slice(Math.max(clauseStart, crosser?.end ?? 0), verbStart);
+    if (NOT_CROSSED.test(own)) continue;
     const along = streets
       .slice(i + 1)
       .find(
@@ -487,10 +493,8 @@ function crossingAlong(lower: string, streets: StreetHit[]): Crossing | undefine
     if (along) return { hit, fromStreet: along.streetId };
     // Before the verb, a street the same road user was on or came from. When the crossing's
     // clause names no one ("cars on Quincy miss walkers when trying to cross Kansas"), the
-    // earlier subject carries on; when it names someone ("they", "a cyclist"), the street must
-    // be theirs, or have no subject of its own ("Coming from Barrett Lakes, a cyclist crossed").
-    let crosser = namedSubjectOf(lower, hit);
-    if (!crosser && OTHER_PRONOUN.test(clauseBefore(lower, hit))) crosser = { mover: "other" };
+    // earlier subject carries on; when it names someone ("he", "a cyclist"), the street must be
+    // theirs by name.
     const on = streets
       .slice(0, i)
       .reverse()
@@ -503,8 +507,7 @@ function crossingAlong(lower: string, streets: StreetHit[]): Crossing | undefine
         ) {
           return false;
         }
-        const owner = namedSubjectOf(lower, s);
-        return crosser === undefined || owner === undefined || sameSubject(crosser, owner);
+        return crosser === undefined || sameSubject(crosser, namedSubjectOf(lower, s));
       });
     if (on) return { hit, fromStreet: on.streetId };
   }
