@@ -1,12 +1,54 @@
 # Sorry Wave
 
-A student who nearly got hit crossing to class says what happened out loud. The story lands on
-the real corner, beside the crash records within 40 m of it and the count of other people's
-reports there.
+**Say what happened at the corner where you nearly got hit, and see it land beside every crash on file there. Your words are never made public.**
 
-Status: working build. At a seeded corner you can type or say what happened, draw the arrow
-and save it; the story lands beside the crashes on record. Each corner's Stories tab lists the
-stories people chose to show there, newest first, with the month and the arrow in words.
+[Open the live site](https://moonlit-salmon-276.convex.site) · [Steps for judges](https://moonlit-salmon-276.convex.site/about#judges) · No login, no key
+
+![A 3D render of Halsted St and Roosevelt Rd in Chicago: yellow points rise from a lidar scan of the street, one for each crash record, higher for later dates](docs/images/writeup/hero.webp)
+
+_Halsted St and Roosevelt Rd, Chicago: 384 crash records on file, each raised to the height of its date over a lidar scan._
+
+## The corner by campus
+
+Chastain Rd and Frey Rd sits right next to Kennesaw State. Georgia DOT has 226 crashes on file within 40 m of it.
+
+That count still misses the car that almost hit you on the way to class, because a near miss never becomes a crash report. On paper the corner looks calmer than it feels on foot. I built Sorry Wave so the close calls count too.
+
+## What it does
+
+You tell Sorry Wave what happened, and it puts it on the real corner next to the crashes on file.
+
+1. Say it, type it, or text it.
+2. Sorry Wave reads which street you came from and which way the car went, then draws it as an arrow.
+3. You check the arrow. On the site and the text line, nothing saves until you confirm it.
+4. It lands beside the crashes, and Match shows how many of them went the same way.
+
+Your words stay private. A corner only shows where people went and the month.
+
+![The loop: you tell what happened, the arrow is drawn on the real corner, you check your arrow, and it lands beside the crashes on file](docs/images/writeup/loop.webp)
+
+_Tell what happened, see the arrow drawn on the real corner, check it, and it lands beside the crashes on file._
+
+## Try it (no login, no key)
+
+1. Open the [Chicago judge room](https://moonlit-salmon-276.convex.site/c/chi-halsted-roosevelt?judge).
+2. Tap Type it and paste the sample sentence from [About, for judges](https://moonlit-salmon-276.convex.site/about#judges).
+3. Draw it, pick the street, and check the arrow.
+4. Open [Proof](https://moonlit-salmon-276.convex.site/proof) to see where every number comes from.
+
+Saving in the judge room adds 0 to the public count.
+
+![Three real screens from the live site: the Chastain Rd and Frey Rd corner with grouped crash marks, the Chicago judge room drawing two candidate arrows and asking which street, and the top of the Proof page](docs/images/writeup/screens.webp)
+
+_The live site: Chastain Rd and Frey Rd with its crash marks, the judge room asking which street, and the top of Proof._
+
+## The years view
+
+Tap Years and the drawing turns into a 3D stack. Every crash on file rises to its date. You see a corner's whole history at once.
+
+![The Years view at Halsted St and Roosevelt Rd: every crash on file stands at the height of its date over the street](docs/images/writeup/years.webp)
+
+_The Years view at Halsted St and Roosevelt Rd: all 384 crashes on file, each at the height of its date. Higher is later._
 
 ## What people said
 
@@ -14,36 +56,43 @@ stories people chose to show there, newest first, with the month and the arrow i
 >
 > Sam Foster, Board Member, A Better Cobb (email to Stephen, 2026-12-18)
 
-## Live app
+Georgia DOT's crash data team told me by email that showing their data in a free app is fine. So Sorry Wave stays free.
 
-https://moonlit-salmon-276.convex.site (health check: `/api/health`; the commit it serves:
-`/status.json`)
+## Proof you can check
 
-![The 3D time view at Halsted St and Roosevelt Rd in Chicago: each crash in the snapshot rises above a lidar scan of the street to the height of its date, with an arrow for the first vehicle in its record that we could place on a street going straight, turning or making a U-turn](docs/images/live-timeview-chi-halsted-roosevelt.webp)
+![4 corners, 1,382 crash records on file, 226 of them within 40 m of Chastain Rd and Frey Rd, read from docs/facts.json](docs/images/writeup/numbers.webp)
 
-_Halsted St and Roosevelt Rd, Chicago: the crashes within 40 m in our snapshot, stacked by date over a lidar scan of the street. An arrow shows the first vehicle in a record that we could place on a street going straight, turning or making a U-turn; a dot means no vehicle in that record could be placed that way._
+Every number on the site traces back to a file. The [Proof](https://moonlit-salmon-276.convex.site/proof) page shows each corner's crash count and the sha256 of its snapshot. It also shows the scores from the daily tests, and how often the reader gets a real comment right, with its interval.
 
-| The corner                                                                                                                                                                                                                                                                                             | The proof                                                                                                                                                                                          |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ![The corner page for Chastain Rd and Frey Rd near Kennesaw State: a road map where each mark groups nearby crashes Georgia DOT has on file and shows how many, a yellow Tell what happened button, and a count of the tabs that have this corner open](docs/images/live-corner-ga-chastain-frey.webp) | ![The Proof page: how often the parser draws a real comment right, with its interval and a hash of the labelled set, and each corner's crash count and snapshot hash](docs/images/live-proof.webp) |
+## Built with
 
-Real captures of the deployed site.
+| Partner    | What it does for you                                                                    | Proof                           |
+| ---------- | --------------------------------------------------------------------------------------- | ------------------------------- |
+| Convex     | Keeps every corner and story live, and runs the daily jobs                              | [Partners used](#partners-used) |
+| AssemblyAI | Turns your voice into words as you speak                                                | [Partners used](#partners-used) |
+| Photon     | Lets you text what happened instead of opening the site                                 | [Partners used](#partners-used) |
+| WorkOS     | Gives the corner clerk its own agent identity, in the WorkOS staging (test) environment | [Partners used](#partners-used) |
+| Mastra     | Scores the street and movement reader every day                                         | [Partners used](#partners-used) |
+| Sentry     | Reports errors from the site and the apps so I can fix them                             | [Partners used](#partners-used) |
 
-## Quick tour
+![Architecture: you reach the site or the Photon text line, Convex runs the app, and it calls AssemblyAI, WorkOS Agent Auth, Mastra and Sentry](docs/images/writeup/architecture.webp)
 
-No login. Saving in the judge room adds 0 to the public count. A text thread stays in the room
-of its first text.
+_Convex runs the app. AssemblyAI hears speech, Photon carries texts, a WorkOS agent clerks, Mastra runs scorers daily, Sentry catches errors._
 
-Nobody's words are ever public. A corner shows only where people went and the month.
+## Limits
 
-| Open                                                                                       | What you see                                                                                                                                             |
-| ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [About, for judges](https://moonlit-salmon-276.convex.site/about#judges)                   | Numbered steps, with a sample sentence to paste                                                                                                          |
-| [Chicago judge room](https://moonlit-salmon-276.convex.site/c/chi-halsted-roosevelt?judge) | Type it, Draw it, pick the street, Save: the arrow lands and Match shows how many crashes on file went the same way                                      |
-| Tell what happened                                                                         | The same by voice; your words appear as you speak (uses your microphone)                                                                                 |
-| Big screen                                                                                 | Opens this room in a second tab; its arrow and count update live (a judge room's shows the words too)                                                    |
-| Now, Years                                                                                 | The switch on the drawing's frame: Years swaps the drawing for the 3D view of the crashes in the snapshot, by date                                       |
-| [Proof](https://moonlit-salmon-276.convex.site/proof)                                      | Crash counts and sha256 per corner, kernel parity, the movement score on real comments, the corner clerk's two refusals on demand, and the read-only API |
+- 4 corners so far.
+- It's a prototype. The reader still gets some stories wrong, which is why you check the arrow before it saves.
+- WorkOS runs in its staging (test) environment.
+- Sorry Wave stays free while it shows Georgia DOT data.
+
+The next time a driver gives you a sorry wave at Chastain and Frey, it doesn't have to be the end of the story.
+
+---
+
+## Reference
+
+Everything below is for developers and for checking the claims above.
 
 Deploy with `npm run deploy` (needs `CONVEX_DEPLOY_KEY` and `SENTRY_AUTH_TOKEN` in the
 environment). Smoke test the deployed site with `npm run e2e:live`.
