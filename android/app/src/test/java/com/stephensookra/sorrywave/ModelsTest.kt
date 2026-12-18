@@ -44,4 +44,9 @@ class ModelsTest {
         assertTrue(saved.held)
         assertEquals(Turn.LEFT, saved.movement)
     }
+
+    @Test fun spokenCornerTitleSaysAnd() {
+        assertEquals("Chastain Rd and Frey Rd", spokenCornerTitle("Chastain Rd x Frey Rd"))
+        assertEquals("Xavier Ave", spokenCornerTitle("Xavier Ave"))
+    }
 }
