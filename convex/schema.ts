@@ -342,6 +342,12 @@ export default defineSchema({
      * consent check uses it, so a webhook that reached us late cannot make an early note count.
      */
     voiceSentAt: v.optional(v.number()),
+    /**
+     * When the person sent it, by Photon's clock, never later than it arrived here. A YES
+     * confirms only replies sent before this (photonData.takeDraft). Photon's docs do not mark
+     * createdAt required; without it, the arrival time stands in. Missing on older rows.
+     */
+    sentAt: v.optional(v.number()),
     /** Heard after a newer message came in: its YES was said before that message and counts for nothing. */
     voiceLate: v.optional(v.boolean()),
     /**
@@ -415,6 +421,10 @@ export default defineSchema({
         cornerSlug: v.optional(v.string()),
         fromLeg: v.optional(v.string()),
         legOptions: v.optional(v.array(v.string())),
+        /** The turn the reply stated; a YES saves only while the words still read it. */
+        movement: v.optional(turnClass),
+        /** The reply that asked for YES on this reading; a YES counts only after it was sent. */
+        statedKey: v.optional(v.string()),
         heldSince: v.number(),
       }),
     ),

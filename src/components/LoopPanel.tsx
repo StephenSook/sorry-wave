@@ -129,8 +129,18 @@ type Step =
     }
   | { kind: "tap-leg" }
   | { kind: "tap-turn"; fromLeg: string }
-  | { kind: "confirm"; told: Told; move: PlacedMove; attempt: number; error?: string }
-  | { kind: "saving"; told: Told; move: PlacedMove; attempt: number }
+  | {
+      kind: "confirm";
+      told: Told;
+      move: PlacedMove;
+      attempt: number;
+      error?: string;
+      /** The server's turn, when it read the words apart from this page: drawn and saved. */
+      turn?: Maneuver;
+      /** That reading in words, kept in the status line under any later refusal. */
+      stated?: string;
+    }
+  | { kind: "saving"; told: Told; move: PlacedMove; attempt: number; turn?: Maneuver }
   | {
       kind: "landed";
       engine: ArrowEngine;
@@ -166,7 +176,16 @@ const LOOP_LINES = {
   takenBack: "Taken back. It no longer counts, and its words are deleted.",
   held: "Saved, but this corner is busy right now, so it will not show.",
   takeBackFailed: "Could not take it back. Try again.",
+  outdated: "This page is out of date. Reload it, then tell it again.",
 } as const;
+
+/** A turn in words, for the line that states a reading the server gave. */
+const TURN_PHRASES: Readonly<Record<Maneuver, string>> = {
+  LEFT: "turning left",
+  STRAIGHT: "going straight",
+  RIGHT: "turning right",
+  U_TURN: "making a U-turn",
+};
 
 /** The pick prompt when a model's reading of the words points at one street. */
 const suggestedLine = (place: string) => `A model suggests ${place}. Tap a street.`;
@@ -176,6 +195,34 @@ const REFUSAL_LINES: Readonly<Record<string, string>> = {
   BUSY: "Busy right now. Try again in a minute.",
   NO_EXIT: LOOP_LINES.noExit,
 };
+
+/**
+ * Refusals of the reading itself (convex/accounts.ts and the parser). This page drew an arrow,
+ * so one means the server reads the words another way than this build does: the same Save
+ * would be refused again.
+ */
+const READING_REFUSALS: ReadonlySet<string> = new Set([
+  "PICK_A_LEG",
+  "NO_EXIT",
+  "BAD_LEG",
+  "NO_MOVEMENT",
+  "SAY_WHICH_STREET",
+]);
+
+/**
+ * The server's reading from a READING_CHANGED refusal (convex/accounts.ts): the words now
+ * read another turn than this page showed, so nothing was saved. Its approach, when the words
+ * give one.
+ */
+function readingChanged(error: unknown): { fromLeg?: string; movement: Maneuver } | null {
+  if (refusalCode(error) !== "READING_CHANGED") return null;
+  const data = (error as { data?: { fromLeg?: unknown; movement?: unknown } }).data;
+  const turn = TURNS.find(([t]) => t === data?.movement)?.[0];
+  if (!turn) return null;
+  return typeof data?.fromLeg === "string"
+    ? { fromLeg: data.fromLeg, movement: turn }
+    : { movement: turn };
+}
 
 const TEXT_BUTTON =
   "inline-flex min-h-11 cursor-pointer items-center px-2 font-display text-button text-ink-body uppercase underline-offset-4 hover:text-ink hover:underline";
@@ -346,10 +393,12 @@ export default function LoopPanel({
       if (!kernel || !legs || reading.movement !== step.told.movement.movement) return false;
       // Where both directions fit, keep the person's explicit approach choice.
       const placed = placeWords(kernel, legs, reading, step.move.fromLeg);
+      // After the server read another turn, the arrow is its reading, not this page's: the
+      // words still have to read as they did here, from the same approach.
       return (
         placed.status === "placed" &&
         placed.move.fromLeg === step.move.fromLeg &&
-        placed.move.toLeg === step.move.toLeg
+        (step.turn !== undefined || placed.move.toLeg === step.move.toLeg)
       );
     },
     [kernel, legs, step],
@@ -449,12 +498,8 @@ export default function LoopPanel({
     setStep((now) => (now.kind === "pick" && now.told === told ? { ...now, suggested } : now));
   };
 
-  const toConfirm = (told: Told, move: PlacedMove) => {
-    if (told.engine === "replay") {
-      landLocal(told, move);
-      return;
-    }
-    setStep({ kind: "confirm", told, move, attempt: 0 });
+  /** Shows the arrow waiting for Save on the room's big screen, when one is open. */
+  const toScreen = (told: Told, move: PlacedMove, movement: Maneuver) => {
     // Never queue a draft behind a room open. It could outlive Don't save.
     if (screen && checkTab())
       client.pusher.push(
@@ -462,12 +507,21 @@ export default function LoopPanel({
           // Only a judge room's big screen shows words; a public room never gets them.
           words: kind === "judge" && told.typedScreen === screen ? told.heard : "",
           engine: told.engine,
-          movement: told.movement.movement,
+          movement,
           fromLeg: move.fromLeg,
           progress: 1,
         },
         checkTab,
       );
+  };
+
+  const toConfirm = (told: Told, move: PlacedMove) => {
+    if (told.engine === "replay") {
+      landLocal(told, move);
+      return;
+    }
+    setStep({ kind: "confirm", told, move, attempt: 0 });
+    toScreen(told, move, told.movement.movement);
   };
 
   const place = async (told: Told) => {
@@ -623,19 +677,21 @@ export default function LoopPanel({
 
   const onConfirm = async (kept: string, consent: Consent) => {
     if (step.kind !== "confirm") return;
-    const { told, move, attempt } = step;
+    const { told, move, attempt, turn } = step;
     if (told.engine === "replay") return;
     talk.current?.stopVoice();
-    const pending: Step = { kind: "saving", told, move, attempt };
+    const pending: Step = { kind: "saving", told, move, attempt, turn };
+    const confirmed = turn ?? told.movement.movement;
     setStep(pending);
     setLine(null);
     try {
-      // The save carries the arrow the person confirmed: its leg, and the turn read here.
+      // The save carries the arrow the person confirmed: its leg and its turn. The server
+      // refuses it if the words now read another turn.
       const result = await client.save({
         text: told.heard,
         words: kept,
         fromLeg: move.fromLeg,
-        movement: told.movement.movement,
+        movement: confirmed,
         engine: told.engine,
         consent: {
           publicCorner: consent.publicCorner,
@@ -645,7 +701,7 @@ export default function LoopPanel({
       });
       // The server's reading wins; it differs from ours only if the words were read apart.
       const landed =
-        result.fromLeg === move.fromLeg && result.movement === told.movement.movement
+        result.fromLeg === move.fromLeg && result.movement === confirmed
           ? move
           : ((kernel && legs && moveFor(kernel, legs, result.fromLeg, result.movement)) ?? move);
       const resultStep: Step = {
@@ -670,10 +726,46 @@ export default function LoopPanel({
         current && current.accountId !== result.accountId ? null : current,
       );
     } catch (error) {
+      // Only the telling that started this request hears its refusal: not after the page
+      // left the corner or the person moved on, so nothing is drawn or sent for an old one.
+      if (!mounted.current || (stepNow.current !== pending && stepNow.current !== step)) return;
       const code = refusalCode(error);
+      // The server read the words as another turn (this page is from an older build). Nothing
+      // was saved: its arrow is drawn here, on the big screen too, and stated in words, and it
+      // waits for the person's own Save.
+      const changed = readingChanged(error);
+      const redrawn =
+        changed?.fromLeg && kernel && legs
+          ? moveFor(kernel, legs, changed.fromLeg, changed.movement)
+          : null;
+      if (changed && redrawn) {
+        const stated = `Your words now read: ${TURN_PHRASES[changed.movement]} ${legLabel(redrawn.fromLeg).replace(/^From/, "from")}. Check the arrow, then save.`;
+        const next: Step = {
+          kind: "confirm",
+          told,
+          move: redrawn,
+          turn: changed.movement,
+          stated,
+          attempt: attempt + 1,
+          error: stated,
+        };
+        setStep((current) => (current === pending ? next : current));
+        toScreen(told, redrawn, changed.movement);
+        return;
+      }
+      // A reading this page cannot draw, or one the server refuses outright: Save would only
+      // be refused again, so the telling ends and the page asks for a reload.
+      if (changed || (code !== null && READING_REFUSALS.has(code))) {
+        client.stop("CANCELLED");
+        setStep((current) => (current === pending ? { kind: "idle" } : current));
+        setLine(LOOP_LINES.outdated);
+        return;
+      }
       const message = (code !== null ? REFUSAL_LINES[code] : undefined) ?? LOOP_LINES.saveFailed;
+      // A reading the server gave earlier stays said beside the new refusal.
+      const said = step.stated ? `${message} ${step.stated}` : message;
       setStep((current) =>
-        current === pending ? { ...step, attempt: attempt + 1, error: message } : current,
+        current === pending ? { ...step, attempt: attempt + 1, error: said } : current,
       );
     }
   };

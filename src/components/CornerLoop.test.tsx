@@ -270,6 +270,96 @@ describe("CornerLoop: typed", () => {
     expect(calls[1][0].consent.publicCorner).toBe(true);
   });
 
+  it("when the server reads the words as another turn, it draws that arrow and saves it only after a second Save", async () => {
+    handlers["accounts:add"].mockRejectedValueOnce(
+      new ConvexError({ code: "READING_CHANGED", fromLeg: "roosevelt-w", movement: "RIGHT" }),
+    );
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    await typeIt(SENTENCE);
+    fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
+    await screen.findByRole("region", { name: "Check your words" });
+    const arrow = () => screen.getByTestId("voice-arrow");
+    const leftTo = arrow().getAttribute("data-to-leg");
+    await save(false);
+    // The new reading is said in words too: the drawing itself is hidden from screen readers.
+    expect(
+      await screen.findByText(
+        "Your words now read: turning right from the west on Roosevelt Rd. Check the arrow, then save.",
+      ),
+    ).toHaveAttribute("role", "status");
+    expect(handlers["accounts:add"].mock.calls[0][0]).toMatchObject({
+      fromLeg: "roosevelt-w",
+      movement: "LEFT",
+    });
+    // The arrow on the page is now the server's reading, still waiting for the person.
+    expect(arrow()).toHaveAttribute("data-look", "solid");
+    expect(arrow()).toHaveAttribute("data-from-leg", "roosevelt-w");
+    expect(arrow().getAttribute("data-to-leg")).not.toBe(leftTo);
+    expect(handlers["accounts:add"]).toHaveBeenCalledTimes(1);
+    // Save stays open: the words still check against the page's own reading.
+    handlers["accounts:add"].mockResolvedValueOnce({ ...ADDED, movement: "RIGHT" });
+    await save(false);
+    await waitFor(() => expect(arrow()).toHaveAttribute("data-look", "landed"));
+    expect(handlers["accounts:add"]).toHaveBeenCalledTimes(2);
+    expect(handlers["accounts:add"].mock.calls[1][0]).toMatchObject({
+      fromLeg: "roosevelt-w",
+      movement: "RIGHT",
+    });
+  });
+
+  it("a later refusal keeps the server's reading said beside it", async () => {
+    handlers["accounts:add"]
+      .mockRejectedValueOnce(
+        new ConvexError({ code: "READING_CHANGED", fromLeg: "roosevelt-w", movement: "RIGHT" }),
+      )
+      .mockRejectedValueOnce(new ConvexError({ code: "SLOW_DOWN" }));
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    await typeIt(SENTENCE);
+    fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
+    await save(false);
+    await screen.findByText(/^Your words now read: turning right/);
+    await save(false);
+    expect(
+      await screen.findByText(
+        "Too many in a row. Try again in a few minutes. Your words now read: turning right from the west on Roosevelt Rd. Check the arrow, then save.",
+      ),
+    ).toHaveAttribute("role", "status");
+    expect(handlers["accounts:add"].mock.calls[1][0]).toMatchObject({ movement: "RIGHT" });
+  });
+
+  it.each([
+    [
+      "a changed reading the page cannot draw",
+      { code: "READING_CHANGED", options: ["roosevelt-e", "roosevelt-w"], movement: "RIGHT" },
+    ],
+    [
+      "an approach the server's reading does not allow",
+      { code: "PICK_A_LEG", options: ["roosevelt-e"] },
+    ],
+    ["a turn the server finds no way out for", { code: "NO_EXIT" }],
+    ["an approach the corner no longer has", { code: "BAD_LEG" }],
+    ["words the server reads no turn in", { code: "NO_MOVEMENT" }],
+    ["words the server reads no street in", { code: "SAY_WHICH_STREET" }],
+  ])(
+    "ends the telling and asks for a reload on %s, instead of a Save that is refused again",
+    async (_, data) => {
+      handlers["accounts:add"].mockRejectedValueOnce(new ConvexError(data));
+      render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+      await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+      await typeIt(SENTENCE);
+      fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
+      await save(false);
+      expect(
+        await screen.findByText("This page is out of date. Reload it, then tell it again."),
+      ).toBeVisible();
+      expect(screen.queryByRole("region", { name: "Check your words" })).toBeNull();
+      expect(screen.queryByTestId("voice-arrow")).toBeNull();
+      expect(handlers["accounts:add"]).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it("takes back the story I just saved, with this browser's room key", async () => {
     render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
     await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
@@ -736,6 +826,65 @@ describe("CornerLoop: typed", () => {
     expect(cleared).not.toHaveProperty("movement");
     expect(handlers["rooms:pushPartial"]).toHaveBeenCalledTimes(1);
     expect(handlers["accounts:add"]).not.toHaveBeenCalled();
+  });
+});
+
+describe("CornerLoop: a changed reading on the big screen", () => {
+  it("shows the server's arrow on the big screen when it redraws the one waiting for Save", async () => {
+    const db = await roomDatabase();
+    stubTab();
+    handlers["accounts:add"].mockRejectedValueOnce(
+      new ConvexError({ code: "READING_CHANGED", fromLeg: "roosevelt-w", movement: "RIGHT" }),
+    );
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    fireEvent.click(screen.getByRole("button", { name: "Big screen" }));
+    await screen.findByText(SCREEN_LINE);
+    const roomId = await db.run(async (ctx) => (await ctx.db.query("rooms").unique())!._id);
+    const live = async () => (await db.run(async (ctx) => await ctx.db.get("rooms", roomId)))?.live;
+    await typeIt(SENTENCE);
+    fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
+    await waitFor(async () =>
+      expect(await live()).toMatchObject({ fromLeg: "roosevelt-w", movement: "LEFT" }),
+    );
+    await save(false);
+    await screen.findByText(/^Your words now read: turning right/);
+    await waitFor(
+      async () => expect(await live()).toMatchObject({ fromLeg: "roosevelt-w", movement: "RIGHT" }),
+      { timeout: PUSH_EVERY_MS + 1000 },
+    );
+  });
+
+  it("a refusal that arrives after the page left the corner draws nothing on the big screen", async () => {
+    const db = await roomDatabase();
+    stubTab();
+    let refuse: (error: unknown) => void = () => {};
+    handlers["accounts:add"].mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          refuse = reject;
+        }),
+    );
+    const view = render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    fireEvent.click(screen.getByRole("button", { name: "Big screen" }));
+    await screen.findByText(SCREEN_LINE);
+    const roomId = await db.run(async (ctx) => (await ctx.db.query("rooms").unique())!._id);
+    const live = async () => (await db.run(async (ctx) => await ctx.db.get("rooms", roomId)))?.live;
+    await typeIt(SENTENCE);
+    fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
+    await waitFor(async () =>
+      expect(await live()).toMatchObject({ fromLeg: "roosevelt-w", movement: "LEFT" }),
+    );
+    await save(false);
+    view.unmount();
+    await act(async () => {
+      refuse(
+        new ConvexError({ code: "READING_CHANGED", fromLeg: "roosevelt-w", movement: "RIGHT" }),
+      );
+    });
+    await act(() => new Promise((resolve) => setTimeout(resolve, PUSH_EVERY_MS + 300)));
+    expect(await live()).not.toMatchObject({ movement: "RIGHT" });
   });
 });
 

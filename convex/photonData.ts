@@ -17,6 +17,7 @@ import {
   type QueryCtx,
 } from "./_generated/server";
 import { savedUnder, takeBackAccount } from "./accounts";
+import { turnClass } from "./schema";
 import { cornerBySlug } from "./corners";
 import { getKernel } from "./kernel";
 import { PHOTON_HOLD_MS, rateLimiter, SAVED_LINE_MS, SPEND_PERIOD_MS } from "./limits";
@@ -52,12 +53,21 @@ async function consentDelivered(
   ctx: MutationCtx,
   thread: Doc<"photonThreads">,
 ): Promise<number | "waiting" | "failed" | null> {
-  if (thread.consentKey === undefined) return null;
+  return await lineDelivered(ctx, thread.spaceId, thread.consentKey);
+}
+
+/** When Photon delivered the reply queued under `key`, as consentDelivered says it. */
+async function lineDelivered(
+  ctx: MutationCtx,
+  spaceId: string,
+  key: string | undefined,
+): Promise<number | "waiting" | "failed" | null> {
+  if (key === undefined) return null;
   const sends = await ctx.runQuery(components.photon.outbox.list, {
-    spaceId: thread.spaceId,
+    spaceId,
     limit: SEND_LOOKBACK,
   });
-  const line = sends.find((s) => s.idempotencyKey === thread.consentKey);
+  const line = sends.find((s) => s.idempotencyKey === key);
   if (line === undefined) return "failed";
   if (line.status === "sent" && line.sentAt !== undefined) return line.sentAt;
   if (line.status === "pending" || line.status === "sending") return "waiting";
@@ -203,6 +213,7 @@ export const receive = internalMutation({
           }
         : {}),
       ...(hold ? { held: queued } : {}),
+      sentAt: Math.min(args.sentAt ?? now, now),
       receivedAt: now,
       ...(answered && !hold ? { rev } : {}),
     });
@@ -462,6 +473,8 @@ const draft = v.object({
   cornerSlug: v.optional(v.string()),
   fromLeg: v.optional(v.string()),
   legOptions: v.optional(v.array(v.string())),
+  movement: v.optional(turnClass),
+  statedKey: v.optional(v.string()),
   heldSince: v.number(),
 });
 
@@ -485,6 +498,7 @@ export const turnState = internalQuery({
     const messages = [];
     let rev = 0;
     let receivedAt = now;
+    let sentAt = now;
     for (const messageId of messageIds) {
       const row = await ctx.db
         .query("photonMessages")
@@ -500,11 +514,14 @@ export const turnState = internalQuery({
         });
         rev = Math.max(rev, row.rev ?? 0);
         receivedAt = Math.min(receivedAt, row.receivedAt);
+        sentAt = Math.min(sentAt, row.sentAt ?? row.voiceSentAt ?? row.receivedAt);
       }
     }
     return {
       rev,
       receivedAt,
+      /** When the person sent the oldest of the messages (Photon's stamp, else arrival). */
+      sentAt,
       stopped: thread?.stopped === true,
       room: thread?.room ?? ("public" as const),
       consentSent: consentGiven(thread),
@@ -725,14 +742,24 @@ export const takeBack = internalMutation({
  * been shown the consent line for.
  */
 export const takeDraft = internalMutation({
-  args: { spaceId: v.string(), rev: v.number(), messageIds: v.array(v.string()) },
+  args: {
+    spaceId: v.string(),
+    rev: v.number(),
+    messageIds: v.array(v.string()),
+    /**
+     * The YES's own send time, less CONFIRM_MARGIN_MS: the consent line and the reading must
+     * have been sent (accepted by Photon) by then.
+     */
+    since: v.number(),
+  },
   returns: v.union(
     v.object({ status: v.literal("taken"), draft }),
     v.object({ status: v.literal("superseded") }),
     v.object({ status: v.literal("nothing") }),
     v.object({ status: v.literal("no_consent"), resend: v.boolean() }),
+    v.object({ status: v.literal("unstated") }),
   ),
-  handler: async (ctx, { spaceId, rev, messageIds }) => {
+  handler: async (ctx, { spaceId, rev, messageIds, since }) => {
     const thread = await threadOf(ctx, spaceId);
     if (thread === null || thread.rev !== rev || thread.stopped)
       return { status: "superseded" as const };
@@ -745,6 +772,13 @@ export const takeDraft = internalMutation({
       if (delivered !== "waiting") await clearConsent(ctx, thread);
       return { status: "no_consent" as const, resend: delivered !== "waiting" };
     }
+    // Sent, but after the person said YES: the YES came before they could read it.
+    if (delivered > since) return { status: "no_consent" as const, resend: false };
+    // A YES confirms only a reading the person was sent before they said it: not one still
+    // being sent, one a newer message cancelled, or one from before replies were tracked.
+    // "Sent" is Photon accepting the reply; Photon does not report delivery to the phone.
+    const stated = await lineDelivered(ctx, spaceId, held.statedKey);
+    if (typeof stated !== "number" || stated > since) return { status: "unstated" as const };
     await ctx.db.patch("photonThreads", thread._id, { draft: undefined });
     await dropWords(ctx, spaceId, messageIds);
     return { status: "taken" as const, draft: held };
@@ -781,6 +815,23 @@ export const markSaved = internalMutation({
 });
 
 /** The consent line was queued on the line, under the outbox key `key`. */
+/**
+ * Records the reply that asked for YES on the thread's waiting reading, once it is queued.
+ * Only while no message arrived since the turn that wrote the reading (its revision is
+ * unchanged): a later message may have replaced the reading.
+ */
+export const markStated = internalMutation({
+  args: { spaceId: v.string(), rev: v.number(), key: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { spaceId, rev, key }) => {
+    const thread = await threadOf(ctx, spaceId);
+    if (thread === null || thread.rev !== rev || thread.stopped) return null;
+    if (thread.draft?.step !== "yes") return null;
+    await ctx.db.patch("photonThreads", thread._id, { draft: { ...thread.draft, statedKey: key } });
+    return null;
+  },
+});
+
 export const markConsent = internalMutation({
   args: { spaceId: v.string(), key: v.string() },
   returns: v.null(),

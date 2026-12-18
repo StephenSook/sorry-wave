@@ -4,11 +4,14 @@
 // it runs the server does its own work on the text and trusts none of the client's:
 // 1. It re-parses the text (convex/parse/grammar.ts) and places the movement with the
 //    geometry kernel. The leg the person confirmed, sent with the save, only chooses between
-//    approaches the words allow: a leg they do not allow is refused. A client that sends no
-//    leg falls back to the room's live claim (rooms.pushPartial), which another tab on the
-//    same room can change, so the sent leg always wins. When the claim's leg or turn differs
-//    from the server's reading, the server's reading is stored and the difference is
-//    recorded in `claimMismatch`.
+//    approaches the words allow: a leg they do not allow is refused. The turn the person
+//    confirmed, sent with the save, must be the server's own reading: when the words now
+//    read another turn (a page or a text reply from before a grammar change), nothing is
+//    saved, and READING_CHANGED carries the new reading for the person to confirm. A client
+//    that sends no leg falls back to the room's live claim (rooms.pushPartial), which another
+//    tab on the same room can change, so the sent leg always wins. When that claim's leg or
+//    turn differs from the server's reading, the server's reading is stored and the
+//    difference is recorded in `claimMismatch`.
 // 2. It scrubs the text (convex/parse/scrub.ts) and keeps the scrubbed words only when the
 //    consent says to store words. `words`, when sent, is the person's own edit of the scrubbed
 //    text: it may only remove words, and it is scrubbed again before it is kept.
@@ -146,7 +149,10 @@ const addArgs = {
   words: v.optional(v.string()),
   /** The approach of the arrow the person confirmed. It must be one the words allow. */
   fromLeg: v.optional(v.string()),
-  /** The turn the client read from the same words, kept only to record a mismatch. */
+  /**
+   * The turn the person confirmed. Words that now read another turn save nothing: the call
+   * is refused with READING_CHANGED and the server's reading.
+   */
   movement: v.optional(turnClass),
   consent,
 };
@@ -181,7 +187,8 @@ export const add = mutation({
  * make a "thread" account: /proof counts those as saved after a YES.
  */
 export const addFromThread = internalMutation({
-  args: { ...addArgs, engine: v.literal("thread") },
+  // A YES confirms the approach and turn its reply stated, so both always come with it.
+  args: { ...addArgs, fromLeg: v.string(), movement: turnClass, engine: v.literal("thread") },
   returns: addReturns,
   handler: async (ctx, args) => await addAccount(ctx, args),
 });
@@ -229,8 +236,27 @@ async function addAccount(ctx: MutationCtx, args: AddArgs): Promise<Infer<typeof
       ? { fromLeg: live.fromLeg, movement: live.movement }
       : {};
   const { kernel, kernelHash } = await getKernel();
-  const move = chooseMove(placeMovement(kernel, corner.legs, parsed), claimed.fromLeg, sent);
+  const placement = placeMovement(kernel, corner.legs, parsed);
   const movement = parsed.movement;
+  // The person saw and confirmed a turn. If the words now read another, saving the server's
+  // reading would put an arrow on the corner that nobody confirmed. Checked before the
+  // approach, which a new turn can change too: the refusal names the new reading's approach
+  // when there is one (the confirmed one if the words still allow it), else the approaches
+  // the words now allow.
+  if (args.movement !== undefined && args.movement !== movement) {
+    if (placement.status === "no_exit") refuse("NO_EXIT");
+    const legs = (placement.status === "placed" ? [placement.move] : placement.options)
+      .map((o) => o.fromLeg)
+      .sort();
+    const fromLeg =
+      claimed.fromLeg !== undefined && legs.includes(claimed.fromLeg)
+        ? claimed.fromLeg
+        : legs.length === 1
+          ? legs[0]
+          : undefined;
+    refuse("READING_CHANGED", fromLeg ? { fromLeg, movement } : { options: legs, movement });
+  }
+  const move = chooseMove(placement, claimed.fromLeg, sent);
   const mismatch = {
     ...(claimed.fromLeg !== undefined && claimed.fromLeg !== move.fromLeg
       ? { fromLeg: claimed.fromLeg }

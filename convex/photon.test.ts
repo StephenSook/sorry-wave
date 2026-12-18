@@ -560,6 +560,125 @@ describe("photon thread", () => {
     expectNoneOf(await everything(t));
   });
 
+  it("says which side of the street a reading comes from, so two approaches never get the same reply", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await deliver(t, delivery(text("a car on Chastain turned right onto Frey")));
+    expect(replies().at(-1)).toBe(
+      "A car was turning right from the east on Chastain Rd. Reply YES to put it on Chastain and Frey.",
+    );
+    await deliver(t, delivery(text("a car on Chastain turned right onto Barrett Lakes")));
+    expect(replies().at(-1)).toBe(
+      "A car was turning right from the southwest on Chastain Rd. Reply YES to put it on Chastain and Frey.",
+    );
+    expect((await threads(t))[0]!.draft).toMatchObject({
+      fromLeg: "chastain-sw",
+      movement: "RIGHT",
+    });
+  });
+
+  it("a YES whose words now read another turn saves nothing, states the new reading, and the next YES saves it", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await deliver(t, delivery(text(SAID)));
+    const thread = (await threads(t))[0]!;
+    expect(thread.draft).toMatchObject({ fromLeg: "chastain-e", movement: "RIGHT" });
+    // As if the reply had gone out under a grammar that read a left turn.
+    await t.run((ctx) =>
+      ctx.db.patch("photonThreads", thread._id, { draft: { ...thread.draft!, movement: "LEFT" } }),
+    );
+    await deliver(t, delivery(text("YES")));
+    expect(await accounts(t)).toEqual([]);
+    expect(replies().at(-1)).toMatch(/turning right .*Reply YES to put it on Chastain and Frey\.$/);
+    expect(replies()).toContain(LINES.readAgain);
+    expect((await threads(t))[0]!.draft).toMatchObject({ step: "yes", movement: "RIGHT" });
+
+    await deliver(t, delivery(text("YES")));
+    const saved = await accounts(t);
+    expect(saved).toHaveLength(1);
+    expect(saved[0]).toMatchObject({ engine: "thread", fromLeg: "chastain-e", movement: "RIGHT" });
+  });
+
+  it("a second YES sent before the new reading reached the person saves nothing", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await deliver(t, delivery(text(SAID)));
+    const thread = (await threads(t))[0]!;
+    await t.run((ctx) =>
+      ctx.db.patch("photonThreads", thread._id, { draft: { ...thread.draft!, movement: "LEFT" } }),
+    );
+    // The YES reads a right turn now; Photon cannot send the reply saying so yet.
+    messagesStatus = 503;
+    await deliver(t, delivery(text("YES")));
+    // A second YES, typed before that reply arrived, does not confirm it.
+    await deliver(t, delivery(text("YES")));
+    expect(await accounts(t)).toEqual([]);
+    messagesStatus = 202;
+    await deliver(t, delivery(text("YES")));
+    expect(await accounts(t)).toEqual([]);
+    expect(replies().at(-1)).toMatch(/turning right from the east on Chastain Rd\. Reply YES/);
+    // A YES to the reply that reached the person saves it.
+    await deliver(t, delivery(text("YES")));
+    expect(await accounts(t)).toHaveLength(1);
+    expect((await accounts(t))[0]).toMatchObject({ fromLeg: "chastain-e", movement: "RIGHT" });
+  });
+
+  it("a YES the person sent before the new reading went out confirms nothing, however late it arrives", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await deliver(t, delivery(text(SAID)));
+    const thread = (await threads(t))[0]!;
+    await t.run((ctx) =>
+      ctx.db.patch("photonThreads", thread._id, { draft: { ...thread.draft!, movement: "LEFT" } }),
+    );
+    // Typed now; its webhook reaches us only after the reply below has gone out (each
+    // delivery here runs 40 seconds of the turn and its sends).
+    const late = text("YES");
+    await deliver(t, delivery(text("YES")));
+    expect(replies().at(-1)).toMatch(/turning right from the east on Chastain Rd\. Reply YES/);
+    await deliver(t, delivery(late));
+    expect(await accounts(t)).toEqual([]);
+    // A YES typed after that reply went out saves it.
+    await deliver(t, delivery(text("YES")));
+    expect(await accounts(t)).toHaveLength(1);
+  });
+
+  it("takes a waiting reading only when the consent line and the reading went out before the YES", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await deliver(t, delivery(text(SAID)));
+    const thread = (await threads(t))[0]!;
+    const take = (since: number) =>
+      t.mutation(internal.photonData.takeDraft, {
+        spaceId: SPACE,
+        rev: thread.rev,
+        messageIds: [],
+        since,
+      });
+    // A YES sent before both lines went out: the consent line is not yet sent for it.
+    expect(await take(Date.now() - 60_000)).toEqual({ status: "no_consent", resend: false });
+    expect((await threads(t))[0]!.draft).toEqual(thread.draft);
+    expect(await take(Date.now() + 60_000)).toMatchObject({ status: "taken" });
+  });
+
+  it("a draft held from before replies kept their reading is read again on YES, then saved on the next", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await deliver(t, delivery(text(SAID)));
+    const thread = (await threads(t))[0]!;
+    const legacy = { ...thread.draft! };
+    delete legacy.movement;
+    delete legacy.fromLeg;
+    await t.run((ctx) => ctx.db.replace("photonThreads", thread._id, { ...thread, draft: legacy }));
+    expect((await threads(t))[0]!.draft).toEqual(legacy);
+    await deliver(t, delivery(text("YES")));
+    expect(await accounts(t)).toEqual([]);
+    expect(replies()).toContain(LINES.readAgain);
+    expect(replies().at(-1)).toMatch(/Reply YES to put it on Chastain and Frey\.$/);
+    await deliver(t, delivery(text("YES")));
+    expect(await accounts(t)).toHaveLength(1);
+  });
+
   it("stops counting a saved story on /proof once it is taken down", async () => {
     const t = setup();
     await seedGeorgia(t);
@@ -598,6 +717,7 @@ describe("photon thread", () => {
         spaceId: SPACE,
         rev: thread.rev - 1,
         messageIds: [],
+        since: Date.now(),
       }),
     ).toEqual({ status: "superseded" });
     expect((await threads(t))[0]!.draft).toEqual(thread.draft);
@@ -626,7 +746,34 @@ describe("photon thread", () => {
     await deliver(t, delivery(text("1")));
     expect(replies().at(-1)).toMatch(/Which way were they coming\? 1 From the /);
     await deliver(t, delivery(text("1")));
-    expect(replies().at(-1)).toBe("Reply YES to put it on Chastain and Frey.");
+    // The reply a YES confirms states the reading with the picked side, not a bare prompt.
+    expect(replies().at(-1)).toBe(
+      "A car was turning right from the southeast on Barrett Lakes Blvd. Reply YES to put it on Chastain and Frey.",
+    );
+    await deliver(t, delivery(text("YES")));
+    expect(await accounts(t)).toHaveLength(1);
+  });
+
+  it("a YES sent before the picked side was stated keeps that side and asks again", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await deliver(t, delivery(text("A car turned right and almost hit me.")));
+    await deliver(t, delivery(text("1")));
+    expect(replies().at(-1)).toMatch(/Which way were they coming\? 1 From the /);
+    const second = (await threads(t))[0]!.draft!.legOptions![1]!;
+    // Typed before the reply that states the picked side went out.
+    const early = text("YES");
+    await deliver(t, delivery(text("2")));
+    const stated = replies().at(-1)!;
+    expect(stated).toMatch(
+      /^A car was turning right from the .+\. Reply YES to put it on Chastain and Frey\.$/,
+    );
+    await deliver(t, delivery(early));
+    expect(await accounts(t)).toEqual([]);
+    expect(replies().slice(-2)).toEqual([LINES.readAgain, stated]);
+    expect((await threads(t))[0]!.draft).toMatchObject({ step: "yes", fromLeg: second });
+    await deliver(t, delivery(text("YES")));
+    expect((await accounts(t)).map((a) => a.fromLeg)).toEqual([second]);
   });
 
   it("STOP deletes held words and releases the seat", async () => {
@@ -706,6 +853,7 @@ describe("photon thread", () => {
         spaceId: SPACE,
         rev: state.rev,
         messageIds: ["msg_yes"],
+        since: state.receivedAt,
       }),
     ).toEqual({ status: "superseded" });
     await settle(t);
@@ -1455,6 +1603,14 @@ describe("photon voice notes", () => {
     expect(replies().slice(-2)).toEqual([
       CONSENT_LINE,
       "Reply YES to put it on Chastain and Frey.",
+    ]);
+    // Photon refused the reply that stated the reading too, so a YES to the bare prompt
+    // confirms nothing: the reading goes out, and a YES to it saves.
+    await deliver(t, delivery(text("YES")));
+    expect((await threads(t))[0]!.saved).toBe(0);
+    expect(replies().slice(-2)).toEqual([
+      LINES.readAgain,
+      "You were turning right from the east on Chastain Rd. Reply YES to put it on Chastain and Frey.",
     ]);
     await deliver(t, delivery(text("YES")));
     expect((await threads(t))[0]!.saved).toBe(1);

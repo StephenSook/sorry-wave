@@ -711,15 +711,75 @@ describe("accounts.add: the server's reading wins", () => {
     expect(await accountRows(t)).toEqual([]);
   });
 
-  it("records the turn sent with the save when the server reads the words apart", async () => {
+  it("refuses a save whose words now read another turn than the one confirmed, and stores nothing", async () => {
     const t = setup();
     await seedChicago(t);
     const roomId = await openRoom(t);
     await claim(t, roomId, "roosevelt-e", "STRAIGHT");
+    // The page showed a left turn from the west; the words read a right turn from there.
     expect(
-      await add(t, roomId, RIGHT_TEXT, PUBLIC, { fromLeg: "roosevelt-w", movement: "LEFT" }),
+      await refusalData(
+        add(t, roomId, RIGHT_TEXT, PUBLIC, { fromLeg: "roosevelt-w", movement: "LEFT" }),
+      ),
+    ).toEqual({ code: "READING_CHANGED", fromLeg: "roosevelt-w", movement: "RIGHT" });
+    expect(await accountRows(t)).toEqual([]);
+    // Confirming the reading the refusal gave saves it.
+    expect(
+      await add(t, roomId, RIGHT_TEXT, PUBLIC, { fromLeg: "roosevelt-w", movement: "RIGHT" }),
     ).toMatchObject({ fromLeg: "roosevelt-w", movement: "RIGHT" });
-    expect((await accountRows(t))[0].claimMismatch).toEqual({ movement: "LEFT" });
+    expect((await accountRows(t))[0].claimMismatch).toBeUndefined();
+  });
+
+  it("a new turn that also moves the approach is refused as a changed reading, not as a leg to pick", async () => {
+    const t = setup();
+    await seedChicago(t);
+    await seedGeorgia(t);
+    // One approach fits the new turn: the refusal names it.
+    const ga = await openRoom(t, "public", KEY, GA);
+    const GA_RIGHT = "a car on Chastain turned right onto Frey";
+    expect(
+      await refusalData(add(t, ga, GA_RIGHT, PUBLIC, { fromLeg: "chastain-sw", movement: "LEFT" })),
+    ).toEqual({ code: "READING_CHANGED", fromLeg: "chastain-e", movement: "RIGHT" });
+    // More than one fits and the confirmed one is not among them: the refusal lists them.
+    const chi = await openRoom(t);
+    expect(
+      await refusalData(
+        add(t, chi, RIGHT_TEXT, PUBLIC, { fromLeg: "halsted-n", movement: "LEFT" }),
+      ),
+    ).toEqual({
+      code: "READING_CHANGED",
+      options: ["roosevelt-e", "roosevelt-w"],
+      movement: "RIGHT",
+    });
+    expect(await accountRows(t)).toEqual([]);
+  });
+
+  it("a text YES saves the reading its reply stated, and refuses one the words no longer give", async () => {
+    const t = setup();
+    await seedChicago(t);
+    const roomId = await openRoom(t);
+    const thread = (fromLeg: string, movement: "LEFT" | "RIGHT") =>
+      t.mutation(internal.accounts.addFromThread, {
+        roomId,
+        keyHash: KEY,
+        text: RIGHT_TEXT,
+        fromLeg,
+        movement,
+        engine: "thread",
+        consent: { publicCorner: true, storeWords: false, trainingDisclosed: false },
+      });
+    expect(await refusalData(thread("roosevelt-w", "LEFT"))).toEqual({
+      code: "READING_CHANGED",
+      fromLeg: "roosevelt-w",
+      movement: "RIGHT",
+    });
+    expect(await refusal(thread("halsted-n", "RIGHT"))).toBe("PICK_A_LEG");
+    expect(await accountRows(t)).toEqual([]);
+    expect(await thread("roosevelt-w", "RIGHT")).toMatchObject({
+      fromLeg: "roosevelt-w",
+      movement: "RIGHT",
+    });
+    expect(await accountRows(t)).toHaveLength(1);
   });
 
   it("passes the parser's refusals through and stores nothing", async () => {

@@ -11,6 +11,7 @@ import { legSide, legStreet } from "../src/corner/arrow";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { internalAction, type ActionCtx } from "./_generated/server";
+import { CONFIRM_MARGIN_MS } from "./limits";
 import { CORNER_LEXICONS } from "./parse/corners";
 import { photon, photonOn } from "./photon";
 import {
@@ -75,20 +76,25 @@ export const respond = internalAction({
       }
       return await done();
     }
-    const decision = await decide({
-      draft: state.draft,
-      messages: state.messages,
-      // A draft's day runs from when its first words arrived, not from when the turn ran.
-      now: state.receivedAt,
-      place: async (slug, parsed) =>
-        await ctx.runQuery(internal.photonData.place, { slug, parsed }),
-      legLabel: (slug, legId) => {
-        const lexicon = CORNER_LEXICONS[slug];
-        return `From the ${legSide(legId)} on ${lexicon ? legStreet(lexicon, legId) : legId}`;
-      },
-    });
+    const decideFor = async (draft: typeof state.draft, restate = false) =>
+      await decide({
+        draft,
+        restate,
+        messages: state.messages,
+        // A draft's day runs from when its first words arrived, not from when the turn ran.
+        now: state.receivedAt,
+        place: async (slug, parsed) =>
+          await ctx.runQuery(internal.photonData.place, { slug, parsed }),
+        legLabel: (slug, legId) => {
+          const lexicon = CORNER_LEXICONS[slug];
+          return `From the ${legSide(legId)} on ${lexicon ? legStreet(lexicon, legId) : legId}`;
+        },
+      });
+    const decision = await decideFor(state.draft);
 
     const replies: string[] = state.consentSent ? [] : [CONSENT_LINE];
+    /** Whether this turn's last reply asks for YES on a reading it stores (markStated). */
+    let stating = false;
     /** When this turn recorded the line saying its story saved (photonData.noteSaved). */
     let savedAt: number | null = null;
     if (decision.act === "stop") {
@@ -114,9 +120,24 @@ export const respond = internalAction({
         spaceId: args.spaceId,
         rev: state.rev,
         messageIds,
+        since: state.sentAt - CONFIRM_MARGIN_MS,
       });
       if (taken.status === "superseded") return await done();
-      replies.push(...decision.replies);
+      if (taken.status === "unstated" && state.draft) {
+        // The reading was not sent before this YES: it is stated again, with the side and turn
+        // already picked, and waits for a YES to that reply. Words that read otherwise now, or
+        // a draft without a turn, are read again (decide).
+        const again = await decideFor(state.draft, true);
+        const kept = await ctx.runMutation(internal.photonData.commit, {
+          spaceId: args.spaceId,
+          rev: state.rev,
+          messageIds,
+          ...(again.draft !== undefined ? { draft: again.draft } : {}),
+        });
+        if (!kept) return await done();
+        replies.push(...again.replies);
+        stating = again.draft?.step === "yes";
+      } else replies.push(...decision.replies);
       if (taken.status === "nothing") replies.push(LINES.nothingWaiting);
       else if (taken.status === "no_consent" && state.draft?.cornerSlug) {
         // A line that may not have reached the person goes out again before the question.
@@ -145,6 +166,7 @@ export const respond = internalAction({
       });
       if (!kept) return await done();
       replies.push(...decision.replies);
+      stating = decision.draft?.step === "yes";
     }
 
     if (await photon.isCancelled(ctx, { turnId: args.turnId })) return await done();
@@ -156,10 +178,13 @@ export const respond = internalAction({
         ? []
         : await ctx.runMutation(internal.photonData.savedOwed, { spaceId: args.spaceId });
     const lead = replies[0] === CONSENT_LINE ? 1 : 0;
-    const outgoing: { text: string; savedAt?: number }[] = [
+    const outgoing: { text: string; savedAt?: number; states?: boolean }[] = [
       ...replies.slice(0, lead).map((text) => ({ text })),
       ...owed.filter((l) => l.at !== savedAt).map((l) => ({ text: l.text, savedAt: l.at })),
-      ...replies.slice(lead).map((text) => ({ text })),
+      ...replies.slice(lead).map((text, i, all) => ({
+        text,
+        ...(stating && i === all.length - 1 ? { states: true } : {}),
+      })),
       ...owed.filter((l) => l.at === savedAt).map((l) => ({ text: l.text, savedAt: l.at })),
     ];
     // A turn that began before the line was recorded may miss it; the next turn, within
@@ -180,6 +205,14 @@ export const respond = internalAction({
         content: { type: "text", format: "plain", text: out.text },
       });
       if (!sent.queued) break;
+      // The reply asking for YES on the stored reading: a YES counts once it was sent.
+      if (out.states && sent.idempotencyKey !== undefined) {
+        await ctx.runMutation(internal.photonData.markStated, {
+          spaceId: args.spaceId,
+          rev: state.rev,
+          key: sent.idempotencyKey,
+        });
+      }
       if (out.text === CONSENT_LINE && sent.idempotencyKey !== undefined) {
         await ctx.runMutation(internal.photonData.markConsent, {
           spaceId: args.spaceId,
@@ -203,10 +236,16 @@ async function save(
   room: "public" | "judge",
   draft: Draft,
 ): Promise<{ text: string; saved: boolean; accountId?: Id<"accounts"> }> {
-  const slug = draft.cornerSlug;
+  const { cornerSlug: slug, fromLeg, movement } = draft;
   const keyHash = await threadKey(spaceId);
   if (keyHash === null || !slug) {
     console.error("photon save: not configured");
+    await ctx.runMutation(internal.photonData.restoreDraft, { spaceId, rev, draft });
+    return { text: LINES.couldNotSave, saved: false };
+  }
+  // decide() publishes only a draft whose reply stated both; the next YES reads it again.
+  if (fromLeg === undefined || movement === undefined) {
+    console.error("photon save: no stated reading");
     await ctx.runMutation(internal.photonData.restoreDraft, { spaceId, rev, draft });
     return { text: LINES.couldNotSave, saved: false };
   }
@@ -222,7 +261,9 @@ async function save(
       roomId,
       keyHash,
       text: draft.words,
-      ...(draft.fromLeg ? { fromLeg: draft.fromLeg } : {}),
+      // The reading the reply stated: the server refuses words that now read otherwise.
+      fromLeg,
+      movement,
       engine: "thread",
       consent: { publicCorner: true, storeWords: false, trainingDisclosed: false },
     });
