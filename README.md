@@ -20,7 +20,7 @@ You tell Sorry Wave what happened, and it puts it on the real corner next to the
 
 1. Say it, type it, or text it.
 2. Sorry Wave reads which street you came from and which way the car went, then draws it as an arrow.
-3. You check the arrow. On the site and the text line, nothing saves until you confirm it.
+3. You check the arrow. On the site and the text line, no story is saved until you confirm it.
 4. It lands beside the crashes, and Match shows how many of them went the same way.
 
 Your words stay private. A corner only shows where people went and the month.
