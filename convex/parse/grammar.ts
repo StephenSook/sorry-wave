@@ -380,6 +380,10 @@ const PARTY_ALONG = new RegExp(
 );
 /** Directly after the turn's own words: "turned right off Chastain". */
 const TURNED_OFF = /^\s+(?:off(?:\s+of)?|out\s+of)\s+(?:the\s+)?$/;
+/** Right after a spoken correction: "sorry, right onto Frey", "sorry, right turn on Frey". */
+const CORRECTED_ONTO = /^[\s,]*(?:turn\s+)?(?:on|onto|into|on\s+to)\s+(?:the\s+)?$/;
+/** Right after a spoken correction: "sorry, right off Frey". */
+const CORRECTED_OFF = /^[\s,]*(?:turn\s+)?(?:off(?:\s+of)?|out\s+of)\s+(?:the\s+)?$/;
 
 function streetRole(lower: string, hit: StreetHit): StreetRole {
   const before = lower.slice(Math.max(0, hit.start - 32), hit.start);
@@ -561,7 +565,19 @@ export function parseFinal(text: string, corner: CornerLexicon): ParseResult {
 
   let corrected = false;
   const corrections = correctionsIn(lower).filter((m) => m.index >= chosen.hit.end);
-  const lastCorrection = corrections[corrections.length - 1];
+  const latest = corrections[corrections.length - 1];
+  // A correction after someone else's own movement is theirs: in "A truck turned left. I turned
+  // right, sorry, left", the speaker corrects their own turn, not the truck's.
+  const lastCorrection =
+    latest &&
+    !attributed.some(
+      (a) =>
+        a.hit.start >= chosen.hit.end &&
+        a.hit.end <= latest.index &&
+        (a.mover !== chosen.mover || a.party?.start !== chosen.party?.start),
+    )
+      ? latest
+      : undefined;
   // Where the turn's own words end: at a spoken correction when there is one.
   const turnEnd = lastCorrection ? lastCorrection.index + lastCorrection[0].length : chosen.hit.end;
   if (lastCorrection) {
@@ -617,9 +633,7 @@ export function parseFinal(text: string, corner: CornerLexicon): ParseResult {
   for (const s of streetsHeard) {
     evidence.push({ role: "street", start: s.start, end: s.end, text: s.heard });
     const role = streetRole(lower, s);
-    if (afterCorrection(s, /^[\s,]*(?:on|onto|into|on\s+to)\s+(?:the\s+)?$/)) {
-      correctedTo ??= s.streetId;
-    }
+    if (afterCorrection(s, CORRECTED_ONTO)) correctedTo ??= s.streetId;
     if (role === "from") {
       const owner = namedSubjectOf(lower, s);
       if (
@@ -643,7 +657,7 @@ export function parseFinal(text: string, corner: CornerLexicon): ParseResult {
       const lead = lower.slice(Math.max(0, s.start - 40), s.start);
       if (
         (s.start >= chosen.hit.end && TURNED_OFF.test(lower.slice(chosen.hit.end, s.start))) ||
-        afterCorrection(s, TURNED_OFF)
+        afterCorrection(s, CORRECTED_OFF)
       ) {
         leftAfterTurn ??= s.streetId;
       } else if (
@@ -676,10 +690,18 @@ export function parseFinal(text: string, corner: CornerLexicon): ParseResult {
   fromStreet ??= leftAfterTurn ?? leftBefore;
   // A spoken correction's own street replaces the one the first words gave.
   if (correctedTo && turning) toStreet = correctedTo;
+  // A turn cannot leave and enter the same street: the first words' street was the wrong one.
+  if (turning && fromStreet !== undefined && fromStreet === toStreet) fromStreet = undefined;
   // A crossing names its own approach: later words ("looking for traffic on Kansas") do not.
   if (crossing) fromStreet = crossing.fromStreet;
   // A turning vehicle meets a walker on the street it turns onto.
-  if (!toStreet && crossedStreet && chosen.mover === "other" && turning) {
+  if (
+    !toStreet &&
+    crossedStreet &&
+    crossedStreet !== fromStreet &&
+    chosen.mover === "other" &&
+    turning
+  ) {
     toStreet = crossedStreet;
   }
 

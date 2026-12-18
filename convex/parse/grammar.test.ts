@@ -879,6 +879,41 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
     expect(signs.corrected).toBe(false);
   });
 
+  it("does not give a truck the speaker's own correction or streets", () => {
+    const off = movement(
+      parseFinal(
+        "A truck turned left onto Frey. I turned right, sorry, left off Chastain",
+        CHASTAIN_FREY,
+      ),
+    );
+    expect(off.movement).toBe("LEFT");
+    expect(off.corrected).toBe(false);
+    expect(off.fromStreet).toBeUndefined();
+    expect(off.toStreet).toBe("frey");
+    const onto = movement(
+      parseFinal(
+        "A truck turned left from Frey onto Chastain. I turned right, sorry, left onto Barrett Lakes",
+        CHASTAIN_FREY,
+      ),
+    );
+    expect(onto.toStreet).toBe("chastain");
+  });
+
+  it("keeps a corrected turn's street, and never one street for both ends", () => {
+    const turnOn = movement(
+      parseFinal("A truck turned left, sorry, right turn on Frey", CHASTAIN_FREY),
+    );
+    expect(turnOn.toStreet).toBe("frey");
+    const both = movement(
+      parseFinal(
+        "A truck turned left from Frey onto Chastain, sorry, right onto Frey from Chastain",
+        CHASTAIN_FREY,
+      ),
+    );
+    expect(both.toStreet).toBe("frey");
+    expect(both.fromStreet).toBeUndefined();
+  });
+
   it("reads 'turned to the left' as a turn", () => {
     const m = movement(
       parseFinal(
