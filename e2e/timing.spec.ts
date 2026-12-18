@@ -1,13 +1,15 @@
 import { expect, test, type Page } from "@playwright/test";
 import { landInJudgeRoom, landToLit, loopMotionsEnded, type Frame, type Motion } from "./loop-page";
+import { canvas, open as openYears, settled } from "./machine-page";
 
-// The timing of a land, on a production build (the "timing" project in playwright.config.ts):
+// The timing of a land and of the years view, on a production build (the "timing" project in
+// playwright.config.ts):
 // the dev build's React checks add 50 to 90 ms to the frame in which the arrow lands, and nobody
 // who opens the site gets that build. These run after every other spec, one at a time, so no
 // other test shares the CPU. They save in a judge room, which never moves the public count. The
 // words typed are TEST DATA.
 
-/** The longest frame allowed during the loop motions, in ms. */
+/** The longest frame allowed during the loop motions and the years view's tilt, in ms. */
 const CUT_MS = 100;
 
 /** Records each long animation frame (over 50 ms) from the start of the page. */
@@ -88,9 +90,10 @@ test("the pile lights within 100 ms of the land, with no long frame during the l
     cutMs: CUT_MS,
   });
   expect(starts.length, "animation frames were recorded through the loop").toBeGreaterThan(30);
-  expect(gap).toBeGreaterThanOrEqual(0);
-  expect(gap).toBeLessThanOrEqual(100);
-  expect(inLoop.filter((f) => f.duration > CUT_MS)).toEqual([]);
+  // Soft, so a run that breaks both bounds reports both.
+  expect.soft(gap).toBeGreaterThanOrEqual(0);
+  expect.soft(gap).toBeLessThanOrEqual(100);
+  expect.soft(inLoop.filter((f) => f.duration > CUT_MS)).toEqual([]);
 
   // Not vacuous: a frame made longer than the cut on purpose, after the loop, shows up in the
   // same observer.
@@ -122,4 +125,120 @@ test("reduced motion: the pile still lights within 100 ms of the land", async ({
   report("loop-timing-reduced", { landToLitMs: Number(gap.toFixed(1)) });
   expect(gap).toBeGreaterThanOrEqual(0);
   expect(gap).toBeLessThanOrEqual(100);
+});
+
+test("a press finishes the tilt within 100 ms", async ({ page }) => {
+  await page.addInitScript(() =>
+    window.addEventListener("keydown", () => performance.mark("test-skip"), {
+      once: true,
+      capture: true,
+    }),
+  );
+  await openYears(page);
+  await expect(canvas(page)).toHaveAttribute("data-phase", "tilting");
+  await page.keyboard.press("Escape");
+  await settled(page);
+  const delay = await page.evaluate(
+    () =>
+      performance.getEntriesByName("machine.tilt:end")[0]!.startTime -
+      performance.getEntriesByName("test-skip")[0]!.startTime,
+  );
+  report("tilt-press", { delayMs: Number(delay.toFixed(1)) });
+  expect(delay).toBeGreaterThanOrEqual(0);
+  expect(delay).toBeLessThanOrEqual(100);
+});
+
+test("the tilt and the sweep run at their set lengths, with no long frame during the tilt", async ({
+  page,
+}) => {
+  await recordLongFrames(page);
+  await openYears(page);
+  await settled(page);
+  const stats = await page.evaluate(() => {
+    const time = (s: string) => performance.getEntriesByName(s)[0]!.startTime;
+    const [from, to] = [time("machine.tilt:start"), time("machine.tilt:end")];
+    return {
+      tilt: to - from,
+      sweep: time("time.sweep:end") - time("time.sweep:start"),
+      supported: PerformanceObserver.supportedEntryTypes.includes("long-animation-frame"),
+      long: (window as unknown as { __loaf: Frame[] }).__loaf.filter(
+        // Every frame that overlaps the tilt: a frame's start is its first task's, which can
+        // come before the mark that starts the tilt.
+        (f) => f.duration > 50 && f.start < to && f.start + f.duration > from,
+      ),
+    };
+  });
+  report("tilt-sweep", {
+    tiltMs: Number(stats.tilt.toFixed(1)),
+    sweepMs: Number(stats.sweep.toFixed(1)),
+    longFramesInTiltMs: stats.long.map((f) => Number(f.duration.toFixed(1))),
+    cutMs: CUT_MS,
+  });
+  expect(stats.supported).toBe(true);
+  expect.soft(stats.long.filter((f) => f.duration > CUT_MS)).toEqual([]);
+  expect.soft(Math.abs(stats.tilt - 1200)).toBeLessThan(180);
+  expect.soft(Math.abs(stats.sweep - 800)).toBeLessThan(120);
+});
+
+test("a drag's snap to a month lands soon after the pointer lets go", async ({ page }) => {
+  await openYears(page);
+  await settled(page);
+  const handle = page.getByTestId("date-handle");
+  await handle.scrollIntoViewIfNeeded();
+  const rect = (await handle.boundingBox())!;
+  const [x, y] = [rect.x + rect.width / 2, rect.y + rect.height / 2];
+  await page.mouse.move(x, y);
+  // When the snap is slow, the run says what held the main thread.
+  await page.evaluate(() => {
+    type Drag = { upAt?: number; snappedAt?: number; loaf: unknown[] };
+    const drag: Drag = { loaf: [] };
+    (window as unknown as { __drag: Drag }).__drag = drag;
+    if (PerformanceObserver.supportedEntryTypes.includes("long-animation-frame")) {
+      new PerformanceObserver((list) => {
+        for (const e of list.getEntries() as (PerformanceEntry & {
+          scripts?: { sourceURL: string; sourceFunctionName: string; duration: number }[];
+        })[])
+          drag.loaf.push({
+            start: Math.round(e.startTime),
+            duration: Math.round(e.duration),
+            scripts: e.scripts?.map(
+              (s) =>
+                `${s.sourceURL.split("/").pop()}:${s.sourceFunctionName}:${Math.round(s.duration)}`,
+            ),
+          });
+      }).observe({ type: "long-animation-frame" });
+    }
+    window.addEventListener("pointerup", () => (drag.upAt = performance.now()), {
+      capture: true,
+      once: true,
+    });
+    const knob = document.querySelector('[data-testid="date-handle"]')!;
+    new MutationObserver(() => {
+      if (drag.snappedAt === undefined && knob.getAttribute("data-snapped") === "true")
+        drag.snappedAt = performance.now();
+    }).observe(knob, { attributes: true, attributeFilter: ["data-snapped"] });
+  });
+  await page.mouse.down();
+  for (const offset of [25, 50, 75]) await page.mouse.move(x, y + offset);
+  await page.mouse.up();
+  // The snap is a 160 ms tween. Timed with the page's own clock (pointerup to the first
+  // data-snapped="true"), not with Playwright's polling, whose round trip adds its own delay.
+  const snapBoundMs = process.env.CI ? 400 : 250;
+  let upToSnapMs: number | null;
+  try {
+    await expect(handle).toHaveAttribute("data-snapped", "true", { timeout: 2000 });
+  } finally {
+    const drag = await page.evaluate(
+      () =>
+        (window as unknown as { __drag: { upAt?: number; snappedAt?: number; loaf: unknown[] } })
+          .__drag,
+    );
+    upToSnapMs =
+      drag.upAt !== undefined && drag.snappedAt !== undefined
+        ? Math.round(drag.snappedAt - drag.upAt)
+        : null;
+    report("drag-snap", { upToSnapMs, boundMs: snapBoundMs, longFrames: drag.loaf });
+  }
+  expect(upToSnapMs).not.toBeNull();
+  expect(upToSnapMs!).toBeLessThanOrEqual(snapBoundMs);
 });

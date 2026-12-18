@@ -1,75 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
-import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
-import { movementKeyOf } from "../convex/seed";
+import { canvas, chicago, history, open, path, rows, settled } from "./machine-page";
 
-// Node's ESM loader needs an import attribute for JSON, so read the files instead.
-const readJson = (path: string) =>
-  JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8")) as unknown;
-const chicago = readJson("../data/corners/chi-halsted-roosevelt.json") as {
-  slug: string;
-  center_name: string;
-  radius_m: number;
-  [key: string]: unknown;
-};
-const manifest = readJson("../data/snapshots/chi-halsted-roosevelt/manifest.json") as {
-  window_start: string;
-  window_end: string;
-};
-const rows = readJson("../data/snapshots/chi-halsted-roosevelt/records.json") as {
-  date: string;
-  vehicles: Parameters<typeof movementKeyOf>[0];
-  x: number;
-  y: number;
-  pedBike: boolean;
-  collisionType: string;
-}[];
-// The server sends each record's local calendar day at the corner, never a time.
-const chicagoDay = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago" });
-
-// The local CI backend starts unseeded. Supply the public Chicago snapshot at the
-// query hook boundary, with test ids. No account or crash is written to Convex.
-const history = {
-  pile: {
-    corner: {
-      ...chicago,
-      title: chicago.center_name,
-      sourceKind: "arrows",
-      windowStart: manifest.window_start,
-      windowEnd: manifest.window_end,
-      radiusM: chicago.radius_m,
-      attribution: [],
-    },
-    records: rows.map(({ date, vehicles, x, y, pedBike, collisionType }, i) => ({
-      vehicles,
-      x,
-      y,
-      pedBike,
-      collisionType,
-      _id: "test-" + i,
-      date: chicagoDay.format(new Date(date)),
-      movementKey: movementKeyOf(vehicles),
-    })),
-  },
-  live: { neighboursPublic: 0, recordsTotal: rows.length, byMovement: {} },
-};
-const path = "/c/" + chicago.slug;
-// The 2D record layer is also a canvas with role img, so pick the time view by its name.
-const canvas = (page: Page) => page.getByRole("img", { name: /Higher marks are later/ });
-async function open(page: Page) {
-  await page.route("**/src/machine/useHistory.ts*", (route) =>
-    route.fulfill({
-      contentType: "application/javascript",
-      body: "const data=" + JSON.stringify(history) + "; export function useHistory(){return data}",
-    }),
-  );
-  await page.goto(path);
-  await page.getByRole("button", { name: "See the years" }).click();
-  await expect(canvas(page)).toBeVisible();
-}
-async function settled(page: Page) {
-  await expect(canvas(page)).toHaveAttribute("data-phase", "settled");
-}
+// The years view on the dev server: what it does. Its timing (the press, the tilt and sweep
+// frames, the drag's snap) is in e2e/timing.spec.ts, on a production build.
 
 test("WebGL2 off leaves corner navigation and a disabled view", async ({ page }) => {
   await page.addInitScript(() => {
@@ -162,7 +96,7 @@ test("reduced motion shows the final view without a tilt", async ({ page }) => {
   await expect(page.getByRole("slider")).toHaveAttribute("aria-valuetext", /\w+ \d{4}/);
 });
 
-test("a press finishes the tilt within 100 ms", async ({ page }) => {
+test("a press ends the tilt", async ({ page }) => {
   await page.addInitScript(() =>
     window.addEventListener("keydown", () => performance.mark("test-skip"), {
       once: true,
@@ -179,17 +113,11 @@ test("a press finishes the tilt within 100 ms", async ({ page }) => {
       performance.getEntriesByName("test-skip")[0].startTime,
   );
   expect(delay).toBeGreaterThanOrEqual(0);
-  expect(delay).toBeLessThanOrEqual(100);
 });
 
-test("warm sweep, no long frames, bounded draws and idle renders", async ({ page }) => {
-  await page.addInitScript(() => {
-    const frames: number[] = [];
-    Object.assign(window, { longFrames: frames });
-    new PerformanceObserver((list) => {
-      for (const e of list.getEntries()) if (e.duration > 50) frames.push(e.startTime);
-    }).observe({ type: "long-animation-frame" });
-  });
+test("the sweep runs after the warm-up, then draws stay bounded and idle frames stop", async ({
+  page,
+}) => {
   await open(page);
   await settled(page);
   const start = Number(await canvas(page).getAttribute("data-frames"));
@@ -204,25 +132,11 @@ test("warm sweep, no long frames, bounded draws and idle renders", async ({ page
     expect(n).toBeGreaterThan(0);
     expect(n).toBeLessThanOrEqual(max);
   }
-  const stats = await page.evaluate(() => {
-    const time = (s: string) => performance.getEntriesByName(s)[0].startTime;
-    const a = time("machine.tilt:start"),
-      b = time("machine.tilt:end");
-    return {
-      tilt: b - a,
-      sweep: time("time.sweep:end") - time("time.sweep:start"),
-      warm: time("time.sweep:start") >= time("machine.warm"),
-      supported: PerformanceObserver.supportedEntryTypes.includes("long-animation-frame"),
-      long: (window as unknown as Window & { longFrames: number[] }).longFrames.filter(
-        (t) => t >= a && t <= b,
-      ),
-    };
+  const warm = await page.evaluate(() => {
+    const time = (s: string) => performance.getEntriesByName(s)[0]!.startTime;
+    return time("time.sweep:start") >= time("machine.warm");
   });
-  expect(stats.supported).toBe(true);
-  expect(stats.warm).toBe(true);
-  expect(stats.long).toEqual([]);
-  expect(Math.abs(stats.tilt - 1200)).toBeLessThan(180);
-  expect(Math.abs(stats.sweep - 800)).toBeLessThan(120);
+  expect(warm).toBe(true);
 });
 
 test("drag follows the pointer and snaps to a month, then jump keeps the record in view", async ({
@@ -236,36 +150,6 @@ test("drag follows the pointer and snaps to a month, then jump keeps the record 
   const x = rect.x + rect.width / 2,
     y = rect.y + rect.height / 2;
   await page.mouse.move(x, y);
-  // Diagnostics only: when the snap is slow, the run says what held the main thread.
-  await page.evaluate(() => {
-    type Drag = { upAt?: number; snappedAt?: number; loaf: unknown[] };
-    const drag: Drag = { loaf: [] };
-    (window as unknown as { __drag: Drag }).__drag = drag;
-    if (PerformanceObserver.supportedEntryTypes.includes("long-animation-frame")) {
-      new PerformanceObserver((list) => {
-        for (const e of list.getEntries() as (PerformanceEntry & {
-          scripts?: { sourceURL: string; sourceFunctionName: string; duration: number }[];
-        })[])
-          drag.loaf.push({
-            start: Math.round(e.startTime),
-            duration: Math.round(e.duration),
-            scripts: e.scripts?.map(
-              (s) =>
-                `${s.sourceURL.split("/").pop()}:${s.sourceFunctionName}:${Math.round(s.duration)}`,
-            ),
-          });
-      }).observe({ type: "long-animation-frame" });
-    }
-    window.addEventListener("pointerup", () => (drag.upAt = performance.now()), {
-      capture: true,
-      once: true,
-    });
-    const knob = document.querySelector('[data-testid="date-handle"]')!;
-    new MutationObserver(() => {
-      if (drag.snappedAt === undefined && knob.getAttribute("data-snapped") === "true")
-        drag.snappedAt = performance.now();
-    }).observe(knob, { attributes: true, attributeFilter: ["data-snapped"] });
-  });
   await page.mouse.down();
   let previous = Infinity;
   for (const offset of [25, 50, 75]) {
@@ -276,37 +160,7 @@ test("drag follows the pointer and snaps to a month, then jump keeps the record 
     expect(Math.abs((await handle.boundingBox())!.y - rect.y - offset)).toBeLessThan(2);
   }
   await page.mouse.up();
-  // The snap is a 160 ms tween. Time it with the page's own clock (pointerup to the first
-  // data-snapped="true"), not with Playwright's polling: under load a poll's round trip
-  // can land just before a snap that took 204 ms and fail a 250 ms wait. Locally the bound
-  // is 250 ms; shared CI runners add scheduling noise, so there it is 400 ms, which still
-  // fails a snap that never comes or one three times too slow.
-  const snapBoundMs = process.env.CI ? 400 : 250;
-  let upToSnapMs: number | null;
-  try {
-    await expect(handle).toHaveAttribute("data-snapped", "true", { timeout: 2000 });
-  } finally {
-    const drag = await page.evaluate(
-      () =>
-        (window as unknown as { __drag: { upAt?: number; snappedAt?: number; loaf: unknown[] } })
-          .__drag,
-    );
-    upToSnapMs =
-      drag.upAt !== undefined && drag.snappedAt !== undefined
-        ? Math.round(drag.snappedAt - drag.upAt)
-        : null;
-    const description = JSON.stringify({
-      upToSnapMs,
-      boundMs: snapBoundMs,
-      longFrames: drag.loaf,
-      lidar: await canvas(page).getAttribute("data-lidar"),
-    });
-    test.info().annotations.push({ type: "snap", description });
-    // Printed so the CI log carries it without opening the HTML report.
-    console.log("drag snap", description);
-  }
-  expect(upToSnapMs).not.toBeNull();
-  expect(upToSnapMs!).toBeLessThanOrEqual(snapBoundMs);
+  await expect(handle).toHaveAttribute("data-snapped", "true", { timeout: 2000 });
   expect(new Date(Number(await handle.getAttribute("data-time"))).getUTCDate()).toBe(1);
   await page.getByRole("button", { name: "Records", exact: true }).click();
   await page.getByRole("table").getByRole("button").first().click();
