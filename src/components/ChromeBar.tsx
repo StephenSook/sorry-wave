@@ -24,10 +24,10 @@ const NAV_LINK =
  * the site links, and the motion and sound switches.
  *
  * Middle widths get two rows (where you are, then what you can do). From the
- * xl breakpoint the rows merge into one. On a phone they merge too: the corner
- * page names its corner right below, so the bar leaves it out and the toggles
- * show only their icons. Away from the corner (Proof and About, for a judge) the
- * bar still names it, as the way back, so a phone keeps two rows there. The
+ * xl breakpoint the rows merge into one. On a phone they merge too where the
+ * page names its corner right below with a way back (the corner page and its
+ * stories), so the bar leaves the corner out. Elsewhere (a room, and Proof and
+ * About for a judge) the bar is the way back, so a phone keeps two rows. The
  * order on screen is always the order in the document, so the keyboard and a
  * screen reader move the way the eye does.
  */
@@ -35,8 +35,8 @@ export function ChromeBar({ route }: { route: Route }) {
   const current = routeCorner(route);
   const { judge, lastCorner } = useJudgeRoom(current);
   const corner = current ?? (route.name === "proof" || route.name === "about" ? lastCorner : null);
-  // One row on a phone, unless the bar is the only place that names the corner.
-  const oneRow = current !== null || corner === null;
+  // One row on a phone, unless the bar is the only way back to the corner.
+  const oneRow = corner === null || route.name === "corner" || route.name === "stories";
   const merge = oneRow ? " max-md:contents" : "";
   return (
     <header className="relative border-b border-line">
@@ -48,10 +48,11 @@ export function ChromeBar({ route }: { route: Route }) {
             to={paths.home()}
             current={route.name === "home"}
             aria-label="Sorry Wave, home"
-            className={`-ml-1 inline-flex min-h-11 shrink-0 items-center gap-2.5 px-1 font-display text-[0.8125rem] leading-[1.15] font-semibold tracking-[0.16em] whitespace-nowrap text-ink uppercase xl:self-center${oneRow ? " max-md:mr-auto max-md:gap-1.5 max-md:pr-1.5 max-md:text-[0.75rem] max-md:tracking-[0.08em]" : ""}`}
+            className={`-ml-1 inline-flex min-h-11 shrink-0 items-center gap-2.5 px-1 font-display text-[0.8125rem] leading-[1.15] font-semibold tracking-[0.16em] text-ink uppercase xl:self-center${oneRow ? " max-md:mr-auto max-md:whitespace-nowrap max-md:gap-1.5 max-md:pr-1.5 max-md:text-[0.75rem] max-md:tracking-[0.08em]" : ""}`}
           >
             <Mark />
-            <span>Sorry Wave</span>
+            {/* Beside the corner name on a phone, the name may take two lines. */}
+            <span className={oneRow ? undefined : "max-sm:w-min"}>Sorry Wave</span>
           </Link>
 
           {corner && (
@@ -76,7 +77,12 @@ export function ChromeBar({ route }: { route: Route }) {
         <div
           className={`flex flex-wrap items-center justify-between gap-x-2 border-t border-line max-xl:-mx-inset max-xl:px-inset xl:contents${merge}`}
         >
-          <nav aria-label="Site" className="-ml-1.5 flex items-center sm:-ml-2.5 xl:ml-auto">
+          {/* On its own row the first link's padding lines up with the edge. Beside the way
+              home it keeps its margin, so the two targets never overlap. */}
+          <nav
+            aria-label="Site"
+            className={`flex items-center xl:ml-auto ${oneRow ? "md:-ml-2.5" : "-ml-1.5 sm:-ml-2.5"}`}
+          >
             <Link to={paths.proof()} current={route.name === "proof"} className={NAV_LINK}>
               Proof
             </Link>

@@ -105,6 +105,64 @@ test("at 320 px the header fits the screen with 44 px controls", async ({ page }
   }
 });
 
+test("at 390 px a room keeps the header's way back to its corner", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await ready(page, "/c/nyc-atlantic-flatbush/r/room-1");
+  const back = page.getByTestId("corner-label").getByRole("link");
+  await expect(back).toBeVisible();
+  await expect(back).toHaveAttribute("href", "/c/nyc-atlantic-flatbush");
+});
+
+// Near the width where the row wraps, the way home and Proof sit closest. No two targets overlap.
+test("no two header controls overlap at any phone width", async ({ page }) => {
+  for (const width of [320, 360, 370, 375, 380, 385, 390, 414, 430, 640, 767]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const path of ["/", "/c/chi-halsted-roosevelt"]) {
+      await ready(page, path);
+      const controls = await headerControls(page);
+      expect(controls.length, `${width} ${path}`).toBeGreaterThanOrEqual(5);
+      for (const [i, a] of controls.entries())
+        for (const b of controls.slice(i + 1)) {
+          const apart =
+            a.box.x + a.box.width <= b.box.x + 0.5 ||
+            b.box.x + b.box.width <= a.box.x + 0.5 ||
+            a.box.y + a.box.height <= b.box.y + 0.5 ||
+            b.box.y + b.box.height <= a.box.y + 0.5;
+          expect(apart, `${width} ${path}: ${a.name} and ${b.name}`).toBe(true);
+        }
+    }
+  }
+});
+
+// A reader who sets a bigger default font in the browser still gets no sideways scroll from the
+// header. The home page is left out: its corner list is wider than 320 px at this font size on main
+// too, which is a page fix of its own.
+test("at 320 px with a 20 px browser font the header fits on every kind of page", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.addInitScript(() => {
+    document.addEventListener("DOMContentLoaded", () => {
+      document.documentElement.style.fontSize = "20px";
+    });
+  });
+  await ready(page, "/c/chi-halsted-roosevelt?judge");
+  for (const path of [
+    "/c/chi-halsted-roosevelt",
+    "/c/chi-halsted-roosevelt/stories",
+    "/proof",
+    "/about",
+  ]) {
+    await ready(page, path);
+    expect(await page.evaluate(() => document.documentElement.style.fontSize), path).toBe("20px");
+    if (path === "/proof") await expect(page.getByTestId("corner-label")).toBeVisible();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+      path,
+    ).toBeLessThanOrEqual(320);
+  }
+});
+
 test("from 768 px the corner page header names the corner again", async ({ page }) => {
   await page.setViewportSize({ width: 768, height: 900 });
   await ready(page, "/c/chi-halsted-roosevelt");
