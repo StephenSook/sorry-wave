@@ -428,6 +428,17 @@ export function parseFinal(text: string, corner: CornerLexicon): ParseResult {
 
   const evidence: Evidence[] = [];
   const attributed = maneuvers.map((h) => ({ hit: h, ...subjectOf(lower, h) }));
+  // Competing paths draw nothing: named road users turning both left and right ("cars
+  // trying to turn left, or cars turning right"), or "a left or a right". A spoken
+  // correction ("left, sorry, right") is one movement, not two.
+  const named = new Set(attributed.filter((a) => a.party).map((a) => a.hit.maneuver));
+  const eitherWay = /\b(?:left|right)\s+or\s+(?:a\s+)?(?:right|left)\b/.test(lower);
+  if (
+    correctionsIn(lower).length === 0 &&
+    (eitherWay || (named.has("LEFT") && named.has("RIGHT")))
+  ) {
+    return { kind: "refusal", reason: "NO_MOVEMENT", heard: text };
+  }
   const chosen = attributed.find((a) => a.mover === "other") ?? attributed[0];
   let movement = chosen.hit.maneuver;
   evidence.push(evidenceOf(text, "maneuver", chosen.hit));

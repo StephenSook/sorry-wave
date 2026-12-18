@@ -411,6 +411,36 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
     expect(r).toMatchObject({ kind: "refusal", reason: "NO_MOVEMENT" });
   });
 
+  it("refuses road users turning both ways", () => {
+    for (const text of [
+      "Cars trying to turn left, or cars turning right, cut off cyclists on Frey",
+      "Drivers making a left or a right from Chastain do not yield",
+    ]) {
+      expect(parseFinal(text, CHASTAIN_FREY)).toMatchObject({
+        kind: "refusal",
+        reason: "NO_MOVEMENT",
+      });
+    }
+  });
+
+  it("still reads the other party when the speaker turned the other way", () => {
+    const m = movement(
+      parseFinal("I was turning left and a car turning right hit me", CHASTAIN_FREY),
+    );
+    expect(m.movement).toBe("RIGHT");
+  });
+
+  it("lets a spoken correction settle 'left or right'", () => {
+    const m = movement(
+      parseFinal(
+        "I cannot remember if the car turned left or right, sorry, it was right",
+        CHASTAIN_FREY,
+      ),
+    );
+    expect(m.movement).toBe("RIGHT");
+    expect(m.corrected).toBe(true);
+  });
+
   it("does not read a sign's name as a movement", () => {
     const r = parseFinal("This corner needs a no right on red sign", CHASTAIN_FREY);
     expect(r).toMatchObject({ kind: "refusal", reason: "NO_MOVEMENT" });
