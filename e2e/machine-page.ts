@@ -60,16 +60,36 @@ export const history = {
 export const path = "/c/" + chicago.slug;
 // The 2D record layer is also a canvas with role img, so pick the time view by its name.
 export const canvas = (page: Page) => page.getByRole("img", { name: /Higher marks are later/ });
-export async function open(page: Page) {
+/** Serves the Chicago snapshot to the years view on the dev server (see `history`). */
+export async function stubHistory(page: Page) {
   await page.route("**/src/machine/useHistory.ts*", (route) =>
     route.fulfill({
       contentType: "application/javascript",
       body: "const data=" + JSON.stringify(history) + "; export function useHistory(){return data}",
     }),
   );
+}
+/**
+ * Opens the years view. `wide` presses Full width first, for checks that count pixels or drag
+ * along the date rail, so they run at the size they were measured at.
+ */
+export async function open(page: Page, { wide = false }: { wide?: boolean } = {}) {
+  await stubHistory(page);
   await page.goto(path);
-  await page.getByRole("button", { name: "See the years" }).click();
+  await page.getByRole("radio", { name: "Years" }).check();
   await expect(canvas(page)).toBeVisible();
+  if (wide) {
+    const full = page.getByRole("button", { name: "Full width" });
+    const rail = page.locator("[data-rail]");
+    // Read the rail once the view has fitted the frame, or the wait below passes at once.
+    await settled(page);
+    const narrow = (await rail.boundingBox())?.height;
+    expect(narrow).toBeGreaterThan(0);
+    await full.click();
+    await expect(full).toHaveAttribute("aria-pressed", "true");
+    // The view refits on its next resize: wait for the date rail to take the new height.
+    await expect.poll(async () => (await rail.boundingBox())?.height).not.toBe(narrow);
+  }
 }
 export async function settled(page: Page) {
   await expect(canvas(page)).toHaveAttribute("data-phase", "settled");

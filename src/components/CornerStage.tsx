@@ -65,6 +65,9 @@ export function CornerStage({
   overlay,
   aside,
   light,
+  switcher,
+  years,
+  wide = false,
 }: {
   corner: CornerSlug;
   pile: CornerPile | undefined;
@@ -83,6 +86,15 @@ export function CornerStage({
    * drawn with dots never lights by movement.
    */
   light?: StageLight | null;
+  /** A row at the top edge of the frame: the Now | Years switch. */
+  switcher?: ReactNode;
+  /**
+   * The years view, drawn in the frame in place of the drawing. The drawing stays mounted, only
+   * hidden, so a person's arrow and the lit records are there when they switch back.
+   */
+  years?: ReactNode;
+  /** Give the frame the page's full width, with the talk panel below it. */
+  wide?: boolean;
 }) {
   const geometry = useGeometry(corner);
   const ready = geometry !== undefined && geometry !== "failed" ? geometry : null;
@@ -273,7 +285,9 @@ export function CornerStage({
       className={
         secondScreen
           ? "grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,4fr)_minmax(0,5fr)] lg:items-start lg:gap-x-10"
-          : "flex flex-col gap-3 lg:flex-row lg:items-start lg:gap-10 short-wide:contents"
+          : wide
+            ? "flex flex-col gap-3 short-wide:contents"
+            : "flex flex-col gap-3 lg:flex-row lg:items-start lg:gap-10 short-wide:contents"
       }
     >
       <div
@@ -288,11 +302,20 @@ export function CornerStage({
         className={`reticle shrink-0 overflow-hidden border border-line bg-bg ${
           secondScreen
             ? "w-[min(100%,max(24rem,calc(100svh-19rem)))]"
-            : "w-[min(100%,max(16rem,calc(100svh-25rem)))] self-center lg:w-[min(100%,max(24rem,calc(100svh-22.5rem)))] lg:max-w-[54%] lg:self-start short-wide:col-start-1 short-wide:row-span-3 short-wide:row-start-1 short-wide:w-full short-wide:max-w-none short-wide:self-start"
+            : wide
+              ? "w-full short-wide:col-span-2"
+              : // With the switch row (2.75rem) on top, the square gives up the same height, so
+                // the frame keeps its cap on the window's height.
+                switcher
+                ? "w-[min(100%,max(16rem,calc(100svh-27.75rem)))] self-center lg:w-[min(100%,max(24rem,calc(100svh-25.25rem)))] lg:max-w-[54%] lg:self-start short-wide:col-start-1 short-wide:row-span-3 short-wide:row-start-1 short-wide:w-full short-wide:max-w-none short-wide:self-start"
+                : "w-[min(100%,max(16rem,calc(100svh-25rem)))] self-center lg:w-[min(100%,max(24rem,calc(100svh-22.5rem)))] lg:max-w-[54%] lg:self-start short-wide:col-start-1 short-wide:row-span-3 short-wide:row-start-1 short-wide:w-full short-wide:max-w-none short-wide:self-start"
         }`}
       >
+        {switcher}
+        {years}
         <div
-          className={`@container relative mx-auto aspect-square w-full ${secondScreen ? "" : "short-wide:max-w-[max(10rem,calc(100svh-13rem))]"}`}
+          hidden={Boolean(years)}
+          className={`@container relative mx-auto aspect-square w-full ${secondScreen ? "" : switcher ? "short-wide:max-w-[max(10rem,calc(100svh-15.75rem))]" : "short-wide:max-w-[max(10rem,calc(100svh-13rem))]"}`}
         >
           {ready && (
             <>
@@ -312,7 +335,8 @@ export function CornerStage({
             </p>
           )}
         </div>
-        {!secondScreen && creditList}
+        {/* The years view gives its own credits. */}
+        {!secondScreen && !years && creditList}
       </div>
 
       <div

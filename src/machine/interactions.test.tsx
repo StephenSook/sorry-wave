@@ -2,7 +2,8 @@ import { useLayoutEffect, type ReactElement, type RefObject } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import type { Glyph } from "./glyphs";
-import { SeeTheYears } from "./SeeTheYears";
+import { YearsView } from "./SeeTheYears";
+import { useYearsLand } from "./yearsLand";
 import TimeMachine from "./TimeMachine";
 
 vi.mock("./useHistory", () => ({
@@ -87,8 +88,10 @@ it("relights the same movement after Clear without a new public record", async (
     fireEvent(window, new CustomEvent("bb:arrow-land", { detail }));
   }
   try {
-    render(<SeeTheYears corner={slug} />);
-    fireEvent.click(screen.getByRole("button", { name: "See the years" }));
+    function Years() {
+      return <YearsView corner={slug} land={useYearsLand(slug)} wide={false} fail={() => {}} />;
+    }
+    render(<Years />);
     await screen.findByRole("slider");
     land();
     fireEvent.click(screen.getByRole("button", { name: /Clear/ }));

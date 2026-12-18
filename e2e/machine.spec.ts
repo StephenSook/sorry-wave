@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { gzipSync } from "node:zlib";
-import { canvas, chicago, history, open, path, rows, settled } from "./machine-page";
+import { canvas, chicago, history, open, path, rows, settled, stubHistory } from "./machine-page";
 
 // The years view on the dev server: what it does. Its timing (the press, the tilt and sweep
 // frames, the drag's snap) is in e2e/timing.spec.ts, on a production build.
@@ -16,21 +16,32 @@ test("WebGL2 off leaves corner navigation and a disabled view", async ({ page })
     } as typeof original;
   });
   await page.goto(path);
-  await expect(page.getByRole("button", { name: /years.*unavailable/i })).toBeDisabled();
+  await expect(page.getByRole("radio", { name: /years.*unavailable/i })).toBeDisabled();
+  await expect(page.getByRole("radio", { name: "Now" })).toBeChecked();
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await page.getByRole("link", { name: "Stories", exact: true }).click();
   await expect(page).toHaveURL(/stories$/);
 });
 
-test("the entry waits for core-ready or a press and the snapshot fits", async ({ page }) => {
+test("the years view loads only on a press, and the snapshot fits", async ({ page }) => {
   const early: string[] = [];
   page.on("request", (request) => {
     if (/TimeMachine|react-three|\/three[./]/.test(request.url())) early.push(request.url());
   });
+  await stubHistory(page);
   await page.goto(path);
-  await expect(page.getByRole("button", { name: "See the years" })).toBeVisible();
-  if (!(await page.evaluate(() => performance.getEntriesByName("bb:core-ready", "mark").length)))
-    expect(early).toEqual([]);
+  // The switch sits on the drawing's frame, in the first screen.
+  const years = page.getByTestId("stage").getByRole("radio", { name: "Years" });
+  await expect(years).toBeInViewport();
+  await expect(page.getByRole("radio", { name: "Now" })).toBeChecked();
+  // Once the page is ready, the 3D code still waits for the press.
+  await expect
+    .poll(() => page.evaluate(() => performance.getEntriesByName("bb:core-ready", "mark").length))
+    .toBeGreaterThan(0);
+  expect(early).toEqual([]);
+  await years.check();
+  await expect(canvas(page)).toBeVisible();
+  expect(early.length).toBeGreaterThan(0);
   expect(rows.length).toBeGreaterThan(0);
   expect(gzipSync(JSON.stringify(history.pile)).length).toBeLessThanOrEqual(120 * 1024);
 });
@@ -68,7 +79,7 @@ test("records are drawn in ink, and only the ones that went the landed way turn 
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await open(page);
+  await open(page, { wide: true });
   await settled(page);
   // As in the 2D drawing, records are drawn in ink and yellow is kept for a person's story.
   // Wait out the fade-in until the records show (about 11,000 ink pixels; the floor's own
@@ -142,7 +153,7 @@ test("the sweep runs after the warm-up, then draws stay bounded and idle frames 
 test("drag follows the pointer and snaps to a month, then jump keeps the record in view", async ({
   page,
 }) => {
-  await open(page);
+  await open(page, { wide: true });
   await settled(page);
   const handle = page.getByTestId("date-handle");
   await handle.scrollIntoViewIfNeeded();
