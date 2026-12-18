@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getLocation, navigate, settle, startRouter, subscribe } from "./history";
+import { getLocation, navigate, settle, settleLate, startRouter, subscribe } from "./history";
 
 let stop: () => void;
 let prevented: boolean | null;
@@ -353,5 +353,117 @@ describe("focus", () => {
     click(link("/proof"));
     settle();
     expect(h1).toHaveFocus();
+  });
+});
+
+describe("a page that renders after the move", () => {
+  function scrolledTo(y: number) {
+    Object.defineProperty(window, "scrollY", { value: y, configurable: true });
+  }
+  function section(id: string) {
+    const target = document.createElement("section");
+    target.id = id;
+    target.scrollIntoView = vi.fn();
+    document.body.append(target);
+    return target;
+  }
+
+  afterEach(() => {
+    scrolledTo(0);
+  });
+
+  it("goes to the anchor once its section is there, and focuses it after a click", () => {
+    heading();
+    click(link("/proof#proof-speed"));
+    settle();
+    expect(window.scrollTo).toHaveBeenLastCalledWith(0, 0);
+    // Nothing is there yet: a later call that still finds nothing keeps waiting.
+    settleLate();
+    const target = section("proof-speed");
+    settleLate();
+    expect(target.scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(target).toHaveFocus();
+    // Done once: a later render does not pull the reader back.
+    settleLate();
+    expect(target.scrollIntoView).toHaveBeenCalledTimes(1);
+  });
+
+  it("goes to a deep link's anchor on a cold load, without taking focus", () => {
+    stop();
+    window.history.replaceState(null, "", "/proof#proof-speed");
+    stop = startRouter();
+    settle();
+    const target = section("proof-speed");
+    settleLate();
+    expect(target.scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(target).not.toHaveFocus();
+  });
+
+  it("leaves the page where the reader scrolled it while the section loaded", () => {
+    click(link("/proof#proof-speed"));
+    settle();
+    scrolledTo(300);
+    const target = section("proof-speed");
+    settleLate();
+    expect(target.scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it("forgets the anchor once the reader moves on", () => {
+    click(link("/proof#proof-speed"));
+    settle();
+    navigate("/about");
+    settle();
+    const target = section("proof-speed");
+    settleLate();
+    expect(target.scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it("puts focus back on the heading when the page that loaded drew a new one", () => {
+    const loading = heading();
+    click(link("/proof"));
+    settle();
+    expect(loading).toHaveFocus();
+    // The loading frame's heading is replaced by the page's own.
+    loading.remove();
+    const loaded = heading();
+    settleLate();
+    expect(loaded).toHaveFocus();
+  });
+
+  it("does nothing for the next page before that page's own move settles", async () => {
+    // React runs a page's own effects before the router's, so a page that calls settleLate()
+    // as it mounts runs before settle() has taken the move to it.
+    const first = heading();
+    click(link("/proof"));
+    settle();
+    expect(first).toHaveFocus();
+    click(link("/about"));
+    first.remove();
+    const second = heading();
+    settleLate();
+    expect(second).not.toHaveFocus();
+    settle();
+    expect(second).toHaveFocus();
+    // The same on Back.
+    second.remove();
+    const third = heading();
+    const moved = nextMove();
+    window.history.back();
+    await moved;
+    settleLate();
+    expect(third).not.toHaveFocus();
+  });
+
+  it("leaves focus where the reader put it while the page loaded", () => {
+    const loading = heading();
+    click(link("/proof"));
+    settle();
+    const elsewhere = document.createElement("button");
+    document.body.append(elsewhere);
+    elsewhere.focus();
+    loading.remove();
+    heading();
+    settleLate();
+    expect(elsewhere).toHaveFocus();
   });
 });

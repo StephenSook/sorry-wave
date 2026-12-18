@@ -60,6 +60,36 @@ test("the proof page links the labeled comments and shows the movement score", a
   );
 });
 
+test("a shared link to a section opens the page at that section", async ({ page }) => {
+  // The page loads as its own chunk and its sections wait for data, both after the router
+  // first looks for the anchor.
+  await page.goto("/proof#proof-speed");
+  const speed = page.getByRole("heading", { level: 2, name: "Speed" });
+  await expect(speed).toBeInViewport();
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+});
+
+test("opening /proof from a link leaves focus on its heading after the page loads", async ({
+  page,
+}) => {
+  await page.goto("/about");
+  await expect(page.getByRole("heading", { level: 1, name: "About" })).toBeVisible();
+  await page.getByRole("banner").getByRole("link", { name: "Proof", exact: true }).click();
+  await expect(page.getByRole("list", { name: "At a glance" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Proof" })).toBeFocused();
+});
+
+test("a jump link opened cold in a new tab lands on its section", async ({ page, context }) => {
+  await page.goto("/proof");
+  const href = await page
+    .getByRole("navigation", { name: "On this page" })
+    .getByRole("link", { name: "Read-only API" })
+    .getAttribute("href");
+  const tab = await context.newPage();
+  await tab.goto(`/proof${href}`);
+  await expect(tab.getByRole("heading", { level: 2, name: "Read-only API" })).toBeInViewport();
+});
+
 test("at 390 px the page fits the screen and only the jump links scroll sideways", async ({
   page,
 }) => {

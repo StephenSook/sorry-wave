@@ -26,6 +26,18 @@ const focusMarks = new Map<string, FocusMark>();
 let intent: ScrollIntent | null = null;
 let moveFocus = false;
 let returnTo: FocusMark | null = null;
+/**
+ * What the last move could not finish because its page was not drawn yet: the anchor it names,
+ * and the heading it focused, which a page that loads later replaces with its own.
+ */
+let late: {
+  id: string | null;
+  focus: boolean;
+  /** The element settle() focused, to tell when it left the page. */
+  focused: Element | null;
+  /** Where settle() left the window, to tell when the reader scrolled. */
+  y: number;
+} | null = null;
 let entryKey = "";
 let entryCount = 0;
 
@@ -143,6 +155,8 @@ export function navigate(to: string, options: { replace?: boolean; from?: Elemen
   intent = hash.length > 1 ? anchorIntent(hash) : { kind: "top" };
   moveFocus = true;
   returnTo = null;
+  // What the last page left unfinished is not this page's to finish.
+  late = null;
 
   if (to === getLocation()) {
     // Already here: no new history entry, but still go to the top or the anchor.
@@ -200,6 +214,7 @@ export function settle() {
   moveFocus = false;
   returnTo = null;
   if (!pending) return;
+  late = null;
 
   if (pending.kind === "anchor") {
     const target = pending.id ? document.getElementById(pending.id) : null;
@@ -210,16 +225,51 @@ export function settle() {
     }
   }
   window.scrollTo(0, pending.kind === "restore" ? pending.y : 0);
-  if (!focus) return;
+  const missing = pending.kind === "anchor" ? pending.id || null : null;
+  if (!focus) {
+    if (missing) late = { id: missing, focus, focused: null, y: window.scrollY };
+    return;
+  }
   const heading = document.querySelector("[data-page-title]");
   if (pending.kind !== "restore") {
     focusWithoutScroll(heading);
+    late = { id: missing, focus, focused: heading, y: window.scrollY };
     return;
   }
   const choices = [mark ? markedControl(mark) : null, heading, document.querySelector("main")];
   for (const choice of choices) {
     if (choice && onScreen(choice) && focusWithoutScroll(choice)) return;
   }
+}
+
+/**
+ * Finishes a move whose page was drawn after settle(): a page that loads as its own chunk, or
+ * one whose sections wait for data. Call it each time such a page has drawn more. It goes to
+ * the anchor once that exists, and puts focus back on the page heading when the one settle()
+ * focused was replaced. Once the reader has scrolled or moved focus, it leaves both alone.
+ */
+export function settleLate() {
+  const pending = late;
+  if (!pending) return;
+  if (window.scrollY !== pending.y) {
+    late = null;
+    return;
+  }
+  if (pending.id) {
+    const target = document.getElementById(pending.id);
+    if (target) {
+      late = null;
+      target.scrollIntoView?.();
+      if (pending.focus) focusWithoutScroll(target);
+      return;
+    }
+  }
+  const active = document.activeElement;
+  const lost = pending.focused?.isConnected === false && (!active || active === document.body);
+  if (lost && focusWithoutScroll(document.querySelector("[data-page-title]")))
+    pending.focused = document.activeElement;
+  // Still waiting for the anchor's section; the heading needs no more waiting.
+  if (!pending.id) late = null;
 }
 
 function onPopState(event: PopStateEvent) {
@@ -233,6 +283,7 @@ function onPopState(event: PopStateEvent) {
     saved === null && hash.length > 1 ? anchorIntent(hash) : { kind: "restore", y: saved ?? 0 };
   moveFocus = true;
   returnTo = focusMarks.get(entryKey) ?? null;
+  late = null;
   emit();
 }
 
@@ -277,6 +328,7 @@ export function startRouter(): () => void {
   else intent = null;
   moveFocus = false;
   returnTo = null;
+  late = null;
 
   document.addEventListener("click", onClick);
   window.addEventListener("popstate", onPopState);

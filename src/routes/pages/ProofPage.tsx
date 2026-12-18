@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useState, type ReactNode } from "react";
 import { useQuery, useAction } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
@@ -10,6 +10,7 @@ import { CornerTitle } from "../../components/CornerName";
 import { Page } from "../../components/Page";
 import { PageHeading } from "../../components/PageHeading";
 import type { TimingName } from "../../telemetry";
+import { settleLate } from "../history";
 
 /**
  * Checked by convex/publicWords.test.ts: no public function returns a person's words to anyone
@@ -253,6 +254,10 @@ export function ProofPage({
   /** Whether this deployment runs the model street check; undefined while unknown. */
   modelLive?: boolean;
 }) {
+  // This page loads after the move that opened it, and its sections after their data: finish
+  // the move's anchor and heading focus once each is drawn.
+  const drawn = Boolean(summary);
+  useLayoutEffect(() => settleLate(), [drawn]);
   if (!summary)
     return (
       <Page>
