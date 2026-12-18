@@ -401,6 +401,10 @@ const PARTY_ALONG = new RegExp(
 );
 /** Directly after the turn's own words: "turned right off Chastain". */
 const TURNED_OFF = /^\s+(?:off(?:\s+of)?|out\s+of)\s+(?:the\s+)?$/;
+/** Between the turn's words and its street: "made a left from Chastain". */
+const FROM_AFTER_TURN = /^[\s,]*from\s+(?:the\s+)?$/;
+/** Between a "from" street and the turn's words: "from Chastain turned right". */
+const FROM_BEFORE_TURN = /^\s+(?:(?:was|were|is|are|had|has|just|then|suddenly|also)\s+)*$/;
 /** Right after a spoken correction: "sorry, right onto Frey", "sorry, right turn on Frey". */
 const CORRECTED_ONTO = /^[\s,]*(?:turn\s+)?(?:on|onto|into|on\s+to)\s+(?:the\s+)?$/;
 /** Right after a spoken correction: "sorry, right off Frey". */
@@ -657,8 +661,10 @@ export function parseFinal(text: string, corner: CornerLexicon): ParseResult {
   let correctedTo: string | undefined;
   const afterCorrection = (s: StreetHit, re: RegExp): boolean =>
     lastCorrection !== undefined && s.start >= turnEnd && re.test(lower.slice(turnEnd, s.start));
-  // "From" right after the turn's own words, in its clause: "made a left from Chastain".
+  // "From" next to the turn's own words: "made a left from Chastain", "another one from
+  // Chastain turned right", "I came from Frey then turned left".
   let fromTurn: string | undefined;
+  const moverNamed = namedSubjectOf(lower, chosen.hit);
   for (const s of streetsHeard) {
     evidence.push({ role: "street", start: s.start, end: s.end, text: s.heard });
     const role = streetRole(lower, s);
@@ -666,12 +672,11 @@ export function parseFinal(text: string, corner: CornerLexicon): ParseResult {
     if (role === "from") {
       const owner = namedSubjectOf(lower, s);
       if (
-        s.start >= chosen.hit.end &&
-        allMatches(lower.slice(chosen.hit.end, s.start), CLAUSE_BREAK).length === 0 &&
-        !lastSubject(lower, chosen.hit.end, s.start)
+        (s.start >= chosen.hit.end && FROM_AFTER_TURN.test(lower.slice(chosen.hit.end, s.start))) ||
+        (s.end <= chosen.hit.start && FROM_BEFORE_TURN.test(lower.slice(s.end, chosen.hit.start)))
       ) {
         fromTurn ??= s.streetId;
-      } else if (!owner || owner.mover === chosen.mover) {
+      } else if (!owner || !moverNamed || owner.mover === moverNamed.mover) {
         // The speaker's "from" is not someone else's, nor the other way round: in "I was coming
         // from Frey when a truck heading north on Chastain turned right", Frey is the speaker's.
         fromStreet ??= s.streetId;
@@ -717,10 +722,12 @@ export function parseFinal(text: string, corner: CornerLexicon): ParseResult {
   }
   if (fromTurn) fromStreet = fromTurn;
   fromStreet ??= leftAfterTurn ?? leftBefore;
-  // A spoken correction's own street replaces the one the first words gave.
-  if (correctedTo && turning) toStreet = correctedTo;
-  // A turn cannot leave and enter the same street: the first words' street was the wrong one.
-  if (turning && fromStreet !== undefined && fromStreet === toStreet) fromStreet = undefined;
+  // A spoken correction's own street replaces the one the first words gave. A corrected turn
+  // cannot leave and enter the same street: the first words' street was the wrong one.
+  if (correctedTo && turning) {
+    toStreet = correctedTo;
+    if (fromStreet === toStreet) fromStreet = undefined;
+  }
   // A crossing names its own approach: later words ("looking for traffic on Kansas") do not.
   if (crossing) fromStreet = crossing.fromStreet;
   // A turning vehicle meets a walker on the street it turns onto.

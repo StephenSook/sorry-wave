@@ -1008,6 +1008,20 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
     }
   });
 
+  it("keeps the mover's own street over traffic's, and a 'from' street next to the turn", () => {
+    for (const [text, from] of [
+      ["a car on frey turned left and cut off traffic coming from chastain", "frey"],
+      [
+        "A car coming down Frey stopped for me and another one from Chastain turned right and nearly hit me.",
+        "chastain",
+      ],
+      ["I came from Frey then turned left onto Chastain and almost got hit.", "frey"],
+      ["A truck turned right from Frey and nearly hit a cyclist riding on Frey.", "frey"],
+    ]) {
+      expect(movement(parseFinal(text, CHASTAIN_FREY)).fromStreet).toBe(from);
+    }
+  });
+
   it("reads 'turned to the left' as a turn", () => {
     const m = movement(
       parseFinal(
