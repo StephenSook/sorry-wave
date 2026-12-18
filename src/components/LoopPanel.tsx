@@ -137,6 +137,8 @@ type Step =
       error?: string;
       /** The server's turn, when it read the words apart from this page: drawn and saved. */
       turn?: Maneuver;
+      /** That reading in words, kept in the status line under any later refusal. */
+      stated?: string;
     }
   | { kind: "saving"; told: Told; move: PlacedMove; attempt: number; turn?: Maneuver }
   | {
@@ -193,6 +195,19 @@ const REFUSAL_LINES: Readonly<Record<string, string>> = {
   BUSY: "Busy right now. Try again in a minute.",
   NO_EXIT: LOOP_LINES.noExit,
 };
+
+/**
+ * Refusals of the reading itself (convex/accounts.ts and the parser). This page drew an arrow,
+ * so one means the server reads the words another way than this build does: the same Save
+ * would be refused again.
+ */
+const READING_REFUSALS: ReadonlySet<string> = new Set([
+  "PICK_A_LEG",
+  "NO_EXIT",
+  "BAD_LEG",
+  "NO_MOVEMENT",
+  "SAY_WHICH_STREET",
+]);
 
 /**
  * The server's reading from a READING_CHANGED refusal (convex/accounts.ts): the words now
@@ -711,6 +726,9 @@ export default function LoopPanel({
         current && current.accountId !== result.accountId ? null : current,
       );
     } catch (error) {
+      // Only the telling that started this request hears its refusal: not after the page
+      // left the corner or the person moved on, so nothing is drawn or sent for an old one.
+      if (!mounted.current || (stepNow.current !== pending && stepNow.current !== step)) return;
       const code = refusalCode(error);
       // The server read the words as another turn (this page is from an older build). Nothing
       // was saved: its arrow is drawn here, on the big screen too, and stated in words, and it
@@ -721,29 +739,33 @@ export default function LoopPanel({
           ? moveFor(kernel, legs, changed.fromLeg, changed.movement)
           : null;
       if (changed && redrawn) {
+        const stated = `Your words now read: ${TURN_PHRASES[changed.movement]} ${legLabel(redrawn.fromLeg).replace(/^From/, "from")}. Check the arrow, then save.`;
         const next: Step = {
           kind: "confirm",
           told,
           move: redrawn,
           turn: changed.movement,
+          stated,
           attempt: attempt + 1,
-          error: `Your words now read: ${TURN_PHRASES[changed.movement]} ${legLabel(redrawn.fromLeg).replace(/^From/, "from")}. Check the arrow, then save.`,
+          error: stated,
         };
         setStep((current) => (current === pending ? next : current));
         toScreen(told, redrawn, changed.movement);
         return;
       }
-      // A reading this page cannot draw, or an approach the server's reading does not allow:
-      // Save would only be refused again, so the telling ends and the page asks for a reload.
-      if (changed || code === "PICK_A_LEG") {
+      // A reading this page cannot draw, or one the server refuses outright: Save would only
+      // be refused again, so the telling ends and the page asks for a reload.
+      if (changed || (code !== null && READING_REFUSALS.has(code))) {
         client.stop("CANCELLED");
         setStep((current) => (current === pending ? { kind: "idle" } : current));
         setLine(LOOP_LINES.outdated);
         return;
       }
       const message = (code !== null ? REFUSAL_LINES[code] : undefined) ?? LOOP_LINES.saveFailed;
+      // A reading the server gave earlier stays said beside the new refusal.
+      const said = step.stated ? `${message} ${step.stated}` : message;
       setStep((current) =>
-        current === pending ? { ...step, attempt: attempt + 1, error: message } : current,
+        current === pending ? { ...step, attempt: attempt + 1, error: said } : current,
       );
     }
   };

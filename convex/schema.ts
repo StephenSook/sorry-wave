@@ -342,6 +342,11 @@ export default defineSchema({
      * consent check uses it, so a webhook that reached us late cannot make an early note count.
      */
     voiceSentAt: v.optional(v.number()),
+    /**
+     * When the person sent it, by Photon's clock, never later than it arrived here. A YES
+     * confirms only replies sent before this (photonData.takeDraft). Missing on older rows.
+     */
+    sentAt: v.optional(v.number()),
     /** Heard after a newer message came in: its YES was said before that message and counts for nothing. */
     voiceLate: v.optional(v.boolean()),
     /**

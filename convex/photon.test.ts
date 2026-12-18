@@ -623,6 +623,44 @@ describe("photon thread", () => {
     expect((await accounts(t))[0]).toMatchObject({ fromLeg: "chastain-e", movement: "RIGHT" });
   });
 
+  it("a YES the person sent before the new reading went out confirms nothing, however late it arrives", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await deliver(t, delivery(text(SAID)));
+    const thread = (await threads(t))[0]!;
+    await t.run((ctx) =>
+      ctx.db.patch("photonThreads", thread._id, { draft: { ...thread.draft!, movement: "LEFT" } }),
+    );
+    // Typed now; its webhook reaches us only after the reply below has gone out (each
+    // delivery here runs 40 seconds of the turn and its sends).
+    const late = text("YES");
+    await deliver(t, delivery(text("YES")));
+    expect(replies().at(-1)).toMatch(/turning right from the east on Chastain Rd\. Reply YES/);
+    await deliver(t, delivery(late));
+    expect(await accounts(t)).toEqual([]);
+    // A YES typed after that reply went out saves it.
+    await deliver(t, delivery(text("YES")));
+    expect(await accounts(t)).toHaveLength(1);
+  });
+
+  it("takes a waiting reading only when the consent line and the reading went out before the YES", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await deliver(t, delivery(text(SAID)));
+    const thread = (await threads(t))[0]!;
+    const take = (since: number) =>
+      t.mutation(internal.photonData.takeDraft, {
+        spaceId: SPACE,
+        rev: thread.rev,
+        messageIds: [],
+        since,
+      });
+    // A YES sent before both lines went out: the consent line is not yet sent for it.
+    expect(await take(Date.now() - 60_000)).toEqual({ status: "no_consent", resend: false });
+    expect((await threads(t))[0]!.draft).toEqual(thread.draft);
+    expect(await take(Date.now() + 60_000)).toMatchObject({ status: "taken" });
+  });
+
   it("a draft held from before replies kept their reading is read again on YES, then saved on the next", async () => {
     const t = setup();
     await seedGeorgia(t);
@@ -708,7 +746,12 @@ describe("photon thread", () => {
     await deliver(t, delivery(text("1")));
     expect(replies().at(-1)).toMatch(/Which way were they coming\? 1 From the /);
     await deliver(t, delivery(text("1")));
-    expect(replies().at(-1)).toBe("Reply YES to put it on Chastain and Frey.");
+    // The reply a YES confirms states the reading with the picked side, not a bare prompt.
+    expect(replies().at(-1)).toBe(
+      "A car was turning right from the southeast on Barrett Lakes Blvd. Reply YES to put it on Chastain and Frey.",
+    );
+    await deliver(t, delivery(text("YES")));
+    expect(await accounts(t)).toHaveLength(1);
   });
 
   it("STOP deletes held words and releases the seat", async () => {

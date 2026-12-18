@@ -11,6 +11,7 @@ import { legSide, legStreet } from "../src/corner/arrow";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { internalAction, type ActionCtx } from "./_generated/server";
+import { CONFIRM_MARGIN_MS } from "./limits";
 import { CORNER_LEXICONS } from "./parse/corners";
 import { photon, photonOn } from "./photon";
 import {
@@ -118,7 +119,7 @@ export const respond = internalAction({
         spaceId: args.spaceId,
         rev: state.rev,
         messageIds,
-        since: state.receivedAt,
+        since: state.sentAt - CONFIRM_MARGIN_MS,
       });
       if (taken.status === "superseded") return await done();
       if (taken.status === "unstated" && state.draft) {

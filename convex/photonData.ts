@@ -213,6 +213,7 @@ export const receive = internalMutation({
           }
         : {}),
       ...(hold ? { held: queued } : {}),
+      sentAt: Math.min(args.sentAt ?? now, now),
       receivedAt: now,
       ...(answered && !hold ? { rev } : {}),
     });
@@ -497,6 +498,7 @@ export const turnState = internalQuery({
     const messages = [];
     let rev = 0;
     let receivedAt = now;
+    let sentAt = now;
     for (const messageId of messageIds) {
       const row = await ctx.db
         .query("photonMessages")
@@ -512,11 +514,14 @@ export const turnState = internalQuery({
         });
         rev = Math.max(rev, row.rev ?? 0);
         receivedAt = Math.min(receivedAt, row.receivedAt);
+        sentAt = Math.min(sentAt, row.sentAt ?? row.voiceSentAt ?? row.receivedAt);
       }
     }
     return {
       rev,
       receivedAt,
+      /** When the person sent the oldest of the messages (Photon's stamp, else arrival). */
+      sentAt,
       stopped: thread?.stopped === true,
       room: thread?.room ?? ("public" as const),
       consentSent: consentGiven(thread),
@@ -741,7 +746,10 @@ export const takeDraft = internalMutation({
     spaceId: v.string(),
     rev: v.number(),
     messageIds: v.array(v.string()),
-    /** When the oldest message of the turn arrived: the YES itself. */
+    /**
+     * The YES's own send time, less CONFIRM_MARGIN_MS: the consent line and the reading must
+     * have been sent (accepted by Photon) by then.
+     */
     since: v.number(),
   },
   returns: v.union(
@@ -764,8 +772,11 @@ export const takeDraft = internalMutation({
       if (delivered !== "waiting") await clearConsent(ctx, thread);
       return { status: "no_consent" as const, resend: delivered !== "waiting" };
     }
+    // Sent, but after the person said YES: the YES came before they could read it.
+    if (delivered > since) return { status: "no_consent" as const, resend: false };
     // A YES confirms only a reading the person was sent before they said it: not one still
     // being sent, one a newer message cancelled, or one from before replies were tracked.
+    // "Sent" is Photon accepting the reply; Photon does not report delivery to the phone.
     const stated = await lineDelivered(ctx, spaceId, held.statedKey);
     if (typeof stated !== "number" || stated > since) return { status: "unstated" as const };
     await ctx.db.patch("photonThreads", thread._id, { draft: undefined });

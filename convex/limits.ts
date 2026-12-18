@@ -54,6 +54,13 @@ export const PHOTON_REPLIES_PER_HOUR = 20;
  * stories in 10 minutes (accountAddPerDevice), so at most 10 wait at once.
  */
 export const SAVED_LINE_MS = 15 * 60 * 1000;
+
+/**
+ * How much earlier than its own send time a YES must find the replies it confirms sent. Photon
+ * stamps the YES and this deployment stamps our sends, so their clocks may differ a little; a
+ * YES within this margin of the reply is asked again rather than taken.
+ */
+export const CONFIRM_MARGIN_MS = 2000;
 /** Most voice notes one thread gets heard in an hour. */
 export const PHOTON_VOICE_PER_HOUR = 6;
 /** Most voice notes heard in a day, site-wide, whatever the spend cap still allows. */

@@ -488,10 +488,18 @@ export async function decide(input: {
   if (only?.kind === "pick" && draft?.step === "leg" && draft.cornerSlug) {
     const fromLeg = draft.legOptions?.[only.index - 1];
     if (fromLeg) {
-      return withExtra({
-        replies: [yesPrompt(draft.cornerSlug)],
-        draft: { ...draft, step: "yes", fromLeg, legOptions: undefined },
-      });
+      // The reply asking for YES states the whole reading, the picked side with it: it is
+      // the reply a YES confirms (photonData.takeDraft).
+      const result = readAt(draft.words, draft.cornerSlug);
+      if (result !== null && result.kind !== "refusal" && result.movement === draft.movement) {
+        const heard = heardLine(result, draft.cornerSlug, legLabel(draft.cornerSlug, fromLeg));
+        return withExtra({
+          replies: [`${heard} ${yesPrompt(draft.cornerSlug)}`],
+          draft: { ...draft, step: "yes", fromLeg, legOptions: undefined },
+        });
+      }
+      // The words read otherwise now: they are read again.
+      return withExtra(await read(draft.words, draft.cornerSlug, draft.heldSince));
     }
   }
 
