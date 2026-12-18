@@ -143,7 +143,7 @@ it("shows the pinned set B score, interval, label status and missing set A", () 
     `Drawn right ${result.right} of ${result.n} real comments (${result.confidence}% interval ${(result.lo * 100).toFixed(1)}% to ${(result.hi * 100).toFixed(1)}%), set B, ${result.labelStatus}.`,
   );
   expect(section).toHaveTextContent(
-    `Drew an arrow on ${result.falseDraws} of ${result.noneN} comments that describe no movement (${result.confidence}% interval ${(result.falseLo * 100).toFixed(1)}% to ${(result.falseHi * 100).toFixed(1)}%).`,
+    `Drew an arrow on ${result.falseDraws} of ${result.noneN} comments without one clear movement from a named street (${result.confidence}% interval ${(result.falseLo * 100).toFixed(1)}% to ${(result.falseHi * 100).toFixed(1)}%).`,
   );
   expect(section).toHaveTextContent(`sha256 ${result.sha256}`);
   expect(within(section).getByRole("link", { name: "set B" })).toHaveAttribute(
@@ -188,7 +188,7 @@ it("shows the model check against the grammar on set B", () => {
     `A second reader, off on the live site: ${gateway.model} through AssemblyAI's LLM Gateway, kept only when every word it quotes was said.`,
   );
   expect(block).toHaveTextContent(
-    `changed ${t.changed} of ${m.n + m.noneN} answers: ${t.fixedFromRefused + t.fixedFromWrong} became right, ${t.broke} went from right to wrong, and it added ${t.falseDrawsAdded} arrows to comments with no movement.`,
+    `changed ${t.changed} of ${m.n + m.noneN} answers: ${t.fixedFromRefused + t.fixedFromWrong} became right, ${t.broke} went from right to wrong, and it added ${t.falseDrawsAdded} arrows to comments without one clear movement from a named street.`,
   );
   expect(block).toHaveTextContent(
     `Drawn right ${m.right} of ${m.n} (${result.confidence}% interval ${pct(m.lo)} to ${pct(m.hi)}), against the grammar's ${gateway.grammar.right}.`,

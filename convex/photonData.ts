@@ -17,9 +17,10 @@ import {
   type QueryCtx,
 } from "./_generated/server";
 import { savedUnder, takeBackAccount } from "./accounts";
+import { cornerBySlug } from "./corners";
 import { getKernel } from "./kernel";
 import { PHOTON_HOLD_MS, rateLimiter, SAVED_LINE_MS, SPEND_PERIOD_MS } from "./limits";
-import { photon } from "./photon";
+import { photon, photonOn } from "./photon";
 import { intentOf, isStart, takeBackCode } from "./photonText";
 import { placeMovement } from "../src/kernel/place";
 import type { Movement } from "./parse/grammar";
@@ -331,7 +332,8 @@ async function messageOf(ctx: QueryCtx, messageId: string) {
 /**
  * Settles a voice note being heard and queues it for a turn as the thread's newest message.
  * Heard words join any typed beside the note and are held from when the note arrived, so
- * they keep the consent line's day. In a stopped thread nothing is kept or queued.
+ * they keep the consent line's day. In a stopped thread, or with texting switched off, nothing
+ * is kept or queued: the words are dropped here.
  */
 async function settleVoice(
   ctx: MutationCtx,
@@ -341,7 +343,7 @@ async function settleVoice(
 ) {
   if (!hearing(row)) return;
   const thread = await threadOf(ctx, row.spaceId);
-  if (thread === null || thread.stopped) {
+  if (thread === null || thread.stopped || !photonOn()) {
     await ctx.db.patch("photonMessages", row._id, {
       voiceState: "stopped",
       held: undefined,
@@ -359,12 +361,16 @@ async function settleVoice(
   const words =
     row.words && heard && intentOf(joined).kind === "takeBack" ? `${joined} [voice]` : joined;
   const rev = thread.rev + 1;
-  // A message that came in after the note: the note joins as newest, but was said before it.
+  // A message that reached us after the note was sent (by Photon's send time): the note joins
+  // as newest, but may have been said before it, so its YES must not confirm a newer draft.
+  // Judged by the note's send time, not its arrival, since a voice webhook can land after a
+  // text sent later. A message sent just before the note can count too: that only costs a YES.
   const later = await ctx.db
     .query("photonMessages")
     .withIndex("by_space_receivedAt", (q) =>
-      q.eq("spaceId", row.spaceId).gt("receivedAt", row.receivedAt),
+      q.eq("spaceId", row.spaceId).gt("receivedAt", row.voiceSentAt ?? row.receivedAt),
     )
+    .filter((q) => q.neq(q.field("_id"), row._id))
     .first();
   await ctx.db.patch("photonMessages", row._id, {
     voiceState: state,
@@ -604,8 +610,8 @@ export const savedOwed = internalMutation({
  * Sends the saved line recorded at `at` as a reply of the turn `turnId`, and records the
  * send's outbox key in the same transaction, so once it is queued no other turn sees it unsent.
  * "skip" when there is nothing to send: the line is gone or another turn is sending it. "stop"
- * when this turn should send nothing more: the thread stopped, the reply budget is spent, or
- * Photon refused the send because a newer message overtook the turn.
+ * when this turn should send nothing more: the thread stopped, or Photon refused the send
+ * because a newer message overtook the turn.
  */
 export const sendSaved = internalMutation({
   args: { spaceId: v.string(), turnId: v.string(), at: v.number() },
@@ -627,7 +633,9 @@ export const sendSaved = internalMutation({
         return "skip";
       }
     }
-    if (!(await rateLimiter.limit(ctx, "photonReplies", { key: spaceId })).ok) return "stop";
+    // Not charged to the hourly reply budget: this line carries the story's take-back number,
+    // its only way back, so a thread that spent its replies still gets it. Saves bound these
+    // lines instead: at most 5 in 10 minutes per thread (accountAddPerDevice).
     const sent = await photon.sendMessage(ctx, {
       spaceId,
       turnId,
@@ -849,10 +857,8 @@ export const place = internalQuery({
     v.object({ status: v.literal("no_corner") }),
   ),
   handler: async (ctx, { slug, parsed }) => {
-    const corner = await ctx.db
-      .query("corners")
-      .withIndex("by_slug", (q) => q.eq("slug", slug))
-      .unique();
+    // A corner still in its first seed is unknown here too, as on every page (corners.ts).
+    const corner = await cornerBySlug(ctx, slug);
     if (corner === null) return { status: "no_corner" as const };
     const { kernel } = await getKernel();
     const placement = placeMovement(kernel, corner.legs, parsed as Movement);

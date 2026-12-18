@@ -58,6 +58,16 @@ describe("TextItInstead", () => {
     expect(link).toHaveAttribute("href", `sms:${LINE}`);
     expect(optIn).toHaveBeenCalledWith({ handle: NUMBER, keyHash: "a".repeat(64), room: "judge" });
     expect(document.body.textContent).not.toContain("0123");
+    expect(
+      screen.getByText(/Judge room, unless this number texted the public line first\./),
+    ).toBeVisible();
+  });
+
+  it("names no room on the public panel", async () => {
+    optIn.mockResolvedValue({ ok: true, line: LINE });
+    ask();
+    await screen.findByRole("link", { name: LINE });
+    expect(document.body.textContent).not.toContain("Judge room");
   });
 
   it("says why when the server refuses, and clears the number", async () => {

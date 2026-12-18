@@ -873,6 +873,19 @@ describe("photon thread", () => {
     expect((await threads(t))[0]!.savedLines).toBeUndefined();
   });
 
+  it("a thread that spent its hour's replies still gets the saved line with its take-back number", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await deliver(t, delivery(text(SAID)));
+    for (let i = 0; i < PHOTON_REPLIES_PER_HOUR; i++) {
+      if (!(await t.mutation(internal.photonData.takeReply, { spaceId: SPACE }))) break;
+    }
+    expect(await t.mutation(internal.photonData.takeReply, { spaceId: SPACE })).toBe(false);
+    await deliver(t, delivery(text("YES")));
+    expect((await threads(t))[0]!.saved).toBe(1);
+    expect(savedSends()).toBe(1);
+  });
+
   it("a saved line no turn sent within 15 minutes is dropped", async () => {
     const t = setup();
     await seedGeorgia(t);
@@ -908,6 +921,20 @@ describe("photon thread", () => {
     expect(replies().some((r) => r.includes(`Reply TAKE BACK ${code} to remove it.`))).toBe(true);
     return code;
   }
+
+  it("STOP after taking back the newer of two stories still says one stays", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    await deliver(t, delivery(text(SAID)));
+    await deliver(t, delivery(text("YES")));
+    await deliver(t, delivery(text(SAID)));
+    await deliver(t, delivery(text("YES")));
+    expect(await accounts(t)).toHaveLength(2);
+    await deliver(t, delivery(text(`TAKE BACK ${await numberOf(t, 1)}`)));
+    const before = replies().length;
+    await deliver(t, delivery(text("STOP")));
+    expect(replies().slice(before)).toEqual([LINES.stoppedSaved]);
+  });
 
   it("TAKE BACK with the number from the Saved line takes that story back", async () => {
     const t = setup();
@@ -1455,6 +1482,26 @@ describe("photon voice notes", () => {
     ]);
   });
 
+  it("a spoken YES whose webhook lands after a text sent later confirms nothing", async () => {
+    const t = setup();
+    await consented(t);
+    await deliver(t, delivery(text(SAID)));
+    spoken = "Yes.";
+    transcriptStatus = "completed";
+    // Photon gets the spoken YES first; its webhook is slow.
+    const yes = voiceNote("att_v19");
+    vi.advanceTimersByTime(5000);
+    // A newer account is sent after the YES, and its webhook lands first.
+    await deliver(t, delivery(text(SAID)));
+    await deliver(t, delivery(yes));
+    expect((await rows(t)).find((r) => r.kind === "voice")).toMatchObject({
+      voiceState: "heard",
+      voiceLate: true,
+    });
+    expect((await threads(t))[0]!.saved).toBe(0);
+    expect(replies()).toContain(LINES.voiceLate);
+  });
+
   it("STOP while a voice note's file is being checked means it is never downloaded", async () => {
     const t = setup();
     await consented(t);
@@ -1474,7 +1521,9 @@ describe("photon voice notes", () => {
     await deliver(t, delivery(voiceNote("att_v18")));
     expect(sent.some((s) => s.path.endsWith("/content"))).toBe(false);
     expect(toAssembly()).toEqual([]);
-    expect((await rows(t)).find((r) => r.kind === "voice")).toMatchObject({ voiceState: "busy" });
+    expect((await rows(t)).find((r) => r.kind === "voice")).toMatchObject({
+      voiceState: "stopped",
+    });
   });
 
   it("with texting switched off, a voice note already held is not heard", async () => {
@@ -1485,7 +1534,30 @@ describe("photon voice notes", () => {
     await settle(t);
     expect(toAssembly()).toEqual([]);
     expect(sent.some((s) => s.path.includes("/attachments/"))).toBe(false);
-    expect((await rows(t)).find((r) => r.kind === "voice")).toMatchObject({ voiceState: "busy" });
+    expect((await rows(t)).find((r) => r.kind === "voice")).toMatchObject({
+      voiceState: "stopped",
+    });
+  });
+
+  it("texting switched off while a note is being transcribed keeps none of its words", async () => {
+    const t = setup();
+    await consented(t);
+    spoken = "Turning left I was nearly hit";
+    transcriptStatus = "processing";
+    await deliver(t, delivery(voiceNote("att_v20")));
+    expect(toAssembly().some((s) => s.method === "POST")).toBe(true);
+    const before = replies().length;
+    const revBefore = (await threads(t))[0]!.rev;
+    vi.stubEnv("SW_PHOTON", "");
+    transcriptStatus = "completed";
+    await settle(t);
+    const voice = (await rows(t)).find((r) => r.kind === "voice")!;
+    expect(voice).toMatchObject({ voiceState: "stopped" });
+    expect(voice.words).toBeUndefined();
+    expect(await everything(t)).not.toContain("nearly hit");
+    expect((await threads(t))[0]!.rev).toBe(revBefore);
+    expect(replies()).toHaveLength(before);
+    expect(toAssembly().some((s) => s.method === "DELETE")).toBe(true);
   });
 
   it("a thread sent the older consent line is sent this one before a voice note is heard", async () => {

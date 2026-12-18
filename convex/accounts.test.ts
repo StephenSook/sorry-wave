@@ -253,6 +253,24 @@ describe("accounts.add: rooms and piles", () => {
     expect(await neighboursPublic(t)).toBe(1);
   });
 
+  it("refuses a text-thread account from the browser: only a thread's YES makes one", async () => {
+    const t = setup();
+    await seedChicago(t);
+    const roomId = await openRoom(t);
+    await claim(t, roomId, "roosevelt-w", "LEFT");
+    const before = await everyRow(t);
+    await expect(
+      t.mutation(api.accounts.add, {
+        roomId,
+        keyHash: KEY,
+        text: LEFT_TEXT,
+        engine: "thread" as "typed",
+        consent: PUBLIC,
+      }),
+    ).rejects.toThrow(/Validator error.*thread/);
+    expect(await everyRow(t)).toBe(before);
+  });
+
   it("refuses a wrong key hash and stores nothing", async () => {
     const t = setup();
     await seedChicago(t);

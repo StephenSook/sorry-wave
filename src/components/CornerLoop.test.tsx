@@ -428,6 +428,19 @@ describe("CornerLoop: typed", () => {
     }
   });
 
+  it("says a public save that was held will not show, and shows no clerk", async () => {
+    handlers["accounts:add"]!.mockResolvedValue({ ...ADDED, held: true });
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    await typeIt(SENTENCE);
+    fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
+    await save(true);
+    expect(
+      await screen.findByText("Saved, but this corner is busy right now, so it will not show."),
+    ).toBeVisible();
+    expect(screen.queryByText(/^Clerk:/)).toBeNull();
+  });
+
   it("locks every way in until the pending save lands", async () => {
     let finish!: () => void;
     const pending = new Promise<void>((resolve) => {

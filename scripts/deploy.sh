@@ -27,7 +27,8 @@ export SENTRY_PROJECT="${SENTRY_PROJECT:-sorry-wave}"
 npx convex deploy --cmd "npm run build" --cmd-url-env-var-name VITE_CONVEX_URL
 
 # Every corner's centre into the nearest-corner index (convex/geo.ts). Idempotent: after the
-# first deploy it writes nothing. Runs before the smoke suite, which picks a point on the map.
+# first deploy it writes nothing. Runs before the smoke suite, so the live site's nearest-corner
+# query has corners to find from the first page load.
 npx convex run geo:indexCorners '{}'
 
 # The release exists and is finalized before its source maps are uploaded.
