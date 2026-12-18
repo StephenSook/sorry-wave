@@ -348,6 +348,11 @@ export default defineSchema({
      * createdAt required; without it, the arrival time stands in. Missing on older rows.
      */
     sentAt: v.optional(v.number()),
+    /**
+     * Which clock gave `sentAt`: "photon" (its createdAt), "arrival" (no createdAt came), or
+     * "ahead" (createdAt was later than the arrival, so the arrival stands in). No words.
+     */
+    clock: v.optional(v.union(v.literal("photon"), v.literal("arrival"), v.literal("ahead"))),
     /** Heard after a newer message came in: its YES was said before that message and counts for nothing. */
     voiceLate: v.optional(v.boolean()),
     /**
@@ -428,6 +433,11 @@ export default defineSchema({
         heldSince: v.number(),
       }),
     ),
+    /**
+     * A save in flight: set when a YES takes the draft, cleared when the save is recorded or
+     * the draft is put back. Holds no words. `rev` is the revision of the turn saving.
+     */
+    saving: v.optional(v.object({ rev: v.number(), at: v.number() })),
     /** Accounts saved after a YES. */
     saved: v.number(),
     /**

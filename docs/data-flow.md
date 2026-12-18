@@ -97,6 +97,10 @@ See [AssemblyAI documentation](https://www.assemblyai.com/docs).
 4. YES opens a room keyed by an HMAC of the space id and saves through
    `accounts.addFromThread`, the internal twin of `accounts.add`, with engine `thread` and no words: the account keeps the movement and approach,
    and the held copy is deleted. It shows on the corner once the clerk checks it.
+   A YES sent twice waits up to 20 seconds for the first one's save, then answers for it:
+   its "Saved" line, or a save of its own when the first was refused (the draft goes back
+   unless a correction replaced it). Photon cancels the first YES's turn, so its reply
+   would not go out.
    Each "Saved" line gives the story a four-digit number, worked out from its account id.
    TAKE BACK with that number (or UNDO with it), when it is all a turn says, takes back
    that story the way the site's "Take it back" does: it stops counting and leaves the

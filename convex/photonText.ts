@@ -336,6 +336,7 @@ export const LINES = {
   askStreet: "Which street were they on before they turned?",
   noExit: "That turn has no way out at this corner. Text it again?",
   couldNotSave: "That did not save. Reply YES again in a few minutes.",
+  stillSaving: "Still saving it. If no Saved message comes in a few minutes, reply YES again.",
   voiceEarly:
     "I couldn't confirm our message about voice notes went out before that note, so I did not play it. Send it again, or type what happened.",
   voiceBusy: "I can't listen to voice notes right now. Type what happened.",
@@ -447,6 +448,11 @@ export async function decide(input: {
    * again, the picked side and turn kept, and nothing is saved.
    */
   restate?: boolean;
+  /**
+   * An earlier YES's save is still running, or this turn waited on one: a YES with no draft
+   * left is handed to photonData.takeDraft, which says how that save went.
+   */
+  saving?: boolean;
 }): Promise<Decision> {
   const { draft, messages, now, place, legLabel } = input;
   if (messages.length === 0) return { replies: [] };
@@ -477,7 +483,10 @@ export async function decide(input: {
   // YES counts only when it is all the turn says: words beside it are a correction, and a
   // correction is read and confirmed again.
   if (intents.every((i) => i.kind === "yes")) {
-    if (draft?.step !== "yes") return { replies: [...extra, LINES.nothingWaiting] };
+    if (draft?.step !== "yes") {
+      if (input.saving === true && draft === null) return { replies: extra, act: "publish" };
+      return { replies: [...extra, LINES.nothingWaiting] };
+    }
     // A YES confirms the approach and turn its reply stated. Words that read otherwise now
     // (the grammar changed since), or a draft from before readings were kept, save nothing:
     // they are read again and the new reading waits for its own YES.

@@ -20,7 +20,13 @@ import { savedUnder, takeBackAccount } from "./accounts";
 import { turnClass } from "./schema";
 import { cornerBySlug } from "./corners";
 import { getKernel } from "./kernel";
-import { PHOTON_HOLD_MS, rateLimiter, SAVED_LINE_MS, SPEND_PERIOD_MS } from "./limits";
+import {
+  PHOTON_HOLD_MS,
+  rateLimiter,
+  SAVED_LINE_MS,
+  SAVING_STALE_MS,
+  SPEND_PERIOD_MS,
+} from "./limits";
 import { photon, photonOn } from "./photon";
 import { intentOf, isStart, takeBackCode } from "./photonText";
 import { placeMovement } from "../src/kernel/place";
@@ -214,6 +220,7 @@ export const receive = internalMutation({
         : {}),
       ...(hold ? { held: queued } : {}),
       sentAt: Math.min(args.sentAt ?? now, now),
+      clock: args.sentAt === undefined ? "arrival" : args.sentAt > now ? "ahead" : "photon",
       receivedAt: now,
       ...(answered && !hold ? { rev } : {}),
     });
@@ -241,6 +248,7 @@ export const receive = internalMutation({
               consentSent: false,
               consentKey: undefined,
               draft: undefined,
+              saving: undefined,
             }
           : {}),
       });
@@ -478,6 +486,11 @@ const draft = v.object({
   heldSince: v.number(),
 });
 
+/** Whether an earlier YES's save is still running on the thread (takeDraft's mark). */
+function savingNow(thread: Doc<"photonThreads"> | null, now: number): boolean {
+  return thread?.saving !== undefined && now - thread.saving.at < SAVING_STALE_MS;
+}
+
 function liveDraft(thread: Doc<"photonThreads"> | null, now: number) {
   const held = thread?.draft;
   return held && now - held.heldSince <= PHOTON_HOLD_MS ? held : null;
@@ -526,6 +539,7 @@ export const turnState = internalQuery({
       room: thread?.room ?? ("public" as const),
       consentSent: consentGiven(thread),
       draft: liveDraft(thread, Date.now()),
+      saving: savingNow(thread, Date.now()),
       messages,
     };
   },
@@ -552,11 +566,16 @@ export const noteSaved = internalMutation({
     text: v.string(),
     since: v.number(),
     accountId: v.optional(v.id("accounts")),
+    /** The saving turn's revision: its save's mark ends here, with the line recorded. */
+    rev: v.optional(v.number()),
   },
   returns: v.union(v.number(), v.null()),
-  handler: async (ctx, { spaceId, text, since, accountId }) => {
+  handler: async (ctx, { spaceId, text, since, accountId, rev }) => {
     const thread = await threadOf(ctx, spaceId);
-    if (thread === null || thread.stopped) return null;
+    if (thread === null) return null;
+    if (rev !== undefined && thread.saving?.rev === rev)
+      await ctx.db.patch("photonThreads", thread._id, { saving: undefined });
+    if (thread.stopped) return null;
     // A story taken back before its line is recorded gets no line.
     if (accountId !== undefined) {
       const account = await ctx.db.get("accounts", accountId);
@@ -738,8 +757,10 @@ export const takeBack = internalMutation({
 
 /**
  * YES: takes the draft waiting for it, clearing it and the turn's words in the same
- * transaction, so two YES turns cannot both publish it. Refuses a draft the person has not
- * been shown the consent line for.
+ * transaction, so two YES turns cannot both publish it, and marks the save as running
+ * (`saving`) until it is recorded (noteSaved) or the draft is put back (restoreDraft). A YES
+ * that finds that mark, and no draft, is told so ("saving"). Refuses a draft the person has
+ * not been shown the consent line for.
  */
 export const takeDraft = internalMutation({
   args: {
@@ -758,14 +779,19 @@ export const takeDraft = internalMutation({
     v.object({ status: v.literal("nothing") }),
     v.object({ status: v.literal("no_consent"), resend: v.boolean() }),
     v.object({ status: v.literal("unstated") }),
+    v.object({ status: v.literal("saving") }),
   ),
   handler: async (ctx, { spaceId, rev, messageIds, since }) => {
     const thread = await threadOf(ctx, spaceId);
     if (thread === null || thread.rev !== rev || thread.stopped)
       return { status: "superseded" as const };
     const held = liveDraft(thread, Date.now());
-    if (held === null || held.step !== "yes" || held.cornerSlug === undefined)
-      return { status: "nothing" as const };
+    if (held === null || held.step !== "yes" || held.cornerSlug === undefined) {
+      // A YES sent twice: an earlier YES took the draft and its save is still running.
+      return savingNow(thread, Date.now())
+        ? { status: "saving" as const }
+        : { status: "nothing" as const };
+    }
     // Publishing needs the consent line delivered, not only queued.
     const delivered = await consentDelivered(ctx, thread);
     if (typeof delivered !== "number") {
@@ -779,26 +805,39 @@ export const takeDraft = internalMutation({
     // "Sent" is Photon accepting the reply; Photon does not report delivery to the phone.
     const stated = await lineDelivered(ctx, spaceId, held.statedKey);
     if (typeof stated !== "number" || stated > since) return { status: "unstated" as const };
-    await ctx.db.patch("photonThreads", thread._id, { draft: undefined });
+    await ctx.db.patch("photonThreads", thread._id, {
+      draft: undefined,
+      saving: { rev, at: Date.now() },
+    });
     await dropWords(ctx, spaceId, messageIds);
     return { status: "taken" as const, draft: held };
   },
 });
 
 /**
- * Puts a taken draft back after its save was refused, so another YES can try. Only while no
- * message arrived since the turn (its revision is unchanged), the thread holds no other draft
- * and was not stopped, and never past the draft's day.
+ * Puts a taken draft back after its save was refused, so another YES can try, and ends the
+ * save's mark. Only while the thread holds no other draft and was not stopped, and never past
+ * the draft's day. A message that arrived since the turn does not stop it while the save's
+ * mark is this turn's: a YES sent twice waits on that mark and then takes the draft back.
+ * A correction that arrived since holds its own draft, so it is never overwritten.
  */
 export const restoreDraft = internalMutation({
   args: { spaceId: v.string(), rev: v.number(), draft },
   returns: v.null(),
   handler: async (ctx, { spaceId, rev, draft: held }) => {
     const thread = await threadOf(ctx, spaceId);
-    if (thread === null || thread.rev !== rev || thread.stopped || thread.draft !== undefined)
-      return null;
-    if (Date.now() - held.heldSince > PHOTON_HOLD_MS) return null;
-    await ctx.db.patch("photonThreads", thread._id, { draft: held });
+    if (thread === null) return null;
+    const ours = thread.saving?.rev === rev;
+    const restore =
+      (thread.rev === rev || ours) &&
+      !thread.stopped &&
+      thread.draft === undefined &&
+      Date.now() - held.heldSince <= PHOTON_HOLD_MS;
+    if (!restore && !ours) return null;
+    await ctx.db.patch("photonThreads", thread._id, {
+      ...(ours ? { saving: undefined } : {}),
+      ...(restore ? { draft: held } : {}),
+    });
     return null;
   },
 });
@@ -869,6 +908,7 @@ export const stop = internalMutation({
     if (thread) {
       await ctx.db.patch("photonThreads", thread._id, {
         draft: undefined,
+        saving: undefined,
         stopped: true,
         rev: thread.rev + 1,
         stoppedAt: Date.now(),
