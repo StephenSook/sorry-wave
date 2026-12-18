@@ -423,6 +423,14 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
     }
   });
 
+  it("does not read 'looking left or right' as two turns", () => {
+    const m = movement(
+      parseFinal("A truck turned right from Frey without looking left or right", CHASTAIN_FREY),
+    );
+    expect(m.movement).toBe("RIGHT");
+    expect(m.fromStreet).toBe("frey");
+  });
+
   it("still reads the other party when the speaker turned the other way", () => {
     const m = movement(
       parseFinal("I was turning left and a car turning right hit me", CHASTAIN_FREY),
