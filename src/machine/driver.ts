@@ -11,6 +11,8 @@ import { buildScene, STACK_LIMIT } from "./scene";
 import type { VolumeMesh } from "./volumeLayer";
 /** Half the date handle's height plus a small gap, in CSS pixels. */
 const HANDLE_CLEAR_PX = 36;
+/** Where a sampled frame's one-pixel read lands. Its value is never used. */
+const onePixel = new Uint8Array(4);
 
 const dateText = new Intl.DateTimeFormat("en-US", {
   month: "long",
@@ -541,7 +543,13 @@ export function driver(
     glyphCalls = 0;
     const startDraw = sample ? performance.now() : 0;
     gl.render(scene, camera);
-    if (sample) recordDraw(sample, performance.now() - startDraw);
+    if (sample) {
+      // gl.render returns once the commands are sent. Reading one pixel back waits for the
+      // GPU to finish them, so the cost counts GPU work too. Only the four sampled frames wait.
+      const context = gl.getContext();
+      context.readPixels(0, 0, 1, 1, context.RGBA, context.UNSIGNED_BYTE, onePixel);
+      recordDraw(sample, performance.now() - startDraw);
+    }
     canvas.dataset.frames = String(++frames);
     canvas.dataset.calls = String(gl.info.render.calls);
     canvas.dataset.glyphCalls = String(glyphCalls);

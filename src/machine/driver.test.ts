@@ -58,6 +58,9 @@ function setup(rows: Glyph[] = [], slug = "chi-halsted-roosevelt") {
     RENDERER: 0x1f01,
     getExtension: vi.fn<() => { UNMASKED_RENDERER_WEBGL: number } | null>(() => null),
     getParameter: vi.fn(() => "Apple M5 Pro"),
+    RGBA: 0x1908,
+    UNSIGNED_BYTE: 0x1401,
+    readPixels: vi.fn(),
   };
   const gl = {
     domElement: canvas,
@@ -66,6 +69,10 @@ function setup(rows: Glyph[] = [], slug = "chi-halsted-roosevelt") {
     compile: vi.fn(),
     render: vi.fn(),
     info: { render: { calls: 1 } },
+    debug: {
+      checkShaderErrors: true,
+      onShaderError: null as null | ((...args: unknown[]) => void),
+    },
   };
   const axis = { start: Date.UTC(2020, 0), end: Date.UTC(2022, 0) };
   const controls = {
@@ -274,12 +281,19 @@ async function timedScan(rows: Glyph[] = [], options: Parameters<typeof idleScan
   const materialDisposed = vi.spyOn(layer.material as ShaderMaterial, "dispose");
   let now = 0;
   const timer = vi.spyOn(performance, "now").mockImplementation(() => now);
-  function draw(cost: number) {
+  // gl.render returns once the commands are sent. The GPU time lands in the pixel read.
+  let gpu = 0;
+  view.gl.getContext().readPixels.mockImplementation(() => {
+    now += gpu;
+  });
+  function draw(cost: number, gpuCost = 0) {
     now += 1000; // Idle time between frames is outside gl.render.
+    gpu = gpuCost;
     view.gl.render.mockImplementationOnce(() => {
       now += cost;
     });
     view.frame();
+    gpu = 0;
   }
   view.invalidate.mockClear();
   return { ...view, draw, timer, geometryDisposed, materialDisposed };
@@ -466,6 +480,27 @@ it("draws the haze under reduced motion with no camera move", async () => {
     expect(canvas.dataset.volume).toBe("drawn");
     expect(scene.getObjectByProperty("renderOrder", -2)).toBeInstanceOf(Mesh);
     expect(camera.matrixWorld.equals(before)).toBe(true);
+  } finally {
+    api.dispose();
+  }
+});
+
+it.each(["lidar", "volume"])("counts GPU time in the %s draw cost", async (slow) => {
+  const { api, canvas, draw, gl, runIdle } = await timedScan(volumeRows, { haze: true });
+  const { readPixels } = gl.getContext();
+  // Sending the draw takes 1 ms either way. Only the slow layer keeps the GPU busy 30 ms more.
+  const gpu = (name: string) => (name === slow ? 30 : 0);
+  try {
+    for (let i = 0; i < 4; i++) draw(1, gpu("lidar"));
+    runIdle();
+    for (let i = 0; i < 4; i++) draw(1, gpu("volume"));
+    expect(readPixels).toHaveBeenCalledTimes(8);
+    expect(readPixels).toHaveBeenLastCalledWith(0, 0, 1, 1, 0x1908, 0x1401, expect.any(Uint8Array));
+    expect(canvas.dataset[slow]).toBe("dropped");
+    expect(canvas.dataset[slow === "volume" ? "lidar" : "volume"]).toBe("drawn");
+    // Outside a sample, a frame never waits for the GPU.
+    draw(1);
+    expect(readPixels).toHaveBeenCalledTimes(8);
   } finally {
     api.dispose();
   }
