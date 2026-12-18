@@ -6,6 +6,7 @@
 //   performance mark "bb:core-ready"   the first frame that shows the corner's roads.
 //   performance marks "bb:arrow-land" and "bb:pile-lit"   a person's arrow landing, and the
 //                            first frame after it in which the pile looks different.
+//   performance mark "bb:scrub-warm"   the scrub's patterns are compiled (warmScrub).
 //
 // It holds timings only, never a record or anything a person said.
 
@@ -86,6 +87,9 @@ export function markCoreReady(): boolean {
   performance.mark(CORE_READY);
   return true;
 }
+
+/** Set once the idle warm-up has run the scrub twice, so its patterns are compiled. */
+export const SCRUB_WARM_MARK = "bb:scrub-warm";
 
 /** Set when a person's arrow lands. */
 export const ARROW_LAND_MARK = "bb:arrow-land";

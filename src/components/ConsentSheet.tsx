@@ -2,9 +2,10 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { parseFinal, type Movement } from "../../convex/parse/grammar";
 import type { CornerLexicon } from "../../convex/parse/lexicon";
-import { scrub } from "../../convex/parse/scrub";
+import type { Removed } from "../../convex/parse/scrub";
 import { CONSENT_VERSION, type Consent } from "./consent";
 import { HeardKept } from "./HeardKept";
+import { useSlicedScrub } from "./slicedScrub";
 import { typing } from "./typing";
 
 export interface ConsentSheetProps {
@@ -31,6 +32,8 @@ interface Draft {
   publicCorner: boolean;
   saved: boolean;
 }
+
+const NOTHING_REMOVED: Removed[] = [];
 
 function fresh(heard: string, attempt: number): Draft {
   return { heard, attempt, gone: [], publicCorner: false, saved: false };
@@ -82,9 +85,15 @@ export function ConsentSheet({
   if (draft.heard !== heard) setDraft(fresh(heard, attempt));
   else if (draft.attempt !== attempt) setDraft({ ...draft, attempt, saved: false });
 
-  // The scrub and the parses below run once per telling and per removal, not on every
-  // render: they are the heaviest work on the page while the arrow starts to move.
-  const { kept: scrubbed, removed } = useMemo(() => scrub(heard, { corner }), [heard, corner]);
+  // The scrub runs in slices, a pattern or a few at a time (useSlicedScrub): its first run
+  // compiles about 70 patterns, the heaviest work on the page while the arrow starts to move,
+  // and in one piece it held a frame for over 100 ms on a slow computer. Until it is done the
+  // sheet says it is checking and holds Save. The parses below run once per telling and per
+  // removal, not on every render.
+  const scrubResult = useSlicedScrub(heard, corner);
+  const checking = scrubResult === null;
+  const scrubbed = scrubResult?.kept ?? "";
+  const removed = scrubResult?.removed ?? NOTHING_REMOVED;
   const tokens = scrubbed === "" ? [] : scrubbed.split(" ");
   const shown = tokens
     .map((word, index) => ({ word, index }))
@@ -99,7 +108,7 @@ export function ConsentSheet({
     [scrubbed, corner, matchesArrow],
   );
   const keepsMovement = !scrubbedAgrees || agrees(text, corner, matchesArrow);
-  const canSave = !draft.saved && shown.length > 0 && keepsMovement;
+  const canSave = !checking && !draft.saved && shown.length > 0 && keepsMovement;
   const lastGone = draft.gone.length > 0 ? tokens[draft.gone[draft.gone.length - 1]] : undefined;
 
   const remove = (index: number, position: number) => {
@@ -137,35 +146,41 @@ export function ConsentSheet({
       </h2>
       <p className="text-body text-ink-body">Tap any word to remove it before saving.</p>
 
-      <HeardKept
-        ref={wordList}
-        heard={heard}
-        removed={removed}
-        kept={scrubbed}
-        renderWord={(word, index) =>
-          draft.gone.includes(index) ? (
-            <>
-              <del className="text-ink-dim decoration-fail decoration-2">{word}</del>
-              <span className="sr-only"> (removed)</span>
-            </>
-          ) : (
-            <button
-              type="button"
-              aria-label={`Remove ${word}`}
-              disabled={draft.saved}
-              onClick={() =>
-                remove(
-                  index,
-                  shown.findIndex((item) => item.index === index),
-                )
-              }
-              className="min-h-11 max-w-full cursor-pointer px-0.5 wrap-anywhere decoration-fail decoration-2 hover:line-through disabled:cursor-default disabled:hover:no-underline"
-            >
-              {word}
-            </button>
-          )
-        }
-      />
+      {checking ? (
+        <p role="status" className="text-body text-ink-body">
+          Checking your words.
+        </p>
+      ) : (
+        <HeardKept
+          ref={wordList}
+          heard={heard}
+          removed={removed}
+          kept={scrubbed}
+          renderWord={(word, index) =>
+            draft.gone.includes(index) ? (
+              <>
+                <del className="text-ink-dim decoration-fail decoration-2">{word}</del>
+                <span className="sr-only"> (removed)</span>
+              </>
+            ) : (
+              <button
+                type="button"
+                aria-label={`Remove ${word}`}
+                disabled={draft.saved}
+                onClick={() =>
+                  remove(
+                    index,
+                    shown.findIndex((item) => item.index === index),
+                  )
+                }
+                className="min-h-11 max-w-full cursor-pointer px-0.5 wrap-anywhere decoration-fail decoration-2 hover:line-through disabled:cursor-default disabled:hover:no-underline"
+              >
+                {word}
+              </button>
+            )
+          }
+        />
+      )}
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 empty:hidden">
         {lastGone !== undefined && !draft.saved && (

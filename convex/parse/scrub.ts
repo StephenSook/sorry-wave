@@ -577,17 +577,26 @@ function placesIn(
   return { placeAt, cueOnly, cornerWords };
 }
 
-export function scrub(
-  text: string,
-  opts?: {
-    keepWords?: string[];
-    /**
-     * The corner the words are about. Only its street and landmark words, used as a place,
-     * are kept out of names; with no corner, every capitalized pair can be a name.
-     */
-    corner?: CornerLexicon;
-  },
-): { kept: string; removed: Removed[] } {
+/** What the scrub takes besides the words. */
+export type ScrubOptions = {
+  keepWords?: string[];
+  /**
+   * The corner the words are about. Only its street and landmark words, used as a place,
+   * are kept out of names; with no corner, every capitalized pair can be a name.
+   */
+  corner?: CornerLexicon;
+};
+
+/** The words with names, plates, phone numbers, days and times taken out, and what was taken. */
+export type Scrubbed = { kept: string; removed: Removed[] };
+
+/**
+ * The scrub one step at a time: each next() runs one pattern, or one pass of a loop that runs
+ * patterns, and stops. A pattern's first runs compile it, which is most of the scrub's cost on
+ * a page, so a caller can spread that cost over several frames. scrub() runs every step in one
+ * go; both give the same result.
+ */
+export function* scrubSteps(text: string, opts?: ScrubOptions): Generator<void, Scrubbed, void> {
   const words = tokenize(text);
   const removed: Removed[] = [];
   const { placeAt, cueOnly, cornerWords } = placesIn(words, opts?.corner);
@@ -633,6 +642,7 @@ export function scrub(
       .join("\\s+");
 
     scan(new RegExp(`(?<![\\p{L}\\p{N}_])${literal}(?![\\p{L}\\p{N}_])`, "giu"));
+    yield;
   }
 
   // Protect the street suffix, its preceding word and any preceding title words. A time word
@@ -665,40 +675,51 @@ export function scrub(
     /(?<![\p{L}\p{N}_])(?:\+?1[\s.-]*)?(?:\(\d{3}\)|\d{3})[\s.-]*\d{3}[\s.-]*\d{4}(?![\p{L}\p{N}_])/gu,
     "phone",
   );
+  yield;
 
   // A range of hours with am or pm: "5 or 6 pm", "7-8am".
   scan(
     /(?<![\p{L}\p{N}_.])(?:0?[1-9]|1[0-2])\s*(?:or|to|and|-|–)\s*(?:0?[1-9]|1[0-2])(?:[.:][0-5]\d)?\s*[ap]\.?\s?m\b\.?/giu,
     "time",
   );
+  yield;
   scan(/\b(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?(?:\s*[ap]\.?m)?\b/giu, "time");
+  yield;
   scan(
     /(?<=\b(?:at|around|about|by|until|till|before|after|past)\s+)(?:[01]?\d|2[0-3])\s+[0-5]\d(?:\s*[ap]\.?m)?\b/giu,
     "time",
   );
+  yield;
   // "at 5p", only before a clause end or a short word, so never the start of a plate
   // ("at 5P-0123", "at 5P 0123", "at 5P KJH").
   scan(
     /(?<=\bat\s+)(?:0?[1-9]|1[0-2])[ap](?=\s*(?:[.,!?;:](?!\s*\p{N})|$)|\s+(?:and|when|while|i|we|he|she|they|then|a|an|the|on|near|crossing|tonight)(?![\p{L}\p{N}_]))/giu,
     "time",
   );
+  yield;
   scan(/\b(?:0?[1-9]|1[0-2])\s*[ap]\.?m\b/giu, "time");
+  yield;
 
   scan(
     /\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+(?:0?[1-9]|[12]\d|3[01])(?:st|nd|rd|th)?(?:,?\s+\d{4})?\b/giu,
     "time",
   );
+  yield;
   scan(/\b(?:0?[1-9]|1[0-2])\/(?:0?[1-9]|[12]\d|3[01])(?:\/(?:\d{4}|\d{2}))?\b/gu, "time");
+  yield;
   scan(/\b\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])\b/gu, "time");
+  yield;
   // Dates written day first or with a year: "17/12", "17.12.2026", "12-17-2026".
   scan(
     /(?<![\p{L}\p{N}_/])(?:3[01]|[12]\d|0?[1-9])\/(?:0?[1-9]|1[0-2])(?:\/(?:\d{4}|\d{2}))?(?![\p{L}\p{N}_/])/gu,
     "time",
   );
+  yield;
   scan(
     /(?<![\p{L}\p{N}_./-])(?:\d{1,2}[-./]\d{1,2}[-./](?:\d{4}|\d{2})|\d{4}[-./]\d{1,2}[-./]\d{1,2})(?![\p{L}\p{N}_]|[-./]\p{N})/gu,
     "time",
   );
+  yield;
   // A day and month with no year after a day cue: "on 12.17", "on 17-12". Never the start of a
   // plate ("on 12-17-AB"), but a short word glued on by speech to text ("on 12.17-my name")
   // does not stop it.
@@ -706,26 +727,33 @@ export function scrub(
     /(?<=\b(?:on|since|by|until|till)\s+)(?:3[01]|[12]\d|0?[1-9])[-./](?:3[01]|[12]\d|0?[1-9])(?![\p{L}\p{N}_]|[-./](?!(?:my|i|we|he|she|they|and|then|when|the|a|an|at|so|but)(?![\p{L}\p{N}_]))[\p{L}\p{N}])/giu,
     "time",
   );
+  yield;
   // A clock time run together, as speech to text can write it: "at 730", "around 615 pm". It
   // never ends where more digits follow ("at 555. 0142" is a phone).
   scan(
     /(?<=\b(?:at|around)\s+)[1-9][0-5]\d(?:\s*[ap]\.?\s?m\b\.?)?(?=\s*(?:[.,!?;:](?!\s*\p{N})|$)|\s+(?:and|when|while|i|we|he|she|they|then|a|an|the|on|near|crossing|in\s+the\s+(?:morning|afternoon|evening)|at\s+night|tonight)(?![\p{L}\p{N}_]))/giu,
     "time",
   );
+  yield;
   // Clock times written other ways: "5:30ish", "7.30am", "7 p m", and after a time word
   // "17.30", "19h", "0730". A decimal ("7.5 mph") has one digit after its point and stays.
   scan(/(?<![\p{L}\p{N}_])(?:[01]?\d|2[0-3]):[0-5]\d-?ish(?![\p{L}\p{N}_])/giu, "time");
+  yield;
   scan(/(?<![\p{L}\p{N}_.])(?:0?[1-9]|1[0-2])(?:[.:][0-5]\d)?\s*[ap]\.?\s?m\b\.?/giu, "time");
+  yield;
   scan(
     /(?<=\b(?:at|around|about|by|until|till|before|after|past)\s+)(?:(?:[01]?\d|2[0-3])(?:\.[0-5]\d|h(?:[0-5]\d)?)|[01]\d[0-5]\d(?:\s*h(?:ou)?rs?)?|2[0-3][0-5]\d\s*h(?:ou)?rs?)(?![\p{L}\p{N}_]|[.,]\p{N})/giu,
     "time",
   );
+  yield;
 
   for (const pattern of spokenTimes) {
     scan(pattern, "time");
+    yield;
   }
   for (const pattern of hoursSaidAlone) {
     scan(pattern, "time");
+    yield;
   }
 
   // Keep the make. Only the model receives a replacement label.
@@ -824,6 +852,7 @@ export function scrub(
     /(?<![\p{L}\p{N}_]|[\p{L}\p{N}\]][-.'’])\d{3}(?:\s*[-.]\s*|\s+)?\d{4}(?![\p{L}\p{N}_]|[-.'’]\p{N})/gu,
     "phone",
   );
+  yield;
 
   // Prefer a complete token so a nearby word cannot become part of its plate.
   for (let i = 0; i < words.length; i++) {
@@ -1094,12 +1123,14 @@ export function scrub(
   // Days and times of day, after names (see daysAndTimesOfDay).
   for (const pattern of daysAndTimesOfDay) {
     scan(pattern, "time");
+    yield;
   }
   for (const pattern of capitalMonthDates) {
     for (const match of text.matchAll(pattern)) {
       if (match.index === undefined || !/\b(?:May|Mar)/u.test(match[0])) continue;
       remove("time", match.index, match.index + match[0].length);
     }
+    yield;
   }
 
   removed.sort((a, b) => a.span[0] - b.span[0]);
@@ -1120,6 +1151,15 @@ export function scrub(
   };
 }
 
+/** Takes names, plates, phone numbers, days and times out of what a person said. */
+export function scrub(text: string, opts?: ScrubOptions): Scrubbed {
+  const steps = scrubSteps(text, opts);
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
+}
+
 const MAX_PASSES = 5;
 
 /**
@@ -1128,7 +1168,7 @@ const MAX_PASSES = 5;
  * is maria lopez" the first pass leaves the name ("42-my" reads as one word) and the second
  * finds it. Mixed tellings needed two passes at most; after MAX_PASSES the last result stays.
  */
-export function scrubKept(text: string, opts?: Parameters<typeof scrub>[1]): string {
+export function scrubKept(text: string, opts?: ScrubOptions): string {
   let kept = scrub(text, opts).kept;
   for (let pass = 1; pass < MAX_PASSES; pass++) {
     const again = scrub(kept, opts).kept;
