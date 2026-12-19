@@ -22,8 +22,9 @@ struct TellSheet: View {
     @State private var draft: Draft?
     @State private var publish = false
     @State private var consent = false
-    @State private var choices = [String]()
-    @State private var leg: String?
+    /// What the server read in the words, and the reading the person tapped. Save waits for a tap.
+    @State private var reading: Reading?
+    @State private var chosen: Reading.Choice?
     @State private var busy = false
     @State private var message: String?
     @FocusState private var editing: Bool
@@ -42,21 +43,21 @@ struct TellSheet: View {
                         Text(verbatim: draft.kept)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding().background(Color.panel, in: RoundedRectangle(cornerRadius: 14))
-                        if !choices.isEmpty {
-                            Text("Which way did they come from?").font(.headline)
-                            ForEach(corner.legs.filter { choices.contains($0.id) }) { option in
-                                Button {
-                                    leg = option.id
-                                } label: {
-                                    let direction = option.id.split(separator: "-").last?.uppercased() ?? ""
-                                    Label("\(option.name) (\(direction))", systemImage: leg == option.id ? "checkmark.circle.fill" : "circle")
-                                }
+                        Text("Tap what happened").font(.headline)
+                        // The text line's own sentences, one per approach the words allow.
+                        ForEach(reading?.choices ?? [], id: \.self) { choice in
+                            Button {
+                                chosen = choice
+                            } label: {
+                                Label(choice.line, systemImage: chosen == choice ? "checkmark.circle.fill" : "circle")
+                                    .frame(maxWidth: .infinity, alignment: .leading)
                             }
+                            .accessibilityAddTraits(chosen == choice ? .isSelected : [])
                         }
                         Toggle("I agree to save these words", isOn: $consent)
                         Toggle(kind == .judge ? "Show in judge stories" : "Show on the public corner", isOn: $publish)
                         primary("Save story") { save(draft) }
-                            .disabled(!consent || (!choices.isEmpty && leg == nil))
+                            .disabled(!consent || chosen == nil)
                     } else {
                         if voice.phase != .idle {
                             Text(voice.words.isEmpty ? "Waiting for words..." : voice.words)
@@ -104,11 +105,7 @@ struct TellSheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(draft == nil ? "Cancel" : "Edit") {
                         if draft == nil { dismiss(); return }
-                        draft = nil
-                        consent = false
-                        publish = false
-                        choices = []
-                        leg = nil
+                        backToEditor()
                         message = nil
                     }.disabled(busy)
                 }
@@ -155,29 +152,55 @@ struct TellSheet: View {
                 } else {
                     room = try await store.open(slug: corner.slug, kind: kind)
                 }
-                draft = try await store.review(text, in: room, engine: session.engine)
+                let reviewed = try await store.review(text, in: room, engine: session.engine)
+                let read = try await store.reading(slug: corner.slug, text: text)
+                guard read.kind == "read", read.movement != nil, !(read.choices ?? []).isEmpty else {
+                    message = Refusal(code: read.code ?? "NO_MOVEMENT").message
+                    return
+                }
+                reading = read
+                chosen = nil
+                draft = reviewed
             } catch {
                 message = Refusal.read(error)?.message ?? "Could not load a preview. Try again."
             }
         }
     }
 
+    /// Every way back to the editor clears the review: consent and sharing are given again for
+    /// the next words, never carried over.
+    private func backToEditor() {
+        draft = nil
+        consent = false
+        publish = false
+        reading = nil
+        chosen = nil
+    }
+
     private func save(_ draft: Draft) {
-        guard consent, !busy else { return }
+        guard consent, !busy, let choice = chosen, let movement = reading?.movement else { return }
         busy = true
         message = nil
         Task {
             defer { busy = false }
             do {
-                let receipt = try await store.add(draft, fromLeg: leg, publish: publish)
+                let receipt = try await store.add(draft, fromLeg: choice.fromLeg, movement: movement, publish: publish)
                 finish(SavedStory(receipt: receipt, words: draft.kept, publish: publish))
             } catch {
                 let refusal = Refusal.read(error)
-                if let options = refusal?.options, !options.isEmpty {
-                    choices = options
-                    leg = nil
-                } else {
+                guard let code = refusal?.code, code == "READING_CHANGED" || code == "PICK_A_LEG" else {
                     message = refusal?.message ?? "Save not confirmed. Check the corner before retrying."
+                    return
+                }
+                // The server read the words again and its reading wins: show it, wait for a new tap.
+                chosen = nil
+                if let read = try? await store.reading(slug: corner.slug, text: draft.text),
+                   read.kind == "read", read.movement != nil, !(read.choices ?? []).isEmpty {
+                    reading = read
+                    message = refusal?.message
+                } else {
+                    backToEditor()
+                    message = Refusal(code: "NO_MOVEMENT").message
                 }
             }
         }

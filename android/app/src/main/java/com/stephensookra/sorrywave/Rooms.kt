@@ -48,11 +48,15 @@ data class Partial(
 
 data class Preview(val room: Room, val original: String, val kept: String, val engine: String) {
     // Omit words. This asks add to scrub the original once, exactly like pushPartial.
-    fun saveArgs(publish: Boolean, fromLeg: String?) = buildMap<String, Any> {
+    // fromLeg and movement are the reading the person tapped. clientVersion 1 makes the server
+    // refuse a save without them; it reads the words again and its reading wins (READING_CHANGED).
+    fun saveArgs(publish: Boolean, fromLeg: String, movement: Turn) = buildMap<String, Any> {
         putAll(room.args)
         put("text", original)
         put("engine", engine)
-        if (fromLeg != null) put("fromLeg", fromLeg)
+        put("fromLeg", fromLeg)
+        put("movement", movement.name)
+        put("clientVersion", 1.0)
         put("consent", mapOf("publicCorner" to publish, "storeWords" to true, "trainingDisclosed" to false))
     }
 }

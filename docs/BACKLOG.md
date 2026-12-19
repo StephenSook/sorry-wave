@@ -4,7 +4,7 @@ Known defects held back on purpose. Each says where it is, what happens, and why
 
 ## A YES beside a link counts as a bare YES
 
-- Where: `convex/photonText.ts:198` (`scrubThread`) and `convex/photonText.ts:463` (`decide`).
+- Where: `convex/photonText.ts:199` (`scrubThread`) and `convex/photonText.ts:452` (`decide`).
 - What happens: the text line scrubs a link out of a message before reading it. A message
   `YES www.example.com`, or `YES` and a link sent together, becomes a bare YES and saves the
   waiting reading. The TAKE BACK command is already guarded against this; YES is not.

@@ -9,17 +9,31 @@ class TellTest {
         assertEquals("judge", roomKind(BuildConfig.DEBUG))
         assertEquals("public", roomKind(false))
         val preview = Preview(Room("id", "judge", "corner", "device"), "raw", "kept", "typed")
-        val args = preview.saveArgs(true, "frey-n")
+        val args = preview.saveArgs(true, "frey-n", Turn.RIGHT)
         assertEquals("id", args["roomId"])
         assertEquals("raw", args["text"])
         assertFalse("words" in args)
         assertFalse("pile" in args)
         assertEquals("frey-n", args["fromLeg"])
+        assertEquals("RIGHT", args["movement"])
+        assertEquals(1.0, args["clientVersion"])
         assertEquals(mapOf("storeWords" to true, "publicCorner" to true, "trainingDisclosed" to false),
             args["consent"])
-        val private = preview.saveArgs(false, null)
-        assertFalse("fromLeg" in private)
+        val private = preview.saveArgs(false, "frey-n", Turn.U_TURN)
+        assertEquals("U_TURN", private["movement"])
         assertEquals(false, (private["consent"] as Map<*, *>)["publicCorner"])
+    }
+
+    @Test fun aReadingIsUsableOnlyWithATurnAndAChoice() {
+        val json = Json { ignoreUnknownKeys = true }
+        val read = json.decodeFromString<Reading>("""{"kind":"read","movement":"LEFT",
+            "choices":[{"fromLeg":"roosevelt-w","line":"A car was turning left from the west on Roosevelt Rd."}]}""")
+        assertTrue(read.usable)
+        assertEquals(Choice("roosevelt-w", "A car was turning left from the west on Roosevelt Rd."), read.choices.single())
+        val refused = json.decodeFromString<Reading>("""{"kind":"refused","code":"NO_MOVEMENT"}""")
+        assertFalse(refused.usable)
+        assertEquals("NO_MOVEMENT", refused.code)
+        assertFalse(read.copy(choices = emptyList()).usable)
     }
 
     @Test fun onlyAcceptCurrentWordsForThisRoomAndEngine() {

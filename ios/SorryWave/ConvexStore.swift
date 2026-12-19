@@ -51,15 +51,35 @@ final class ConvexStore {
         ])
     }
 
-    func add(_ draft: Draft, fromLeg: String?, publish: Bool) async throws -> Receipt {
-        // Omitting words asks accounts.add to perform exactly the same single scrub as
-        // rooms.pushPartial. Passing the preview as an edit would scrub it a second time.
-        var args: [String: ConvexEncodable?] = [
+    /// What the server reads in the words at this corner. A query: it stores nothing.
+    func reading(slug: String, text: String) async throws -> Reading {
+        let read = client.subscribe(to: "accounts:reading", with: [
+            "cornerSlug": slug, "text": text
+        ], yielding: Reading.self)
+        .timeout(.seconds(10), scheduler: DispatchQueue.main,
+                 customError: { .InternalError(msg: "Reading timed out") })
+        for try await value in read.first().values { return value }
+        throw Refusal(code: "NO_WORDS")
+    }
+
+    func add(_ draft: Draft, fromLeg: String, movement: Turn, publish: Bool) async throws -> Receipt {
+        try await client.mutation("accounts:add", with: Self.addArgs(
+            draft, fromLeg: fromLeg, movement: movement, publish: publish))
+    }
+
+    /// A save the person confirmed: the leg and turn of the reading they tapped, and
+    /// clientVersion 1, so the server refuses a save without them. The server reads the words
+    /// again, and its reading wins (READING_CHANGED). Omitting words asks accounts.add to
+    /// perform exactly the same single scrub as rooms.pushPartial. Passing the preview as an
+    /// edit would scrub it a second time.
+    nonisolated static func addArgs(
+        _ draft: Draft, fromLeg: String, movement: Turn, publish: Bool
+    ) -> [String: ConvexEncodable?] {
+        [
             "roomId": draft.room.roomId, "keyHash": draft.room.keyHash,
-            "text": draft.text, "engine": draft.engine.rawValue, "consent": Consent(publish: publish)
+            "text": draft.text, "engine": draft.engine.rawValue, "consent": Consent(publish: publish),
+            "fromLeg": fromLeg, "movement": movement.rawValue, "clientVersion": Double(1)
         ]
-        if let fromLeg { args["fromLeg"] = fromLeg }
-        return try await client.mutation("accounts:add", with: args)
     }
 
     /// accounts:removeMine proves ownership with the device key hash alone.

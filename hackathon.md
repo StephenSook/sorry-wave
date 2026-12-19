@@ -41,6 +41,13 @@ The log below is history, newest first; an older entry can describe something th
 
 ## Log
 
+### 2026-12-18 - the phone apps confirm the reading before a save
+
+- The iOS app (build 4) and the Android app (versionCode 2) now show what the server read before Save, in the text line's own sentences ("A car was turning left from the west on Roosevelt Rd."), one per approach the words allow. Save stays off until the person taps one. Before this, an app saved the server's reading and asked only when the approach was unclear.
+- The sentences come from a new public query, `accounts.reading`. It takes the corner and the words, stores nothing and logs nothing, and returns the turn and one sentence per approach, or the parser's refusal code. Its words cap is a room's and a save's, 4,000 characters (the text line keeps 600). A test checks that every table is unchanged after a call (`convex/accounts.test.ts`).
+- The apps send the tapped approach and turn with `clientVersion: 1`. With that version the server refuses a save that lacks either, reads the words again and refuses with `READING_CHANGED` when its reading differs; the app then shows the new reading and waits for a new tap. Builds already in testers' hands send no version and save as before.
+- Each platform has a UI test that Save stays off until a reading is tapped (`ios/UITests/JudgeFlowTests.swift`, `android/app/src/test/.../ReviewSheetTest.kt`). Each failed on the old app first: iOS "Consent alone must not enable Save", Android "Failed to assert the following: (is not enabled)". /proof still names the web page and the text line only, until these builds ship.
+
 ### 2026-12-18 - what taking a story back keeps, and what a deploy leaves behind
 
 - A taken-back account keeps its corner, room, pile, seat, approach, turn, other party, movement key, month, engine, status ("removed"), clerk fields, parse version and kernel hash; its kept words are deleted. Every line that tells a person what taking back does matches that: the site's "Taken back. It no longer counts, and its words are deleted.", the text line's "Taken back 1234. It no longer counts.", `docs/data-flow.md` and `docs/monitors.md`.

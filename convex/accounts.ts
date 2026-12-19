@@ -30,11 +30,13 @@ import {
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server";
+import { cornerBySlug } from "./corners";
 import { getKernel } from "./kernel";
 import { rateLimiter } from "./limits";
 import { cornerLexicon } from "./parse/corners";
 import { parseFinal } from "./parse/grammar";
 import { scrub, scrubKept } from "./parse/scrub";
+import { approachLabel, heardLine } from "./photonText";
 import { MAX_TEXT_CHARS, ownedRoom, refuse, writableRoom } from "./rooms";
 import { engine, matchBasis, partyKind, pile, seat, stamp, turnClass } from "./schema";
 import { placeMovement, type PlacedMove } from "../src/kernel/place";
@@ -177,9 +179,76 @@ const webEngine = v.union(
 );
 
 export const add = mutation({
-  args: { ...addArgs, engine: webEngine },
+  args: {
+    ...addArgs,
+    engine: webEngine,
+    /**
+     * 1 from a client that shows the server's reading first (accounts.reading) and sends what
+     * the person tapped: the iOS app from build 4 and the Android app from versionCode 2. Such
+     * a save must carry both fromLeg and movement. Older builds send no version and save as
+     * before, with the server's own reading.
+     */
+    clientVersion: v.optional(v.number()),
+  },
   returns: addReturns,
-  handler: async (ctx, args) => await addAccount(ctx, args),
+  handler: async (ctx, { clientVersion, ...args }) => {
+    if (
+      clientVersion !== undefined &&
+      (!Number.isInteger(clientVersion) ||
+        clientVersion < 1 ||
+        args.fromLeg === undefined ||
+        args.movement === undefined)
+    ) {
+      refuse("BAD_INPUT");
+    }
+    return await addAccount(ctx, args);
+  },
+});
+
+const readingView = v.union(
+  v.object({
+    kind: v.literal("read"),
+    movement: turnClass,
+    /**
+     * One per approach the words allow, sorted by leg, each in the sentence a text reply gives:
+     * "A car was turning right from the east on Roosevelt Rd."
+     */
+    choices: v.array(v.object({ fromLeg: v.string(), line: v.string() })),
+  }),
+  v.object({ kind: v.literal("refused"), code: v.string() }),
+);
+
+/**
+ * The server's reading of a telling at a corner, for an app that shows it and waits for a tap
+ * before it saves. A query: it writes and logs nothing, and the words reach only the parser, as
+ * a text's words do. accounts.add reads the words again on save, and its reading wins.
+ */
+export const reading = query({
+  args: { cornerSlug: v.string(), text: v.string() },
+  returns: readingView,
+  handler: async (ctx, { cornerSlug, text }) => {
+    const refused = (code: string) => ({ kind: "refused" as const, code });
+    if (text.trim() === "" || text.length > MAX_TEXT_CHARS) return refused("BAD_INPUT");
+    const corner = await cornerBySlug(ctx, cornerSlug);
+    const lexicon = corner === null ? undefined : cornerLexicon(corner.slug);
+    if (corner === null || lexicon === undefined) return refused("NO_CORNER");
+    const parsed = parseFinal(text, lexicon);
+    if (parsed.kind === "refusal") return refused(parsed.reason);
+    const { kernel } = await getKernel();
+    const placement = placeMovement(kernel, corner.legs, parsed);
+    if (placement.status === "no_exit") return refused("NO_EXIT");
+    const legs = (placement.status === "placed" ? [placement.move] : placement.options).map(
+      (o) => o.fromLeg,
+    );
+    return {
+      kind: "read" as const,
+      movement: parsed.movement,
+      choices: [...new Set(legs)].sort().map((fromLeg) => ({
+        fromLeg,
+        line: heardLine(parsed, corner.slug, approachLabel(corner.slug, fromLeg)),
+      })),
+    };
+  },
 });
 
 /**

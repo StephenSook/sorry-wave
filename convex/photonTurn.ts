@@ -7,14 +7,13 @@
 // where the person checks them first, as the site does, so only the movement is saved.
 
 import { ConvexError, v } from "convex/values";
-import { legSide, legStreet } from "../src/corner/arrow";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { internalAction, type ActionCtx } from "./_generated/server";
 import { CONFIRM_MARGIN_MS, SAVE_POLL_MS, SAVE_WAIT_MS } from "./limits";
-import { CORNER_LEXICONS } from "./parse/corners";
 import { photon, photonOn } from "./photon";
 import {
+  approachLabel,
   CONSENT_LINE,
   decide,
   handleKey,
@@ -90,10 +89,7 @@ export const respond = internalAction({
         now: state.receivedAt,
         place: async (slug, parsed) =>
           await ctx.runQuery(internal.photonData.place, { slug, parsed }),
-        legLabel: (slug, legId) => {
-          const lexicon = CORNER_LEXICONS[slug];
-          return `From the ${legSide(legId)} on ${lexicon ? legStreet(lexicon, legId) : legId}`;
-        },
+        legLabel: approachLabel,
       });
     const decision = await decideFor(state.draft);
 

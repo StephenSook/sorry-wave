@@ -17,6 +17,8 @@ import {
 import type { Doc, Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { modules } from "./test.setup";
+import { approachLabel, heardLine, readAt } from "./photonText";
+import { MAX_TEXT_CHARS } from "./rooms";
 import { KERNEL_SHA256 } from "../src/kernel/artifact";
 import { keyListSha256 } from "../data/record-checks.mjs";
 
@@ -170,6 +172,7 @@ async function add(
     keyHash?: string;
     fromLeg?: string;
     movement?: "LEFT" | "RIGHT" | "STRAIGHT";
+    clientVersion?: number;
   } = {},
 ) {
   const saved = await t.mutation(api.accounts.add, {
@@ -179,6 +182,7 @@ async function add(
     ...(extra.words === undefined ? {} : { words: extra.words }),
     ...(extra.fromLeg === undefined ? {} : { fromLeg: extra.fromLeg }),
     ...(extra.movement === undefined ? {} : { movement: extra.movement }),
+    ...(extra.clientVersion === undefined ? {} : { clientVersion: extra.clientVersion }),
     engine: "typed",
     consent,
   });
@@ -1242,6 +1246,139 @@ describe("accounts.removeMine", () => {
     expect((await accountRows(t))[0].status).toBe("scrubbed");
     expect(await t.mutation(api.accounts.removeMine, { accountId, keyHash: KEY })).toEqual({
       removed: true,
+    });
+  });
+});
+
+describe("accounts.reading and the apps' confirm step", () => {
+  /** Every document in every table of the app, to show a call wrote nothing. */
+  async function everyTable(t: T): Promise<string> {
+    return JSON.stringify(
+      await t.run(async (ctx) => {
+        const all: Record<string, unknown[]> = {};
+        for (const table of Object.keys(schema.tables).sort()) {
+          all[table] = await ctx.db.query(table as keyof typeof schema.tables).collect();
+        }
+        return all;
+      }),
+    );
+  }
+
+  /** The sentence a text reply gives for the same words and approach (convex/photonTurn.ts). */
+  function threadLine(text: string, slug: string, fromLeg: string): string {
+    const parsed = readAt(text, slug);
+    if (parsed === null || parsed.kind === "refusal") throw new Error("test setup: no reading");
+    return heardLine(parsed, slug, approachLabel(slug, fromLeg));
+  }
+
+  it("gives one choice per approach the words allow, in the text line's own sentences", async () => {
+    const t = setup();
+    await seedChicago(t);
+    await seedGeorgia(t);
+    const chi = await t.query(api.accounts.reading, { cornerSlug: CHI, text: RIGHT_TEXT });
+    expect(chi).toEqual({
+      kind: "read",
+      movement: "RIGHT",
+      choices: [
+        { fromLeg: "roosevelt-e", line: "A car was turning right from the east on Roosevelt Rd." },
+        { fromLeg: "roosevelt-w", line: "A car was turning right from the west on Roosevelt Rd." },
+      ],
+    });
+    const ga = await t.query(api.accounts.reading, { cornerSlug: GA, text: GA_TEXT });
+    expect(ga).toEqual({
+      kind: "read",
+      movement: "RIGHT",
+      choices: [
+        { fromLeg: "chastain-e", line: "You were turning right from the east on Chastain Rd." },
+      ],
+    });
+    for (const [reading, text, slug] of [
+      [chi, RIGHT_TEXT, CHI],
+      [ga, GA_TEXT, GA],
+    ] as const) {
+      if (reading.kind !== "read") throw new Error("test setup: refused");
+      for (const choice of reading.choices) {
+        expect(choice.line).toBe(threadLine(text, slug, choice.fromLeg));
+      }
+    }
+  });
+
+  it("refuses with the parser's codes, caps the words like a save, and writes no document", async () => {
+    const t = setup();
+    await seedChicago(t);
+    await openRoom(t);
+    const before = await everyTable(t);
+    const read = (text: string, cornerSlug: string = CHI) =>
+      t.query(api.accounts.reading, { cornerSlug, text });
+    expect(await read("I was so scared standing there today.")).toEqual({
+      kind: "refused",
+      code: "NO_MOVEMENT",
+    });
+    expect(await read("   ")).toEqual({ kind: "refused", code: "BAD_INPUT" });
+    expect(await read(RIGHT_TEXT.padEnd(MAX_TEXT_CHARS + 1, "."))).toEqual({
+      kind: "refused",
+      code: "BAD_INPUT",
+    });
+    expect((await read(RIGHT_TEXT.padEnd(MAX_TEXT_CHARS, "."))).kind).toBe("read");
+    expect(await read(RIGHT_TEXT, "no-such-corner")).toEqual({
+      kind: "refused",
+      code: "NO_CORNER",
+    });
+    expect(await read(PII_TEXT)).toMatchObject({ kind: "read", movement: "LEFT" });
+    expect(await everyTable(t)).toBe(before);
+  });
+
+  it("a save from an app that confirms must carry the approach and turn the person tapped", async () => {
+    const t = setup();
+    await seedChicago(t);
+    const roomId = await openRoom(t);
+    for (const extra of [
+      { clientVersion: 1 },
+      { clientVersion: 1, fromLeg: "roosevelt-w" },
+      { clientVersion: 1, movement: "RIGHT" as const },
+      { clientVersion: 0, fromLeg: "roosevelt-w", movement: "RIGHT" as const },
+      { clientVersion: 1.5, fromLeg: "roosevelt-w", movement: "RIGHT" as const },
+    ]) {
+      expect(await refusal(add(t, roomId, RIGHT_TEXT, PUBLIC, extra))).toBe("BAD_INPUT");
+    }
+    expect(await accountRows(t)).toEqual([]);
+    // The server reads the words again on save, and its reading wins.
+    expect(
+      await refusalData(
+        add(t, roomId, RIGHT_TEXT, PUBLIC, {
+          clientVersion: 1,
+          fromLeg: "roosevelt-w",
+          movement: "LEFT",
+        }),
+      ),
+    ).toEqual({ code: "READING_CHANGED", fromLeg: "roosevelt-w", movement: "RIGHT" });
+    expect(
+      await refusalData(
+        add(t, roomId, RIGHT_TEXT, PUBLIC, {
+          clientVersion: 1,
+          fromLeg: "halsted-n",
+          movement: "RIGHT",
+        }),
+      ),
+    ).toEqual({ code: "PICK_A_LEG", options: ["roosevelt-e", "roosevelt-w"] });
+    expect(await accountRows(t)).toEqual([]);
+    expect(
+      await add(t, roomId, RIGHT_TEXT, PUBLIC, {
+        clientVersion: 1,
+        fromLeg: "roosevelt-w",
+        movement: "RIGHT",
+      }),
+    ).toMatchObject({ fromLeg: "roosevelt-w", movement: "RIGHT" });
+    expect(await accountRows(t)).toHaveLength(1);
+  });
+
+  it("a save from a build that sends no client version still saves without a turn", async () => {
+    const t = setup();
+    await seedGeorgia(t);
+    const roomId = await openRoom(t, "public", KEY, GA);
+    expect(await add(t, roomId, GA_TEXT)).toMatchObject({
+      fromLeg: "chastain-e",
+      movement: "RIGHT",
     });
   });
 });

@@ -99,13 +99,13 @@ Last built: 2026-12-18 18:18 EST. [captions.json](captions.json) holds every cap
 - `Tap a street: src/components/LoopPanel.tsx:165`
 - `Check your words: src/components/ConsentSheet.tsx:145`
 - `Save: src/components/ConsentSheet.tsx:226`
-- `Reply YES: convex/photonText.ts:381`
+- `Reply YES: convex/photonText.ts:391`
 - `Match: src/components/TalkControl.tsx:87`
-- `React: src/main.tsx:24`
+- `React: src/main.tsx:26`
 - `Convex: convex/convex.config.ts:11`
 - `static hosting: convex/convex.config.ts:14`
-- `Queries: convex/corners.ts:171`
-- `mutations: convex/accounts.ts:179`
+- `Queries: convex/corners.ts:157`
+- `mutations: convex/accounts.ts:181`
 - `actions: convex/speech.ts:140`
 - `crons: convex/crons.ts:5`
 - `components: convex/convex.config.ts:21`
@@ -114,7 +114,7 @@ Last built: 2026-12-18 18:18 EST. [captions.json](captions.json) holds every cap
 - `Photon: convex/convex.config.ts:17`
 - `The text line: convex/photonSeats.ts:124`
 - `WorkOS Agent Auth: convex/clerk.ts:102`
-- `staging (test): src/routes/pages/ProofPage.tsx:527`
+- `staging (test): src/routes/pages/ProofPage.tsx:533`
 - `Mastra: convex/mastraEvalRun.ts:144`
 - `scorers, daily: convex/crons.ts:24`
 - `Sentry: src/sentry.ts:25`

@@ -50,8 +50,13 @@ class ConvexRepository(createClient: () -> ConvexClient = { ConvexClient(BuildCo
 
     suspend fun mint(room: Room): Mint = client.action<Mint>("speech:mintToken", room.args)
 
-    suspend fun add(review: Preview, publish: Boolean, fromLeg: String?): Saved =
-        client.mutation<Saved>("accounts:add", review.saveArgs(publish, fromLeg))
+    /** What the server reads in the words at this corner. A query: it stores nothing. */
+    suspend fun reading(slug: String, text: String): Reading =
+        client.subscribe<Reading>("accounts:reading", mapOf("cornerSlug" to slug, "text" to text))
+            .first().getOrThrow()
+
+    suspend fun add(review: Preview, publish: Boolean, fromLeg: String, movement: Turn): Saved =
+        client.mutation<Saved>("accounts:add", review.saveArgs(publish, fromLeg, movement))
 
     suspend fun takeBack(saved: Saved, hash: String): Removed =
         client.mutation<Removed>("accounts:removeMine", takeBackArgs(saved, hash))
