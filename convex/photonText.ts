@@ -313,19 +313,22 @@ export function approachLabel(slug: string, legId: string): string {
 /** Before the party's word: a parked vehicle did not move ("a parked truck", "a parked white van"). */
 const PARKED_BEFORE = /\bparked\s+(?:[a-z]+\s+)?$/;
 /**
- * Before "cab": a pickup's or a truck's cab ("a crew cab", "the sleeper cab", "two crew cabs"),
- * which is no taxi. The pickup's word must come right after "a", "the", "two" or a word like them,
- * or start a sentence ("Crew cab turned right"), so a word that ends another phrase never joins
- * the cab: "my arm extended cabs", "the lane was extended cabs", "outside burger king cabs" and
- * "a flight crew cab" are taxis, as on main. After a place word ("near the quad cabs", "outside
- * the crew cab"), the words are a place and the cab, so they read as main reads them. Between the
- * pickup's word and the cab, spaces or one hyphen only, so a line break or a dash between phrases
- * never joins them. "King Cab" and "Super Cab" are pickup names too ("a King Cab"), so they read
- * "A vehicle", where main said "A taxi". A match can only turn "A taxi" into "A vehicle", so it
- * never names the wrong kind.
+ * Before "cab": a pickup's or a truck's cab ("A crew cab turned right", "The sleeper cab", "Two crew
+ * cabs"), which is no taxi. The pickup's word must open the words, after at most "a", "the", "two"
+ * or a word like them, or open a sentence or a clause after a comma with such a word ("I waited.
+ * The crew cab turned right", "Then, a crew cab"). Anywhere else the words before it can end
+ * another phrase ("leaving the quad cabs", "with my arm extended cabs", "me and my crew cabs", "a
+ * flight crew cab"), or the cab can be one the real taxi passed ("A taxi passed a crew cab"), so
+ * they read "A taxi", as on main. Between the pickup's word and the cab, spaces or one hyphen
+ * only, so a line break or a dash between phrases never joins them. "King Cab" and "Super Cab"
+ * are pickup names too ("A King Cab"), so they read "A vehicle", where main said "A taxi". A match
+ * can only turn "A taxi" into "A vehicle", so it never names the wrong kind.
  */
-const PICKUP_CAB_BEFORE =
-  /(?<!\b(?:near|at|by|in|inside|outside|behind|beside|past|passing|across|opposite|around|from|to|into|onto|on|off|toward|towards|through|along|beyond)[ \t]+)(?:\b(?:a|an|the|that|this|his|her|my|our|their|your|its|one|two|three|another|some|those|these)\s+|^\s*|[.!?]\s+)(?:crew|extended|ext|king|double|quad|super|mega|sleeper)(?:[ \t]+|-)$/;
+const PICKUP_DET =
+  "a|an|the|that|this|his|her|my|our|their|your|its|one|two|three|another|some|those|these";
+const PICKUP_CAB_BEFORE = new RegExp(
+  String.raw`(?:^\s*(?:(?:${PICKUP_DET})\s+)?|[.!?,]\s+(?:${PICKUP_DET})\s+)(?:crew|extended|ext|king|double|quad|super|mega|sleeper)(?:[ \t]+|-)$`,
+);
 
 /**
  * The lexicon's fixed words for the vehicle that moved ("A bus"), or "A vehicle" when the words

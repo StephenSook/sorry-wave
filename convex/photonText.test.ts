@@ -283,7 +283,7 @@ describe("heardLine", () => {
     }
     expect(heard("a crew-cab on Chastain turned right onto Frey")).toMatch(/^A vehicle was /);
     expect(heard("two crew cabs on Chastain turned right onto Frey")).toMatch(/^A vehicle was /);
-    // The pickup's word comes right after a word such as "a", "the" or "two", or starts a sentence.
+    // The pickup's word opens the words, after at most a word such as "a", "the" or "two".
     for (const before of ["a", "an", "the", "that", "this", "his", "her", "my", "our", "their"]) {
       expect(heard(`${before} crew cab on Chastain turned right onto Frey`), before).toMatch(
         /^A vehicle was /,
@@ -304,13 +304,17 @@ describe("heardLine", () => {
         /^A vehicle was /,
       );
     }
+    // Or it opens a sentence or a clause after a comma, with such a word before it.
     for (const text of [
       "Crew cab on Chastain turned right onto Frey",
-      "I waited. Crew cab on Chastain turned right onto Frey",
-      "I waited! Crew cab on Chastain turned right onto Frey",
-      "Did you see? Crew cab on Chastain turned right onto Frey",
-      "I waited.\nCrew cab on Chastain turned right onto Frey",
-      "I saw the\ncrew cab on Chastain turned right onto Frey",
+      "  the crew cab on Chastain turned right onto Frey",
+      "I waited. The crew cab on Chastain turned right onto Frey",
+      "I waited! The crew cab on Chastain turned right onto Frey",
+      "Did you see? The crew cab on Chastain turned right onto Frey",
+      "Then, a crew cab on Chastain turned right onto Frey",
+      "I waited.\nThe crew cab on Chastain turned right onto Frey",
+      "Then, the\ncrew cab on Chastain turned right onto Frey",
+      "the\ncrew cab on Chastain turned right onto Frey",
     ]) {
       expect(heard(text), text).toMatch(/^A vehicle was /);
     }
@@ -338,6 +342,8 @@ describe("heardLine", () => {
       "It happened in the crew\nCab turned right from Chastain onto Frey and hit my bike",
       "We were a crew - cab turned right from Chastain onto Frey, nearly hit me",
       "That was the crew\nCab turned right from Chastain onto Frey and hit my bike",
+      "The crew\nCab turned right from Chastain onto Frey and hit my bike",
+      "The crew - cab turned right from Chastain onto Frey, nearly hit me",
       // From the second review round: the pickup's word ends another phrase, so it needs a word
       // such as "a" or "the" right before it.
       "Since the bike lane was extended cabs turn right from Chastain onto Frey to pick up fares.",
@@ -348,20 +354,28 @@ describe("heardLine", () => {
       "A flight crew cab turned right from Chastain onto Frey.",
       "An airline crew cab turned right from Chastain onto Frey.",
       "The cabin crew cab turned right from Chastain onto Frey.",
+      // From the third review round: a phrase that ends in "the quad", "my crew" or "a double"
+      // with no comma, and a taxi that moved past a pickup's cab. The pickup's word must open the
+      // words, a sentence or a clause after a comma.
+      "When I left the quad cabs were turning right from Chastain onto Frey",
+      "Leaving the quad cabs were turning right from Chastain onto Frey without looking",
+      "In front of the quad cabs were turning right from Chastain onto Frey",
+      "Me and my crew cabs kept turning right from Chastain onto Frey",
+      "After working a double cabs were turning right from Chastain onto Frey",
+      "Walking home after a double cab turned right from Chastain onto Frey almost hit me",
+      "A taxi passed a crew cab and turned right from Chastain onto Frey",
+      "A taxi, not the crew cab, turned right from Chastain onto Frey",
+      "The taxi in front of my crew cab turned right from Chastain onto Frey without signaling",
+      "A taxi clipped my crew cab and turned right from Chastain onto Frey",
+      // A sentence that opens with the pickup's word and no word such as "the" before it.
+      "At 5 p.m. double cabs were turning right from Chastain onto Frey",
+      "I was with Mr. King cabs were turning right from Chastain onto Frey",
     ]) {
       expect(heard(text), text).toMatch(/^A taxi was /);
     }
     // After a place word and "the" or "a", the words are a place and the cab, as main reads them.
-    for (const place of ["near", "at", "by", "in", "inside", "outside", "behind", "beside"]) {
+    for (const place of ["near", "outside", "behind", "past"]) {
       const text = `I was waiting ${place} the quad cabs turn right from Chastain onto Frey.`;
-      expect(heard(text), text).toMatch(/^A taxi was /);
-    }
-    for (const place of ["past", "passing", "across", "opposite", "around", "from", "to", "into"]) {
-      const text = `I was waiting ${place} the quad cabs turn right from Chastain onto Frey.`;
-      expect(heard(text), text).toMatch(/^A taxi was /);
-    }
-    for (const place of ["onto", "on", "off", "toward", "towards", "through", "along", "beyond"]) {
-      const text = `I was waiting ${place} a quad cab turned right from Chastain onto Frey.`;
       expect(heard(text), text).toMatch(/^A taxi was /);
     }
   });
