@@ -91,6 +91,15 @@ export const VEHICLE_WORDS: ReadonlyMap<string, string | null> = new Map([
   ["chevy", null],
 ]);
 
+/**
+ * After a party word, words that make it part of a place, never a road user: "the bus lane",
+ * "a bike rack", "the bus stop", "the bus-stop", "a bus station", "the pickup line". Only "stop",
+ * "line" and "stand", never "stops", "lines" or "stands": "a truck stops before turning" is a
+ * truck that moved. The parser and a reply's vehicle words both read places from this one list.
+ */
+export const PLACE_AFTER_PARTY =
+  /^[\s-]+(?:lanes?|shelters?|racks?|stop|stations?|depots?|terminals?|line|stand)\b/;
+
 const SUFFIX =
   "(?:\\s+(?:road|rd|street|st|avenue|ave|av|boulevard|blvd|drive|dr|connector|parkway|pkwy|lane|ln|way))?";
 

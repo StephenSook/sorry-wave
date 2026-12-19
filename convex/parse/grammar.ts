@@ -13,6 +13,7 @@ import {
   findStreets,
   findUnknownStreets,
   lowerSameLength,
+  PLACE_AFTER_PARTY,
   VEHICLE_WORDS,
   type CornerLexicon,
   type StreetHit,
@@ -289,8 +290,6 @@ interface Subject {
  */
 const MY_OWN =
   /\b(?:my|our)\s+(?:(?:two|three|four|both|little|small|young|old|new|own|parked|rental|work|family)\s+)?$/;
-/** After a party noun, words that make it a place: "the bus lane", "a bike rack". */
-const NOT_A_PARTY = /^\s+(?:lanes?|shelters?|racks?)\b/;
 /** Someone else, not named: "he", "she", "they". */
 const SOMEONE_ELSE = /\b(?:he|she|they)\b/g;
 
@@ -313,7 +312,8 @@ function lastSubject(lower: string, from: number, to: number): Subject | undefin
   for (const [re, kind] of PARTY_NOUNS) {
     for (const m of allMatches(before, re).filter(inSpan)) {
       const end = m.index + m[0].length;
-      if (NOT_A_PARTY.test(before.slice(end))) continue;
+      // A place, not a road user: "the bus stop", "a bike rack".
+      if (PLACE_AFTER_PARTY.test(before.slice(end))) continue;
       if (kind !== "vehicle" && MY_OWN.test(before.slice(0, m.index))) continue;
       // "My car" is the speaker, not a second car.
       if (selves.some((sm) => sm.index <= m.index && end <= sm.index + sm[0].length)) continue;

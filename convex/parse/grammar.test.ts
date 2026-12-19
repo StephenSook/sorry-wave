@@ -578,6 +578,38 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
     expect(lane.otherParty?.label).toBe("car");
   });
 
+  it("never takes a vehicle word inside a place as the road user", () => {
+    const party = (text: string) => movement(parseFinal(text, CHASTAIN_FREY)).otherParty;
+    expect(party("A cyclist near the bus stop turned right from Chastain onto Frey")).toEqual({
+      kind: "cyclist",
+      label: "cyclist",
+    });
+    expect(party("A car near the bus stop turned right from Chastain onto Frey")?.label).toBe(
+      "car",
+    );
+    expect(party("A car near the bus-stop turned right from Chastain onto Frey")?.label).toBe(
+      "car",
+    );
+    expect(party("A car by the bus station turned right from Chastain onto Frey")?.label).toBe(
+      "car",
+    );
+    expect(
+      party("Someone in the school pickup line turned right from Chastain onto Frey")?.label,
+    ).toBe("someone");
+    // "Stopped" and "lines up" are the vehicle moving, not a place: the first bus, and the car.
+    const stopped = movement(
+      parseFinal(
+        "The bus stopped at the bus stop before turning right from Chastain onto Frey",
+        CHASTAIN_FREY,
+      ),
+    );
+    expect(stopped.otherParty?.label).toBe("bus");
+    expect(stopped.evidence.find((e) => e.role === "party")?.start).toBe(4);
+    expect(party("A car lines up behind me and turns right from Chastain onto Frey")?.label).toBe(
+      "car",
+    );
+  });
+
   it("ends the sentence at an abbreviation's period before 'suddenly'", () => {
     const m = movement(
       parseFinal(

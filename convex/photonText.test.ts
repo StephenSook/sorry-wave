@@ -184,8 +184,8 @@ describe("heardLine", () => {
   });
 
   it("says a vehicle when the words name more than one kind, so it never names the wrong one", () => {
-    // The party read is the last vehicle word before the turn, which here is a place.
-    expect(heard("A car near the bus stop turned right from Chastain onto Frey")).toBe(
+    // The parser reads the last vehicle word before the turn, the bus, which did not turn.
+    expect(heard("A car behind the bus turned right from Chastain onto Frey")).toBe(
       "A vehicle was turning right from the east on Chastain Rd.",
     );
     expect(heard("a car on Chastain turned right onto Frey past a parked truck")).toMatch(
@@ -205,11 +205,15 @@ describe("heardLine", () => {
     expect(heard("Someone near the bus stop turned right from Chastain onto Frey")).toBe(
       "A vehicle was turning right from the east on Chastain Rd.",
     );
-    expect(heard("A cyclist near the bus stop turned right from Chastain onto Frey")).not.toMatch(
-      /^A bus /,
+    expect(heard("A cyclist near the bus stop turned right from Chastain onto Frey")).toBe(
+      "A cyclist was turning right from the east on Chastain Rd.",
+    );
+    // The bus of a place is no second kind of vehicle.
+    expect(heard("A car near the bus stop turned right from Chastain onto Frey")).toBe(
+      "A car was turning right from the east on Chastain Rd.",
     );
     expect(heard("a car near the bus station turned right from Chastain onto Frey")).toMatch(
-      /^A vehicle was /,
+      /^A car was /,
     );
     expect(heard("Someone near the bus-stop turned right from Chastain onto Frey")).toMatch(
       /^A vehicle was /,
