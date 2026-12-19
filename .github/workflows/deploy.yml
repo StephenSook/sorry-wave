@@ -113,7 +113,10 @@ jobs:
           curl -fsS "$LIVE_URL/" -o "$page"
           found=0
           for asset in $(grep -o -E '/assets/[A-Za-z0-9._-]+\.js' "$page" | sort -u); do
-            if curl -fsS "$LIVE_URL$asset" | grep -q -F "$SHA"; then found=1; fi
+            # To a file first. Piped, grep stops reading at the match, curl can then fail
+            # to write, and pipefail reports a live release as missing.
+            if curl -fsS "$LIVE_URL$asset" -o "$RUNNER_TEMP/asset.js" &&
+              grep -q -F "$SHA" "$RUNNER_TEMP/asset.js"; then found=1; fi
           done
           if [ "$found" -ne 1 ]; then
             echo "No script on $LIVE_URL carries release $SHA." >&2
