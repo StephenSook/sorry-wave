@@ -2,6 +2,8 @@ package com.stephensookra.sorrywave
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -12,6 +14,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import dev.convex.android.ConvexError
 import kotlinx.coroutines.*
@@ -30,6 +33,7 @@ private fun message(code: String?) = when (code) {
         "Name the street and say which way the car went."
     "BUSY", "SLOW_DOWN", "PAUSED" -> "Please wait before trying again."
     "NO_ROOM", "EXPIRED" -> "Room closed. Review the story again."
+    "PICK_A_LEG", "READING_CHANGED" -> "Tap what happened again."
     else -> "Couldn't review these words. Check your connection or edit the story."
 }
 
@@ -54,6 +58,7 @@ fun Tell(
     val focus = LocalFocusManager.current
     var draft by remember { mutableStateOf("") }
     var preview by remember { mutableStateOf<Preview?>(null) }
+    var reading by remember { mutableStateOf<Reading?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val judge = kind == "judge"
@@ -122,10 +127,17 @@ fun Tell(
         voiceRoom = null
         scope.launch {
             try {
-                preview = withTimeout(12000) {
+                val (shown, read) = withTimeout(12000) {
                     val room = source ?: repo.open(corner.slug, kind,
                         withContext(Dispatchers.IO) { deviceHash(context) })
-                    repo.preview(room, text, if (source == null) "typed" else "voice")
+                    repo.preview(room, text, if (source == null) "typed" else "voice") to
+                        repo.reading(corner.slug, text)
+                }
+                if (read.usable) {
+                    reading = read
+                    preview = shown
+                } else {
+                    notice = message(read.code ?: "NO_MOVEMENT")
                 }
             } catch (e: Exception) {
                 ensureActive()
@@ -135,8 +147,11 @@ fun Tell(
             }
         }
     }) { Text(if (busy) "Checking..." else "Review") }
-    preview?.let { review ->
-        ReviewSheet(corner.legs, review, repo::add, onEdit = { preview = null }) { result, published ->
+    val review = preview
+    val read = reading
+    if (review != null && read != null) {
+        ReviewSheet(review, read, repo::add, reread = { repo.reading(corner.slug, review.original) },
+            onEdit = { preview = null }) { result, published ->
             notice = when {
                 result.held -> "Saved. Not counted yet."
                 !published -> "Saved without sharing."
@@ -153,16 +168,18 @@ fun Tell(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ReviewSheet(
-    legs: List<Leg>, review: Preview,
-    save: suspend (Preview, Boolean, String?) -> Saved,
+    review: Preview, firstReading: Reading,
+    save: suspend (Preview, Boolean, String, Turn) -> Saved,
+    reread: suspend () -> Reading,
     onEdit: () -> Unit, onSave: (Saved, Boolean) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     var publish by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    var choices by remember { mutableStateOf<List<String>>(emptyList()) }
-    var leg by remember { mutableStateOf<String?>(null) }
+    // What the server read, and the reading the person tapped. Save waits for a tap.
+    var reading by remember { mutableStateOf<Reading?>(firstReading) }
+    var chosen by remember { mutableStateOf<Choice?>(null) }
     var uncertain by remember { mutableStateOf(false) }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true,
         confirmValueChange = { !saving || it != SheetValue.Hidden })
@@ -171,12 +188,16 @@ internal fun ReviewSheet(
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("Words to save", style = MaterialTheme.typography.titleLarge)
             Text(review.kept)
-            if (choices.isNotEmpty()) {
-                Text("Where did it come from?")
-                for (option in legs.filter { it.legId in choices }) {
-                    FilterChip(selected = leg == option.legId, enabled = !saving,
-                        onClick = { leg = option.legId },
-                        label = { Text("${option.name} from ${option.legId.substringAfterLast('-').uppercase()}") })
+            Text("Tap what happened", style = MaterialTheme.typography.titleMedium)
+            // The text line's own sentences, one per approach the words allow.
+            Column(Modifier.selectableGroup()) {
+                for (choice in reading?.choices.orEmpty()) {
+                    Row(Modifier.fillMaxWidth().selectable(selected = chosen == choice, enabled = !saving,
+                        role = Role.RadioButton, onClick = { chosen = choice }).padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = chosen == choice, onClick = null, enabled = !saving)
+                        Text(choice.line, Modifier.padding(start = 12.dp))
+                    }
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -187,21 +208,28 @@ internal fun ReviewSheet(
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 TextButton(onClick = onEdit, enabled = !saving) { Text("Edit") }
-                Button(enabled = !saving && !uncertain && (choices.isEmpty() || leg != null), onClick = {
-                    if (saving) return@Button
+                val pick = chosen
+                val movement = reading?.movement
+                Button(enabled = !saving && !uncertain && pick != null && movement != null, onClick = {
+                    if (saving || pick == null || movement == null) return@Button
                     saving = true
                     error = null
                     scope.launch {
                         try {
-                            val result = withTimeout(15000) { save(review, publish, leg) }
+                            val result = withTimeout(15000) { save(review, publish, pick.fromLeg, movement) }
                             onSave(result, publish)
                         } catch (e: Exception) {
                             ensureActive()
                             val failure = refusal(e)
                             when {
-                                failure?.code == "PICK_A_LEG" && failure.options.isNotEmpty() -> {
-                                    choices = failure.options
-                                    leg = null
+                                // The server read the words again and its reading wins:
+                                // show it and wait for a new tap.
+                                failure?.code == "READING_CHANGED" || failure?.code == "PICK_A_LEG" -> {
+                                    chosen = null
+                                    val again = runCatching { withTimeout(12000) { reread() } }.getOrNull()
+                                    ensureActive()
+                                    reading = again?.takeIf { it.usable }
+                                    error = message(if (reading != null) failure?.code else "NO_MOVEMENT")
                                 }
                                 failure != null -> error = message(failure.code)
                                 else -> {

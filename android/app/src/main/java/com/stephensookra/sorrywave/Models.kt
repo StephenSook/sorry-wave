@@ -46,6 +46,19 @@ data class Live(
 @Serializable
 enum class Turn { STRAIGHT, LEFT, RIGHT, U_TURN }
 
+/** One approach the words allow, said the way a text reply says it. */
+@Serializable
+data class Choice(val fromLeg: String, val line: String)
+
+/** accounts:reading: what the server reads in the words before a save, or its refusal code. */
+@Serializable
+data class Reading(
+    val kind: String, val movement: Turn? = null, val choices: List<Choice> = emptyList(),
+    val code: String? = null,
+) {
+    val usable get() = kind == "read" && movement != null && choices.isNotEmpty()
+}
+
 @Serializable
 data class Saved(
     val accountId: String, val fromLeg: String, val movement: Turn, val matchCount: Double,
