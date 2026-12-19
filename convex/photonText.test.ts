@@ -165,7 +165,7 @@ describe("heardLine", () => {
   const heard = (text: string) => {
     const result = parseFinal(text, CORNER_LEXICONS[GA]!);
     if (result.kind === "refusal") throw new Error(`refused: ${result.reason}`);
-    return heardLine(result, GA, approachLabel(GA, "chastain-e"));
+    return heardLine(result, text, GA, approachLabel(GA, "chastain-e"));
   };
 
   it("names the vehicle the person said", () => {
@@ -181,6 +181,20 @@ describe("heardLine", () => {
       "A vehicle was turning right from the east on Chastain Rd.",
     );
     expect(heard("a driver on Chastain turned right onto Frey")).toMatch(/^A vehicle was /);
+  });
+
+  it("says a vehicle when the words name more than one kind, so it never names the wrong one", () => {
+    // The party read is the last vehicle word before the turn, which here is a place.
+    expect(heard("A car near the bus stop turned right from Chastain onto Frey")).toBe(
+      "A vehicle was turning right from the east on Chastain Rd.",
+    );
+    expect(heard("a car on Chastain turned right onto Frey past a parked truck")).toMatch(
+      /^A vehicle was /,
+    );
+    // The speaker's own car is not the one that turned.
+    expect(heard("someone on Chastain turned right onto Frey in front of my car")).toMatch(
+      /^A vehicle was /,
+    );
   });
 
   it("still says a car for a car, and never repeats the word said", () => {
