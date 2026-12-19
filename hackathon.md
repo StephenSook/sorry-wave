@@ -41,6 +41,15 @@ The log below is history, newest first; an older entry can describe something th
 
 ## Log
 
+### 2026-12-18 - a vehicle word inside a place is never the other party
+
+- The parser took "bus" in "a cyclist near the bus stop turned right" as the other party, so the story was saved with a vehicle as the other party, and `accounts.matches` returned it as one. Now a party word followed by a place word is never the road user. The place words are one list, `PLACE_AFTER_PARTY` in `convex/parse/lexicon.ts`: lane, shelter and rack as before, and now stop, station, depot, terminal, line and stand, also after a hyphen ("the bus-stop"). Only "stop", "line" and "stand", never "stops", "lines" or "stands", so "a truck stops before turning" and "a car lines up" keep their vehicles.
+- A reply's vehicle words (`heardLine`) read the same list: a place's vehicle word is no second vehicle. "A car near the bus stop turned right" now reads "A car was", and "A cyclist near the bus stop" reads "A cyclist was".
+- Where the other party shows: `accounts.matches`, a public query, returns its kind (vehicle, cyclist or walker). The iOS and Android apps decode it but no view shows it. The site never reads it. The text line and the apps' confirm step say it through `heardLine`.
+- Tests in `convex/parse/grammar.test.ts` and `convex/photonText.test.ts`: the cyclist story's party is the cyclist; "A car near the bus stop", "the bus-stop" and "the bus station" keep the car; "the school pickup line" is no pickup truck; "the bus stopped at the bus stop" keeps the first bus; "a car lines up" keeps the car. The cyclist and car tests failed before the change ("bus"). Each check fails on a mutant: without "stop", with "lines" as a place word, or without the place check in the reply; "stops" as a place word fails the existing truck tests.
+- Stories saved before this change keep the party they were saved with.
+- Set B and held-out set B2 match their last scorings in every number. Set B: 31 movements, 18 right, 7 refusals, 6 wrong. B2: 22 movements, 6 right, 10 refusals, 6 wrong. B2 was scored again on purpose for the new grammar hash.
+
 ### 2026-12-18 - a reading names the vehicle that was said
 
 - Every reading said "A car was" for any vehicle, so a bus story asked the person to confirm "A car was turning right...". The text line, and now the apps' confirm step, both use this one sentence (`heardLine` in `convex/photonText.ts`); the site shows an arrow, not this sentence.
