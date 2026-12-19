@@ -298,6 +298,7 @@ function viewOf(row: Row) {
     date: localDate(Date.parse(row.date), "America/Chicago"),
     x: row.x,
     y: row.y,
+    collisionType: null,
     ...(movementKey === undefined ? {} : { movementKey }),
   };
 }
@@ -1662,15 +1663,17 @@ describe("corners.pile", () => {
     // Local Chicago dates: the second row is 23:00 Central on the 23rd, 04:00 UTC on the 24th.
     expect(pile?.records.map((r) => r.date)).toEqual(["2015-08-29", "2015-09-23", "2015-09-25"]);
     // The vehicles, collision type and pedestrian flag stay on the server: the map draws the
-    // arrow from the movement alone (src/machine/glyphs.ts).
+    // arrow from the movement alone (src/machine/glyphs.ts). The null is for the installed
+    // Android apps (nativeContract.test.ts).
     expect(pile?.records[0]).toEqual({
       _id: expect.any(String),
       date: "2015-08-29",
       x: 6.86,
       y: 10.9,
+      collisionType: null,
       movementKey: "roosevelt-w:STRAIGHT",
     });
-    expect(JSON.stringify(pile)).not.toMatch(/collisionType|vehicles|pedBike|maneuver/);
+    expect(JSON.stringify(pile)).not.toMatch(/REAR END|TURNING|vehicles|pedBike|maneuver/);
   });
 
   it("leaves out removed records", async () => {
@@ -1720,7 +1723,7 @@ describe("corners.pile with the SW_GDOT_PUBLIC switch", () => {
     },
   );
 
-  it('returns each Georgia row with exactly four keys when the switch is "1"', async () => {
+  it('returns each Georgia row with exactly five keys when the switch is "1"', async () => {
     vi.stubEnv("SW_GDOT_PUBLIC", "1");
     const t = newTest();
     await seedAll(t);
@@ -1728,7 +1731,7 @@ describe("corners.pile with the SW_GDOT_PUBLIC switch", () => {
     expect(pile?.rowsHidden).toBe(false);
     expect(pile?.records).toHaveLength(GA_SYNTHETIC_ROWS.length);
     for (const record of pile?.records ?? []) {
-      expect(Object.keys(record).sort()).toEqual(["_id", "date", "x", "y"]);
+      expect(Object.keys(record).sort()).toEqual(["_id", "collisionType", "date", "x", "y"]);
       // The local date only, as plain text: no time of day leaves the server.
       expect(record.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     }
@@ -1738,8 +1741,10 @@ describe("corners.pile with the SW_GDOT_PUBLIC switch", () => {
       date: "2025-01-15",
       x: GA_SYNTHETIC_ROWS[0].x,
       y: GA_SYNTHETIC_ROWS[0].y,
+      collisionType: null,
     });
     expect(JSON.stringify(pile)).not.toContain("synthetic-ga-");
+    expect(JSON.stringify(pile)).not.toContain(GA_SYNTHETIC_ROWS[0].collisionType);
   });
 
   it("reports no hidden rows for a Georgia corner that has none", async () => {
@@ -1769,6 +1774,7 @@ describe("corners.pile with the SW_GDOT_PUBLIC switch", () => {
     expect(off.chi?.records).toHaveLength(CHI_ROWS.length);
     expect(Object.keys(off.nyc?.records[1] ?? {}).sort()).toEqual([
       "_id",
+      "collisionType",
       "date",
       "movementKey",
       "x",

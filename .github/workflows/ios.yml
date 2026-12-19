@@ -2,9 +2,9 @@ name: iOS
 
 on:
   push:
-    paths: ["ios/**", "data/corners/**", ".github/workflows/ios.yml"]
+    paths: ["ios/**", "data/corners/**", "data/native-contract/**", ".github/workflows/ios.yml"]
   pull_request:
-    paths: ["ios/**", "data/corners/**", ".github/workflows/ios.yml"]
+    paths: ["ios/**", "data/corners/**", "data/native-contract/**", ".github/workflows/ios.yml"]
 
 permissions:
   contents: read
