@@ -160,6 +160,13 @@ const PARTY_NOUNS: [RegExp, PartyKind][] = [
  */
 const GUESSED_KIND = /^(?:woman|women|man|men|kids?|students?|person)$/;
 
+/**
+ * Before a party word: another road user of the same kind ("a second car", "another car"),
+ * whose correction is its own.
+ */
+const ANOTHER_ONE =
+  /\b(?:a\s+second|the\s+second|another|a\s+different|a\s+third|the\s+third)\s+(?:[a-z]+\s+)?$/;
+
 const SELF_SUBJECT = /\b(?:i|i'm|im|we|we're)\b|\bmy\s+(?:car|bike|bicycle|scooter)\b/g;
 
 const SEAT_PATTERNS: [Seat, RegExp][] = [
@@ -619,8 +626,9 @@ export function parseFinal(text: string, corner: CornerLexicon): ParseResult {
   const latest = corrections[corrections.length - 1];
   // A correction after someone else's own movement is theirs: in "A truck turned left. I turned
   // right, sorry, left", the speaker corrects their own turn, not the truck's. "He" or the same
-  // word again ("a driver ... the driver") is the same road user.
+  // word again ("a driver ... the driver") is the same road user; "a second car" is not.
   const partyWords = (p: Evidence | undefined) => p && lower.slice(p.start, p.end);
+  const anotherOne = (p: Evidence) => ANOTHER_ONE.test(lower.slice(0, p.start));
   const lastCorrection =
     latest &&
     !attributed.some(
@@ -630,7 +638,7 @@ export function parseFinal(text: string, corner: CornerLexicon): ParseResult {
         (a.mover !== chosen.mover ||
           (a.party !== undefined &&
             chosen.party !== undefined &&
-            partyWords(a.party) !== partyWords(chosen.party))),
+            (partyWords(a.party) !== partyWords(chosen.party) || anotherOne(a.party)))),
     )
       ? latest
       : undefined;
