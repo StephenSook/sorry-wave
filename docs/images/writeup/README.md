@@ -13,7 +13,7 @@ Last built: 2026-12-18 18:18 EST. [captions.json](captions.json) holds every cap
 - Pixels: 2400x1350
 - Bytes: 120,078
 - Kind: Rendered in Blender from this repo's data files (crash records and USGS lidar). Not a screen capture. No generated imagery.
-- Caption: Halsted St and Roosevelt Rd, Chicago: 384 crash records on file, each raised to the height of its date over a lidar scan.
+- Caption: Halsted St and Roosevelt Rd, Chicago: 384 crash records on file as of 2026-12-16, each raised to the height of its date over a lidar scan.
 - Source: `docs/images/render-chi-halsted-roosevelt.png` (`blender/scene.py`, see `blender/README.md`), converted to WebP. Credits: USGS 3DEP lidar, public domain. City of Chicago crash data, Chicago Police Department. © OpenStreetMap contributors, ODbL.
 - Made: render committed in 98d846c, converted 2026-12-18 18:18 EST
 
@@ -40,7 +40,7 @@ Last built: 2026-12-18 18:18 EST. [captions.json](captions.json) holds every cap
 - Pixels: 2400x1960
 - Bytes: 156,510
 - Kind: Real capture of the deployed site at 2x
-- Caption: The Years view at Halsted St and Roosevelt Rd: all 384 crashes on file, each at the height of its date. Higher is later.
+- Caption: The Years view at Halsted St and Roosevelt Rd: all 384 crashes on file as of 2026-12-16, each at the height of its date. Higher is later.
 - Source: https://moonlit-salmon-276.convex.site/c/chi-halsted-roosevelt, Years, Full width. The legend row below the slider is cropped out.
 - Made: 2026-12-18 18:18 EST
 
@@ -58,7 +58,7 @@ Last built: 2026-12-18 18:18 EST. [captions.json](captions.json) holds every cap
 - Pixels: 2400x1000
 - Bytes: 39,624
 - Kind: Numbers read from `docs/facts.json`, drawn by `tools/writeup/build.py`. Not a screen capture
-- Caption: 4 corners, 1,382 crash records on file, 226 of them within 40 m of Chastain Rd and Frey Rd. Read from docs/facts.json.
+- Caption: 4 corners, 1,382 crash records on file as of 2026-12-16, 226 of them within 40 m of Chastain Rd and Frey Rd. Read from docs/facts.json.
 - Source: `docs/facts.json` keys: `Snapshot corners` (checked against `Routed corners`), `Crash records at all corners` (checked against the sum of each corner's `crash records`), `ga-chastain-frey crash records`, `ga-chastain-frey first date`, `ga-chastain-frey last date`, and each corner's `radius (m)` (all four must match)
 - Made: 2026-12-18 18:18 EST
 
@@ -67,7 +67,7 @@ Last built: 2026-12-18 18:18 EST. [captions.json](captions.json) holds every cap
 - Pixels: 1936x1238
 - Bytes: 92,450
 - Kind: Real capture of the deployed site at 2x, full size, the same pixels as its panel in screens.webp
-- Caption: Chastain Rd and Frey Rd on the live site: 226 crashes on file within 40 m. Each mark shows how many crashes it groups.
+- Caption: Chastain Rd and Frey Rd on the live site: 226 crashes on file as of 2026-12-16 within 40 m. Each mark shows how many crashes it groups.
 - Source: https://moonlit-salmon-276.convex.site/c/ga-chastain-frey, clip at x 39, y 274, 968x619 page pixels
 - Made: 2026-12-18 18:18 EST
 
@@ -85,7 +85,7 @@ Last built: 2026-12-18 18:18 EST. [captions.json](captions.json) holds every cap
 - Pixels: 2030x1058
 - Bytes: 52,916
 - Kind: Real capture of the deployed site at 2x, full size, the same pixels as its panel in screens.webp
-- Caption: The top of Proof: Nobody's words are ever public, and 1,382 crash records at 4 corners.
+- Caption: The top of Proof: Nobody's words are ever public, and 1,382 crash records at 4 corners as of 2026-12-16.
 - Source: https://moonlit-salmon-276.convex.site/proof, clip at x 39, y 88, 1015x529 page pixels
 - Made: 2026-12-18 18:18 EST
 

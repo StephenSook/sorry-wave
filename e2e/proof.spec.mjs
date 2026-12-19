@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { test, expect } from "@playwright/test";
-import { scan } from "../scripts/check-facts.mjs";
+import { scan, undatedCounts } from "../scripts/check-facts.mjs";
 
 // Every committed snapshot's digest. A corner on the page with another digest is local test
 // data (the labelled Georgia fixture, shown while a Georgia test has the switch on), not a
@@ -40,8 +40,13 @@ test("the browser shows only documented numbers on the proof page", async ({ pag
   // The two public city snapshots are always seeded, so a scan that kept fewer read nothing.
   expect(scanned).toBeGreaterThanOrEqual(2);
   const facts = JSON.parse(readFileSync("docs/facts.json", "utf8"));
-  const result = scan("/proof", await main.innerText(), facts);
+  const text = await main.innerText();
+  const result = scan("/proof", text, facts);
   expect(result.errors).toEqual([]);
+  // Each count says the day it was on file. A live page may show a later daily check.
+  const dated = undatedCounts("/proof", text, facts, { live: true });
+  expect(dated.errors).toEqual([]);
+  expect(dated.counts).toBeGreaterThanOrEqual(scanned);
 });
 
 test("the proof page links the labeled comments and shows the movement score", async ({ page }) => {

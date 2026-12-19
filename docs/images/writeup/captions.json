@@ -1,11 +1,11 @@
 {
-  "hero": "Halsted St and Roosevelt Rd, Chicago: 384 crash records on file, each raised to the height of its date over a lidar scan.",
+  "hero": "Halsted St and Roosevelt Rd, Chicago: 384 crash records on file as of 2026-12-16, each raised to the height of its date over a lidar scan.",
   "screens": "The live site: Chastain Rd and Frey Rd with its crash marks, the judge room asking which street, and the top of Proof.",
   "loop": "Tell what happened, see the arrow drawn on the real corner, check it, and it lands beside the crashes on file.",
-  "years": "The Years view at Halsted St and Roosevelt Rd: all 384 crashes on file, each at the height of its date. Higher is later.",
+  "years": "The Years view at Halsted St and Roosevelt Rd: all 384 crashes on file as of 2026-12-16, each at the height of its date. Higher is later.",
   "architecture": "Convex runs the app. AssemblyAI hears speech, Photon carries texts, a WorkOS agent clerks, Mastra runs scorers daily, Sentry catches errors.",
-  "numbers": "4 corners, 1,382 crash records on file, 226 of them within 40 m of Chastain Rd and Frey Rd. Read from docs/facts.json.",
-  "screen-corner": "Chastain Rd and Frey Rd on the live site: 226 crashes on file within 40 m. Each mark shows how many crashes it groups.",
+  "numbers": "4 corners, 1,382 crash records on file as of 2026-12-16, 226 of them within 40 m of Chastain Rd and Frey Rd. Read from docs/facts.json.",
+  "screen-corner": "Chastain Rd and Frey Rd on the live site: 226 crashes on file as of 2026-12-16 within 40 m. Each mark shows how many crashes it groups.",
   "screen-judge": "The judge room after Type it, the site's own sample sentence and Draw it: two arrows, and Which way were they coming?",
-  "screen-proof": "The top of Proof: Nobody's words are ever public, and 1,382 crash records at 4 corners."
+  "screen-proof": "The top of Proof: Nobody's words are ever public, and 1,382 crash records at 4 corners as of 2026-12-16."
 }
