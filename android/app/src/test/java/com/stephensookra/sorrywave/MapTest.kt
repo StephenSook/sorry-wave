@@ -1,8 +1,11 @@
 package com.stephensookra.sorrywave
 
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.File
+import java.time.Instant
 
 class MapTest {
     @Test fun allFourRoadsReadInLocalMeters() {
@@ -22,8 +25,20 @@ class MapTest {
         assertEquals(3, groupSpots(points, 800f).size)
     }
 
-    @Test fun countUsesSnapshotMonths() {
-        assertEquals("1 crash on file within 40 m, Dec 2023 to Nov 2026.",
-            countLine(1, 40, "2023-12-18", "2026-11-17"))
+    @Serializable
+    private class Said(
+        val name: String, val corner: Corner, val recordsTotal: Int, val now: String,
+        val count: String, val freshness: String,
+    )
+
+    /** The site writes these cases with its own functions (convex/nativeFreshness.test.ts). */
+    @Test fun countAndFreshnessSayWhatTheSiteSays() {
+        val cases = Json { ignoreUnknownKeys = true }.decodeFromString<List<Said>>(
+            File("../../data/native-contract/freshness.json").readText())
+        assertTrue("only ${cases.size} cases read", cases.size >= 10)
+        for (case in cases) {
+            assertEquals(case.name, case.count, case.corner.countLine(case.recordsTotal))
+            assertEquals(case.name, case.freshness, case.corner.freshnessLine(Instant.parse(case.now)))
+        }
     }
 }

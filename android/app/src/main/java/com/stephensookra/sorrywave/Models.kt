@@ -14,6 +14,15 @@ data class CornerSummary(
 @Serializable
 data class Leg(val legId: String, val name: String, val bearingDeg: Double)
 
+/** The daily refresh's dates on a corner; none on one it never reads (Georgia). */
+@Serializable
+data class Refresh(
+    val checkedAt: String? = null, val changedAt: String? = null, val failure: Failure? = null,
+) {
+    @Serializable
+    data class Failure(val reason: String? = null)
+}
+
 @Serializable
 data class Corner(
     @SerialName("_id") val id: String,
@@ -22,7 +31,7 @@ data class Corner(
     val radiusM: Double, val legs: List<Leg>, val eraNotes: String? = null,
     val snapshotSha256: String, val retrievedAt: String? = null,
     val windowStart: String, val windowEnd: String,
-    val attribution: List<String>, val judgeDoor: Boolean,
+    val attribution: List<String>, val judgeDoor: Boolean, val refresh: Refresh? = null,
 )
 
 @Serializable

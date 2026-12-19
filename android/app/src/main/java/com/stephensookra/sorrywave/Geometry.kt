@@ -1,6 +1,9 @@
 package com.stephensookra.sorrywave
 
+import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.hypot
@@ -46,11 +49,37 @@ fun groupSpots(points: List<Point>, widthDp: Float): Map<Point, Int> {
     return spots
 }
 
-fun countLine(count: Int, radius: Int, start: String, end: String): String {
-    val format = DateTimeFormatter.ofPattern("MMM yyyy", Locale.US)
-    fun month(iso: String) = LocalDate.parse(iso.take(10)).format(format)
+// The two lines about a corner's count, in the site's words and by its rules
+// (src/components/count.ts and freshness.ts). data/native-contract/freshness.json holds both to them.
+
+private fun instant(iso: String?) = iso?.let { runCatching { Instant.parse(it) }.getOrNull() }
+
+private fun utcDay(at: Instant): LocalDate = at.atOffset(ZoneOffset.UTC).toLocalDate()
+
+/** When the count was on file: the latest of the bake, the last good check and the last change. */
+private fun Corner.asOf() =
+    listOfNotNull(instant(retrievedAt), instant(refresh?.checkedAt), instant(refresh?.changedAt)).maxOrNull()
+
+fun Corner.countLine(count: Int): String {
+    fun said(day: LocalDate, pattern: String) = day.format(DateTimeFormatter.ofPattern(pattern, Locale.US))
+    fun month(iso: String) = said(LocalDate.parse(iso.take(10)), "MMM yyyy")
     val noun = if (count == 1) "crash" else "crashes"
-    return "$count $noun on file within $radius m, ${month(start)} to ${month(end)}."
+    val day = asOf()?.let { " as of ${said(utcDay(it), "MMM d, yyyy")}," }.orEmpty()
+    return "$count $noun on file$day within ${radiusM.toInt()} m, ${month(windowStart)} to ${month(windowEnd)}."
+}
+
+/** Georgia is updated by hand and never stale. A city is fresh for 48 hours after a good check. */
+fun Corner.freshnessLine(now: Instant): String {
+    if (slug.startsWith("ga-")) {
+        val downloaded = instant(retrievedAt)?.let { ", downloaded ${utcDay(it)}" }.orEmpty()
+        return "Georgia DOT crash data through $windowEnd$downloaded. Updated by hand."
+    }
+    val checked = instant(refresh?.checkedAt)
+    if (checked != null && Duration.between(checked, now) <= Duration.ofHours(48)) {
+        return "Crash records through $windowEnd. Checked ${utcDay(checked)}."
+    }
+    val stale = asOf()?.let { "Not updated since ${utcDay(it)}." } ?: "Not updated yet."
+    return listOfNotNull(stale, refresh?.failure?.reason).joinToString(" ")
 }
 
 // Snap only the server-confirmed story. Match the turn rules in kernel/src/movement.rs.
