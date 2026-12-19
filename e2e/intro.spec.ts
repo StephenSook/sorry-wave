@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type WebSocketRoute } from "@playwright/test";
 import { VIEW_HALF_M } from "../src/corner/geometry";
 import { setGeorgiaRowsPublic } from "./local-convex";
 import { bigCounts, missingCounts, spotCountsAt, spotsAt } from "./spot-counts";
@@ -417,28 +417,90 @@ test.describe("Georgia", () => {
     return drop!;
   }
 
-  test("rows turned off in the middle of the drop: the drawing clears", async ({ page }) => {
-    await pauseMidDrop(page);
-    setGeorgiaRowsPublic(false);
-    await expect(page.getByTestId("record-layer")).toHaveAttribute("data-records", "0");
-    expect(await paintedPixels(page)).toBe(0);
-    await page.clock.runFor(2_000);
-    expect(await paintedPixels(page)).toBe(0);
-  });
+  /**
+   * Waits until the record layer's `data-records` is `want`, or with `not` anything else, while
+   * the page clock stands still. A gate run once saw the page's Convex socket close (1013,
+   * OptimisticConcurrencyControlFailure) just as SW_GDOT_PUBLIC changed. The client reconnects on
+   * a page timer that a paused clock never fires, so a plain wait hung on the old records. Each try
+   * that finds the old value jumps the clock 1 s, which fires that timer. GSAP counts a jump of
+   * more than 500 ms as 33 ms (its lag smoothing), so a drop part way through moves on 33 ms.
+   */
+  async function waitForRecords(page: Page, want: string, not = false): Promise<void> {
+    const layer = page.getByTestId("record-layer");
+    const done = async () => ((await layer.getAttribute("data-records")) === want) !== not;
+    await expect
+      .poll(async () => {
+        if (await done()) return true;
+        await page.clock.fastForward(1_000);
+        return done();
+      })
+      .toBe(true);
+  }
 
-  test("records that change part way through the drop do not restart it", async ({ page }) => {
-    const first = await pauseMidDrop(page);
-    setGeorgiaRowsPublic(false);
-    await expect(page.getByTestId("record-layer")).toHaveAttribute("data-records", "0");
-    setGeorgiaRowsPublic(true);
-    await expect(page.getByTestId("record-layer")).not.toHaveAttribute("data-records", "0");
-    await page.clock.runFor(2_000);
-    const drops = (await motions(page)).filter((m) => m.name === "records.drop");
-    expect(drops).toHaveLength(1);
-    expect(drops[0].startedAt).toBe(first.startedAt);
-    expect(drops[0].endedAt).not.toBeNull();
-    expect(await paintedPixels(page)).toBeGreaterThan(0);
-  });
+  /**
+   * Routes the page's Convex socket through the test, so a test can close it the way the backend
+   * does (code 1013) at the moment that once made these tests hang. Returns the close and a count
+   * of the connections the page has opened.
+   */
+  async function routeSync(page: Page) {
+    let socket: WebSocketRoute | undefined;
+    let connections = 0;
+    await page.routeWebSocket(/\/api\/[^/]+\/sync$/, (ws) => {
+      ws.connectToServer();
+      socket = ws;
+      connections++;
+    });
+    return {
+      close: async () => {
+        expect(socket, "the page's Convex socket").toBeDefined();
+        await socket!.close({ code: 1013, reason: "OptimisticConcurrencyControlFailure" });
+      },
+      connections: () => connections,
+    };
+  }
+
+  for (const dropped of [false, true]) {
+    const when = dropped ? ", with the socket closed as the rows change" : "";
+
+    test(`rows turned off in the middle of the drop: the drawing clears${when}`, async ({
+      page,
+    }) => {
+      const sync = dropped ? await routeSync(page) : undefined;
+      await pauseMidDrop(page);
+      await sync?.close();
+      setGeorgiaRowsPublic(false);
+      await waitForRecords(page, "0");
+      expect(await paintedPixels(page)).toBe(0);
+      if (sync) expect(sync.connections(), "the page reconnected").toBeGreaterThanOrEqual(2);
+      await page.clock.runFor(2_000);
+      expect(await paintedPixels(page)).toBe(0);
+    });
+
+    test(`records that change part way through the drop do not restart it${when}`, async ({
+      page,
+    }) => {
+      const sync = dropped ? await routeSync(page) : undefined;
+      const first = await pauseMidDrop(page);
+      await sync?.close();
+      setGeorgiaRowsPublic(false);
+      await waitForRecords(page, "0");
+      await sync?.close();
+      setGeorgiaRowsPublic(true);
+      await waitForRecords(page, "0", true);
+      if (sync) expect(sync.connections(), "the page reconnected twice").toBeGreaterThanOrEqual(3);
+      // The records came back while the drop still ran: without this, a drop that restarts on
+      // new records would pass too, since records that come back after it ends start nothing.
+      const back = (await motions(page)).filter((m) => m.name === "records.drop");
+      expect(back).toHaveLength(1);
+      expect(back[0].endedAt, "records.drop still running when the records came back").toBeNull();
+      await page.clock.runFor(2_000);
+      const drops = (await motions(page)).filter((m) => m.name === "records.drop");
+      expect(drops).toHaveLength(1);
+      expect(drops[0].startedAt).toBe(first.startedAt);
+      expect(drops[0].endedAt).not.toBeNull();
+      expect(await paintedPixels(page)).toBeGreaterThan(0);
+    });
+  }
 
   // 390x664 is a phone with Safari's bars showing; 844x390 is a phone on its side; 1000x700
   // and 768x1024 are a narrow window and a tablet.
