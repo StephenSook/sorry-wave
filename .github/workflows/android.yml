@@ -2,9 +2,11 @@ name: Android
 
 on:
   push:
-    paths: ["android/**", "data/corners/**", "data/native-contract/**", ".github/workflows/android.yml"]
+    paths:
+      ["android/**", "data/corners/**", "data/native-contract/**", ".github/workflows/android.yml"]
   pull_request:
-    paths: ["android/**", "data/corners/**", "data/native-contract/**", ".github/workflows/android.yml"]
+    paths:
+      ["android/**", "data/corners/**", "data/native-contract/**", ".github/workflows/android.yml"]
 
 permissions:
   contents: read
