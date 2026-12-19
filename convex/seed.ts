@@ -257,8 +257,8 @@ export const upsertCornerArgs = {
   keysSha256: v.optional(v.string()),
   createOnly: v.optional(v.boolean()),
   /**
-   * Re-seed a corner that holds records the daily refresh added, which the bake's key list will
-   * hide. Without it, such a re-seed is refused before any write (refreshGuard). The seed scripts
+   * Re-seed a corner that holds records the daily refresh added, which finishRecords deletes
+   * unless the bake lists them. Without it, such a re-seed is refused before any write (refreshGuard). The seed scripts
    * send it only with --discard-refresh.
    */
   discardRefresh: v.optional(v.boolean()),
@@ -266,13 +266,13 @@ export const upsertCornerArgs = {
 
 /**
  * Refuses a re-seed of a corner that holds records the daily refresh added, unless the call
- * says to discard them: the bake's key list would hide them without a word.
+ * says to discard them: finishRecords would delete them without a word.
  */
 function refreshGuard(corner: Doc<"corners">, discardRefresh: boolean | undefined) {
   const added = corner.refresh?.added ?? 0;
   if (added > 0 && discardRefresh !== true) {
     throw new ConvexError(
-      `corner "${corner.slug}" holds ${added} record(s) the daily refresh added, which this seed would hide; run it with --discard-refresh to drop them; nothing was written`,
+      `corner "${corner.slug}" holds ${added} record(s) the daily refresh added, which this seed would drop; run it with --discard-refresh to drop them until the next daily run adds them back; nothing was written`,
     );
   }
 }
@@ -592,8 +592,10 @@ export const finishRecords = internalMutation({
         // Already shows this snapshot's values: no write.
         active++;
         shown.push(record);
-      } else if (record.unpublished === true) {
-        // Inserted by another snapshot's seed and never shown: deleted, as in upsertCorner.
+      } else if (record.unpublished === true || record.addedAt !== undefined) {
+        // Inserted by another snapshot's seed and never shown, or added by the daily refresh and
+        // not in this bake: deleted, not hidden, so the next refresh adds it if the city lists it.
+        if (!record.removed) removed++;
         await ctx.db.delete("records", record._id);
       } else if (!record.removed || staged !== undefined) {
         if (!record.removed) removed++;
@@ -626,7 +628,7 @@ export const finishRecords = internalMutation({
       change = "updated";
     }
     // A corner that stays on its snapshot keeps its fields, so the refresh's count is cleared
-    // here, and the bake's window put back: the records it added are hidden above. (A replaced
+    // here, and the bake's window put back: the records it added are deleted above. (A replaced
     // corner has neither `refresh` nor `bakeWindow`.)
     if (corner.pending === undefined && (corner.refresh?.added ?? 0) > 0) {
       await ctx.db.patch("corners", corner._id, {
@@ -778,8 +780,10 @@ export const refreshOnFile = internalQuery({
     snapshotSha256: v.string(),
     legs: v.array(leg),
     onFile: v.array(v.string()),
-    /** How many of them are hidden, leaving out those a discarding seed hid on purpose. */
+    /** How many of them are hidden. */
     hidden: v.number(),
+    /** How many records the corner shows, when its bake bound a count. */
+    shown: v.optional(v.number()),
     usage,
   }),
   handler: async (ctx, args) => {
@@ -799,13 +803,15 @@ export const refreshOnFile = internalQuery({
         throw new ConvexError(`record ${sourceKey} already belongs to another corner`);
       }
       onFile.push(sourceKey);
-      if (record.removed && record.addedAt === undefined) hidden++;
+      if (record.removed) hidden++;
     }
+    const shown = shownCount(corner);
     return {
       snapshotSha256: corner.snapshotSha256,
       legs: corner.legs,
       onFile,
       hidden,
+      ...(shown === undefined ? {} : { shown }),
       usage: await usageOf(ctx),
     };
   },
@@ -874,7 +880,7 @@ export const refreshRecords = internalMutation({
       const doc = await ctx.db.get("records", id);
       if (doc === null) throw new ConvexError(`record ${r.sourceKey} vanished while inserting`);
       inserted.push(doc);
-      // The window is the bake's first and last record day (local date), so a late report of
+      // The window is the bake's first and last record day (of the UTC time), so a late report of
       // an old crash can move its start as a new crash moves its end.
       const day = r.date.slice(0, 10);
       if (day < windowStart) windowStart = day;

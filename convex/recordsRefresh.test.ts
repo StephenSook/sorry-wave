@@ -8,9 +8,11 @@
 // 0.5 to 1.5 s a test here and passed the 5 s limit on CI. One test a city runs the full bake.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "./_generated/api";
+import crons from "./crons";
 import schema from "./schema";
 import { modules } from "./test.setup";
 import { loadCorner, batches, parseSeedArgs, seedCorner } from "../scripts/seed-core.mjs";
@@ -140,7 +142,11 @@ function fakeFetch(
   return { calls, cityCalls: () => calls.filter((c) => !c.url.host.endsWith("sentry.io")) };
 }
 
-const makeTest = () => convexTest(schema, modules);
+const makeTest = () => {
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+  return t;
+};
 type Test = ReturnType<typeof makeTest>;
 
 async function seed(t: Test, slug: Slug, extra: Record<string, unknown> = {}, full = false) {
@@ -511,7 +517,7 @@ describe("a re-seed after the refresh added records", () => {
     expect(await corner(t, "nyc-atlantic-flatbush")).toEqual(before);
   });
 
-  it("with discardRefresh hides the added records, zeroes refresh, keeps the tally current", async () => {
+  it("with discardRefresh drops the added records, and the next run adds them back", async () => {
     const t = await refreshed();
     const finish = await seed(t, "nyc-atlantic-flatbush", { discardRefresh: true });
     expect(finish.removed).toBe(2);
@@ -519,16 +525,19 @@ describe("a re-seed after the refresh added records", () => {
     expect(nyc?.refresh).toEqual({ added: 0, changedAt: expect.any(String) });
     expect(nyc?.windowEnd).toBe(bake("nyc-atlantic-flatbush").cornerArgs.windowEnd);
     await expectTallyCurrent(t, "nyc-atlantic-flatbush");
-    const shown = await t.run(async (ctx) =>
-      (await ctx.db.query("records").collect()).filter(
-        (r) => r.addedAt !== undefined && !r.removed,
-      ),
+    // Deleted, not hidden: a hidden record would be on file for good and never shown again.
+    const added = await t.run(async (ctx) =>
+      (await ctx.db.query("records").collect()).filter((r) => r.addedAt !== undefined),
     );
-    expect(shown).toHaveLength(0);
-    // Inserts only: the next run finds the hidden records on file and does not show them again.
+    expect(added).toHaveLength(0);
     fakeFetch({ "nyc-atlantic-flatbush": newRows("nyc-atlantic-flatbush", 2) });
     const next = await t.action(internal.recordsRefresh.run, { paceMs: 0 });
-    expect(next.find((r) => r.slug === "nyc-atlantic-flatbush")?.inserted).toBe(0);
+    expect(next.find((r) => r.slug === "nyc-atlantic-flatbush")).toMatchObject({
+      ok: true,
+      inserted: 2,
+    });
+    expect((await corner(t, "nyc-atlantic-flatbush"))?.refresh?.added).toBe(2);
+    await expectTallyCurrent(t, "nyc-atlantic-flatbush");
   });
 });
 
@@ -598,6 +607,119 @@ describe("the refresh's edges", () => {
     await expectTallyCurrent(t, CHI);
   });
 
+  it("sends the check's date, the insert's and a failure's reason to every reader", async () => {
+    const t = await seeded();
+    fakeFetch({ [NYC]: newRows(NYC, 2) });
+    await t.action(internal.recordsRefresh.run, { paceMs: 0 });
+    const good = (await corner(t, NYC))!.refresh!;
+    const baked = (await corner(t, NYC))!.retrievedAt!;
+    expect(Date.parse(good.checkedAt!)).toBeGreaterThan(Date.parse(baked));
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    fakeFetch({}, { [NYC]: () => new Response("", { status: 429 }) });
+    await expect(t.action(internal.recordsRefresh.run, { paceMs: 0 })).rejects.toThrow(NYC);
+
+    const shown = (await t.query(api.proof.summary, {})).corners.find((c) => c.slug === NYC)!;
+    expect(shown).toMatchObject({
+      recordsTotal: BAKED + 2,
+      checkedAt: good.checkedAt,
+      changedAt: good.changedAt,
+      failureReason: REASONS.throttled,
+    });
+    const asOf = countAsOf(good);
+    expect(await (await t.fetch(`/corners/${NYC}/counts`)).json()).toMatchObject({
+      records: BAKED + 2,
+      as_of: asOf,
+    });
+    const pile = await t.query(api.corners.pile, { slug: NYC });
+    expect(countAsOf(pile!.corner.refresh!)).toBe(asOf);
+  });
+
+  it("runs once a day, and passes no limits of its own", () => {
+    expect(crons.crons["records refresh"]).toMatchObject({
+      name: "recordsRefresh:run",
+      args: [{}],
+      schedule: { type: "daily" },
+    });
+  });
+
+  it.each([
+    ["never answers", () => new Promise<Response>(() => undefined)],
+    ["stops halfway through its answer", () => new Response(new ReadableStream({}))],
+  ])("fails a city that %s, and still refreshes the next", async (_, answer) => {
+    const t = await seeded();
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { calls } = fakeFetch({ [NYC]: newRows(NYC, 1) });
+    const answered = fetch;
+    vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
+      if (!String(input).includes("cityofchicago")) return await answered(input, init);
+      // As a real fetch does, it ends only when its signal aborts.
+      const signal = init!.signal!;
+      const ended = new Promise<never>((_, reject) =>
+        signal.addEventListener("abort", () => reject(signal.reason as Error)),
+      );
+      const response = await Promise.race([Promise.resolve(answer()), ended]);
+      vi.spyOn(response, "text").mockReturnValue(ended);
+      return response;
+    });
+    await expect(
+      t.action(internal.recordsRefresh.run, { paceMs: 0, timeoutMs: 40 }),
+    ).rejects.toThrow(`recordsRefresh: ${CHI} failed`);
+    expect(error.mock.calls.flat().join(" ")).toContain("did not answer within 40 ms");
+    expect((await corner(t, CHI))?.refresh).toEqual({
+      added: 0,
+      failure: { at: expect.any(String), reason: REASONS.down },
+    });
+    expect((await corner(t, NYC))?.refresh).toMatchObject({
+      added: 1,
+      checkedAt: expect.any(String),
+    });
+    const sent = calls.filter((c) => c.url.host.endsWith("sentry.io"));
+    expect(sent.at(-1)?.url.searchParams.get("status")).toBe("error");
+  });
+
+  it("fails a pull that lists under half of the records on file, and keeps the last check", async () => {
+    const t = await seeded();
+    fakeFetch({});
+    await t.action(internal.recordsRefresh.run, { paceMs: 0 });
+    const good = (await corner(t, CHI))!.refresh!.checkedAt;
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const few = new Set(
+      bake(CHI)
+        .records.slice(0, 19)
+        .map((r: { sourceKey: string }) => r.sourceKey),
+    );
+    const part = raw(CHI, "crashes").filter((r) => few.has(r[KEY[CHI]] as string));
+    fakeFetch({}, { [CHI]: () => Response.json(part) });
+    await expect(t.action(internal.recordsRefresh.run, { paceMs: 0 })).rejects.toThrow(CHI);
+    expect(error.mock.calls.flat().join(" ")).toContain("lists 19 of the 40 records on file");
+    expect((await corner(t, CHI))?.refresh).toEqual({
+      added: 0,
+      checkedAt: good,
+      failure: { at: expect.any(String) },
+    });
+  });
+
+  it("reports an error, and marks nothing, when a corner moves to a new bake before its check", async () => {
+    const t = await seeded();
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    // A new crash with no vehicle yet: nothing is inserted, so saving the check is the next write.
+    fakeFetch({ [CHI]: { ...newRows(CHI, 1), vehicles: [] } });
+    const answered = fetch;
+    vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
+      if (String(input).includes("68nd-jvt3")) {
+        await t.run(async (ctx) => {
+          const c = (await ctx.db.query("corners").collect()).find((row) => row.slug === CHI)!;
+          await ctx.db.patch("corners", c._id, { snapshotSha256: "e".repeat(64) });
+        });
+      }
+      return await answered(input, init);
+    });
+    await expect(t.action(internal.recordsRefresh.run, { paceMs: 0 })).rejects.toThrow(CHI);
+    expect(error.mock.calls.flat().join(" ")).toContain("before its check was saved");
+    expect((await corner(t, CHI))?.snapshotSha256).toBe("e".repeat(64));
+    expect((await corner(t, CHI))?.refresh).toBeUndefined();
+  });
+
   it("fails the check when the source lists a record that is on file but hidden", async () => {
     const t = await seeded();
     const { sourceKey } = bake(CHI).records[0];
@@ -617,7 +739,7 @@ describe("the refresh's edges", () => {
     expect(refresh?.checkedAt).toBeUndefined();
   });
 
-  it("dates the total by a discard that changed one city's count after the other's check", async () => {
+  it("dates a count by a later discard, and the total by the corner checked longest ago", async () => {
     const t = await seeded();
     fakeFetch({ [CHI]: newRows(CHI, 1), [NYC]: newRows(NYC, 1) });
     await t.action(internal.recordsRefresh.run, { paceMs: 0 });
@@ -632,12 +754,8 @@ describe("the refresh's edges", () => {
     expect(refresh).toEqual({ added: 0, changedAt: expect.any(String) });
     expect(Date.parse(refresh!.changedAt!)).toBeGreaterThanOrEqual(later);
     const { corners } = await t.query(api.proof.summary, {});
-    expect(
-      corners
-        .map((c) => countAsOf(c)!)
-        .sort()
-        .at(-1),
-    ).toBe(refresh!.changedAt);
+    expect(countAsOf(corners.find((c) => c.slug === CHI)!)).toBe(refresh!.changedAt);
+    expect((await (await t.fetch("/stats")).json()).as_of).toBe(checkedAt);
   });
 
   it("dates a count by its insert, in the insert's own transaction", async () => {

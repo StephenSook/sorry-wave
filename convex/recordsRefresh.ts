@@ -63,6 +63,11 @@ const PAGE = 5000;
  * again and again.
  */
 export const MAX_PAGES = 10;
+/**
+ * How long one request may take, its body included. A city that accepts a request and never
+ * answers fails its own corner; it never keeps the next one waiting.
+ */
+export const REQUEST_TIMEOUT_MS = 60_000;
 const USER_AGENT = "sorry-wave-records-refresh/1.0 (public open data)";
 
 const CENTERS: Readonly<Record<Adapter["slug"], { lat: number; lon: number }>> = {
@@ -89,8 +94,11 @@ function addUsage(total: Usage, part: Usage) {
   total.bytesWritten += part.bytesWritten;
 }
 
-/** One request to a city's site, at most one every `paceMs` per host, with one retry on 5xx. */
-function sourceClient(paceMs: number) {
+/**
+ * Requests to a city's site: at most one every `paceMs` per host, each with `timeoutMs` to
+ * answer, and one retry on 5xx.
+ */
+function sourceClient({ paceMs, timeoutMs }: Limits) {
   const last = new Map<string, number>();
   let requests = 0;
   async function pace(host: string) {
@@ -99,22 +107,37 @@ function sourceClient(paceMs: number) {
     last.set(host, Date.now());
   }
   async function once(url: string) {
-    await pace(new URL(url).host);
+    const { host } = new URL(url);
+    await pace(host);
     requests++;
-    return await fetch(url, { headers: { accept: "application/json", "user-agent": USER_AGENT } });
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), timeoutMs);
+    try {
+      const response = await fetch(url, {
+        headers: { accept: "application/json", "user-agent": USER_AGENT },
+        signal: abort.signal,
+      });
+      // The body is read inside the time limit too: a site can stop halfway through it.
+      return { status: response.status, ok: response.ok, text: await response.text() };
+    } catch (error) {
+      if (!abort.signal.aborted) throw error;
+      throw new SourceError(`${host} did not answer within ${timeoutMs} ms`, REASONS.down);
+    } finally {
+      clearTimeout(timer);
+    }
   }
   async function get(base: string, params: Record<string, string>): Promise<Row[]> {
     const url = `${base}?${new URLSearchParams(params)}`;
     let response = await once(url);
     if (response.status >= 500) response = await once(url);
     if (response.ok) {
-      const body: unknown = await response.json();
+      const body: unknown = JSON.parse(response.text);
       if (!Array.isArray(body) || !body.every((r) => r !== null && typeof r === "object")) {
         throw new SourceError(`${base} did not answer with a list of rows`);
       }
       return body as Row[];
     }
-    const text = (await response.text()).slice(0, 2000);
+    const text = response.text.slice(0, 2000);
     const status = response.status;
     if (status === 429 || (status === 403 && /throttl|rate.?limit|too many/i.test(text))) {
       throw new SourceError(`${base} answered HTTP ${status}`, REASONS.throttled);
@@ -156,6 +179,10 @@ function chunks<T>(items: readonly T[], size: number): T[][] {
   return out;
 }
 
+type Limits = { paceMs: number; timeoutMs: number };
+/** What a corner's run did so far, kept when the run fails. */
+type Progress = { inserted: number; requests: () => number; snapshotSha256?: string };
+
 type CornerResult = {
   slug: string;
   ok: boolean;
@@ -175,14 +202,15 @@ async function refreshOne(
   ad: Adapter,
   at: string,
   atMs: number,
-  paceMs: number,
-  progress: { inserted: number; requests: () => number },
+  limits: Limits,
+  progress: Progress,
 ): Promise<CornerResult & { snapshotSha256: string }> {
   const usage = zero();
-  const client = sourceClient(paceMs);
+  const client = sourceClient(limits);
   progress.requests = client.requests;
   const start = await ctx.runQuery(internal.seed.refreshOnFile, { slug: ad.slug, sourceKeys: [] });
   addUsage(usage, start.usage);
+  progress.snapshotSha256 = start.snapshotSha256;
   const corner = { center: CENTERS[ad.slug], legs: start.legs };
   const { lat, lon } = corner.center;
 
@@ -208,6 +236,13 @@ async function refreshOne(
     for (const key of found.onFile) onFile.add(key);
     hidden += found.hidden;
   }
+  // A city that answers with only part of its table (a reload, say) has not been checked. It may
+  // drop a few records it once listed, never most of them.
+  if (start.shown !== undefined && onFile.size * 2 < start.shown) {
+    throw new SourceError(
+      `${ad.slug}: the pull lists ${onFile.size} of the ${start.shown} records on file`,
+    );
+  }
   const fresh = new Set(keys.filter((k) => !onFile.has(k)));
 
   const vehicles: Row[] = [];
@@ -228,7 +263,7 @@ async function refreshOne(
   if (records.length === 0) throw new SourceError(`${ad.slug}: no usable crash within 40 m`);
   // The crash and vehicle tables update apart, so a new crash can come before its vehicles.
   // A record is never changed once inserted, so a new crash with no vehicle on it yet waits for a
-  // later run. A pedestrian's row is not a vehicle: the build drops it. Every record of both
+  // later run. (One with only some of its vehicles filed goes in with those; see the design.) A pedestrian's row is not a vehicle: the build drops it. Every record of both
   // bakes has a vehicle.
   const newRecords = records.filter((r) => fresh.has(r.sourceKey));
   const toInsert = newRecords.filter((r) => r.vehicles.length > 0);
@@ -278,26 +313,33 @@ const resultValidator = v.object({
 });
 
 /** Every Socrata corner, one after another; a corner that fails never stops the next. */
-async function refreshAll(ctx: ActionCtx, paceMs: number): Promise<CornerResult[]> {
+async function refreshAll(ctx: ActionCtx, limits: Limits): Promise<CornerResult[]> {
   const atMs = Math.floor(Date.now() / 1000) * 1000;
   const at = isoUtc(atMs);
   const results: CornerResult[] = [];
   for (const ad of Object.values(ADAPTERS)) {
     // What a failed corner did before it failed: earlier batches stay inserted.
-    const progress = { inserted: 0, requests: () => 0 };
+    const progress: Progress = { inserted: 0, requests: () => 0 };
     try {
-      const { snapshotSha256, ...result } = await refreshOne(ctx, ad, at, atMs, paceMs, progress);
-      await ctx.runMutation(internal.seed.refreshChecked, {
+      const { snapshotSha256, ...result } = await refreshOne(ctx, ad, at, atMs, limits, progress);
+      const saved = await ctx.runMutation(internal.seed.refreshChecked, {
         slug: ad.slug,
         snapshotSha256,
         at,
         ok: true,
       });
+      if (saved === "skipped") {
+        throw new Error(`${ad.slug} moved to another snapshot before its check was saved`);
+      }
       results.push(result);
     } catch (error) {
       const reason = error instanceof SourceError ? error.reason : undefined;
+      // With the snapshot the run read, so a corner that moved to a new bake is not marked.
       await ctx.runMutation(internal.seed.refreshChecked, {
         slug: ad.slug,
+        ...(progress.snapshotSha256 === undefined
+          ? {}
+          : { snapshotSha256: progress.snapshotSha256 }),
         at,
         ok: false,
         ...(reason === undefined ? {} : { reason }),
@@ -336,11 +378,15 @@ export function isLocalDeployment(url = process.env.CONVEX_CLOUD_URL): boolean {
  * The cron's entry point, watched by the corner-records-refresh monitor: ok when every corner
  * checked, error (and this action fails) when any corner failed. On a local backend the cron
  * reads nothing, so e2e and CI runs never ask the city sites and their counts stay the bake's;
- * `local: true` runs it there by hand (how docs/RECORDS-REFRESH.md measured it). `paceMs` is for
- * tests only.
+ * `local: true` runs it there by hand (how docs/RECORDS-REFRESH.md measured it). `paceMs` and
+ * `timeoutMs` are for tests only.
  */
 export const run = internalAction({
-  args: { paceMs: v.optional(v.number()), local: v.optional(v.boolean()) },
+  args: {
+    paceMs: v.optional(v.number()),
+    timeoutMs: v.optional(v.number()),
+    local: v.optional(v.boolean()),
+  },
   returns: v.array(resultValidator),
   handler: async (ctx, args): Promise<CornerResult[]> => {
     if (isLocalDeployment() && args.local !== true) {
@@ -350,7 +396,10 @@ export const run = internalAction({
     return await withCheckIns(
       checkInUrl(process.env.SENTRY_DSN, RECORDS_REFRESH_MONITOR),
       async () => {
-        const results = await refreshAll(ctx, args.paceMs ?? GOV_PACE_MS);
+        const results = await refreshAll(ctx, {
+          paceMs: args.paceMs ?? GOV_PACE_MS,
+          timeoutMs: args.timeoutMs ?? REQUEST_TIMEOUT_MS,
+        });
         const failed = results.filter((r) => !r.ok).map((r) => r.slug);
         if (failed.length > 0) {
           throw new Error(`recordsRefresh: ${failed.join(", ")} failed`);

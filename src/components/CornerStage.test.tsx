@@ -136,6 +136,24 @@ describe("CornerStage", () => {
     );
   });
 
+  it("dates the count by the refresh's last insert when no later check was saved", () => {
+    const base = pile("chi-halsted-roosevelt", [{ x: 1, y: 2 }])!;
+    const dated: CornerPile = {
+      ...base,
+      corner: {
+        ...base.corner,
+        retrievedAt: "2026-12-16T04:39:52Z",
+        refresh: {
+          added: 1,
+          checkedAt: "2026-12-17T10:37:05Z",
+          changedAt: "2026-12-18T10:37:31Z",
+        },
+      },
+    };
+    render(<CornerStage corner="chi-halsted-roosevelt" pile={dated} live={live(384)} />);
+    expect(screen.getByTestId("count-line")).toHaveTextContent("on file as of Dec 18, 2026,");
+  });
+
   it("draws the centre cross dim, keeping the accent colour for a person's story", async () => {
     render(<CornerStage corner="chi-halsted-roosevelt" pile={undefined} live={undefined} />);
     await waitFor(() => expect(document.querySelector("[data-centre]")).not.toBeNull());
