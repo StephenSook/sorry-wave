@@ -65,10 +65,11 @@ All words from the start of the clause to the move must fit this frame, in this 
 over means no answer.
 
 1. **Subject.** "A", "an", "the", "another" or "the first" (or second, third, other), then at most two
-   listed describing words ("white", "delivery"), then a road user word: main's vehicle words, cyclist,
-   bicyclist, pedestrian, jogger or runner.
-2. **Place phrases,** one or more, with one standing vehicle at most. "Who was", "that was" or a word such as "riding", "driving" or
-   "waiting" can come first. Each is a listed place word
+   listed describing words ("white", "delivery"), then a road user word: main's vehicle words except
+   "cab", cyclist, bicyclist, pedestrian, jogger or runner.
+2. **Place phrases,** one or more, with one standing vehicle at most. "Who was", "that was" or what the
+   road user was doing can come first, and it must suit them: a vehicle is "driving", a cyclist
+   "riding", a pedestrian "walking", and any of them "waiting". Each phrase is a listed place word
    ("next to", "near", "behind", "leaving") and one of:
    - a marked vehicle: "a parked truck", "the stopped bus", "a broken-down van";
    - a place name from a closed list, with "a", "an", "the" or "another" before it: bus stop, station,
@@ -91,13 +92,18 @@ Words that do not fit, and so keep main's name:
 | "Next to a parked truck on Frey"                         | It does not say who was on Frey.                                  |
 | "Behind her car stop"                                    | It can be "her car stopped". "Car stop" is not on the place list. |
 | "A cyclist next to a truck turned right"                 | The truck has no mark, so speech can mean either one.             |
+| "The car in the same lane as a cyclist next to a ..."    | After "as", or "everyone but", the words can be half a clause.    |
+| "The cab next to a parked van"                           | A cab can be a taxi or the front of a truck.                      |
+| "The cyclist who was driving past a parked car"          | That person is in a car, not on a bike.                           |
 
 ### 2. When later words take it back
 
 The new step keeps main's name when one of these is true:
 
-1. **Main's correction came after a later move.** The turn that main saved is then a later road user's
-   turn, so the first clause's subject must not be named with it. This is #141's false "cyclist, LEFT".
+1. **Other words stand between the turn and the correction that main used.** Only street names, words
+   such as "from" and "onto", and repair words may. Otherwise the turn that main saved can be a later
+   road user's, so the first clause's subject must not be named with it. This is #141's false "cyclist,
+   LEFT", and it holds for a move the parser cannot read ("then the truck went right, sorry, left").
 2. **A repair word is left over.** "No", "wait", "sorry", "actually", "I mean", "scratch that", "my
    mistake" or "oops" comes after the move and is not part of a turn correction. "No wait, the bus did"
    corrects the road user.
@@ -105,7 +111,13 @@ The new step keeps main's name when one of these is true:
    same kind ("trucks"), or a word for any vehicle ("the driver"). "Scratch that, the bus did" and "then
    the truck pulled out" can both change who turned.
 
-Rules 2 and 3 also stop the step for harmless stories ("there was no light"). They then read as on main.
+4. **Other words may take it back.** "I take that back", "strike that", "never mind", "the one in
+   front", "it was the mailman", a "not" or "never" with its own subject ("the cyclist didn't turn"), or
+   the road user stayed put. "And didn't signal" has no subject of its own, so it takes nothing back.
+
+Rules 2 to 4 also stop the step for harmless stories ("there was no light", "it was a close call").
+They then read as on main. No list holds every way to take something back, so a new one can still get
+past. The words must then name nobody else by a vehicle word and use none of the words above.
 
 ### 3. The reply
 
@@ -128,6 +140,7 @@ the reply. Each new reading is a test.
 | #141 F: "A cyclist next to a parked truck turned right from Chastain"                                | truck, RIGHT | **cyclist, RIGHT** | It fits. The model check still accepts Chastain, as on main.      |
 | Round 2: "A car next to a parked truck turned right ... A second car ... turned right, sorry, left"  | truck, RIGHT | **car, RIGHT**     | It fits, and main applied no correction. The reply says "A car".  |
 | Round 4: "The first car turned right ... The second car turned right, sorry, left"                   | car, LEFT    | Same               | No place phrase. The second car's turn is the one that hit a car. |
+| The same, with the second car "next to a parked truck"                                               | car, RIGHT   | Same               | The saved move is the first car's, and its clause has no place.   |
 | "A cyclist who was behind a parked truck turned right"                                               | truck, RIGHT | **cyclist, RIGHT** | "Who was" and a place phrase fit.                                 |
 | #143 group A: "I was in my car behind a Penske truck rental turned left"                             | truck, LEFT  | Same               | "Was" with a finished verb.                                       |
 | #143 group B: "I was in my car behind her car stop turned left"                                      | car, LEFT    | Same               | "Was" with a finished verb.                                       |
@@ -138,6 +151,11 @@ the reply. Each new reading is a test.
 | Unnamed mover: "A BMW coming out of the car lot turned right"                                        | car, RIGHT   | Same               | "BMW" is not a listed road user.                                  |
 | Review: "A cyclist who was behind a stopped bus turned right. Scratch that, the bus did."            | bus, RIGHT   | Same               | "Scratch that", and "bus" comes again.                            |
 | Review: "A cyclist was waiting at the light. A BMW cut her off as it turned right"                   | none, RIGHT  | Same               | "It" is not a listed road user.                                   |
+| Review: "... turned right ... then the truck went right sorry left and hit him"                      | pickup, LEFT | Same               | Other words stand between the turn and the correction.            |
+| Review: "The car in the same lane as a cyclist next to a parked car turned right"                    | car, RIGHT   | Same               | The clause starts after "as".                                     |
+| Review: "... I take that back the one in front turned the cyclist stayed put"                        | bus, RIGHT   | Same               | Three ways to take it back.                                       |
+| Review: "The cab next to a parked van turned right ... and the rest of the tractor trailer followed" | van, RIGHT   | Same               | "Cab" can be a truck's.                                           |
+| Review: "The cyclist who was driving past a parked car turned right ... with his bike on the roof"   | car, RIGHT   | Same               | A cyclist is not "driving" in the frame.                          |
 
 ## What stays wrong on purpose
 
@@ -148,6 +166,9 @@ Each of these keeps main's name, and that name is wrong. The sweeps hold most of
 - "I saw a cyclist next to a parked truck turn right." Names the truck.
 - "A cyclist passing a broken-down bus next to a parked truck turned right." Names the truck.
 - "A woman driving around a parked truck turned right." Names the truck. The kind is right.
+- "I was crossing as a cyclist next to a parked truck turned right." Names the truck, because "as" can
+  also compare. "When" and "while" name the cyclist.
+- "A taxi cab next to a parked van turned right." Names the van.
 
 ## How it is checked
 

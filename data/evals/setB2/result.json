@@ -15,7 +15,7 @@
   "sha256": "0519f1eca7113ba99afd780386fb4032906a01a75aa85e873667ed626d53ed4b",
   "parseVersion": 5,
   "labelStatus": "labelled blind by two AI models, Codex and Claude, which split on movement or none for 11 of 300 comments and picked a different turn for 1 more; a third Claude read settled those 12",
-  "grammarSha256": "8b67a8775c5f51898670b5ea4b60132e02398939109e7864238c4f39cc8bdf25",
+  "grammarSha256": "51018e7c29f38273ca6c1ca8a9b823fb915b0259436963fc4859d4be0bf961af",
   "date": "2026-12-19",
   "before": {
     "set": "B2",
@@ -114,6 +114,16 @@
       "reason": "party-identity: the road user beside a standing vehicle or a place is named; the turn and the street never change; every number matched the dry run",
       "parseVersion": 5,
       "grammarSha256": "8b67a8775c5f51898670b5ea4b60132e02398939109e7864238c4f39cc8bdf25",
+      "right": 6,
+      "n": 22,
+      "falseDraws": 37,
+      "noneN": 278
+    },
+    {
+      "date": "2026-12-19",
+      "reason": "Review of party-identity: the name changes in fewer stories; a correction must be the road user's own, and more ways to take a name back; every number matched the dry run",
+      "parseVersion": 5,
+      "grammarSha256": "51018e7c29f38273ca6c1ca8a9b823fb915b0259436963fc4859d4be0bf961af",
       "right": 6,
       "n": 22,
       "falseDraws": 37,

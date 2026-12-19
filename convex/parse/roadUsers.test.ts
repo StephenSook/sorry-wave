@@ -178,10 +178,109 @@ describe("later words can take the name back", () => {
     const move = { start: lower.indexOf("turned"), end: lower.length };
     const at = (start: number) => ({ start, end: start + "truck".length });
     const ask = (named: { start: number; end: number }) =>
-      moverBesideAPlace(lower, lower.indexOf(".") + 1, move, named, []);
+      moverBesideAPlace(lower, lower.indexOf(".") + 1, move, named, {
+        corrections: [],
+        applied: undefined,
+        streets: [],
+      });
     const cyclist = lower.indexOf("cyclist");
     expect(ask(at(lower.lastIndexOf("truck")))).toEqual({ start: cyclist, end: cyclist + 7 });
     expect(ask(at(lower.indexOf("truck")))).toBeUndefined();
+  });
+
+  // Found by the first review of this step: each one named the cyclist (or the cab) for a turn that
+  // is not theirs. Main's name stays.
+  const NEXT_TO = `a cyclist next to a parked truck turned right ${ON}`;
+  it.each([
+    // The words between the turn and its correction name someone else.
+    [
+      `a cyclist next to a stopped pickup turned right ${ON} then the truck went right sorry left and hit him`,
+      "vehicle:pickup",
+      "LEFT corrected",
+    ],
+    [`${NEXT_TO} his buddy went right sorry left`, "vehicle:truck", "LEFT corrected"],
+    [`${NEXT_TO} and the second guy right sorry left`, "vehicle:truck", "LEFT corrected"],
+    // The clause starts in the middle of a comparison, or after "everyone but".
+    [
+      `the car in the same lane as a cyclist next to a parked car turned right ${ON} and nearly hit him`,
+      "vehicle:car",
+      "RIGHT",
+    ],
+    [
+      `the van as well as a cyclist next to a parked car turned right ${ON}`,
+      "vehicle:car",
+      "RIGHT",
+    ],
+    [`everyone but a cyclist next to a parked car turned right ${ON}`, "vehicle:car", "RIGHT"],
+    // Taken back in other words.
+    [
+      `a cyclist behind a stopped bus turned right ${ON} I take that back the one in front turned the cyclist stayed put`,
+      "vehicle:bus",
+      "RIGHT",
+    ],
+    [`${NEXT_TO}. I take it back.`, "vehicle:truck", "RIGHT"],
+    [`${NEXT_TO} strike that`, "vehicle:truck", "RIGHT"],
+    // Each of these has one sign only, so each rule is tested alone.
+    [`${NEXT_TO}. Actually somebody else.`, "vehicle:truck", "RIGHT"],
+    [`${NEXT_TO}. My mistake. I turned right, sorry, left.`, "vehicle:truck", "RIGHT"],
+    [`${NEXT_TO} and the driver honked`, "vehicle:truck", "RIGHT"],
+    [`${NEXT_TO}, or rather his friend`, "vehicle:truck", "RIGHT"],
+    [`${NEXT_TO}. Never mind.`, "vehicle:truck", "RIGHT"],
+    [`${NEXT_TO}. Nevermind.`, "vehicle:truck", "RIGHT"],
+    [`${NEXT_TO}. The cyclist didn't turn.`, "vehicle:truck", "RIGHT"],
+    [`${NEXT_TO}. The cyclist was just standing there.`, "vehicle:truck", "RIGHT"],
+    [`${NEXT_TO}. He stayed put.`, "vehicle:truck", "RIGHT"],
+    [`${NEXT_TO}. Turns out it was the mailman.`, "vehicle:truck", "RIGHT"],
+    [`${NEXT_TO}. The one in front did it.`, "vehicle:truck", "RIGHT"],
+    [`${NEXT_TO}. Not the cyclist, the guy behind.`, "vehicle:truck", "RIGHT"],
+    // "Cab" can be a truck's cab, and a person who drives is not on a bike or on foot.
+    [
+      `the cab next to a parked van turned right ${ON} and the rest of the tractor trailer followed`,
+      "vehicle:van",
+      "RIGHT",
+    ],
+    [
+      `the cyclist who was driving past a parked car turned right ${ON} with his bike on the roof`,
+      "vehicle:car",
+      "RIGHT",
+    ],
+    [`a pedestrian driving past a parked car turned right ${ON}`, "vehicle:car", "RIGHT"],
+    [`a driver who was walking past a parked truck turned right ${ON}`, "vehicle:truck", "RIGHT"],
+  ])("%s", (text, who, turn) => {
+    const r = read(text);
+    expect([r.who, r.turn]).toEqual([who, turn]);
+  });
+
+  it("words that take nothing back leave the cyclist named", () => {
+    for (const [text, turn] of [
+      [`${NEXT_TO} sorry left`, "LEFT corrected"],
+      [`${NEXT_TO}, sorry, left, no, right`, "RIGHT"],
+      [
+        "a cyclist next to a parked truck turned right from Chastain Road onto Frey Road, no, left",
+        "LEFT corrected",
+      ],
+      [`I had the light but ${NEXT_TO}`, "RIGHT"],
+      [`${NEXT_TO} and almost hit me`, "RIGHT"],
+      [`${NEXT_TO} and didn't signal`, "RIGHT"],
+      [`${NEXT_TO} and never looked`, "RIGHT"],
+      [`${NEXT_TO} without looking`, "RIGHT"],
+      [`a cyclist riding past a parked truck turned right ${ON}`, "RIGHT"],
+    ] as const) {
+      const r = read(text);
+      expect([text, r.who, r.turn]).toEqual([text, "cyclist:cyclist", turn]);
+    }
+  });
+
+  it("stays fast on a long run of repair words", () => {
+    const words = `A cyclist next to a parked truck turned right ${ON} ${"no,".repeat(1300)}wait left`;
+    expect(read(words).who).toBe("cyclist:cyclist");
+    const times = [1, 2, 3, 4, 5, 6, 7].map(() => {
+      const started = performance.now();
+      parseFinal(words, CORNER);
+      return performance.now() - started;
+    });
+    // Under 1 ms when each word is read once. Looking again from every word took 27 ms.
+    expect(Math.min(...times)).toBeLessThan(10);
   });
 
   it("a later bus stop is a place, not the bus again", () => {
@@ -252,6 +351,13 @@ describe("words that do not fit the frame keep main's name", () => {
     [`A cyclist behind her car stop turned right ${ON}`, "vehicle:car", "RIGHT"],
     [`A cyclist near the bus and taxi stand turned right ${ON}`, "vehicle:taxi", "RIGHT"],
     [`A cyclist near the cars park turned right ${ON}`, "vehicle:cars", "RIGHT"],
+    // "As" can compare, so it keeps main's name also where it means "while".
+    [
+      `I was crossing as a cyclist next to a parked truck turned right ${ON}`,
+      "vehicle:truck",
+      "RIGHT",
+    ],
+    [`A taxi cab next to a parked van turned right ${ON}`, "vehicle:van", "RIGHT"],
   ])("%s", (text, who, turn) => {
     const r = read(text);
     expect([r.who, r.turn]).toEqual([who, turn]);
@@ -288,6 +394,11 @@ describe("words that do not fit the frame keep main's name", () => {
         `The first car turned right ${ON}. The second car turned right, sorry, left, and hit the first one.`,
         "vehicle:car",
         "LEFT corrected",
+      ],
+      [
+        `The first car turned right ${ON}. The second car next to a parked truck turned right, sorry, left, and hit the first one.`,
+        "vehicle:car",
+        "RIGHT",
       ],
       [
         `A cyclist was waiting at the light. A BMW cut her off as it turned right ${ON}.`,

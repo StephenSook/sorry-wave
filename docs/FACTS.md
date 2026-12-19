@@ -124,7 +124,7 @@ Partner counts include each shipped file once per partner, including type import
 
 - **Set B2 (held out) false draw upper bound (%)**: 17.8 (MEASURED). `data/evals/setB2/result.json falseHi as a percent`
 
-- **Set B2 (held out) scorings recorded**: 8 (SOURCED). `data/evals/setB2/result.json runs, counted`
+- **Set B2 (held out) scorings recorded**: 9 (SOURCED). `data/evals/setB2/result.json runs, counted`
 
 - **Set B2 (held out) sha256**: 0519f1eca7113ba99afd780386fb4032906a01a75aa85e873667ed626d53ed4b (SOURCED). `data/evals/setB2/result.json sha256`
 

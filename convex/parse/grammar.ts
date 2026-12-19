@@ -627,21 +627,14 @@ export function parseFinal(text: string, corner: CornerLexicon): ParseResult {
 
   let otherParty: Movement["otherParty"];
   if (chosen.party) {
-    // Only the name below can differ from chosen.party: the streets still read from that. A
-    // correction after a later move is that move's, so its turn is not this road user's.
-    const laterMove = attributed.some(
-      (a) => lastCorrection && a.hit.start >= chosen.hit.end && a.hit.end <= lastCorrection.index,
-    );
+    // Only the name below can differ from chosen.party: the streets still read from that.
+    const spanOf = (c: RegExpExecArray) => ({ start: c.index, end: c.index + c[0].length });
     const named =
-      (!laterMove &&
-        moverBesideAPlace(
-          lower,
-          clauseStartOf(lower, chosen.hit),
-          chosen.hit,
-          chosen.party,
-          correctionsIn(lower).map((c) => ({ start: c.index, end: c.index + c[0].length })),
-        )) ||
-      chosen.party;
+      moverBesideAPlace(lower, clauseStartOf(lower, chosen.hit), chosen.hit, chosen.party, {
+        corrections: correctionsIn(lower).map(spanOf),
+        applied: lastCorrection && spanOf(lastCorrection),
+        streets: findStreets(text, corner),
+      }) ?? chosen.party;
     const label = text.slice(named.start, named.end);
     otherParty = { kind: partyKind(lowerSameLength(label)), label: label.toLowerCase() };
     evidence.push(evidenceOf(text, "party", named));
