@@ -38,7 +38,7 @@ _Tell what happened, see the arrow drawn on the real corner, check it, and it la
 
 Saving in the judge room adds 0 to the public count.
 
-On Android, [get the app from its GitHub release](https://github.com/StephenSook/sorry-wave/releases/tag/android-v1.0-rc2). The page has the file's SHA-256, so you can check it before you install.
+On Android, [get the app from its GitHub release](https://github.com/StephenSook/sorry-wave/releases/tag/android-v1.0-rc2). The page has the file's checksum, so you can check it before you install.
 
 ![Three real screens from the live site: the Chastain Rd and Frey Rd corner with grouped crash marks, the Chicago judge room drawing two candidate arrows and asking which street, and the top of the Proof page](docs/images/writeup/screens.webp)
 
