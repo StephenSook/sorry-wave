@@ -15,7 +15,7 @@
   "sha256": "0519f1eca7113ba99afd780386fb4032906a01a75aa85e873667ed626d53ed4b",
   "parseVersion": 4,
   "labelStatus": "labelled blind by two AI models, Codex and Claude, which split on movement or none for 11 of 300 comments and picked a different turn for 1 more; a third Claude read settled those 12",
-  "grammarSha256": "2a396ad0f9079efd1e56e2922d5cb190e050197d97b2a34877472e3ba87d3bcd",
+  "grammarSha256": "a8fb340ae0c7ef50a3254d8139192d2726887fef2b9f633fbe0abd0cb6a8bdd4",
   "date": "2026-12-19",
   "before": {
     "set": "B2",
@@ -84,6 +84,16 @@
       "reason": "One stop, line or stand makes a place only after words such as near or passing the, never after a group such as one of the; many stops stay the road user. The dry run matched every number of the last scoring",
       "parseVersion": 4,
       "grammarSha256": "2a396ad0f9079efd1e56e2922d5cb190e050197d97b2a34877472e3ba87d3bcd",
+      "right": 6,
+      "n": 22,
+      "falseDraws": 37,
+      "noneN": 278
+    },
+    {
+      "date": "2026-12-19",
+      "reason": "A place word needs the, a or such before the vehicle word, so the approaching truck that stops and turns stays the mover; a reply names no kind for many stops after near one of the. The dry run matched every number of the last scoring",
+      "parseVersion": 4,
+      "grammarSha256": "a8fb340ae0c7ef50a3254d8139192d2726887fef2b9f633fbe0abd0cb6a8bdd4",
       "right": 6,
       "n": 22,
       "falseDraws": 37,
