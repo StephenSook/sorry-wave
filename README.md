@@ -6,11 +6,11 @@
 
 ![A 3D render of Halsted St and Roosevelt Rd in Chicago: yellow points rise from a lidar scan of the street, one for each crash record, higher for later dates](docs/images/writeup/hero.webp)
 
-_Halsted St and Roosevelt Rd, Chicago: 384 crash records on file, each raised to the height of its date over a lidar scan._
+_Halsted St and Roosevelt Rd, Chicago: 384 crash records on file as of 2026-12-16, each raised to the height of its date over a lidar scan._
 
 ## The corner by campus
 
-Chastain Rd and Frey Rd sits right next to Kennesaw State. Georgia DOT has 226 crashes on file within 40 m of it.
+Chastain Rd and Frey Rd sits right next to Kennesaw State. Georgia DOT has 226 crashes on file as of 2026-12-16 within 40 m of it. Georgia DOT crash data through 2025-12-20, downloaded 2026-12-16. Updated by hand.
 
 That count still misses the car that almost hit you on the way to class, because a near miss never becomes a crash report. On paper the corner looks calmer than it feels on foot. I built Sorry Wave so the close calls count too.
 
@@ -48,7 +48,7 @@ Tap Years and the drawing turns into a 3D stack. Every crash on file rises to it
 
 ![The Years view at Halsted St and Roosevelt Rd: every crash on file stands at the height of its date over the street](docs/images/writeup/years.webp)
 
-_The Years view at Halsted St and Roosevelt Rd: all 384 crashes on file, each at the height of its date. Higher is later._
+_The Years view at Halsted St and Roosevelt Rd: all 384 crashes on file as of 2026-12-16, each at the height of its date. Higher is later._
 
 ## What people said
 
@@ -60,7 +60,7 @@ Georgia DOT's crash data team told me by email that showing their data in a free
 
 ## Proof you can check
 
-![4 corners, 1,382 crash records on file, 226 of them within 40 m of Chastain Rd and Frey Rd, read from docs/facts.json](docs/images/writeup/numbers.webp)
+![4 corners, 1,382 crash records on file as of 2026-12-16; Chastain Rd and Frey Rd has 226 of them as of 2026-12-16, read from docs/facts.json](docs/images/writeup/numbers.webp)
 
 Every number on the site traces back to a file. The [Proof](https://moonlit-salmon-276.convex.site/proof) page shows each corner's crash count and the sha256 of its snapshot. It also shows the scores from the daily tests, and how often the reader gets a real comment right, with its interval.
 
@@ -255,7 +255,7 @@ What exists today:
 | WorkOS     | `clerk.workos.auditLogs.createEvent(`                                                            | `convex/clerk.ts:137`              | Records each clerk step as an audit event                                                                                                                                                   |
 | Sentry     | `Sentry.init({`                                                                                  | `src/sentry.ts:25`                 | Reports errors from visitors' browsers                                                                                                                                                      |
 | Sentry     | `npx sentry-cli sourcemaps upload`                                                               | `scripts/sentry-sourcemaps.sh:37`  | Maps those errors to source lines                                                                                                                                                           |
-| Sentry     | `sendCheckIn(url, checkInId, "in_progress")`                                                     | `convex/sentryCron.ts:84`          | Flags it in Sentry if the clerk sweep misses a run or fails                                                                                                                                 |
+| Sentry     | `sendCheckIn(url, checkInId, "in_progress", config)`                                             | `convex/sentryCron.ts:100`         | Flags it in Sentry if the clerk sweep or the daily records refresh misses a run or fails                                                                                                    |
 | Photon     | `app.use(photon)`                                                                                | `convex/convex.config.ts:17`       | Installs Photon's Convex component, which holds the queue of your texts                                                                                                                     |
 | Photon     | `verifyWebhook(body, Object.fromEntries(request.headers), { secret })`                           | `convex/photonWebhook.ts:50`       | Checks each text really came from Photon before any of it is read                                                                                                                           |
 | Photon     | `const seat = await assignments.create({`                                                        | `convex/photonSeats.ts:124`        | Gives you an iMessage line to text what happened to                                                                                                                                         |

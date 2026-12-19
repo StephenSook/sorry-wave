@@ -1,5 +1,5 @@
 // Seeds the four corners and their crash records into the LOCAL Convex deployment.
-// Usage: npm run seed [-- --dry-run] [--data-dir DIR] [--private-dir DIR]
+// Usage: npm run seed [-- --dry-run] [--data-dir DIR] [--private-dir DIR] [--discard-refresh]
 //
 // 1. Reads data/corners/<slug>.json and data/snapshots/<slug>/manifest.json for each corner,
 //    and refuses unless data/corners holds a file for exactly the corners in
@@ -95,7 +95,7 @@ function main() {
 
   const run = localRunner(deployment);
   console.log(`seeding ${deployment}`);
-  for (const c of corners) seedCorner(run, c);
+  for (const c of corners) seedCorner(run, c, opts);
   // Every corner's centre into the nearest-corner index (convex/geo.ts); idempotent.
   const geo = run("geo:indexCorners", {});
   console.log(`nearest-corner index: ${geo.written} written, ${geo.kept} kept`);

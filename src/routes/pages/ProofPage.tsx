@@ -9,6 +9,7 @@ import beforeTuning from "../../../data/evals/setB/before-tuning.json";
 import score from "../../../data/evals/setB/result.json";
 import heldOut from "../../../data/evals/setB2/result.json";
 import { CornerTitle } from "../../components/CornerName";
+import { countAsOf, freshnessLine, isoDay } from "../../components/freshness";
 import { Page } from "../../components/Page";
 import { PageHeading } from "../../components/PageHeading";
 import type { TimingName } from "../../telemetry";
@@ -98,6 +99,16 @@ function Speed({ timings }: { timings: Timings }) {
   );
 }
 
+/** ", on file as of 2026-12-16" for a corner's count, or nothing when no day is known. */
+function onFileDay(c: {
+  retrievedAt: string | null;
+  checkedAt: string | null;
+  changedAt: string | null;
+}): string {
+  const asOf = countAsOf(c);
+  return asOf === undefined ? "" : `, on file as of ${isoDay(asOf)}`;
+}
+
 function Digest({ hash }: { hash: string }) {
   return (
     <p className="mt-2 text-sm text-ink-dim">
@@ -153,6 +164,12 @@ function Scorecard({
 }) {
   const { corners, kernelParity } = summary;
   const total = corners.reduce((sum, c) => sum + c.recordsTotal, 0);
+  // Each count holds until its next check, so the total is on file as of the latest day.
+  const days = corners.flatMap((c) => {
+    const asOf = countAsOf(c);
+    return asOf === undefined ? [] : [isoDay(asOf)];
+  });
+  const asOf = days.length === corners.length ? days.sort().at(-1) : undefined;
   const save = timings?.find((t) => t.name === "convex.save_account");
   const saved = save && save.p50 !== null ? { ...save, p50: save.p50 } : null;
   return (
@@ -167,7 +184,9 @@ function Scorecard({
           </strong>
           <span>
             {corners.length
-              ? `crash records at ${corners.length} ${corners.length === 1 ? "corner" : "corners"}`
+              ? `crash records at ${corners.length} ${corners.length === 1 ? "corner" : "corners"}${
+                  asOf === undefined ? "" : ` as of ${asOf}`
+                }`
               : "No snapshots yet"}
           </span>
         </a>
@@ -302,6 +321,8 @@ export function ProofPage({
   // from queries of their own: after each render, finish the move's anchor and heading focus.
   // Once that is done, settleLate() returns at once.
   useLayoutEffect(() => settleLate());
+  // The freshness lines judge each check's age against this page load's clock.
+  const [now] = useState(() => Date.now());
   if (!summary)
     return (
       <Page>
@@ -377,10 +398,13 @@ export function ProofPage({
                 <strong className="mr-2 font-display text-4xl font-light text-accent tabular-nums">
                   {c.recordsTotal}
                 </strong>{" "}
-                crashes within {c.radiusM} m
+                crashes within {c.radiusM} m{onFileDay(c)}
               </p>
               <p className="tabular-nums">
                 {c.windowStart} to {c.windowEnd}
+              </p>
+              <p className="text-sm text-ink-dim" data-testid={`fresh-${c.slug}`}>
+                {freshnessLine(c, now)}
               </p>
               <Digest hash={c.snapshotSha256} />
             </li>

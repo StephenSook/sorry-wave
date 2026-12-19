@@ -26,8 +26,10 @@ export function fail(message) {
 }
 
 /**
- * --dry-run, --data-dir DIR and --private-dir DIR, plus --deployment NAME when withDeployment
- * is set. Refuses anything else, and a private folder inside the repo.
+ * --dry-run, --data-dir DIR, --private-dir DIR and --discard-refresh, plus --deployment NAME
+ * when withDeployment is set. Refuses anything else, and a private folder inside the repo.
+ * --discard-refresh lets a re-seed hide the records the daily refresh added since the corner's
+ * last seed; without it, seed:upsertCorner refuses such a corner before any write.
  */
 export function parseSeedArgs(argv, { withDeployment = false } = {}) {
   const opts = {
@@ -35,6 +37,7 @@ export function parseSeedArgs(argv, { withDeployment = false } = {}) {
     dataDir: join(ROOT, "data"),
     privateDir: undefined,
     deployment: undefined,
+    discardRefresh: false,
   };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -46,6 +49,7 @@ export function parseSeedArgs(argv, { withDeployment = false } = {}) {
     if (arg === "--dry-run") opts.dryRun = true;
     else if (arg === "--data-dir") opts.dataDir = resolve(next("folder"));
     else if (arg === "--private-dir") opts.privateDir = resolve(next("folder"));
+    else if (arg === "--discard-refresh") opts.discardRefresh = true;
     else if (withDeployment && arg === "--deployment") opts.deployment = next("deployment name");
     else fail(`unknown argument "${arg}"`);
   }
@@ -274,8 +278,12 @@ export function convexRunner({
   };
 }
 
-/** Seeds one corner: upsertCorner, upsertRecords in batches, finishRecords. Prints counts only. */
-export function seedCorner(run, c) {
+/**
+ * Seeds one corner: upsertCorner, upsertRecords in batches, finishRecords. Prints counts only.
+ * With discardRefresh, both calls that guard the refresh's records are told to drop them.
+ */
+export function seedCorner(run, c, { discardRefresh = false } = {}) {
+  const discard = discardRefresh ? { discardRefresh: true } : {};
   if (c.records === undefined) {
     // No rows to seed: never stage or change an existing corner, only create a missing one.
     // loadCorner set createOnly on these arguments.
@@ -288,7 +296,7 @@ export function seedCorner(run, c) {
     console.log(`${c.slug}: corner ${what}; records skipped (no private file)`);
     return;
   }
-  const corner = run("seed:upsertCorner", c.cornerArgs);
+  const corner = run("seed:upsertCorner", { ...c.cornerArgs, ...discard });
   const totals = { inserted: 0, updated: 0, unchanged: 0 };
   for (const batch of batches(c.records)) {
     const r = run("seed:upsertRecords", {
@@ -305,6 +313,7 @@ export function seedCorner(run, c) {
     slug: c.slug,
     snapshotSha256: c.manifest.sha256,
     sourceKeys: c.records.map((r) => r.sourceKey),
+    ...discard,
   });
   if (finish.active !== c.manifest.row_count) {
     fail(
