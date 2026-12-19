@@ -82,12 +82,16 @@ function inFirstSeed(corner: Doc<"corners">): boolean {
  * The movement is `${leg}:${maneuver}` of a vehicle on the record (seed:movementKeyOf), so the
  * page draws the arrow from it alone. The vehicles, collision type, pedestrian flag, source key
  * and seed bookkeeping stay on the server. A Georgia record never has a movement.
+ *
+ * collisionType is always null. Nothing reads it, but Android versionCode 1 and 2 cannot decode a
+ * record without the key, so it stays while either can be installed (convex/nativeContract.test.ts).
  */
 const recordView = v.object({
   _id: v.id("records"),
   date: v.string(),
   x: v.number(),
   y: v.number(),
+  collisionType: v.null(),
   movementKey: v.optional(v.string()),
 });
 
@@ -185,6 +189,7 @@ export const pile = query({
           date: localDate(r.occurredAt, zone),
           x: r.x,
           y: r.y,
+          collisionType: null,
           ...(r.source === "gdot" || r.movementKey === undefined
             ? {}
             : { movementKey: r.movementKey }),

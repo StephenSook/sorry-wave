@@ -15,5 +15,7 @@ kernel/target/
 data/snapshots/
 data/corners/
 data/raw/
+# Written by convex/nativeContract.test.ts (vitest -u), which compares it byte for byte.
+data/native-contract/
 # Written by scripts/bake-us-map.mjs; `npm run map -- --check` compares it byte for byte.
 src/map/usStates.ts
