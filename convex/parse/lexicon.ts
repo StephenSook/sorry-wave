@@ -131,26 +131,43 @@ export function maybeAPlace(lower: string, end: number): boolean {
 }
 
 /**
- * Before a vehicle word: a parked one, after a place word: "next to a parked truck", "behind
- * the parked white van", "next to parked cars".
+ * From the road user to a parked vehicle beside it: "next to a parked", "riding behind the
+ * parked white", "in front of parked", "by a parked". "Hit by a parked car pulling out" is no
+ * match: "hit" is not one of the words allowed before the place word.
  */
-const PARKED_BESIDE =
-  /\b(?:near|at|by|beside|behind|past|passing|passed|to|alongside|around|between|outside|across|from|opposite|beyond)\s+(?:(?:the|a|an|some|two|three|several)\s+)?parked\s+(?:[a-z]+\s+)?$/;
+const BESIDE_A_PARKED =
+  /^\s+(?:(?:riding|walking|driving|cycling|biking|running|waiting|stopped|was|who\s+was|that\s+was)\s+)?(?:near|by|beside|behind|past|passing|passed|next\s+to|alongside|around|between|outside|across\s+from|opposite|beyond|in\s+front\s+of)\s+(?:(?:the|a|an|some|two|three|several)\s+)?parked\s+(?:[a-z]+\s+)?$/;
+/** A road user that opens its clause: "a cyclist", "the white car", "someone". */
+const OPENS_CLAUSE = /^\s*(?:(?:a|an|the|this|that|one)\s+)?(?:[a-z]+\s+)?$/;
 /** From a vehicle word to its turn: only helper words ("truck turned", "van was turning"). */
 const ONLY_HELPERS_TO_TURN = /^(?:\s+(?:was|were|is|are|had|has|just|then|suddenly|also))*\s*$/;
 
+/** A span of the lowercased text. */
+interface Span {
+  start: number;
+  end: number;
+}
+
 /**
- * Whether the vehicle word at lower[start, end) is a parked vehicle beside the road user who
- * turned at `turn`: "a cyclist next to a parked truck turned right". Only helper words may come
- * between it and the turn, so "a parked car that pulled out and turned" and "I saw a parked
- * truck pull out and turn" keep their vehicles, and one after the turn ("turned right past a
- * parked truck") is no part of it. The caller also needs another road user named before it.
+ * Whether `vehicle` is a parked vehicle beside `user`, the road user who turned at `turn`, in
+ * exactly this shape: "a cyclist next to a parked truck turned right", "someone behind the parked
+ * white van was turning", "a cyclist riding next to parked cars turned". The road user opens its
+ * clause (from `clauseStart`), so "I saw a BMW next to a parked truck turn" and "a cyclist
+ * passing a bus next to a parked truck" read as before. Only helper words may come between the
+ * vehicle and the turn, so "a parked car that pulled out and turned" keeps its car. Without
+ * `clauseStart` (a reply, after the parser chose `user`), the opening is not checked.
  */
-export function parkedBeside(lower: string, start: number, end: number, turn: number): boolean {
+export function parkedBeside(
+  lower: string,
+  user: Span,
+  vehicle: Span,
+  turn: number,
+  clauseStart?: number,
+): boolean {
   return (
-    end <= turn &&
-    PARKED_BESIDE.test(lower.slice(0, start)) &&
-    ONLY_HELPERS_TO_TURN.test(lower.slice(end, turn))
+    (clauseStart === undefined || OPENS_CLAUSE.test(lower.slice(clauseStart, user.start))) &&
+    BESIDE_A_PARKED.test(lower.slice(user.end, vehicle.start)) &&
+    ONLY_HELPERS_TO_TURN.test(lower.slice(vehicle.end, turn))
   );
 }
 

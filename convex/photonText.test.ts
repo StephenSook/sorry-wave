@@ -248,6 +248,12 @@ describe("heardLine", () => {
     expect(heard("A car next to a parked truck turned right from Chastain onto Frey")).toBe(
       "A car was turning right from the east on Chastain Rd.",
     );
+    // The cyclist was passing the bus, which did not turn either: no kind is named.
+    expect(
+      heard(
+        "A cyclist passing a broken-down bus next to a parked truck turned right from Chastain onto Frey",
+      ),
+    ).toBe("A vehicle was turning right from the east on Chastain Rd.");
     // The parser keeps this truck (convex/parse/grammar.test.ts), but "truck stops" can be a
     // place, so the reply names no kind.
     expect(heard("i go straight on frey and a truck stops before turning left from chastain")).toBe(

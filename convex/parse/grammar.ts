@@ -303,14 +303,15 @@ function lastSubject(lower: string, from: number, to: number): Subject | undefin
   let best: { end: number; mover: "self" | "other"; party?: Evidence } | undefined;
   const selves = allMatches(before, SELF_SUBJECT).filter(inSpan);
   const someoneElse = allMatches(before, SOMEONE_ELSE).filter(inSpan);
-  const parties = PARTY_NOUNS.flatMap(([re]) =>
-    allMatches(before, re)
-      .filter(inSpan)
-      .filter((m) => !partOfAPlace(lower, from + m.index, from + m.index + m[0].length)),
-  );
-  /** Whether a road user is named before `at`, an index into `before`. */
-  const namedBefore = (at: number) =>
-    [...selves, ...someoneElse, ...parties].some((m) => m.index + m[0].length <= at);
+  // The party words that are road users, in text order ("my car" is one: the speaker's).
+  const users = PARTY_NOUNS.flatMap(([re]) => allMatches(before, re).filter(inSpan))
+    .filter((m) => !partOfAPlace(lower, from + m.index, from + m.index + m[0].length))
+    .sort((a, b) => a.index - b.index);
+  /** The nearest road user that ends by `at`, an index into `before`, as a span of `lower`. */
+  const userBefore = (at: number) => {
+    const m = users.filter((u) => u.index + u[0].length <= at).at(-1);
+    return m && { start: from + m.index, end: from + m.index + m[0].length };
+  };
   for (const m of selves) {
     const end = m.index + m[0].length;
     if (!best || end >= best.end) best = { end, mover: "self" };
@@ -326,13 +327,9 @@ function lastSubject(lower: string, from: number, to: number): Subject | undefin
       if (partOfAPlace(lower, from + m.index, from + end)) continue;
       // A parked vehicle beside a road user named before it: "a cyclist next to a parked truck
       // turned right".
-      if (
-        kind === "vehicle" &&
-        namedBefore(m.index) &&
-        parkedBeside(lower, from + m.index, from + end, to)
-      ) {
-        continue;
-      }
+      const user = kind === "vehicle" ? userBefore(m.index) : undefined;
+      const vehicle = { start: from + m.index, end: from + end };
+      if (user && parkedBeside(lower, user, vehicle, to, clauseStart)) continue;
       if (kind !== "vehicle" && MY_OWN.test(before.slice(0, m.index))) continue;
       // "My car" is the speaker, not a second car.
       if (selves.some((sm) => sm.index <= m.index && end <= sm.index + sm[0].length)) continue;

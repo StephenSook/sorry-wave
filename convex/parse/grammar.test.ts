@@ -611,16 +611,39 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
       "someone",
       "chastain",
     ]);
-    // A parked vehicle that pulled out did move, and with no road user named before it the
-    // parked vehicle is still the one that turned: these read as before.
+    expect(read("A pedestrian by a parked van turned right from Chastain onto Frey")).toEqual([
+      "other",
+      "RIGHT",
+      "walker",
+      "pedestrian",
+      "chastain",
+    ]);
+    expect(
+      read("A cyclist in front of a parked truck turned right from Chastain onto Frey"),
+    ).toEqual(["other", "RIGHT", "cyclist", "cyclist", "chastain"]);
+    // These read as before: a parked vehicle that pulled out did move; with no road user before
+    // it, or one that does not open the clause ("saw a BMW", "passing a broken-down bus"), the
+    // parked vehicle is still the party.
     for (const [text, label] of [
       ["A parked truck pulled out and turned right from Chastain onto Frey", "truck"],
       ["I saw a parked truck pull out and turn right from Chastain onto Frey", "truck"],
       ["A cyclist was next to a parked car that pulled out and turned right from Chastain", "car"],
       ["Beside a parked truck turned right from Chastain onto Frey", "truck"],
+      [
+        "I was going straight on Frey and saw a BMW next to a parked truck turn right from Chastain onto Frey",
+        "truck",
+      ],
+      [
+        "A cyclist passing a broken-down bus next to a parked truck turned right from Chastain onto Frey",
+        "truck",
+      ],
     ] as const) {
       expect([text, read(text)]).toEqual([text, ["other", "RIGHT", "vehicle", label, "chastain"]]);
     }
+    // "By" names the vehicle that hit the speaker, not where it was: still the car's U-turn.
+    expect(
+      read("I was knocked off my bike by a parked car pulling a U-turn from the curb on Chastain."),
+    ).toEqual(["other", "U_TURN", "vehicle", "car", "chastain"]);
   });
 
   it("never takes a vehicle word inside a place as the road user", () => {

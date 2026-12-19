@@ -336,10 +336,8 @@ function vehicleSaid(result: Movement, words: string): string {
   const turn = result.evidence.find((e) => e.role === "maneuver")?.start;
   for (const m of lower.matchAll(pattern)) {
     if (partOfAPlace(lower, m.index, m.index + m[0].length)) continue;
-    const end = m.index + m[0].length;
-    if (m.index !== party.start && turn !== undefined && parkedBeside(lower, m.index, end, turn)) {
-      continue;
-    }
+    const vehicle = { start: m.index, end: m.index + m[0].length };
+    if (turn !== undefined && parkedBeside(lower, party, vehicle, turn)) continue;
     if (VEHICLE_WORDS.get(m[0]) !== said) return "A vehicle";
   }
   return said;
