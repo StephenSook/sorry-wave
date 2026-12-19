@@ -97,7 +97,7 @@ Wording:
 - The public API: `/api/corners/<corner>/counts` adds `as_of` (the same time), and `/api/stats` adds `as_of` (the latest of the corners'). The live suite checks Georgia's.
 - Not dated: the MATCH line "Same way as N on file". It counts the live records the moment an arrow lands and sits under the dated count line, and the product rule is few words on the main path.
 - Images: `numbers.webp`, `years.webp`, `screens.webp`, `screen-corner.webp` and `screen-proof.webp` come from one `tools/writeup/build.py` run, which also captures the deployed site. Their pixels can show the new wording only after it deploys, so their captions carry the date in this PR and the images are built again in the next PR, right after this one deploys. That PR also changes `tools/writeup/capture.py`: its locators read "crashes on file within" and wait for the bake's totals, and after this deploy the count line reads "on file as of <day>, within" and Chicago and New York totals can grow.
-- Not in this PR: the iOS and Android apps show the live count without a day. They ship through the stores, so the day goes into their next release.
+- The iOS and Android apps: a small PR right after this one adds the as-of line in `ios/SorryWave/Corners.swift` and `android/.../Geometry.kt`. It reads `as_of` from `/api/corners/<corner>/counts` and uses the same wording per source: Georgia's "Updated by hand." label, and the 48-hour rule only for Chicago and New York. It ships in iOS build 5 and Android versionCode 3. iOS build 4 and Android versionCode 2 stay as they are: they show the live count, which is current, so nothing on them is false; they only do not say the day.
 
 ## The facts check
 
