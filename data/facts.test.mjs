@@ -7,7 +7,7 @@ import {
   partnerUses,
   staleFiles,
 } from "../scripts/facts.mjs";
-import { scan, undatedCounts } from "../scripts/check-facts.mjs";
+import { scan, undatedCounts, undatedReport } from "../scripts/check-facts.mjs";
 
 const read = (path) => readFileSync(path, "utf8");
 const facts = () => JSON.parse(read("docs/facts.json"));
@@ -293,5 +293,14 @@ describe("crash counts carry the day they were on file", () => {
       const planted = text.replace(" as of 2026-12-16", "");
       expect(undatedCounts(file, planted, facts()).errors).toHaveLength(1);
     }
+  });
+
+  it("needs the crash report's own line, on the facts' day", () => {
+    const html = read("public/stats/report.html");
+    expect(undatedReport(html, facts())).toEqual([]);
+    expect(undatedReport(html.replace("on file as of", "on file"), facts())).toHaveLength(1);
+    const later = html.replace(/(?<=is on file as of\s+<strong>)2026-12-16/, "2026-12-17");
+    expect(later).not.toBe(html);
+    expect(undatedReport(later, facts())).toHaveLength(1);
   });
 });

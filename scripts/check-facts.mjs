@@ -143,8 +143,8 @@ function isoDay(text) {
  * whose value only crash-count facts hold; a number inside a written day is never one. Its day
  * is the first "as of <day>" after it and before the sentence's next count. A day that opens a
  * clause ("As of 2026-12-16, 384 crashes", ", and as of 2026-12-16 ...") dates the next count
- * after it instead, and only that one. That day must be its fact's asOf. A live page shows the latest check, so with `live` any day
- * from asOf on passes.
+ * after it instead, and only that one. That day must be its fact's asOf. A live page shows the
+ * latest check, so with `live` any day from asOf on passes.
  */
 export function undatedCounts(file, text, facts, { live = false } = {}) {
   const dated = new Map();
@@ -261,6 +261,19 @@ async function proofText() {
   return fragment.textContent;
 }
 
+/**
+ * The crash report (public/stats/report.html) counts the snapshots only, so one line at its top
+ * dates every count in it, by the facts' one day.
+ */
+export function undatedReport(html, facts) {
+  const days = [...new Set(facts.flatMap((f) => f.asOf ?? []))];
+  const text = html.replace(/<[^>]+>/g, "").replace(/\s+/g, " ");
+  const said = text.match(/Every count in this report is on file as of (\S+), the day/)?.[1];
+  return days.length === 1 && said === days[0]
+    ? []
+    : [`public/stats/report.html is dated ${said ?? "by no line"}, not ${days.join(" or ")}`];
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const read = (file) => readFileSync(file, "utf8");
   const facts = JSON.parse(read("docs/facts.json"));
@@ -290,6 +303,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     datedTotal += dated.counts;
     for (const error of dated.errors) console.error(error);
     if (dated.errors.length) process.exitCode = 1;
+  }
+  for (const error of undatedReport(read("public/stats/report.html"), facts)) {
+    console.error(error);
+    process.exitCode = 1;
   }
   console.log(`check-facts: read ${total} numbers on ${surfaces.length} surfaces after exemptions`);
   if (!total) throw Error("No numbers scanned");
