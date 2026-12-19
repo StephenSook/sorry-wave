@@ -13,6 +13,7 @@ import {
   findStreets,
   findUnknownStreets,
   lowerSameLength,
+  parkedBeside,
   partOfAPlace,
   VEHICLE_WORDS,
   type CornerLexicon,
@@ -152,6 +153,33 @@ const PARTY_NOUNS: [RegExp, PartyKind][] = [
   // An unnamed person who turned or ran a light was driving more often than not.
   [/\b(?:somebody|someone|guy|dude|lady)\b/g, "vehicle"],
 ];
+
+/**
+ * Person words whose kind is only a guess ("a woman" walks, though she may be driving): never
+ * enough to set a parked vehicle aside as the party.
+ */
+const GUESSED_KIND = /^(?:woman|women|man|men|kids?|students?|person|bikers?)$/;
+
+/**
+ * Before a party word: a new road user of the same kind ("a second car", "another car"), whose
+ * correction is its own. Only "a" or "another" brings in a new one: "the second car" names one
+ * already in the story.
+ */
+const ANOTHER_ONE = /\b(?:a\s+second|another|a\s+different|a\s+third)\s+(?:[a-z]+\s+)?$/;
+
+/**
+ * Before a party word: which of several road users of one kind it is ("the first car", "the
+ * second car", "the other car"). Two mentions with different words here are two road users.
+ */
+const WHICH_ONE = /\b(?:the|that|this)\s+(first|second|third|other)\s+(?:[a-z]+\s+)?$/;
+
+/**
+ * Before a party word: the speaker beside it ("I next to a parked car turned right"). The move
+ * that follows is likely the speaker's own, read as the car's, so neither rule above may set a
+ * later car apart from it.
+ */
+const SPEAKER_BESIDE =
+  /\b(?:i|we)\s+(?:(?:riding|walking|driving|cycling|biking|running|waiting|stopped|was|were)\s+){0,2}(?:near|by|beside|behind|past|passing|passed|next\s+to|alongside|around|between|outside|across\s+from|opposite|beyond|in\s+front\s+of)\s+(?:(?:the|a|an|some|two|three|several)\s+)?(?:parked\s+)?(?:[a-z]+\s+)?$/;
 
 const SELF_SUBJECT = /\b(?:i|i'm|im|we|we're)\b|\bmy\s+(?:car|bike|bicycle|scooter)\b/g;
 
@@ -293,19 +321,34 @@ const MY_OWN =
 /** Someone else, not named: "he", "she", "they". */
 const SOMEONE_ELSE = /\b(?:he|she|they)\b/g;
 
-/** The latest subject in lower[from, to), or undefined when the span names none. */
-function lastSubject(lower: string, from: number, to: number): Subject | undefined {
+/**
+ * The latest subject in lower[from, to), or undefined when the span names none. With `parked`
+ * false, a parked vehicle beside a road user is a subject like any other, as before that rule.
+ */
+function lastSubject(lower: string, from: number, to: number, parked = true): Subject | undefined {
   const clauseStart = from;
   // Match on the rest of the text, so a lookahead can see past `to` ("the bus lane").
   const before = lower.slice(from);
   const inSpan = (m: RegExpExecArray) => m.index + m[0].length <= to - from;
   let best: { end: number; mover: "self" | "other"; party?: Evidence } | undefined;
   const selves = allMatches(before, SELF_SUBJECT).filter(inSpan);
+  const someoneElse = allMatches(before, SOMEONE_ELSE).filter(inSpan);
+  // The party words that name a road user's kind, in text order ("my car" is one: the
+  // speaker's; "a woman" is not, since she may be driving).
+  const users = PARTY_NOUNS.flatMap(([re]) => allMatches(before, re).filter(inSpan))
+    .filter((m) => !partOfAPlace(lower, from + m.index, from + m.index + m[0].length))
+    .filter((m) => !GUESSED_KIND.test(m[0]))
+    .sort((a, b) => a.index - b.index);
+  /** The nearest road user that ends by `at`, an index into `before`, as a span of `lower`. */
+  const userBefore = (at: number) => {
+    const m = users.filter((u) => u.index + u[0].length <= at).at(-1);
+    return m && { start: from + m.index, end: from + m.index + m[0].length };
+  };
   for (const m of selves) {
     const end = m.index + m[0].length;
     if (!best || end >= best.end) best = { end, mover: "self" };
   }
-  for (const m of allMatches(before, SOMEONE_ELSE).filter(inSpan)) {
+  for (const m of someoneElse) {
     const end = m.index + m[0].length;
     if (!best || end >= best.end) best = { end, mover: "other" };
   }
@@ -314,6 +357,11 @@ function lastSubject(lower: string, from: number, to: number): Subject | undefin
       const end = m.index + m[0].length;
       // A place, not a road user: "near the bus stop", "a bike rack".
       if (partOfAPlace(lower, from + m.index, from + end)) continue;
+      // A parked vehicle beside a road user named before it: "a cyclist next to a parked truck
+      // turned right".
+      const user = kind === "vehicle" ? userBefore(m.index) : undefined;
+      const vehicle = { start: from + m.index, end: from + end };
+      if (parked && user && parkedBeside(lower, user, vehicle, to, clauseStart)) continue;
       if (kind !== "vehicle" && MY_OWN.test(before.slice(0, m.index))) continue;
       // "My car" is the speaker, not a second car.
       if (selves.some((sm) => sm.index <= m.index && end <= sm.index + sm[0].length)) continue;
@@ -340,21 +388,21 @@ function lastSubject(lower: string, from: number, to: number): Subject | undefin
  * clause that opens on the maneuver after a comma ("I was driving on Chastain, turning
  * right") borrows the subject of the clause before it.
  */
-function subjectOf(lower: string, hit: Hit): Subject {
-  return namedSubjectOf(lower, hit) ?? { mover: "other" };
+function subjectOf(lower: string, hit: Hit, parked = true): Subject {
+  return namedSubjectOf(lower, hit, parked) ?? { mover: "other" };
 }
 
 /** subjectOf, but undefined when no subject is named rather than assuming someone else. */
-function namedSubjectOf(lower: string, hit: Hit): Subject | undefined {
+function namedSubjectOf(lower: string, hit: Hit, parked = true): Subject | undefined {
   const breaks = allMatches(lower.slice(0, hit.start), CLAUSE_BREAK);
   const last = breaks[breaks.length - 1];
   const clauseStart = last ? last.index + last[0].length : 0;
-  const own = lastSubject(lower, clauseStart, hit.start);
+  const own = lastSubject(lower, clauseStart, hit.start, parked);
   if (own) return own;
   if (last && last[0] === "," && lower.slice(clauseStart, hit.start).trim() === "") {
     const prev = breaks[breaks.length - 2];
     const prevStart = prev ? prev.index + prev[0].length : 0;
-    return lastSubject(lower, prevStart, last.index);
+    return lastSubject(lower, prevStart, last.index, parked);
   }
   return undefined;
 }
@@ -595,19 +643,33 @@ export function parseFinal(text: string, corner: CornerLexicon): ParseResult {
   const latest = corrections[corrections.length - 1];
   // A correction after someone else's own movement is theirs: in "A truck turned left. I turned
   // right, sorry, left", the speaker corrects their own turn, not the truck's. "He" or the same
-  // word again ("a driver ... the driver") is the same road user.
+  // word again ("a driver ... the driver") is the same road user; "a second car" is not, nor is
+  // "the second car" after "the first car". One mention that makes two moves is one road user.
+  // Who made each move is read without the parked-vehicle rule: that rule picks the mover, but
+  // a parked vehicle it sets aside for one move and not the next would split one road user in
+  // two ("another car next to a parked truck ran the light and turned right, sorry, left").
   const partyWords = (p: Evidence | undefined) => p && lower.slice(p.start, p.end);
+  const whichOne = (p: Evidence) => WHICH_ONE.exec(lower.slice(0, p.start))?.[1];
+  const twoParties = (p: Evidence, q: Evidence) =>
+    partyWords(p) !== partyWords(q) ||
+    (p.start !== q.start &&
+      !SPEAKER_BESIDE.test(lower.slice(0, q.start)) &&
+      (ANOTHER_ONE.test(lower.slice(0, p.start)) ||
+        (whichOne(p) !== undefined && whichOne(q) !== undefined && whichOne(p) !== whichOne(q))));
+  const asSaid = (h: Hit) => subjectOf(lower, h, false);
+  const chosenSaid = asSaid(chosen.hit);
   const lastCorrection =
     latest &&
-    !attributed.some(
-      (a) =>
-        a.hit.start >= chosen.hit.end &&
-        a.hit.end <= latest.index &&
-        (a.mover !== chosen.mover ||
-          (a.party !== undefined &&
-            chosen.party !== undefined &&
-            partyWords(a.party) !== partyWords(chosen.party))),
-    )
+    !attributed.some((a) => {
+      if (a.hit.start < chosen.hit.end || a.hit.end > latest.index) return false;
+      const said = asSaid(a.hit);
+      return (
+        said.mover !== chosenSaid.mover ||
+        (said.party !== undefined &&
+          chosenSaid.party !== undefined &&
+          twoParties(said.party, chosenSaid.party))
+      );
+    })
       ? latest
       : undefined;
   // Where the turn's own words end: at a spoken correction when there is one.

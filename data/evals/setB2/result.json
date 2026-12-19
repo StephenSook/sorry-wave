@@ -13,9 +13,9 @@
   "falseHi": 0.17806552428419126,
   "confidence": 95,
   "sha256": "0519f1eca7113ba99afd780386fb4032906a01a75aa85e873667ed626d53ed4b",
-  "parseVersion": 4,
+  "parseVersion": 5,
   "labelStatus": "labelled blind by two AI models, Codex and Claude, which split on movement or none for 11 of 300 comments and picked a different turn for 1 more; a third Claude read settled those 12",
-  "grammarSha256": "2a568ecb8db827e4abbade8a51edbd8375d2bd128b0bb0b6894d9607e9a5b802",
+  "grammarSha256": "1eeae6ff9d2ec9dd74bee6b7045860208c3af0a65b174ff340dfcf46f108cca2",
   "date": "2026-12-19",
   "before": {
     "set": "B2",
@@ -104,6 +104,56 @@
       "reason": "Stop, line or stand makes a place only after a place word, then the, a or an, then at most one word; everything else reads as main. A reply names no kind for a vehicle word followed by any stop, line or stand. The dry run matched every number of the last scoring",
       "parseVersion": 4,
       "grammarSha256": "2a568ecb8db827e4abbade8a51edbd8375d2bd128b0bb0b6894d9607e9a5b802",
+      "right": 6,
+      "n": 22,
+      "falseDraws": 37,
+      "noneN": 278
+    },
+    {
+      "date": "2026-12-19",
+      "reason": "A parked vehicle beside a road user named before it, right before the turn, is not the party. The dry run matched every number of the last scoring",
+      "parseVersion": 5,
+      "grammarSha256": "e4f43493c773a475321c4b2bb9cc89e4cd2a2bd506e4f0f2ae2090b5171d3f21",
+      "right": 6,
+      "n": 22,
+      "falseDraws": 37,
+      "noneN": 278
+    },
+    {
+      "date": "2026-12-19",
+      "reason": "Review fix: a parked vehicle is skipped only right after its road user and a place word, with the road user opening its clause, so a vehicle that hit the speaker and one a witness saw stay the party. The dry run matched every number of the last scoring",
+      "parseVersion": 5,
+      "grammarSha256": "fd2fce3f27db68b8b31dcf140a54c95c6c54f34c5ce9fc89796971ae087811f9",
+      "right": 6,
+      "n": 22,
+      "falseDraws": 37,
+      "noneN": 278
+    },
+    {
+      "date": "2026-12-19",
+      "reason": "Second review fix: a person whose kind is only a guess (a woman, a man, a kid) never sets a parked vehicle aside, and a second car's correction is its own. The dry run matched every number of the last scoring",
+      "parseVersion": 5,
+      "grammarSha256": "a7fac69e1646e66c6296fa749c40bc0b35abf59766a7d9f9510fe23f988b977c",
+      "right": 6,
+      "n": 22,
+      "falseDraws": 37,
+      "noneN": 278
+    },
+    {
+      "date": "2026-12-19",
+      "reason": "Third review fix: only a or another brings in a second car, a biker is a guessed kind, and a sleeper or day cab is no taxi. The dry run matched every number of the last scoring",
+      "parseVersion": 5,
+      "grammarSha256": "bc18df976f736350136fb45df8ac4e9b167b62aee383ce1040259ccb703c6928",
+      "right": 6,
+      "n": 22,
+      "falseDraws": 37,
+      "noneN": 278
+    },
+    {
+      "date": "2026-12-19",
+      "reason": "Fourth review fix: who owns a spoken correction is read without the parked-vehicle rule, the first, second and other car are separate cars, one mention that makes two moves is one road user, and neither rule applies to a car beside the speaker. The dry run matched every number of the last scoring",
+      "parseVersion": 5,
+      "grammarSha256": "1eeae6ff9d2ec9dd74bee6b7045860208c3af0a65b174ff340dfcf46f108cca2",
       "right": 6,
       "n": 22,
       "falseDraws": 37,

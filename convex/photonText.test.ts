@@ -183,6 +183,24 @@ describe("heardLine", () => {
     expect(heard("a driver on Chastain turned right onto Frey")).toMatch(/^A vehicle was /);
   });
 
+  it("never calls a pickup's or a truck's cab a taxi", () => {
+    for (const text of [
+      "A crew cab turned right from Chastain onto Frey and nearly hit me",
+      "An extended cab turned right from Chastain onto Frey",
+      "A crew cab next to a parked van turned right from Chastain onto Frey and the lumber sticking out of its bed nearly hit me",
+      "A sleeper cab beside a parked van turned right from Chastain onto Frey and its trailer knocked me off my bike.",
+      "A day cab next to a parked van turned right from Chastain onto Frey and its trailer clipped me.",
+    ]) {
+      expect([text, heard(text)]).toEqual([
+        text,
+        "A vehicle was turning right from the east on Chastain Rd.",
+      ]);
+    }
+    expect(heard("A cab turned right from Chastain onto Frey")).toBe(
+      "A taxi was turning right from the east on Chastain Rd.",
+    );
+  });
+
   it("says a vehicle when the words name more than one kind, so it never names the wrong one", () => {
     // The parser reads the last vehicle word before the turn, the bus, which did not turn.
     expect(heard("A car behind the bus turned right from Chastain onto Frey")).toBe(
@@ -241,6 +259,19 @@ describe("heardLine", () => {
     expect(heard("Someone next to a parked truck turned right from Chastain onto Frey")).toMatch(
       /^A vehicle was /,
     );
+    // The parser takes the road user beside the parked truck (convex/parse/grammar.test.ts).
+    expect(heard("A cyclist next to a parked truck turned right from Chastain onto Frey")).toBe(
+      "A cyclist was turning right from the east on Chastain Rd.",
+    );
+    expect(heard("A car next to a parked truck turned right from Chastain onto Frey")).toBe(
+      "A car was turning right from the east on Chastain Rd.",
+    );
+    // The cyclist was passing the bus, which did not turn either: no kind is named.
+    expect(
+      heard(
+        "A cyclist passing a broken-down bus next to a parked truck turned right from Chastain onto Frey",
+      ),
+    ).toBe("A vehicle was turning right from the east on Chastain Rd.");
     // The parser keeps this truck (convex/parse/grammar.test.ts), but "truck stops" can be a
     // place, so the reply names no kind.
     expect(heard("i go straight on frey and a truck stops before turning left from chastain")).toBe(

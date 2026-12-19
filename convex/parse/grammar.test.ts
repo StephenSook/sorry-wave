@@ -578,6 +578,91 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
     expect(lane.otherParty?.label).toBe("car");
   });
 
+  it("never takes a parked vehicle beside the road user as the one that turned", () => {
+    const read = (text: string) => {
+      const m = movement(parseFinal(text, CHASTAIN_FREY));
+      return [m.mover, m.movement, m.otherParty?.kind, m.otherParty?.label, m.fromStreet];
+    };
+    expect(read("A cyclist next to a parked truck turned right from Chastain onto Frey")).toEqual([
+      "other",
+      "RIGHT",
+      "cyclist",
+      "cyclist",
+      "chastain",
+    ]);
+    expect(read("A cyclist riding next to parked cars turned right from Chastain")).toEqual([
+      "other",
+      "RIGHT",
+      "cyclist",
+      "cyclist",
+      "chastain",
+    ]);
+    expect(read("A car next to a parked truck turned right from Chastain onto Frey")).toEqual([
+      "other",
+      "RIGHT",
+      "vehicle",
+      "car",
+      "chastain",
+    ]);
+    expect(read("Someone behind the parked white van was turning right from Chastain")).toEqual([
+      "other",
+      "RIGHT",
+      "vehicle",
+      "someone",
+      "chastain",
+    ]);
+    expect(read("A pedestrian by a parked van turned right from Chastain onto Frey")).toEqual([
+      "other",
+      "RIGHT",
+      "walker",
+      "pedestrian",
+      "chastain",
+    ]);
+    expect(
+      read("A cyclist in front of a parked truck turned right from Chastain onto Frey"),
+    ).toEqual(["other", "RIGHT", "cyclist", "cyclist", "chastain"]);
+    // These read as before: a parked vehicle that pulled out did move; with no road user before
+    // it, or one that does not open the clause ("saw a BMW", "passing a broken-down bus"), the
+    // parked vehicle is still the party. So is one beside a person whose kind is only a guess
+    // ("a woman" walks), who may be driving.
+    for (const [text, label] of [
+      ["A parked truck pulled out and turned right from Chastain onto Frey", "truck"],
+      ["I saw a parked truck pull out and turn right from Chastain onto Frey", "truck"],
+      ["A cyclist was next to a parked car that pulled out and turned right from Chastain", "car"],
+      ["Beside a parked truck turned right from Chastain onto Frey", "truck"],
+      [
+        "A woman driving around a parked truck turned right from Chastain onto Frey and clipped me.",
+        "truck",
+      ],
+      ["A woman next to a parked truck turned right from Chastain onto Frey in her SUV", "truck"],
+      ["A kid behind a parked van turned right from Chastain onto Frey on his scooter", "van"],
+      [
+        "A biker riding past a parked van turned right from Chastain onto Frey and hit me with his motorcycle.",
+        "van",
+      ],
+      [
+        "I was going straight on Frey and saw a BMW next to a parked truck turn right from Chastain onto Frey",
+        "truck",
+      ],
+      [
+        "A cyclist passing a broken-down bus next to a parked truck turned right from Chastain onto Frey",
+        "truck",
+      ],
+    ] as const) {
+      expect([text, read(text)]).toEqual([text, ["other", "RIGHT", "vehicle", label, "chastain"]]);
+    }
+    // "By" names the vehicle that hit the speaker, not where it was: still the car's U-turn.
+    expect(
+      read("I was knocked off my bike by a parked car pulling a U-turn from the curb on Chastain."),
+    ).toEqual(["other", "U_TURN", "vehicle", "car", "chastain"]);
+    // A second car's correction is its own, not the first car's.
+    expect(
+      read(
+        "A car next to a parked truck turned right from Chastain onto Frey. A second car coming the other way turned right, sorry, left, and hit the first one.",
+      ),
+    ).toEqual(["other", "RIGHT", "vehicle", "car", "chastain"]);
+  });
+
   it("never takes a vehicle word inside a place as the road user", () => {
     const party = (text: string) => movement(parseFinal(text, CHASTAIN_FREY)).otherParty;
     expect(party("A cyclist near the bus stop turned right from Chastain onto Frey")).toEqual({
@@ -1018,6 +1103,26 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
       ),
     );
     expect(onto.toStreet).toBe("chastain");
+  });
+
+  it("does not give a car a second car's correction, though both are a car", () => {
+    for (const second of ["A second car", "Another car", "A different car", "A third car"]) {
+      const text = `A car turned right from Chastain onto Frey. ${second} coming the other way turned right, sorry, left, and hit the first one.`;
+      const read = movement(parseFinal(text, CHASTAIN_FREY));
+      expect([text, read.movement, read.corrected]).toEqual([text, "RIGHT", false]);
+    }
+    const twice =
+      "Another car turned right from Chastain onto Frey. Another car turned right, sorry, left";
+    expect(movement(parseFinal(twice, CHASTAIN_FREY)).movement).toBe("RIGHT");
+    // The same car again still corrects its own turn, "the second car" included.
+    for (const text of [
+      "A car turned right from Chastain onto Frey, sorry, left",
+      "A car turned right from Chastain onto Frey. The car turned right, sorry, left",
+      "The first car stopped. The second car started turning right from Chastain onto Frey. As the second car turned right, sorry, left, it clipped me.",
+    ]) {
+      const read = movement(parseFinal(text, CHASTAIN_FREY));
+      expect([text, read.movement, read.corrected]).toEqual([text, "LEFT", true]);
+    }
   });
 
   it("keeps a corrected turn's street, and never one street for both ends", () => {
