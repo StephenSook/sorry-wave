@@ -623,12 +623,19 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
     ).toEqual(["other", "RIGHT", "cyclist", "cyclist", "chastain"]);
     // These read as before: a parked vehicle that pulled out did move; with no road user before
     // it, or one that does not open the clause ("saw a BMW", "passing a broken-down bus"), the
-    // parked vehicle is still the party.
+    // parked vehicle is still the party. So is one beside a person whose kind is only a guess
+    // ("a woman" walks), who may be driving.
     for (const [text, label] of [
       ["A parked truck pulled out and turned right from Chastain onto Frey", "truck"],
       ["I saw a parked truck pull out and turn right from Chastain onto Frey", "truck"],
       ["A cyclist was next to a parked car that pulled out and turned right from Chastain", "car"],
       ["Beside a parked truck turned right from Chastain onto Frey", "truck"],
+      [
+        "A woman driving around a parked truck turned right from Chastain onto Frey and clipped me.",
+        "truck",
+      ],
+      ["A woman next to a parked truck turned right from Chastain onto Frey in her SUV", "truck"],
+      ["A kid behind a parked van turned right from Chastain onto Frey on his scooter", "van"],
       [
         "I was going straight on Frey and saw a BMW next to a parked truck turn right from Chastain onto Frey",
         "truck",

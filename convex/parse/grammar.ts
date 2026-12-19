@@ -154,6 +154,12 @@ const PARTY_NOUNS: [RegExp, PartyKind][] = [
   [/\b(?:somebody|someone|guy|dude|lady)\b/g, "vehicle"],
 ];
 
+/**
+ * Person words whose kind is only a guess ("a woman" walks, though she may be driving): never
+ * enough to set a parked vehicle aside as the party.
+ */
+const GUESSED_KIND = /^(?:woman|women|man|men|kids?|students?|person)$/;
+
 const SELF_SUBJECT = /\b(?:i|i'm|im|we|we're)\b|\bmy\s+(?:car|bike|bicycle|scooter)\b/g;
 
 const SEAT_PATTERNS: [Seat, RegExp][] = [
@@ -303,9 +309,11 @@ function lastSubject(lower: string, from: number, to: number): Subject | undefin
   let best: { end: number; mover: "self" | "other"; party?: Evidence } | undefined;
   const selves = allMatches(before, SELF_SUBJECT).filter(inSpan);
   const someoneElse = allMatches(before, SOMEONE_ELSE).filter(inSpan);
-  // The party words that are road users, in text order ("my car" is one: the speaker's).
+  // The party words that name a road user's kind, in text order ("my car" is one: the
+  // speaker's; "a woman" is not, since she may be driving).
   const users = PARTY_NOUNS.flatMap(([re]) => allMatches(before, re).filter(inSpan))
     .filter((m) => !partOfAPlace(lower, from + m.index, from + m.index + m[0].length))
+    .filter((m) => !GUESSED_KIND.test(m[0]))
     .sort((a, b) => a.index - b.index);
   /** The nearest road user that ends by `at`, an index into `before`, as a span of `lower`. */
   const userBefore = (at: number) => {
