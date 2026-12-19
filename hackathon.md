@@ -41,6 +41,12 @@ The log below is history, newest first; an older entry can describe something th
 
 ## Log
 
+### 2026-12-18 - a corner leg id must end in a compass suffix
+
+- `streetOfLeg` in `src/kernel/place.ts` reads a leg's street by its compass suffix ("chastain-e") and throws on an id without one, which would stop the text line's YES before it replies. A new record check, `legId compass` in `data/record-checks.mjs`, refuses such a corner before anything is sent: the seed scripts and `seed:upsertCorner` run the same table. A leg id is now a lower-case street, then -n, -ne, -e, -se, -s, -sw, -w or -nw.
+- Proved on a planted copy of `ga-chastain-frey.json` with "chastain-east": the seed dry run on main accepted it; with this check it refuses with the reason, and the shipped-corner test fails the same way. All four committed corners pass. This was a BACKLOG item from the #122 review.
+- A snapshot staged before this check could still have gone live through `seed:finishRecords`, which re-read only the key list. It now also refuses a staged or first-seed snapshot whose legs fail the same rule, before any write, and the corner keeps what it showed. A test plants such legs in the table: without the guard, the bad snapshot went live.
+
 ### 2026-12-18 - a vehicle word inside a place is not the other party
 
 - The parser took "bus" in "a cyclist near the bus stop turned right" as the other party, so the story was saved with a vehicle as the other party, and `accounts.matches` returned it as one. Now `partOfAPlace` in `convex/parse/lexicon.ts` decides when a vehicle word is part of a place, never a road user:

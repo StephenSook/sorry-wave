@@ -17,11 +17,13 @@ import {
   cornerProblem,
   keyListSha256,
   keyListText,
+  LEG_ID,
   MANEUVERS,
   RECORD_FIELDS,
   recordsProblem,
   VEHICLE_FIELDS,
 } from "../data/record-checks.mjs";
+import { streetOfLeg } from "../src/kernel/place";
 import { maneuver, vehicle } from "./schema";
 import { movementKeyOf, snapshotRecord, upsertCornerArgs } from "./seed";
 import { scanShown, tallyOf, TALLY_VERSION } from "./tallies";
@@ -793,6 +795,14 @@ describe("seed: the corner pre-check refuses every corner the mutation refuses",
     ["leg fields", "a leg field the server lacks", { legs: [{ ...legA, lanes: 2 }] }],
     ["legIds", "two legs with one legId", { legs: [legA, { ...legB, legId: legA.legId }] }],
     ["legIds", "an empty legId", { legs: [{ ...legA, legId: "" }, legB] }],
+    // streetOfLeg throws on these, so the text line's YES would stop before it replies.
+    [
+      "legId compass",
+      "a legId with no compass suffix",
+      { legs: [{ ...legA, legId: "chastain-east" }, legB] },
+    ],
+    ["legId compass", "a legId in upper case", { legs: [{ ...legA, legId: "Chastain-E" }, legB] }],
+    ["legId compass", "a legId with no street", { legs: [{ ...legA, legId: "-e" }, legB] }],
     [
       "key list",
       "no key list on a call that sends records",
@@ -838,6 +848,29 @@ describe("seed: the corner pre-check refuses every corner the mutation refuses",
     expect(await keyListSha256(keys)).toBe(
       createHash("sha256").update(keyListText(keys)).digest("hex"),
     );
+  });
+
+  it("accepts a leg id only when streetOfLeg can read its street", () => {
+    for (const suffix of ["n", "ne", "e", "se", "s", "sw", "w", "nw"]) {
+      const legId = `barrett-lakes-${suffix}`;
+      expect([legId, LEG_ID.test(legId), streetOfLeg(legId)]).toEqual([
+        legId,
+        true,
+        "barrett-lakes",
+      ]);
+    }
+    for (const legId of [
+      "chastain-east",
+      "chastain",
+      "chastain-e-",
+      "Chastain-E",
+      "chastain-north",
+    ]) {
+      expect([legId, LEG_ID.test(legId)]).toEqual([legId, false]);
+      expect(() => streetOfLeg(legId)).toThrow(/compass suffix/);
+    }
+    // streetOfLeg reads "" from "-e" without throwing; the check refuses it all the same.
+    expect(LEG_ID.test("-e")).toBe(false);
   });
 
   it("plants a bad value for every check in the shared table", () => {
@@ -1005,6 +1038,66 @@ describe("seed.finishRecords", () => {
     const shorter = await seed(t, slug, CHI_ROWS.slice(0, 2), "a".repeat(64));
     expect(shorter.corner.change).toBe("staged");
     expect(shorter.finish).toEqual({ removed: 1, revealed: 0, active: 2, corner: "updated" });
+  });
+
+  it("refuses to finish a snapshot staged with a leg id that has no compass suffix", async () => {
+    const slug = "chi-halsted-roosevelt";
+    const NEXT = "a".repeat(64);
+    // Writes a bad leg id (SYNTHETIC) straight to the table, as a seed staged before the legId
+    // compass check could have left it: in `pending`, or on a corner not yet revealed.
+    const plantLeg = (t: T, where: "pending" | "corner") =>
+      t.run(async (ctx) => {
+        const corner = await ctx.db
+          .query("corners")
+          .withIndex("by_slug", (q) => q.eq("slug", slug))
+          .unique();
+        if (corner === null) throw new Error("no corner");
+        const bad = (legs: typeof corner.legs) =>
+          legs.map((l, i) => (i === 0 ? { ...l, legId: "roosevelt-east" } : l));
+        if (where === "corner") {
+          await ctx.db.patch("corners", corner._id, { legs: bad(corner.legs) });
+          return;
+        }
+        if (corner.pending === undefined) throw new Error("nothing pending");
+        const pending = { ...corner.pending, legs: bad(corner.pending.legs) };
+        await ctx.db.patch("corners", corner._id, { pending });
+      });
+    const stage = async (t: T, sha: string) => {
+      await t.mutation(internal.seed.upsertCorner, cornerArgs(slug, sha));
+      await t.mutation(internal.seed.upsertRecords, {
+        slug,
+        snapshotSha256: sha,
+        fileSha256: sha,
+        records: CHI_ROWS,
+      });
+    };
+    const finish = (t: T, sha: string) =>
+      t.mutation(internal.seed.finishRecords, {
+        slug,
+        snapshotSha256: sha,
+        sourceKeys: CHI_ROWS.map((r) => r.sourceKey),
+      });
+
+    // A new snapshot staged on a corner that already shows one: the shown one stays.
+    const t = newTest();
+    await seed(t, slug);
+    await stage(t, NEXT);
+    await plantLeg(t, "pending");
+    const before = await allDocs(t);
+    await expect(finish(t, NEXT)).rejects.toThrow(
+      `snapshot ${NEXT} of "${slug}" has a leg id without a compass suffix`,
+    );
+    expect(await allDocs(t)).toEqual(before);
+    expect((await cornerRow(t, slug))?.snapshotSha256).toBe(SHA[slug]);
+
+    // A first seed: the corner stays hidden.
+    const first = newTest();
+    await stage(first, SHA[slug]);
+    await plantLeg(first, "corner");
+    const hidden = await allDocs(first);
+    await expect(finish(first, SHA[slug])).rejects.toThrow("has a leg id without a compass suffix");
+    expect(await allDocs(first)).toEqual(hidden);
+    expect((await cornerRow(first, slug))?.staging).toBe(true);
   });
 
   it("binds a legacy corner once, after which an identical run writes no document", async () => {
