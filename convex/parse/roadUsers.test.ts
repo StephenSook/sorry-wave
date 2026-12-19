@@ -251,6 +251,28 @@ describe("later words can take the name back", () => {
     expect([r.who, r.turn]).toEqual([who, turn]);
   });
 
+  // One everyday way to take it back each. Main's name is wrong in most of these too: what matters
+  // is that the step does not add a name that the person just took away.
+  it.each([
+    ". Hold on, some other guy turned.",
+    ". Excuse me, a jogger turned.",
+    ". Maybe the jogger turned.",
+    ". It might be the jogger who turned.",
+    ". Could have been a jogger.",
+    ", I think so at least",
+    ", or the guy behind did",
+    ". Make that a jogger.",
+    ". I mixed them up.",
+    ". I got that backwards.",
+    ". That is incorrect.",
+    ". Ignore that.",
+    ". Let me start over.",
+    ". Let me try again.",
+    ". Both of them turned.",
+  ])("a cyclist next to a parked truck turned right%s", (later) => {
+    expect(read(`${NEXT_TO}${later}`).who).toBe("vehicle:truck");
+  });
+
   it("words that take nothing back leave the cyclist named", () => {
     for (const [text, turn] of [
       [`${NEXT_TO} sorry left`, "LEFT corrected"],
@@ -264,6 +286,8 @@ describe("later words can take the name back", () => {
       [`${NEXT_TO} and didn't signal`, "RIGHT"],
       [`${NEXT_TO} and never looked`, "RIGHT"],
       [`${NEXT_TO} without looking`, "RIGHT"],
+      [`${NEXT_TO}. I had to stop short. He could have killed me.`, "RIGHT"],
+      [`${NEXT_TO} on a red light and kept going. I think he saw me.`, "RIGHT"],
       [`a cyclist riding past a parked truck turned right ${ON}`, "RIGHT"],
     ] as const) {
       const r = read(text);

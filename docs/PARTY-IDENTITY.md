@@ -111,13 +111,18 @@ The new step keeps main's name when one of these is true:
    same kind ("trucks"), or a word for any vehicle ("the driver"). "Scratch that, the bus did" and "then
    the truck pulled out" can both change who turned.
 
-4. **Other words may take it back.** "I take that back", "strike that", "never mind", "the one in
-   front", "it was the mailman", a "not" or "never" with its own subject ("the cyclist didn't turn"), or
-   the road user stayed put. "And didn't signal" has no subject of its own, so it takes nothing back.
+4. **Other words may take it back.** "I take that back", "hold on", "never mind", "maybe", "the one in
+   front", "it was the mailman", "or the guy behind", a "not" or "never" with its own subject ("the
+   cyclist didn't turn"), or the road user stayed put. "And didn't signal" has no subject of its own, so
+   it takes nothing back.
 
 Rules 2 to 4 also stop the step for harmless stories ("there was no light", "it was a close call").
-They then read as on main. No list holds every way to take something back, so a new one can still get
-past. The words must then name nobody else by a vehicle word and use none of the words above.
+They then read as on main.
+
+No list holds every way to take something back, so a new one can still get past ("the guy ahead of them
+turned"). Main's name is the parked vehicle, so it is wrong in those stories too, unless that vehicle is
+the one that moved. A story that says so names it again ("the truck did", "the driver", "the one in
+front"), and rules 3 and 4 look for that.
 
 ### 3. The reply
 
