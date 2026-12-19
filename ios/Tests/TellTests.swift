@@ -46,6 +46,27 @@ final class TellTests: XCTestCase {
         XCTAssertTrue(try JSONDecoder().decode(Removed.self, from: Data(#"{"removed":true}"#.utf8)).removed)
     }
 
+    func testAConfirmedSaveSendsTheTappedReadingAndTheClientVersion() throws {
+        let draft = Draft(room: Room(roomId: "r", keyHash: "k", kind: .judge),
+                          text: "said", kept: "said", engine: .typed)
+        let args = ConvexStore.addArgs(draft, fromLeg: "roosevelt-w", movement: .left, publish: false)
+        XCTAssertEqual(Set(args.keys), ["roomId", "keyHash", "text", "engine", "consent",
+                                        "fromLeg", "movement", "clientVersion"])
+        XCTAssertEqual(args["fromLeg"] as? String, "roosevelt-w")
+        XCTAssertEqual(args["movement"] as? String, "LEFT")
+        XCTAssertEqual(args["clientVersion"] as? Double, 1)
+        let west = "A car was turning left from the west on Roosevelt Rd."
+        let read = try JSONDecoder().decode(Reading.self, from: Data("""
+        {"kind":"read","movement":"LEFT","choices":[{"fromLeg":"roosevelt-w","line":"\(west)"}]}
+        """.utf8))
+        XCTAssertEqual(read.movement, .left)
+        XCTAssertEqual(read.choices, [Reading.Choice(fromLeg: "roosevelt-w", line: west)])
+        let refused = try JSONDecoder().decode(Reading.self, from: Data(#"{"kind":"refused","code":"NO_MOVEMENT"}"#.utf8))
+        XCTAssertNil(refused.choices)
+        XCTAssertEqual(refused.code, "NO_MOVEMENT")
+        XCTAssertEqual(Refusal(code: "READING_CHANGED").message, "Tap what happened again.")
+    }
+
     func testSpokenCornerTitleSaysAnd() {
         XCTAssertEqual("Chastain Rd x Frey Rd".spokenCornerTitle, "Chastain Rd and Frey Rd")
         XCTAssertEqual("Halsted St x Roosevelt Rd".spokenCornerTitle, "Halsted St and Roosevelt Rd")

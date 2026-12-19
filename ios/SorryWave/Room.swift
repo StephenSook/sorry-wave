@@ -93,7 +93,7 @@ struct Refusal: Decodable, Error {
 
     var message: String {
         switch code {
-        case "PICK_A_LEG": "Which way did they come from?"
+        case "PICK_A_LEG", "READING_CHANGED": "Tap what happened again."
         case "NO_MOVEMENT", "SAY_WHICH_STREET", "NO_EXIT", "BAD_LEG":
             "Edit your story. Include the street and how the vehicle moved."
         case "SLOW_DOWN", "BUSY": "Please wait a few minutes and try again."

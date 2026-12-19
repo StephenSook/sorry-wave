@@ -71,6 +71,18 @@ struct Live: Codable {
     let byMovement: [String: Int]
 }
 
+/// The server's reading before a save (accounts:reading): one sentence per approach the words
+/// allow, in the words a text reply uses, or the parser's refusal code.
+struct Reading: Decodable {
+    struct Choice: Decodable, Hashable {
+        let fromLeg, line: String
+    }
+    let kind: String
+    let movement: Turn?
+    let choices: [Choice]?
+    let code: String?
+}
+
 struct Receipt: Codable {
     let accountId, fromLeg: String
     let movement: Turn

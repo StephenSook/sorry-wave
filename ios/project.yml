@@ -33,7 +33,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.stephensookra.sorrywave
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         # App Store build number. Bump it for every upload to App Store Connect.
-        CURRENT_PROJECT_VERSION: "2"
+        CURRENT_PROJECT_VERSION: "4"
     info:
       path: SorryWave/Info.plist
       properties:
