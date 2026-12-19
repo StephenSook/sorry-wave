@@ -237,13 +237,20 @@ describe("heardLine", () => {
     );
   });
 
-  it("never names a parked vehicle as the one that moved, and keeps a truck that stops", () => {
+  it("never names a parked vehicle, or one followed by a stop, line or stand", () => {
     expect(heard("Someone next to a parked truck turned right from Chastain onto Frey")).toMatch(
       /^A vehicle was /,
     );
-    // The parser keeps this truck on purpose (convex/parse/grammar.test.ts): "stops" is a verb.
+    // The parser keeps this truck (convex/parse/grammar.test.ts), but "truck stops" can be a
+    // place, so the reply names no kind.
     expect(heard("i go straight on frey and a truck stops before turning left from chastain")).toBe(
-      "A truck was turning left from the east on Chastain Rd.",
+      "A vehicle was turning left from the east on Chastain Rd.",
+    );
+    expect(heard("A cyclist near another bus stop turned right from Chastain onto Frey")).toBe(
+      "A vehicle was turning right from the east on Chastain Rd.",
+    );
+    expect(heard("A cyclist near two taxi stands turned right from Chastain onto Frey")).toBe(
+      "A vehicle was turning right from the east on Chastain Rd.",
     );
   });
 

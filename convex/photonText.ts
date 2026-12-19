@@ -315,8 +315,8 @@ const PARKED_BEFORE = /\bparked\s+(?:[a-z]+\s+)?$/;
 
 /**
  * The lexicon's fixed words for the vehicle that moved ("A bus"), or "A vehicle" when the words
- * cannot tell: the party's word names no kind of vehicle, may be part of a place ("near the taxi
- * stands"), is parked, or the words hold any other vehicle word outside a place ("a car near a
+ * cannot tell: the party's word names no kind of vehicle, is followed by a stop, line or stand
+ * ("near another bus stop", "near the taxi stands", "a truck stops"), is parked, or the words hold any other vehicle word outside a place ("a car near a
  * parked truck", "in front of my car", "a driver next to a truck"). The parser never reads a
  * place ("near the bus stop") as the party, and a place's vehicle word is no second vehicle.
  * Never the word as typed. This reads the parser's party, so a story the parser misreads can
@@ -327,7 +327,7 @@ function vehicleSaid(result: Movement, words: string): string {
   if (!said) return "A vehicle";
   const lower = lowerSameLength(words);
   const party = result.evidence.find((e) => e.role === "party");
-  if (!party || maybeAPlace(lower, party.start, party.end)) return "A vehicle";
+  if (!party || maybeAPlace(lower, party.end)) return "A vehicle";
   if (PARKED_BEFORE.test(lower.slice(0, party.start))) return "A vehicle";
   // The same words the parser reads as a vehicle (convex/parse/grammar.ts builds it this way).
   const pattern = new RegExp(`\\b(?:${[...VEHICLE_WORDS.keys()].join("|")})\\b`, "g");

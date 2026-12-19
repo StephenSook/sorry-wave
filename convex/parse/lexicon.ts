@@ -97,49 +97,37 @@ const PLACE_NOUN_AFTER = /^[\s-]+(?:lanes?|shelters?|racks?|stations?|depots?|te
 const HYPHEN_PLACE_AFTER = /^\s*-\s*(?:stops?|lines?|stands?)\b/;
 /** One stop, line or stand: a place ("near the bus stop") or what a road user did ("saw a truck stop"). */
 const ONE_PLACE_OR_VERB_AFTER = /^\s+(?:stop|line|stand)\b/;
-/** Many: more often what a road user did ("the truck stops", "one of the cars lines up"). */
-const MANY_PLACE_OR_VERB_AFTER = /^\s+(?:stops|lines|stands)\b/;
+/** Any stop, line or stand, one or many: "the bus stop", "the truck stops", "a car lines up". */
+const ANY_PLACE_OR_VERB_AFTER = /^\s+(?:stops?|lines?|stands?)\b/;
 /**
- * Before a party word, words that put it in a place, always with "the", "a" or such between:
- * "near the", "passing the", "in the school". With none between, "approaching" and "passing" say
- * which road user ("the approaching truck stop and turn"), not where it was.
+ * The one frame in which a stop, line or stand after a party word is a place: a place word, then
+ * "the", "a" or "an", then at most one more word: "near the bus stop", "passing the bus stop", "in
+ * the school pickup line". Anything else ("saw the approaching truck stop", "two of the cars
+ * stop", "the first of those two cars stop", "near another bus stop") reads as main read it.
  */
 const PLACE_BEFORE =
-  /\b(?:near|at|by|in|inside|from|to|past|passing|passed|beyond|behind|beside|outside|across|into|onto|on|off|of|opposite|toward|towards|around|through|along|leaving|left|approaching|reaching)\s+(?:the|a|an|that|this|those|these|my|our|their|his|her)\s+(?:[a-z]+\s+)?$/;
-/** Before a party word, a group it is one of: "one of the trucks", "a couple of cars". */
-const GROUP_BEFORE =
-  /\b(?:one|some|any|each|all|both|either|neither|most|many|several|few|none|two|three|four|five|couple|group|bunch|lot|line|row|pair)\s+of\s+(?:(?:the|a|an|those|these|my|our|their|his|her)\s+)?(?:[a-z]+\s+)?$/;
-
-function afterAPlaceWord(lower: string, start: number): boolean {
-  return PLACE_BEFORE.test(lower.slice(0, start));
-}
+  /\b(?:near|at|by|in|inside|from|to|past|passing|passed|beyond|behind|beside|outside|across|into|onto|on|off|opposite|toward|towards|around|through|along|leaving|left|approaching|reaching)\s+(?:the|a|an)\s+(?:[a-z]+\s+)?$/;
 
 /**
  * Whether the party word at lower[start, end) is part of a place, never a road user: "the bus
  * lane", "a bus station", "the bus-stop", "near the bus stop", "passing the bus stop", "in the
- * school pickup line". One stop, line or stand makes a place only after words such as "near
- * the", never after a group: "I saw a truck stop and turn left", "a car lines up" and "two of the
- * cars stop" are road users that moved. The parser and a reply's vehicle words both read places
- * this one way.
+ * school pickup line". One stop, line or stand makes a place only in PLACE_BEFORE's frame, so "I
+ * saw a truck stop and turn left", "a car lines up" and "two of the cars stop" are road users
+ * that moved. The parser and a reply's vehicle words both read places this one way.
  */
 export function partOfAPlace(lower: string, start: number, end: number): boolean {
   const after = lower.slice(end);
   if (PLACE_NOUN_AFTER.test(after) || HYPHEN_PLACE_AFTER.test(after)) return true;
-  return (
-    ONE_PLACE_OR_VERB_AFTER.test(after) &&
-    afterAPlaceWord(lower, start) &&
-    !GROUP_BEFORE.test(lower.slice(0, start))
-  );
+  return ONE_PLACE_OR_VERB_AFTER.test(after) && PLACE_BEFORE.test(lower.slice(0, start));
 }
 
 /**
- * Whether the party word may be part of a place the parser keeps as a road user: many stops,
- * lines or stands after words such as "near the" or "of the" ("near one of the taxi stands",
- * "one of the trucks stops"). The parser keeps it, since "the trucks stops" is far more often
- * what a truck did; a reply names no kind for it.
+ * Whether a stop, line or stand follows the party word at lower[..., end): it may be a place the
+ * parser kept as a road user ("near another bus stop", "near the taxi stands"), so a reply names
+ * no kind for it ("A vehicle"), even where it is only what the road user did ("a truck stops").
  */
-export function maybeAPlace(lower: string, start: number, end: number): boolean {
-  return MANY_PLACE_OR_VERB_AFTER.test(lower.slice(end)) && afterAPlaceWord(lower, start);
+export function maybeAPlace(lower: string, end: number): boolean {
+  return ANY_PLACE_OR_VERB_AFTER.test(lower.slice(end));
 }
 
 const SUFFIX =
