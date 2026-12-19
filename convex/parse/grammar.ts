@@ -158,14 +158,14 @@ const PARTY_NOUNS: [RegExp, PartyKind][] = [
  * Person words whose kind is only a guess ("a woman" walks, though she may be driving): never
  * enough to set a parked vehicle aside as the party.
  */
-const GUESSED_KIND = /^(?:woman|women|man|men|kids?|students?|person)$/;
+const GUESSED_KIND = /^(?:woman|women|man|men|kids?|students?|person|bikers?)$/;
 
 /**
- * Before a party word: another road user of the same kind ("a second car", "another car"),
- * whose correction is its own.
+ * Before a party word: a new road user of the same kind ("a second car", "another car"), whose
+ * correction is its own. Only "a" or "another" brings in a new one: "the second car" names one
+ * already in the story.
  */
-const ANOTHER_ONE =
-  /\b(?:a\s+second|the\s+second|another|a\s+different|a\s+third|the\s+third)\s+(?:[a-z]+\s+)?$/;
+const ANOTHER_ONE = /\b(?:a\s+second|another|a\s+different|a\s+third)\s+(?:[a-z]+\s+)?$/;
 
 const SELF_SUBJECT = /\b(?:i|i'm|im|we|we're)\b|\bmy\s+(?:car|bike|bicycle|scooter)\b/g;
 

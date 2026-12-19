@@ -637,6 +637,10 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
       ["A woman next to a parked truck turned right from Chastain onto Frey in her SUV", "truck"],
       ["A kid behind a parked van turned right from Chastain onto Frey on his scooter", "van"],
       [
+        "A biker riding past a parked van turned right from Chastain onto Frey and hit me with his motorcycle.",
+        "van",
+      ],
+      [
         "I was going straight on Frey and saw a BMW next to a parked truck turn right from Chastain onto Frey",
         "truck",
       ],
@@ -1110,10 +1114,11 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
     const twice =
       "Another car turned right from Chastain onto Frey. Another car turned right, sorry, left";
     expect(movement(parseFinal(twice, CHASTAIN_FREY)).movement).toBe("RIGHT");
-    // The same car again still corrects its own turn.
+    // The same car again still corrects its own turn, "the second car" included.
     for (const text of [
       "A car turned right from Chastain onto Frey, sorry, left",
       "A car turned right from Chastain onto Frey. The car turned right, sorry, left",
+      "The first car stopped. The second car started turning right from Chastain onto Frey. As the second car turned right, sorry, left, it clipped me.",
     ]) {
       const read = movement(parseFinal(text, CHASTAIN_FREY));
       expect([text, read.movement, read.corrected]).toEqual([text, "LEFT", true]);
