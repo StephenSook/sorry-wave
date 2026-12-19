@@ -246,19 +246,30 @@ describe("the daily refresh", () => {
     expect(statuses).toEqual(["in_progress", "error"]);
   });
 
-  it("gives a reason only when the response says what went wrong", async () => {
-    const cases: [() => Response, string | undefined, number][] = [
-      [() => new Response("oops", { status: 503 }), REASONS.down, 2],
-      [
-        () =>
-          new Response("query.soql.no-such-column: no such column: crash_date", { status: 400 }),
-        REASONS.columns,
-        1,
-      ],
-      [() => new Response("forbidden", { status: 403 }), undefined, 1],
-      [() => new Response("rate limit exceeded", { status: 403 }), REASONS.throttled, 1],
-    ];
-    for (const [answer, reason, requests] of cases) {
+  // One test a case: each seeds both corners, and four seeds in one test passed 5 s under load.
+  it.each<[string, () => Response, string | undefined, number]>([
+    ["a 5xx, after one retry", () => new Response("oops", { status: 503 }), REASONS.down, 2],
+    [
+      "a 400 about a column",
+      () => new Response("query.soql.no-such-column: no such column: crash_date", { status: 400 }),
+      REASONS.columns,
+      1,
+    ],
+    [
+      "a 403 that says nothing more",
+      () => new Response("forbidden", { status: 403 }),
+      undefined,
+      1,
+    ],
+    [
+      "a 403 that says rate limit",
+      () => new Response("rate limit exceeded", { status: 403 }),
+      REASONS.throttled,
+      1,
+    ],
+  ])(
+    "gives a reason only when the response says what went wrong: %s",
+    async (_, answer, reason, requests) => {
       const t = await seeded();
       const fake = fakeFetch({}, { "chi-halsted-roosevelt": answer });
       await expect(t.action(internal.recordsRefresh.run, { paceMs: 0 })).rejects.toThrow();
@@ -267,9 +278,8 @@ describe("the daily refresh", () => {
       expect(fake.cityCalls().filter((c) => c.url.host === "data.cityofchicago.org")).toHaveLength(
         requests,
       );
-      vi.unstubAllGlobals();
-    }
-  });
+    },
+  );
 
   it("clears a failure on the next good run", async () => {
     const t = await seeded();
