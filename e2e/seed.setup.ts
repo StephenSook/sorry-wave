@@ -93,7 +93,11 @@ setup("seed the local backend for e2e", async () => {
       JSON.stringify({ ...realManifest, ...manifest }),
     );
 
-    execFileSync("node", ["scripts/seed.mjs", "--data-dir", data, "--private-dir", privateDir], {
+    // The local backend runs the daily records refresh too (convex/crons.ts), and a kept
+    // local deployment may hold records it added. This backend is a throwaway, so the seed
+    // drops them rather than stop on the re-seed guard.
+    const args = ["--data-dir", data, "--private-dir", privateDir, "--discard-refresh"];
+    execFileSync("node", ["scripts/seed.mjs", ...args], {
       cwd: ROOT,
       env: localConvexEnv(),
       stdio: "inherit",
