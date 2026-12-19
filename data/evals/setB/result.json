@@ -13,7 +13,7 @@
   "falseHi": 0.16727807790957233,
   "confidence": 95,
   "sha256": "5f62dc9a11c20f37b0645cc1e01ecbdcd7fb2f7484c3baaf3578f01c57c2c7ea",
-  "parseVersion": 3,
+  "parseVersion": 4,
   "labelStatus": "labelled blind by two AI models, Codex and Claude, which agreed on 282 of 300; a third Claude read settled the other 18",
-  "date": "2026-12-18"
+  "date": "2026-12-19"
 }

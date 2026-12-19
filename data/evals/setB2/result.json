@@ -13,9 +13,9 @@
   "falseHi": 0.17806552428419126,
   "confidence": 95,
   "sha256": "0519f1eca7113ba99afd780386fb4032906a01a75aa85e873667ed626d53ed4b",
-  "parseVersion": 3,
+  "parseVersion": 4,
   "labelStatus": "labelled blind by two AI models, Codex and Claude, which split on movement or none for 11 of 300 comments and picked a different turn for 1 more; a third Claude read settled those 12",
-  "grammarSha256": "f0295942ffa43a8b559bb5041c777236476e3ad2740e2f10a8bddbd80f60638c",
+  "grammarSha256": "8efb2dfc869762d6413afb8b6858823f9e401f80f291b57a3cf91bb12a910da2",
   "date": "2026-12-19",
   "before": {
     "set": "B2",
@@ -64,6 +64,16 @@
       "reason": "A vehicle word inside a place (bus stop, bus-stop, station, pickup line) is no longer the other party; the dry run matched every number of the last scoring",
       "parseVersion": 3,
       "grammarSha256": "f0295942ffa43a8b559bb5041c777236476e3ad2740e2f10a8bddbd80f60638c",
+      "right": 6,
+      "n": 22,
+      "falseDraws": 37,
+      "noneN": 278
+    },
+    {
+      "date": "2026-12-19",
+      "reason": "Stop, line and stand after a vehicle word make a place only after words such as near the, so a truck that stops and turns stays the mover; PARSE_VERSION 4; the dry run matched every number of the last scoring",
+      "parseVersion": 4,
+      "grammarSha256": "8efb2dfc869762d6413afb8b6858823f9e401f80f291b57a3cf91bb12a910da2",
       "right": 6,
       "n": 22,
       "falseDraws": 37,
