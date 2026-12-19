@@ -58,7 +58,7 @@ Last built: 2026-12-18 18:18 EST. [captions.json](captions.json) holds every cap
 - Pixels: 2400x1000
 - Bytes: 39,624
 - Kind: Numbers read from `docs/facts.json`, drawn by `tools/writeup/build.py`. Not a screen capture
-- Caption: 4 corners, 1,382 crash records on file as of 2026-12-16, 226 of them within 40 m of Chastain Rd and Frey Rd. Read from docs/facts.json.
+- Caption: 4 corners, 1,382 crash records on file as of 2026-12-16. Chastain Rd and Frey Rd has 226 of them as of 2026-12-16. From docs/facts.json.
 - Source: `docs/facts.json` keys: `Snapshot corners` (checked against `Routed corners`), `Crash records at all corners` (checked against the sum of each corner's `crash records`), `ga-chastain-frey crash records`, `ga-chastain-frey first date`, `ga-chastain-frey last date`, and each corner's `radius (m)` (all four must match)
 - Made: 2026-12-18 18:18 EST
 

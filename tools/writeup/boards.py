@@ -220,7 +220,7 @@ def boards(root, shots):
         + "".join(f'<div><div class="big">{n}</div><p>{escape(t)}</p></div>' for n, t in cards)
         + "</div>",
         "docs/facts.json",
-        f"{corners} corners, {total:,} crash records on file as of {total_day}, {ga} of them within {radius} m of Chastain Rd and Frey Rd. Read from docs/facts.json.",
+        f"{corners} corners, {total:,} crash records on file as of {total_day}. Chastain Rd and Frey Rd has {ga} of them as of {ga_day}. From docs/facts.json.",
         500,
         "Numbers read from docs/facts.json",
         "`docs/facts.json` keys: `Snapshot corners` (checked against `Routed corners`), "

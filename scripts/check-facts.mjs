@@ -118,11 +118,11 @@ export function scan(file, text, facts) {
 }
 
 const MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+const DAY = String.raw`\d{4}-\d{2}-\d{2}|(?:${MONTHS.join("|")}) \d{1,2}, \d{4}`;
 // "as of 2026-12-16" in the docs and on /proof, "as of Dec 16, 2026" on a corner page.
-const AS_OF = new RegExp(
-  String.raw`\bas of (\d{4}-\d{2}-\d{2}|(?:${MONTHS.join("|")}) \d{1,2}, \d{4})\b`,
-  "g",
-);
+const AS_OF = new RegExp(String.raw`\b[Aa]s of (${DAY})\b`, "g");
+// Any written day: its digits are never a count.
+const DAY_SPAN = new RegExp(String.raw`\b(?:${DAY})\b`, "g");
 // The next one to three words, none a number, end on a crash word. "One for each crash" or
 // "one per record" is a rate, not a count, so "each", "every" and "per" end the match.
 const CRASH_WORD =
@@ -137,8 +137,11 @@ function isoDay(text) {
 /**
  * A crash count must say the day it was on file. A count is a number followed within three
  * words by "crash", "crashes", "record" or "records" with no other number between, or a number
- * whose value only crash-count facts hold. Its sentence must say "as of" its fact's asOf day.
- * A live page shows the latest check, so with `live` any day from asOf on passes.
+ * whose value only crash-count facts hold; a number inside a written day is never one. Its day
+ * is the first "as of <day>" after it and before the sentence's next count, or, for the
+ * sentence's first count only, an "as of <day>" before it ("As of 2026-12-16, 384 crashes").
+ * That day must be its fact's asOf. A live page shows the latest check, so with `live` any day
+ * from asOf on passes.
  */
 export function undatedCounts(file, text, facts, { live = false } = {}) {
   const dated = new Map();
@@ -162,24 +165,34 @@ export function undatedCounts(file, text, facts, { live = false } = {}) {
   let counts = 0;
   text.split("\n").forEach((line, i) => {
     for (const sentence of line.split(/(?<=[.!?])\s+/)) {
-      const days = [...sentence.matchAll(AS_OF)].map((m) => isoDay(m[1]));
+      const asOfs = [...sentence.matchAll(AS_OF)].map((m) => ({ at: m.index, day: isoDay(m[1]) }));
+      const spans = [...sentence.matchAll(DAY_SPAN)].map((m) => [m.index, m.index + m[0].length]);
+      const found = [];
       for (const match of sentence.matchAll(number)) {
         const token = match[0];
         if (token.endsWith("%")) continue;
+        if (spans.some(([from, to]) => match.index >= from && match.index < to)) continue;
         const word = words.indexOf(token.toLowerCase());
         const value = word < 0 ? Number(token.replaceAll(",", "")) : word;
         const rest = sentence.slice(match.index + token.length);
         const unique = dated.has(value) && !others.has(value);
         if (!unique && !CRASH_WORD.test(rest)) continue;
+        found.push({ token, value, at: match.index });
+      }
+      found.forEach(({ token, value, at: index }, k) => {
         counts++;
+        const end = k + 1 < found.length ? found[k + 1].at : Infinity;
+        const own =
+          asOfs.find((d) => d.at > index && d.at < end) ??
+          (k === 0 ? asOfs.find((d) => d.at < index) : undefined);
         const asOf = dated.get(value);
         const at = `${file}:${i + 1}: ${token}`;
         if (asOf === undefined)
           errors.push(`${at} is a crash count with no asOf in docs/facts.json`);
-        else if (!days.length) errors.push(`${at} crash count does not say "as of ${asOf}"`);
-        else if (!days.some((day) => (live ? day >= asOf : day === asOf)))
-          errors.push(`${at} crash count is dated ${days.join(", ")}, not ${asOf}`);
-      }
+        else if (own === undefined) errors.push(`${at} crash count does not say "as of ${asOf}"`);
+        else if (!(live ? own.day >= asOf : own.day === asOf))
+          errors.push(`${at} crash count is dated ${own.day}, not ${asOf}`);
+      });
     }
   });
   return { counts, errors };
@@ -218,6 +231,7 @@ async function proofText() {
       // Offline there is no daily check, so every count is dated by its bake.
       refreshed: REFRESHED.has(source),
       checkedAt: null,
+      changedAt: null,
       failureReason: null,
       attribution: attributionFor(source, m.retrieved_at),
     };

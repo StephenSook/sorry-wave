@@ -234,6 +234,26 @@ describe("crash counts carry the day they were on file", () => {
     expect(errors("98% of crash records")).toEqual([]);
   });
 
+  it("gives each count its own day, never another count's", () => {
+    expect(
+      errors("384 crashes on file as of 2026-12-16, 1,382 crash records on file as of 2026-12-15."),
+    ).toEqual(["README.md:1: 1,382 crash count is dated 2026-12-15, not 2026-12-16"]);
+    expect(errors("384 crashes on file as of 2026-12-16, 1,382 crash records on file.")).toEqual([
+      'README.md:1: 1,382 crash count does not say "as of 2026-12-16"',
+    ]);
+    // A day after the next count is that count's, not this one's.
+    expect(errors("384 crashes on file, 1,382 crash records on file as of 2026-12-16.")).toEqual([
+      'README.md:1: 384 crash count does not say "as of 2026-12-16"',
+    ]);
+    // A day before the sentence's first count is that count's.
+    expect(errors("As of 2026-12-16, the corners hold 384 crashes.")).toEqual([]);
+  });
+
+  it("never reads the digits of a written day as a count", () => {
+    expect(errors("As of 2026-12-16, the crash count is 384.")).toEqual([]);
+    expect(errors("As of Dec 16, 2026, 4 corners hold 1,382 crash records.")).toEqual([]);
+  });
+
   it("on a live page, accepts a later check day but never an earlier one", () => {
     const live = { live: true };
     expect(errors("384 crashes on file as of 2026-12-19.", live)).toEqual([]);

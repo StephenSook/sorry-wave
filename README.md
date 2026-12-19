@@ -60,7 +60,7 @@ Georgia DOT's crash data team told me by email that showing their data in a free
 
 ## Proof you can check
 
-![4 corners, 1,382 crash records on file as of 2026-12-16, 226 of them within 40 m of Chastain Rd and Frey Rd, read from docs/facts.json](docs/images/writeup/numbers.webp)
+![4 corners, 1,382 crash records on file as of 2026-12-16; Chastain Rd and Frey Rd has 226 of them as of 2026-12-16, read from docs/facts.json](docs/images/writeup/numbers.webp)
 
 Every number on the site traces back to a file. The [Proof](https://moonlit-salmon-276.convex.site/proof) page shows each corner's crash count and the sha256 of its snapshot. It also shows the scores from the daily tests, and how often the reader gets a real comment right, with its interval.
 
