@@ -38,6 +38,7 @@ export function parseSeedArgs(argv, { withDeployment = false } = {}) {
     privateDir: undefined,
     deployment: undefined,
     discardRefresh: false,
+    corner: undefined,
   };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -50,6 +51,7 @@ export function parseSeedArgs(argv, { withDeployment = false } = {}) {
     else if (arg === "--data-dir") opts.dataDir = resolve(next("folder"));
     else if (arg === "--private-dir") opts.privateDir = resolve(next("folder"));
     else if (arg === "--discard-refresh") opts.discardRefresh = true;
+    else if (arg === "--corner") opts.corner = next("corner slug");
     else if (withDeployment && arg === "--deployment") opts.deployment = next("deployment name");
     else fail(`unknown argument "${arg}"`);
   }
@@ -74,6 +76,20 @@ function defaultPrivateDir() {
   const parent = dirname(resolve(ROOT));
   const project = basename(parent) === "wt" ? dirname(parent) : parent;
   return join(project, "research", "data");
+}
+
+/**
+ * The corners to send: all of them, or only the one `--corner` names. Every file is still
+ * checked first. A Georgia update goes in with `--corner`, so it never meets the records the
+ * daily refresh added to Chicago and New York.
+ */
+export function cornersToSeed(corners, { corner }) {
+  if (corner === undefined) return corners;
+  const chosen = corners.filter((c) => c.slug === corner);
+  if (chosen.length === 0) {
+    fail(`--corner "${corner}" is not one of ${corners.map((c) => c.slug).join(", ")}`);
+  }
+  return chosen;
 }
 
 export const readJson = (file) => JSON.parse(readFileSync(file, "utf8"));

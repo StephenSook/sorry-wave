@@ -187,6 +187,17 @@ describe("scripts/seed-prod.mjs refuses before any call", () => {
     expect(r.stderr).toContain('unknown argument "--prod"');
   });
 
+  it("refuses --corner with no slug, or with one that is not a corner", () => {
+    const g = syntheticGeorgia();
+    const none = runSeedProd(["--deployment", DEPLOYMENT, "--dry-run", ...g.args, "--corner"]);
+    expect(none.status).toBe(1);
+    expect(none.stderr).toContain("--corner needs a corner slug");
+    const args = ["--deployment", DEPLOYMENT, "--dry-run", ...g.args, "--corner", "ga-nowhere"];
+    const wrong = runSeedProd(args);
+    expect(wrong.status).toBe(1);
+    expect(wrong.stderr).toContain('--corner "ga-nowhere" is not one of chi-halsted-roosevelt');
+  });
+
   it("refuses a real run with no CONVEX_DEPLOY_KEY", () => {
     const g = syntheticGeorgia();
     const fake = fakeConvex();
@@ -586,6 +597,26 @@ describe("scripts/seed-prod.mjs real run (fake npx)", () => {
     }
     expect(r.stdout).toContain("ga-chastain-frey: corner inserted; records 3 inserted");
     expectNothingSecret(r.out);
+  });
+
+  it("sends only the corner --corner names, and still checks every file", () => {
+    const g = syntheticGeorgia();
+    const fake = fakeConvex();
+    const env = { ...fake.env, CONVEX_DEPLOY_KEY: fakeKey("prod", DEPLOYMENT) };
+    const args = ["--deployment", DEPLOYMENT, ...g.args, "--corner", "ga-chastain-frey"];
+    const r = runSeedProd(args, env);
+    expect(r.status, r.out).toBe(0);
+    expect(fake.calls().map((c) => [c.fn, c.args.slug])).toEqual([
+      ["seed:upsertCorner", "ga-chastain-frey"],
+      ["seed:upsertRecords", "ga-chastain-frey"],
+      ["seed:finishRecords", "ga-chastain-frey"],
+    ]);
+    const before = fake.calls().length;
+    writeFileSync(join(g.data, "snapshots", "chi-halsted-roosevelt", "records.json"), "[]");
+    const bad = runSeedProd(args, env);
+    expect(bad.status).toBe(1);
+    expect(bad.stderr).toContain("chi-halsted-roosevelt");
+    expect(fake.calls()).toHaveLength(before);
   });
 
   it.each(["seed:upsertCorner", "seed:upsertRecords", "seed:finishRecords"])(
