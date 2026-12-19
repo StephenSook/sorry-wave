@@ -105,11 +105,7 @@ struct TellSheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(draft == nil ? "Cancel" : "Edit") {
                         if draft == nil { dismiss(); return }
-                        draft = nil
-                        consent = false
-                        publish = false
-                        reading = nil
-                        chosen = nil
+                        backToEditor()
                         message = nil
                     }.disabled(busy)
                 }
@@ -171,6 +167,16 @@ struct TellSheet: View {
         }
     }
 
+    /// Every way back to the editor clears the review: consent and sharing are given again for
+    /// the next words, never carried over.
+    private func backToEditor() {
+        draft = nil
+        consent = false
+        publish = false
+        reading = nil
+        chosen = nil
+    }
+
     private func save(_ draft: Draft) {
         guard consent, !busy, let choice = chosen, let movement = reading?.movement else { return }
         busy = true
@@ -193,8 +199,7 @@ struct TellSheet: View {
                     reading = read
                     message = refusal?.message
                 } else {
-                    reading = nil
-                    self.draft = nil
+                    backToEditor()
                     message = Refusal(code: "NO_MOVEMENT").message
                 }
             }
