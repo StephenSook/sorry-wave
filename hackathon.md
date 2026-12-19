@@ -41,6 +41,13 @@ The log below is history, newest first; an older entry can describe something th
 
 ## Log
 
+### 2026-12-18 - a reading names the vehicle that was said
+
+- Every reading said "A car was" for any vehicle, so a bus story asked the person to confirm "A car was turning right...". The text line, and now the apps' confirm step, both use this one sentence (`heardLine` in `convex/photonText.ts`); the site shows an arrow, not this sentence.
+- The parser's 41 vehicle words now live in one list, `VEHICLE_WORDS` in `convex/parse/lexicon.ts`, each with the words a reply says for it: "A bus", "A truck", "An SUV", "A car". The parser's vehicle pattern is built from that list, so the two cannot drift. A word that names no kind of vehicle ("driver", "vehicle", a brand that makes cars and trucks) and a story with no vehicle word say "A vehicle". A reply never repeats the word the person typed.
+- Tests in `convex/photonText.test.ts`: a bus story says "A bus was", a story with "someone" or "driver" says "A vehicle was", a car story still says "A car was", and every word in the list gives its listed words. The first two failed on the old line ("A car was"); the car test failed on a mutant that maps "car" to no kind.
+- The same 41 words, so nothing the parser reads changed. Held-out set B2 was scored again on purpose for the new grammar hash, and every number matched the last scoring.
+
 ### 2026-12-18 - the phone apps confirm the reading before a save
 
 - The iOS app (build 4) and the Android app (versionCode 2) now show what the server read before Save, in the text line's own sentences ("A car was turning left from the west on Roosevelt Rd."), one per approach the words allow. Save stays off until the person taps one. Before this, an app saved the server's reading and asked only when the approach was unclear.
