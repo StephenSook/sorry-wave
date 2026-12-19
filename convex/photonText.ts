@@ -304,14 +304,21 @@ export function approachLabel(slug: string, legId: string): string {
   return `From the ${legSide(legId)} on ${lexicon ? legStreet(lexicon, legId) : legId}`;
 }
 
-/** After the party's word, words that make it a place: "the bus stop", "a bus station". */
-const PLACE_AFTER = /^\s+(?:stops?|stations?|depots?|lanes?|shelters?|racks?)\b/;
+/**
+ * After the party's word, words that make it a place: "the bus stop", "the bus-stop", "the
+ * pickup line". "Stop" only: "a truck stops before turning" is a truck that moved.
+ */
+const PLACE_AFTER =
+  /^[\s-]+(?:stop|stations?|depots?|terminals?|stands?|lines?|lanes?|shelters?|racks?)\b/;
+/** Before the party's word: a parked vehicle did not move ("a parked truck", "a parked white van"). */
+const PARKED_BEFORE = /\bparked\s+(?:[a-z]+\s+)?$/;
 
 /**
  * The lexicon's fixed words for the vehicle that moved ("A bus"), or "A vehicle" when the words
- * cannot tell: the party's word names no kind of vehicle, it is part of a place ("the bus
- * stop"), or the words hold any other vehicle word ("a car near a parked truck", "in front of
- * my car", "a driver next to a truck"). Never the word as typed.
+ * cannot tell: the party's word names no kind of vehicle, is part of a place ("the bus stop"),
+ * is parked, or the words hold any other vehicle word ("a car near a parked truck", "in front
+ * of my car", "a driver next to a truck"). Never the word as typed. This reads the parser's
+ * party, so a story the parser misreads can still get the wrong vehicle.
  */
 function vehicleSaid(result: Movement, words: string): string {
   const said = VEHICLE_WORDS.get(result.otherParty?.label ?? "");
@@ -319,6 +326,7 @@ function vehicleSaid(result: Movement, words: string): string {
   const lower = lowerSameLength(words);
   const party = result.evidence.find((e) => e.role === "party");
   if (!party || PLACE_AFTER.test(lower.slice(party.end))) return "A vehicle";
+  if (PARKED_BEFORE.test(lower.slice(0, party.start))) return "A vehicle";
   // The same words the parser reads as a vehicle (convex/parse/grammar.ts builds it this way).
   const pattern = new RegExp(`\\b(?:${[...VEHICLE_WORDS.keys()].join("|")})\\b`, "g");
   for (const m of lower.matchAll(pattern)) {

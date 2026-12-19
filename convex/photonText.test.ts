@@ -211,6 +211,22 @@ describe("heardLine", () => {
     expect(heard("a car near the bus station turned right from Chastain onto Frey")).toMatch(
       /^A vehicle was /,
     );
+    expect(heard("Someone near the bus-stop turned right from Chastain onto Frey")).toMatch(
+      /^A vehicle was /,
+    );
+    expect(heard("Someone in the school pickup line turned right from Chastain onto Frey")).toMatch(
+      /^A vehicle was /,
+    );
+  });
+
+  it("never names a parked vehicle as the one that moved, and keeps a truck that stops", () => {
+    expect(heard("Someone next to a parked truck turned right from Chastain onto Frey")).toMatch(
+      /^A vehicle was /,
+    );
+    // The parser keeps this truck on purpose (convex/parse/grammar.test.ts): "stops" is a verb.
+    expect(heard("i go straight on frey and a truck stops before turning left from chastain")).toBe(
+      "A truck was turning left from the east on Chastain Rd.",
+    );
   });
 
   it("still says a car for a car, and never repeats the word said", () => {
