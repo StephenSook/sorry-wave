@@ -1,0 +1,246 @@
+{
+  "list": [
+    {
+      "city": "Chicago, IL",
+      "judgeDoor": true,
+      "slug": "chi-halsted-roosevelt",
+      "sourceKind": "arrows",
+      "title": "Halsted St x Roosevelt Rd",
+      "windowEnd": "2026-11-18",
+      "windowStart": "2015-08-29"
+    },
+    {
+      "city": "Kennesaw, GA",
+      "judgeDoor": false,
+      "slug": "ga-chastain-frey",
+      "sourceKind": "dots",
+      "title": "Chastain Rd x Frey Rd",
+      "windowEnd": "2025-12-20",
+      "windowStart": "2021-01-13"
+    }
+  ],
+  "pileChicago": {
+    "corner": {
+      "_creationTime": 1797519600000,
+      "_id": "0000000000000000000010000corners",
+      "attribution": [
+        "Crash data: City of Chicago Data Portal, Traffic Crashes (Crashes 85ca-t3if, Vehicles 68nd-jvt3), Chicago Police Department.",
+        "This site provides applications using data that has been modified for use from its original source, www.cityofchicago.org, the official website of the City of Chicago. The City of Chicago makes no claims as to the content, accuracy, timeliness, or completeness of any of the data provided at this site. The data provided at this site is subject to change at any time. It is understood that the data provided at this site is being used at one’s own risk.",
+        "© OpenStreetMap contributors, ODbL"
+      ],
+      "city": "Chicago, IL",
+      "eraNotes": "Data are shown as is from the electronic crash reporting system (E-Crash) at CPD, excluding any personally identifiable information. Data from E-Crash are available for some police districts in 2015, but citywide data are not available until September 2017.",
+      "judgeDoor": true,
+      "legs": [
+        {
+          "bearingDeg": 89.1,
+          "legId": "roosevelt-e",
+          "name": "West Roosevelt Road"
+        },
+        {
+          "bearingDeg": 178.8,
+          "legId": "halsted-s",
+          "name": "South Halsted Street"
+        },
+        {
+          "bearingDeg": 268.8,
+          "legId": "roosevelt-w",
+          "name": "West Roosevelt Road"
+        },
+        {
+          "bearingDeg": 359.1,
+          "legId": "halsted-n",
+          "name": "South Halsted Street"
+        }
+      ],
+      "radiusM": 40,
+      "retrievedAt": "2026-12-16T04:39:52Z",
+      "slug": "chi-halsted-roosevelt",
+      "snapshotSha256": "7748f1ebc4bdbd3782e37495af9053e2724c7b9542ed4e71374f96e2720c7b3b",
+      "sourceKind": "arrows",
+      "title": "Halsted St x Roosevelt Rd",
+      "windowEnd": "2026-11-18",
+      "windowStart": "2015-08-29"
+    },
+    "records": [
+      {
+        "_id": "0000000000000000000010001records",
+        "collisionType": null,
+        "date": "2015-08-29",
+        "movementKey": "roosevelt-w:STRAIGHT",
+        "x": 6.86,
+        "y": 10.9
+      },
+      {
+        "_id": "0000000000000000000010002records",
+        "collisionType": null,
+        "date": "2016-03-20",
+        "x": 11.99,
+        "y": -4.31
+      }
+    ],
+    "rowsHidden": false
+  },
+  "pileGeorgia": {
+    "corner": {
+      "_creationTime": 1797519600001.002,
+      "_id": "0000000000000000000010005corners",
+      "attribution": [
+        "Source: Georgia DOT Crash Data Dashboard, downloaded 2026-12-16. Locations are approximate.",
+        "© OpenStreetMap contributors, ODbL"
+      ],
+      "city": "Kennesaw, GA",
+      "judgeDoor": false,
+      "legs": [
+        {
+          "bearingDeg": 68.2,
+          "legId": "chastain-e",
+          "name": "Chastain Road"
+        },
+        {
+          "bearingDeg": 149.3,
+          "legId": "barrett-lakes-se",
+          "name": "Barrett Lakes Boulevard"
+        },
+        {
+          "bearingDeg": 234.8,
+          "legId": "chastain-sw",
+          "name": "Chastain Road"
+        },
+        {
+          "bearingDeg": 319.2,
+          "legId": "frey-nw",
+          "name": "Frey Road"
+        }
+      ],
+      "radiusM": 40,
+      "retrievedAt": "2026-12-16T16:17:00Z",
+      "slug": "ga-chastain-frey",
+      "snapshotSha256": "99846889a8bb050470a2673ccdc498b7bc0119531bf6ececdb3649301a98b1bb",
+      "sourceKind": "dots",
+      "title": "Chastain Rd x Frey Rd",
+      "windowEnd": "2025-12-20",
+      "windowStart": "2021-01-13"
+    },
+    "records": [
+      {
+        "_id": "0000000000000000000010006records",
+        "collisionType": null,
+        "date": "2025-01-15",
+        "x": 1.5,
+        "y": -4
+      }
+    ],
+    "rowsHidden": false
+  },
+  "live": {
+    "byMovement": {
+      "roosevelt-w:STRAIGHT": 1
+    },
+    "latestMovement": "roosevelt-e:LEFT",
+    "neighboursPublic": 1,
+    "recordsTotal": 2
+  },
+  "mint": {
+    "expiresInSeconds": 60,
+    "maxSessionSeconds": 180,
+    "model": "assemblyai-stt-3-7-realtime",
+    "ok": true,
+    "token": "test-token-not-real"
+  },
+  "mintRefused": {
+    "ok": false,
+    "reason": "PAUSED"
+  },
+  "opened": {
+    "expiresAt": 1797606000001,
+    "roomId": "000000000000000000000010008rooms"
+  },
+  "pushed": {
+    "written": true
+  },
+  "currentEmpty": {
+    "_id": "000000000000000000000010008rooms",
+    "cornerSlug": "chi-halsted-roosevelt",
+    "expired": false,
+    "expiresAt": 1797606000001,
+    "kind": "public",
+    "live": null
+  },
+  "currentWords": {
+    "_id": "000000000000000000000010008rooms",
+    "cornerSlug": "chi-halsted-roosevelt",
+    "expired": false,
+    "expiresAt": 1797606000001,
+    "kind": "public",
+    "live": {
+      "clearGen": 1,
+      "engine": "voice",
+      "progress": 1,
+      "updatedAt": 1797519601000,
+      "words": "A car on Roosevelt turning left onto Halsted almost hit me while I was walking."
+    }
+  },
+  "currentLanded": {
+    "_id": "000000000000000000000010008rooms",
+    "cornerSlug": "chi-halsted-roosevelt",
+    "expired": false,
+    "expiresAt": 1797606000001,
+    "kind": "public",
+    "live": {
+      "clearGen": 1,
+      "engine": "voice",
+      "fromLeg": "roosevelt-e",
+      "landed": {
+        "accountId": "000000000000000000010011accounts",
+        "basis": "records",
+        "held": false,
+        "matchCount": 0,
+        "stamp": "FIRST_HERE"
+      },
+      "movement": "LEFT",
+      "progress": 1,
+      "updatedAt": 1797519601000,
+      "words": ""
+    }
+  },
+  "reading": {
+    "choices": [
+      {
+        "fromLeg": "roosevelt-e",
+        "line": "A car was turning left from the east on Roosevelt Rd."
+      },
+      {
+        "fromLeg": "roosevelt-w",
+        "line": "A car was turning left from the west on Roosevelt Rd."
+      }
+    ],
+    "kind": "read",
+    "movement": "LEFT"
+  },
+  "readingRefused": {
+    "code": "NO_MOVEMENT",
+    "kind": "refused"
+  },
+  "saved": {
+    "accountId": "000000000000000000010011accounts",
+    "basis": "records",
+    "fromLeg": "roosevelt-e",
+    "held": false,
+    "matchCount": 0,
+    "movement": "LEFT",
+    "stamp": "FIRST_HERE"
+  },
+  "matches": [
+    {
+      "accountId": "000000000000000000010011accounts",
+      "engine": "voice",
+      "monthBucket": "2026-12",
+      "otherParty": "vehicle",
+      "seat": "walker"
+    }
+  ],
+  "removed": {
+    "removed": true
+  }
+}

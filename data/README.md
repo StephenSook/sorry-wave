@@ -120,9 +120,9 @@ The rows are never committed, and the site shows as little of them as it can:
 9. Georgia rows leave the server only while the deployment's `SW_GDOT_PUBLIC` env var is
    exactly `1` (`npx convex env set SW_GDOT_PUBLIC 1`). Any other value, or none, keeps them
    there: `corners.pile` leaves them out and sets `rowsHidden`, and `corners.live` still
-   counts them. A shown row carries its point, its date and GDOT's own collision type, and
-   nothing else. The page shows the type through `src/corner/collisionLabel.ts`, which picks
-   the words and never changes the stored value.
+   counts them. A shown row carries its point and its date, and nothing else. Its
+   `collisionType` key is always null, for the installed Android apps
+   (`convex/nativeContract.test.ts`); GDOT's own collision type stays on the server.
 10. Every place that shows the dots must show the credit
     `Source: Georgia DOT Crash Data Dashboard, downloaded 2026-12-16. Locations are approximate.`
     The seed puts it in the corner's `attribution`. Its date is the UTC day of the manifest's
