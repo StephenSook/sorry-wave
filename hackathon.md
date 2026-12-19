@@ -41,6 +41,13 @@ The log below is history, newest first; an older entry can describe something th
 
 ## Log
 
+### 2026-12-19 - four checks that stopped reading too early
+
+- Each sent a long text through a pipe to a command that stops at the first match (`grep -q`, `head -1`) under `pipefail`. The writer can then fail, and the shell reports its failure instead of the match.
+- One failed a local gate run at random. One is the deploy step that looks for the new release in the live site's scripts: it could call a good deploy a failure. One reads the live site's `status.json`.
+- The fourth is a guard that could pass when it should fail: the check that `.env.production` holds only public names. A bad name above a very long list got through. The real file is 264 bytes and holds only public names. A review found this one; the first search had missed it.
+- None of them stops early now, and the two guards have a self-test case with a long text that failed first.
+
 ### 2026-12-19 - the Android app opens corners again
 
 - From 2026-12-18 no Android build (versionCode 1 or 2) could open a corner: the screen said "Couldn't load". The change that stopped `corners.pile` sending the collision type had dropped the key itself, and Kotlin's decoder fails a whole reply when a key with no default is missing. iOS kept working, because Swift reads a missing optional key as nil. Found by installing the release build on a physical Pixel 10, before the app was published.
