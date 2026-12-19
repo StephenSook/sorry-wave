@@ -9,12 +9,7 @@ import { legSide, legStreet } from "../src/corner/arrow";
 import { CORNER_LEXICONS } from "./parse/corners";
 import { parseFinal, type Maneuver, type Movement, type ParseResult } from "./parse/grammar";
 import { keytermsFor } from "./parse/keyterms";
-import {
-  lowerSameLength,
-  PLACE_AFTER_PARTY,
-  VEHICLE_WORDS,
-  type CornerLexicon,
-} from "./parse/lexicon";
+import { lowerSameLength, partOfAPlace, VEHICLE_WORDS, type CornerLexicon } from "./parse/lexicon";
 import { scrubKept } from "./parse/scrub";
 
 /** Any E.164 phone number inside a string. Tests use it to prove none is stored. */
@@ -330,7 +325,7 @@ function vehicleSaid(result: Movement, words: string): string {
   // The same words the parser reads as a vehicle (convex/parse/grammar.ts builds it this way).
   const pattern = new RegExp(`\\b(?:${[...VEHICLE_WORDS.keys()].join("|")})\\b`, "g");
   for (const m of lower.matchAll(pattern)) {
-    if (PLACE_AFTER_PARTY.test(lower.slice(m.index + m[0].length))) continue;
+    if (partOfAPlace(lower, m.index, m.index + m[0].length)) continue;
     if (VEHICLE_WORDS.get(m[0]) !== said) return "A vehicle";
   }
   return said;

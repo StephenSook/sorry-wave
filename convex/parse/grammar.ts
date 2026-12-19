@@ -13,7 +13,7 @@ import {
   findStreets,
   findUnknownStreets,
   lowerSameLength,
-  PLACE_AFTER_PARTY,
+  partOfAPlace,
   VEHICLE_WORDS,
   type CornerLexicon,
   type StreetHit,
@@ -312,8 +312,8 @@ function lastSubject(lower: string, from: number, to: number): Subject | undefin
   for (const [re, kind] of PARTY_NOUNS) {
     for (const m of allMatches(before, re).filter(inSpan)) {
       const end = m.index + m[0].length;
-      // A place, not a road user: "the bus stop", "a bike rack".
-      if (PLACE_AFTER_PARTY.test(before.slice(end))) continue;
+      // A place, not a road user: "near the bus stop", "a bike rack".
+      if (partOfAPlace(lower, from + m.index, from + end)) continue;
       if (kind !== "vehicle" && MY_OWN.test(before.slice(0, m.index))) continue;
       // "My car" is the speaker, not a second car.
       if (selves.some((sm) => sm.index <= m.index && end <= sm.index + sm[0].length)) continue;

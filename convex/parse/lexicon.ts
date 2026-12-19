@@ -91,14 +91,28 @@ export const VEHICLE_WORDS: ReadonlyMap<string, string | null> = new Map([
   ["chevy", null],
 ]);
 
+/** After a party word, nouns that always make it part of a place: "the bus lane", "a bus station". */
+const PLACE_NOUN_AFTER = /^[\s-]+(?:lanes?|shelters?|racks?|stations?|depots?|terminals?)\b/;
+/** "Stop", "line" and "stand" after a hyphen: "the bus-stop". */
+const HYPHEN_PLACE_AFTER = /^\s*-\s*(?:stops?|lines?|stands?)\b/;
+/** "Stop", "line" and "stand" are a place or what the road user did: "saw a truck stop and turn". */
+const PLACE_OR_VERB_AFTER = /^\s+(?:stops?|lines?|stands?)\b/;
+/** Before a party word, words that put it in a place: "near the", "at a", "in the school". */
+const PLACE_BEFORE =
+  /\b(?:near|at|by|in|inside|from|to|past|behind|beside|outside|across|into|onto|on|off|of|toward|towards|around|through|along|leaving)\s+(?:(?:the|a|an|that|this|my|our|their|his|her)\s+)?(?:[a-z]+\s+)?$/;
+
 /**
- * After a party word, words that make it part of a place, never a road user: "the bus lane",
- * "a bike rack", "the bus stop", "the bus-stop", "a bus station", "the pickup line". Only "stop",
- * "line" and "stand", never "stops", "lines" or "stands": "a truck stops before turning" is a
- * truck that moved. The parser and a reply's vehicle words both read places from this one list.
+ * Whether the party word at lower[start, end) is part of a place, never a road user: "the bus
+ * lane", "a bike rack", "a bus station", "the bus-stop", "near the bus stop", "in the school
+ * pickup line", "near the taxi stands". Stop, line and stand make a place only after words such
+ * as "near the": "I saw a truck stop and turn left" and "a car lines up" are vehicles that
+ * moved. The parser and a reply's vehicle words both read places this one way.
  */
-export const PLACE_AFTER_PARTY =
-  /^[\s-]+(?:lanes?|shelters?|racks?|stop|stations?|depots?|terminals?|line|stand)\b/;
+export function partOfAPlace(lower: string, start: number, end: number): boolean {
+  const after = lower.slice(end);
+  if (PLACE_NOUN_AFTER.test(after) || HYPHEN_PLACE_AFTER.test(after)) return true;
+  return PLACE_OR_VERB_AFTER.test(after) && PLACE_BEFORE.test(lower.slice(0, start));
+}
 
 const SUFFIX =
   "(?:\\s+(?:road|rd|street|st|avenue|ave|av|boulevard|blvd|drive|dr|connector|parkway|pkwy|lane|ln|way))?";

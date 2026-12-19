@@ -208,6 +208,9 @@ describe("heardLine", () => {
     expect(heard("A cyclist near the bus stop turned right from Chastain onto Frey")).toBe(
       "A cyclist was turning right from the east on Chastain Rd.",
     );
+    expect(heard("A cyclist near the taxi stands turned right from Chastain onto Frey")).toBe(
+      "A cyclist was turning right from the east on Chastain Rd.",
+    );
     // The bus of a place is no second kind of vehicle.
     expect(heard("A car near the bus stop turned right from Chastain onto Frey")).toBe(
       "A car was turning right from the east on Chastain Rd.",

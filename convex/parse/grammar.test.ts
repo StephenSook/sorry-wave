@@ -608,6 +608,41 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
     expect(party("A car lines up behind me and turns right from Chastain onto Frey")?.label).toBe(
       "car",
     );
+    // After "near the" or "in the school", a plural is a place too.
+    expect(party("A cyclist near the taxi stands turned right from Chastain onto Frey")?.kind).toBe(
+      "cyclist",
+    );
+    expect(party("A car near the bus stops turned right from Chastain onto Frey")?.label).toBe(
+      "car",
+    );
+  });
+
+  it("reads 'stop', 'line' and 'stand' after a road user as what it did, not a place", () => {
+    // "Saw a truck stop and turn": the truck moved, not the speaker going straight.
+    const truck = movement(
+      parseFinal(
+        "I was going straight on Frey when I saw a truck stop and turn left from Chastain",
+        CHASTAIN_FREY,
+      ),
+    );
+    expect([truck.mover, truck.movement, truck.otherParty?.label, truck.fromStreet]).toEqual([
+      "other",
+      "LEFT",
+      "truck",
+      "chastain",
+    ]);
+    const car = movement(
+      parseFinal("I watched a car line up to turn right from Chastain onto Frey", CHASTAIN_FREY),
+    );
+    expect([car.mover, car.movement, car.otherParty?.label]).toEqual(["other", "RIGHT", "car"]);
+    const cyclist = movement(
+      parseFinal("I saw a cyclist stand up and turn left from Chastain", CHASTAIN_FREY),
+    );
+    expect([cyclist.mover, cyclist.movement, cyclist.otherParty?.kind]).toEqual([
+      "other",
+      "LEFT",
+      "cyclist",
+    ]);
   });
 
   it("ends the sentence at an abbreviation's period before 'suddenly'", () => {
