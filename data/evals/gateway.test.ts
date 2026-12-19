@@ -1,7 +1,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { gatewayRequest, GATEWAY_MODEL } from "../../convex/parse/gatewayCheck";
 import {
+  billOf,
   checkOf,
+  compareModels,
   latencyOf,
   matchRecording,
   requestSha256,
@@ -107,5 +110,77 @@ describe("model street check eval", () => {
     const row = recording(() => "not json").get(c.id)!;
     expect(checkOf({ ...row, status: 429 }, c)).toBeNull();
     expect(checkOf(row, c)).toEqual({ ok: false, reason: "BAD_SHAPE" });
+  });
+});
+
+describe("a candidate model beside the live one", () => {
+  const run = { model: "candidate", dir: "unused/", usd: { input: 0.35, output: 1 } };
+  const row = {
+    ...recording(() => "")
+      .values()
+      .next().value!,
+  };
+
+  it("gets the live request with only the model's name changed", () => {
+    const { text, corner } = cases[0];
+    expect(gatewayRequest(text, corner, "candidate")).toEqual({
+      ...gatewayRequest(text, corner),
+      model: "candidate",
+    });
+    expect(gatewayRequest(text, corner).model).toBe(GATEWAY_MODEL);
+  });
+
+  it("bills its own price, and counts an attempt with no answer at the worst case", () => {
+    expect(billOf(run, row, 900)).toBeCloseTo(300 * 0.35 + 50);
+    expect(billOf(run, { ...row, attempts: 3 }, 900)).toBeCloseTo(300 * 0.35 + 50 + 1800);
+    const lost = { ...row, status: 0, inputTokens: 0, outputTokens: 0 };
+    expect(billOf(run, lost, 900)).toBe(2700);
+  });
+
+  // Set B items that the grammar alone gets right: a check that answers nothing keeps them.
+  const none = () =>
+    JSON.stringify({
+      kind: "none",
+      fromStreet: "",
+      fromQuote: "",
+      movement: "NONE",
+      movementQuote: "",
+    });
+  const timed = (content: (id: string) => string, latencyMs: number, status = 200) =>
+    new Map([...recording(content, status)].map(([id, r]) => [id, { ...r, latencyMs }]));
+  const dev = (right: number, wrong: number, overTimeout = 0) =>
+    ({
+      modelMovementRight: right,
+      modelMovementWrong: wrong,
+      latency: { overTimeout },
+    }) as unknown as Parameters<typeof compareModels>[3]["live"];
+  const compare = (candidate: Map<string, Recorded>, d = dev(18, 0)) =>
+    compareModels(items, timed(none, 900), candidate, { live: dev(18, 0), candidate: d }, run);
+
+  it("says switch only when every part of the rule holds", () => {
+    expect(compare(timed(none, 900))).toMatchObject({ switch: true, better: [], worse: [] });
+    expect(compare(timed(none, 2001)).rule.noCallOverTimeout).toBe(false);
+    expect(compare(timed(none, 900), dev(18, 0, 1)).rule.noCallOverTimeout).toBe(false);
+    expect(compare(timed(none, 900), dev(17, 0)).rule.devNoFewerRight).toBe(false);
+    expect(compare(timed(none, 900), dev(19, 1)).rule.devNoneWrong).toBe(false);
+    expect(compare(timed(none, 900, 500)).rule.everyCallAnswered).toBe(false);
+    for (const bad of [timed(none, 2001), timed(none, 900, 500)]) {
+      expect(compare(bad).switch).toBe(false);
+    }
+  });
+
+  it("lists an item the live model has right and the candidate loses", () => {
+    const live = JSON.parse(readFileSync("data/evals/gateway/setB-result.json", "utf8"));
+    const rows = readFileSync("data/evals/gateway/setB.jsonl", "utf8").trimEnd().split("\n");
+    const recorded = new Map<string, Recorded>(
+      rows.map((line) => JSON.parse(line) as Recorded).map((r) => [r.id, r]),
+    );
+    const d = { live: dev(18, 0), candidate: dev(18, 0) };
+    const result = compareModels(items, recorded, timed(none, 900), d, run);
+    // The live model fixed one item and added one false draw; a silent candidate does neither.
+    expect(live.disagreement).toMatchObject({ fixedFromWrong: 1, falseDrawsAdded: 1, broke: 0 });
+    expect([result.worse.length, result.better.length]).toEqual([1, 1]);
+    expect(result.rule).toMatchObject({ noFewerRight: false, noItemWorse: false });
+    expect(result.switch).toBe(false);
   });
 });

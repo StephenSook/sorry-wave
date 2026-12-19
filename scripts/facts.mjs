@@ -398,6 +398,28 @@ function gatewayFacts() {
       `${file} withModel.hi as a percent`,
     ),
     ...gatewayTimes(),
+    ...candidateFacts(),
+  ];
+}
+
+/** The model tested against the live one, and the rule's verdict (docs/DECISIONS.md). */
+function candidateFacts() {
+  const dir = "data/evals/gateway/candidates/assemblyai-gemma-4-31b/";
+  const setB = json(`${dir}setB-result.json`);
+  const label = "Model tested against the live street check";
+  return [
+    sourced(`${label}: model`, setB.model, `${dir}setB-result.json model`),
+    sourced(
+      `${label}: drawn right on set B`,
+      setB.withModel.right,
+      `${dir}setB-result.json withModel.right`,
+    ),
+    sourced(
+      `${label}: median on the dev set (ms)`,
+      json(`${dir}dev-result.json`).latency.p50Ms,
+      `${dir}dev-result.json latency.p50Ms`,
+    ),
+    sourced(`${label}: switch`, json(`${dir}compare.json`).switch, `${dir}compare.json switch`),
   ];
 }
 

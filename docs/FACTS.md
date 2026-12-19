@@ -168,6 +168,14 @@ Partner counts include each shipped file once per partner, including type import
 
 - **Model check call time on the dev set: site's wait (ms)**: 2000 (SOURCED). `data/evals/gateway/dev-result.json latency.timeoutMs`
 
+- **Model tested against the live street check: model**: assemblyai-gemma-4-31b (SOURCED). `data/evals/gateway/candidates/assemblyai-gemma-4-31b/setB-result.json model`
+
+- **Model tested against the live street check: drawn right on set B**: 18 (SOURCED). `data/evals/gateway/candidates/assemblyai-gemma-4-31b/setB-result.json withModel.right`
+
+- **Model tested against the live street check: median on the dev set (ms)**: 398 (SOURCED). `data/evals/gateway/candidates/assemblyai-gemma-4-31b/dev-result.json latency.p50Ms`
+
+- **Model tested against the live street check: switch**: false (SOURCED). `data/evals/gateway/candidates/assemblyai-gemma-4-31b/compare.json switch`
+
 - **Convex files**: 52 (MEASURED). `npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)`
   - `convex/accounts.ts`
   - `convex/clerk.ts`
