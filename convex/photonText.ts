@@ -313,22 +313,26 @@ export function approachLabel(slug: string, legId: string): string {
 /** Before the party's word: a parked vehicle did not move ("a parked truck", "a parked white van"). */
 const PARKED_BEFORE = /\bparked\s+(?:[a-z]+\s+)?$/;
 /**
- * Before "cab": a pickup's or a truck's cab ("a crew cab", "a sleeper cab"), which is no taxi.
- * Spaces or one hyphen only, so a line break or a dash between phrases never joins them. Words
- * that are also everyday English are left out, since "every single cab", "every day cabs", "a
- * regular cab", "a wheelchair access cab" and "outside the club cabs" are taxis: so "a day cab"
- * or "a single cab" still reads "A taxi", as on main. A match can only turn "A taxi" into "A
- * vehicle", so a wrong match ("a flight crew cab") never names the wrong kind.
+ * Before "cab": a pickup's or a truck's cab ("a crew cab", "the sleeper cab", "two crew cabs"),
+ * which is no taxi. The pickup's word must come right after "a", "the", "two" or a word like them,
+ * or start a sentence ("Crew cab turned right"), so a word that ends another phrase never joins
+ * the cab: "my arm extended cabs", "the lane was extended cabs", "outside burger king cabs" and
+ * "a flight crew cab" are taxis, as on main. After a place word ("near the quad cabs", "outside
+ * the crew cab"), the words are a place and the cab, so they read as main reads them. Between the
+ * pickup's word and the cab, spaces or one hyphen only, so a line break or a dash between phrases
+ * never joins them. "King Cab" and "Super Cab" are pickup names too ("a King Cab"), so they read
+ * "A vehicle", where main said "A taxi". A match can only turn "A taxi" into "A vehicle", so it
+ * never names the wrong kind.
  */
 const PICKUP_CAB_BEFORE =
-  /\b(?:crew|extended|ext|king|double|quad|super|mega|sleeper)(?:[ \t]+|-)$/;
+  /(?<!\b(?:near|at|by|in|inside|outside|behind|beside|past|passing|across|opposite|around|from|to|into|onto|on|off|toward|towards|through|along|beyond)[ \t]+)(?:\b(?:a|an|the|that|this|his|her|my|our|their|your|its|one|two|three|another|some|those|these)\s+|^\s*|[.!?]\s+)(?:crew|extended|ext|king|double|quad|super|mega|sleeper)(?:[ \t]+|-)$/;
 
 /**
  * The lexicon's fixed words for the vehicle that moved ("A bus"), or "A vehicle" when the words
  * cannot tell: the party's word names no kind of vehicle, is followed by a stop, line or stand
  * ("near another bus stop", "near the taxi stands", "a truck stops"), is parked, is a pickup's or
- * a truck's cab ("a crew cab"), or the words hold any other vehicle word outside a place ("a car near a
- * parked truck", "in front of my car", "a driver next to a truck"). The parser never reads a
+ * a truck's cab ("a crew cab"), or the words hold any other vehicle word outside a place ("a car
+ * near a parked truck", "in front of my car", "a driver next to a truck"). The parser never reads a
  * place ("near the bus stop") as the party, and a place's vehicle word is no second vehicle.
  * Never the word as typed. This reads the parser's party, so a story the parser misreads can
  * still get the wrong vehicle.

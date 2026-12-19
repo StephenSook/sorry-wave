@@ -283,6 +283,41 @@ describe("heardLine", () => {
     }
     expect(heard("a crew-cab on Chastain turned right onto Frey")).toMatch(/^A vehicle was /);
     expect(heard("two crew cabs on Chastain turned right onto Frey")).toMatch(/^A vehicle was /);
+    // The pickup's word comes right after a word such as "a", "the" or "two", or starts a sentence.
+    for (const before of ["a", "an", "the", "that", "this", "his", "her", "my", "our", "their"]) {
+      expect(heard(`${before} crew cab on Chastain turned right onto Frey`), before).toMatch(
+        /^A vehicle was /,
+      );
+    }
+    for (const before of [
+      "your",
+      "its",
+      "one",
+      "two",
+      "three",
+      "another",
+      "some",
+      "those",
+      "these",
+    ]) {
+      expect(heard(`${before} crew cab on Chastain turned right onto Frey`), before).toMatch(
+        /^A vehicle was /,
+      );
+    }
+    for (const text of [
+      "Crew cab on Chastain turned right onto Frey",
+      "I waited. Crew cab on Chastain turned right onto Frey",
+      "I waited! Crew cab on Chastain turned right onto Frey",
+      "Did you see? Crew cab on Chastain turned right onto Frey",
+      "I waited.\nCrew cab on Chastain turned right onto Frey",
+      "I saw the\ncrew cab on Chastain turned right onto Frey",
+    ]) {
+      expect(heard(text), text).toMatch(/^A vehicle was /);
+    }
+    // King Cab and Super Cab are pickup names, so these read "A vehicle", where main said "A taxi".
+    expect(heard("A King Cab turned right from Chastain onto Frey.")).toMatch(/^A vehicle was /);
+    expect(heard("A Super Cab turned right from Chastain onto Frey.")).toMatch(/^A vehicle was /);
+    expect(heard("A SuperCab turned right from Chastain onto Frey.")).toMatch(/^A vehicle was /);
     // A cab alone, or a taxi's cab, is still a taxi, and the words before other vehicles change
     // nothing.
     expect(heard("a cab on Chastain turned right onto Frey")).toMatch(/^A taxi was /);
@@ -302,7 +337,31 @@ describe("heardLine", () => {
       // A pickup's word that ends one line or phrase is not before the next line's cab.
       "It happened in the crew\nCab turned right from Chastain onto Frey and hit my bike",
       "We were a crew - cab turned right from Chastain onto Frey, nearly hit me",
+      "That was the crew\nCab turned right from Chastain onto Frey and hit my bike",
+      // From the second review round: the pickup's word ends another phrase, so it needs a word
+      // such as "a" or "the" right before it.
+      "Since the bike lane was extended cabs turn right from Chastain onto Frey to pick up fares.",
+      "With my arm extended cabs kept turning right from Chastain onto Frey instead of stopping for me.",
+      "Near the quad cabs turn right from Chastain onto Frey to pick up students.",
+      "outside burger king cabs turn right from Chastain onto Frey to pick up passengers.",
+      // A crew that flies rides a taxi.
+      "A flight crew cab turned right from Chastain onto Frey.",
+      "An airline crew cab turned right from Chastain onto Frey.",
+      "The cabin crew cab turned right from Chastain onto Frey.",
     ]) {
+      expect(heard(text), text).toMatch(/^A taxi was /);
+    }
+    // After a place word and "the" or "a", the words are a place and the cab, as main reads them.
+    for (const place of ["near", "at", "by", "in", "inside", "outside", "behind", "beside"]) {
+      const text = `I was waiting ${place} the quad cabs turn right from Chastain onto Frey.`;
+      expect(heard(text), text).toMatch(/^A taxi was /);
+    }
+    for (const place of ["past", "passing", "across", "opposite", "around", "from", "to", "into"]) {
+      const text = `I was waiting ${place} the quad cabs turn right from Chastain onto Frey.`;
+      expect(heard(text), text).toMatch(/^A taxi was /);
+    }
+    for (const place of ["onto", "on", "off", "toward", "towards", "through", "along", "beyond"]) {
+      const text = `I was waiting ${place} a quad cab turned right from Chastain onto Frey.`;
       expect(heard(text), text).toMatch(/^A taxi was /);
     }
   });
