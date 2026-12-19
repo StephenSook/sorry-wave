@@ -34,6 +34,9 @@ const summary: FunctionReturnType<typeof api.proof.summary> = {
       windowEnd: manifest.window_end,
       snapshotSha256: manifest.sha256,
       retrievedAt: manifest.retrieved_at,
+      refreshed: true,
+      checkedAt: null,
+      failureReason: null,
       attribution: ["Test credit"],
     },
   ],
@@ -184,6 +187,47 @@ it("leads with held-out set B2, then shows set B as the comments the grammar was
   expect(section).toHaveTextContent(
     "Set A (NHTSA CISS) dropped: its public crash files carry no narratives.",
   );
+});
+
+describe("each corner's count says when it was on file and how fresh it is", () => {
+  // Fixture times, not clock readings. The page judges freshness against its load time.
+  const CHECK = "2026-12-15T10:37:05Z";
+  const card = () => screen.getByTestId(`proof-${slug}`);
+  const show = (corner: Partial<(typeof summary.corners)[number]>, nowIso: string) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(nowIso));
+    render(<ProofPage summary={{ ...summary, corners: [{ ...summary.corners[0], ...corner }] }} />);
+    vi.useRealTimers();
+  };
+
+  it("checked in the last 48 hours: the window's end and the check day", () => {
+    // A check after the bake: the later of the two dates the count.
+    show({ checkedAt: "2026-12-16T10:37:05Z" }, "2026-12-17T09:00:00Z");
+    expect(card()).toHaveTextContent(`crashes within 40 m, on file as of 2026-12-16`);
+    expect(screen.getByTestId(`fresh-${slug}`)).toHaveTextContent(
+      `Crash records through ${manifest.window_end}. Checked 2026-12-16.`,
+    );
+    expect(screen.getByRole("list", { name: "At a glance" })).toHaveTextContent(
+      "crash records at 1 corner as of 2026-12-16",
+    );
+  });
+
+  it("older: not updated since the later of the bake and the check, with the source's reason", () => {
+    const reason = "The city's data site asked us to slow down.";
+    show({ checkedAt: CHECK, failureReason: reason }, "2026-12-18T11:00:00Z");
+    // The bake (2026-12-16) is newer than this check, so it dates the count.
+    expect(screen.getByTestId(`fresh-${slug}`)).toHaveTextContent(
+      `Not updated since 2026-12-16. ${reason}`,
+    );
+  });
+
+  it("Georgia: its own dates and updated by hand, never stale", () => {
+    show({ refreshed: false }, "2026-12-19T00:00:00Z");
+    expect(screen.getByTestId(`fresh-${slug}`)).toHaveTextContent(
+      `Georgia DOT crash data through ${manifest.window_end}, downloaded ${manifest.retrieved_at.slice(0, 10)}. Updated by hand.`,
+    );
+    expect(card()).toHaveTextContent(`on file as of ${manifest.retrieved_at.slice(0, 10)}`);
+  });
 });
 
 it("links the crash records to the R crash report", () => {

@@ -2,6 +2,8 @@
 // of records, and percentages that can never show NaN or divide by zero. Pure functions;
 // the components only lay them out.
 
+import { onFile } from "./freshness";
+
 /** The legend under the drawing, the same on every corner. */
 export const MARK_LEGEND = "Each mark groups nearby crashes. The number is how many.";
 /** In the legend's place when a corner's rows are counted but hidden from the map. */
@@ -22,6 +24,8 @@ export interface CountInput {
   windowEnd: string;
   /** Published accounts in the public pile. Judge-room accounts never count here. */
   neighboursPublic: number;
+  /** When the count was on file (freshness.ts countAsOf); the line names the day. */
+  asOf?: string;
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -49,7 +53,9 @@ function plural(n: number, one: string, many: string): string {
 }
 
 /**
- * "384 crashes on file within 40 m, Sep 2017 to Dec 2026. 7 near-miss reports from people."
+ * "384 crashes on file as of Dec 19, 2026, within 40 m, Sep 2017 to Dec 2026. 7 near-miss
+ * reports from people." Without `asOf`, the first sentence has no day and no comma before
+ * "within".
  * With none yet, the second sentence is "0 near-miss reports from people yet." The number
  * counts published reports, not distinct people.
  */
@@ -58,7 +64,8 @@ export function countLine(input: CountInput): string {
   const radius = wholeAtLeast(input.radiusM, 1, "radiusM");
   const neighbours = wholeAtLeast(input.neighboursPublic, 0, "neighboursPublic");
   const window = `${monthYear(input.windowStart)} to ${monthYear(input.windowEnd)}`;
-  const first = `${plural(records, "crash", "crashes")} on file within ${radius} m, ${window}.`;
+  const counted = onFile(records, input.asOf);
+  const first = `${counted}${input.asOf === undefined ? "" : ","} within ${radius} m, ${window}.`;
   const second =
     neighbours === 0
       ? "0 near-miss reports from people yet."
@@ -100,8 +107,8 @@ export function binOf(n: number): Bin | null {
  * mark, each from the data. `spotCounts` holds one count per mark. Crashes close enough to
  * overlap on this screen share a mark, so the number of marks depends on the drawing's width.
  */
-export function spotsLabel(total: number, spotCounts: readonly number[]): string {
-  const crashes = `${total} ${total === 1 ? "crash" : "crashes"} on file`;
+export function spotsLabel(total: number, spotCounts: readonly number[], asOf?: string): string {
+  const crashes = onFile(total, asOf);
   if (spotCounts.length === 1) return `${crashes}, drawn as one mark.`;
   const largest = Math.max(...spotCounts);
   return `${crashes}, drawn as ${spotCounts.length} marks; nearby crashes share a mark. The largest mark holds ${largest}.`;
@@ -116,9 +123,10 @@ export function stageLabel(
   streets: readonly [string, string],
   recordsTotal: number | null,
   radiusM: number,
+  asOf?: string,
 ): string {
   const place = `${streets[0]} and ${streets[1]}.`;
   if (recordsTotal === null) return place;
-  const crashes = `${recordsTotal} ${recordsTotal === 1 ? "crash" : "crashes"} on file`;
-  return `${place} ${crashes} within ${radiusM} m.`;
+  const crashes = onFile(recordsTotal, asOf);
+  return `${place} ${crashes}${asOf === undefined ? "" : ","} within ${radiusM} m.`;
 }

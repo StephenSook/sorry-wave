@@ -11,6 +11,8 @@ import { modules } from "./test.setup";
 import { loadCorner, batches, parseSeedArgs, seedCorner } from "../scripts/seed-core.mjs";
 import { REASONS, RECORDS_REFRESH_MONITOR } from "./recordsRefresh";
 import { cornerTally, scanShown, tallyOf } from "./tallies";
+import { refreshedSlug } from "./seed";
+import { SOURCES } from "../data/record-checks.mjs";
 
 type Row = Record<string, unknown>;
 type Slug = "chi-halsted-roosevelt" | "nyc-atlantic-flatbush";
@@ -280,6 +282,15 @@ describe("the daily refresh", () => {
     expect(chi?.refresh?.failure).toBeUndefined();
     expect(chi?.refresh?.checkedAt).toBeDefined();
   });
+});
+
+it("checks only Chicago and New York, so every unchecked corner is Georgia's", () => {
+  // The Proof page names Georgia DOT for every corner the refresh does not check
+  // (src/components/freshness.ts), so a new hand-updated source must change that label first.
+  const slugs = Object.keys(SOURCES) as (keyof typeof SOURCES)[];
+  expect(slugs.filter(refreshedSlug).sort()).toEqual(SLUGS.slice().sort());
+  for (const slug of slugs.filter((s) => !refreshedSlug(s))) expect(SOURCES[slug]).toBe("gdot");
+  expect(refreshedSlug("no-such-corner")).toBe(false);
 });
 
 describe("seed:refreshRecords refuses", () => {

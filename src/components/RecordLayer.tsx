@@ -178,16 +178,19 @@ function render(
  *
  * `matching` says, record by record, which moved the same way as a person's landed arrow:
  * light() then draws those lit and the rest dimmed (pile.light), each set in its own spots.
+ * `asOf` dates the count in the drawing's text alternative (freshness.ts countAsOf).
  */
 export function RecordLayer({
   points,
   matching,
   streets = NO_STREETS,
+  asOf,
   ref,
 }: {
   points: Pt[];
   matching?: readonly boolean[] | null;
   streets?: readonly LegLabel[];
+  asOf?: string;
   ref?: Ref<RecordLayerHandle>;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -335,6 +338,7 @@ export function RecordLayer({
                 (counted === "lit" && lit ? [...lit.match, ...lit.rest] : spots).map(
                   (s) => s.count,
                 ),
+                asOf,
               ),
             }
           : { "aria-hidden": true })}

@@ -385,7 +385,9 @@ test.describe("Georgia", () => {
     setGeorgiaRowsPublic(false);
     await page.goto("/c/ga-chastain-frey");
     const count = page.getByTestId("count-line");
-    await expect(count).toHaveText(/^\d+ crashes on file within 40 m, .+\.$/);
+    await expect(count).toHaveText(
+      /^\d+ crashes on file as of [A-Z][a-z]{2} \d{1,2}, \d{4}, within 40 m, .+\.$/,
+    );
     await expect(count).not.toHaveText(/^0 crashes/);
     await expect(page.getByTestId("record-layer")).toHaveAttribute("data-records", "0");
     await expect(page.getByText("Counted, not drawn on this map.")).toBeVisible();

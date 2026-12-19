@@ -103,7 +103,11 @@ const REVIEWED_STRINGS: Readonly<Record<string, readonly string[]>> = {
   "proof:kernelParity": ["kernelHash", "keys[]", "slug"],
   "proof:summary": [
     "corners[].attribution[]",
+    // The daily refresh's last good check time and, when the source said, why one failed:
+    // one of three fixed sentences in convex/recordsRefresh.ts REASONS.
+    "corners[].checkedAt",
     "corners[].city",
+    "corners[].failureReason",
     "corners[].retrievedAt",
     "corners[].slug",
     "corners[].snapshotSha256",

@@ -688,7 +688,14 @@ export const backfillTallies = internalAction({
 // that writes crash records (convex/corners.test.ts).
 
 /** The sources the refresh reads. Georgia (gdot) is updated by hand and never read. */
-const REFRESHED_SOURCES: ReadonlySet<string> = new Set(["chicago", "nyc"]);
+export const REFRESHED_SOURCES: ReadonlySet<string> = new Set(["chicago", "nyc"]);
+
+/** Whether the daily refresh checks this corner's source. False for Georgia and unknown slugs. */
+export function refreshedSlug(slug: string): boolean {
+  return Object.prototype.hasOwnProperty.call(SOURCES, slug)
+    ? REFRESHED_SOURCES.has(SOURCES[slug as keyof typeof SOURCES])
+    : false;
+}
 
 /** What one transaction read and wrote, from Convex's own counters (ctx.meta). */
 const usage = v.object({

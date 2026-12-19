@@ -14,6 +14,7 @@ import { playPileLight } from "../motion/timeline";
 import { motionMode } from "../prefs/motion";
 import { cornerStreets, type CornerSlug } from "../routes/corners";
 import { stageLabel } from "./count";
+import { countAsOf } from "./freshness";
 import { CreditLine } from "./CreditLine";
 import { HOME_CORNER_CAPTION, HOME_CORNER_FIGURE, HOME_CORNER_SQUARE } from "./homeCornerLayout";
 import { RecordLayer, type RecordLayerHandle } from "./RecordLayer";
@@ -78,6 +79,12 @@ export default function HomeCorner({ corner }: { corner: CornerSlug }) {
   }, [points, matching]);
 
   const total = pile && live ? live.recordsTotal : null;
+  const asOf = pile
+    ? countAsOf({
+        retrievedAt: pile.corner.retrievedAt,
+        checkedAt: pile.corner.refresh?.checkedAt,
+      })
+    : undefined;
   const captionId = useId();
   const credits = [pile?.corner.attribution[0], ready ? OSM_CREDIT : undefined].filter(
     (line): line is string => Boolean(line),
@@ -103,7 +110,7 @@ export default function HomeCorner({ corner }: { corner: CornerSlug }) {
             </p>
           ) : (
             <>
-              <RecordLayer ref={painter} points={points} matching={matching} />
+              <RecordLayer ref={painter} points={points} matching={matching} asOf={asOf} />
               {move && <VoiceArrow moves={[move]} look="landed" engine="story" />}
             </>
           )}
@@ -111,7 +118,7 @@ export default function HomeCorner({ corner }: { corner: CornerSlug }) {
       </div>
       <figcaption className={HOME_CORNER_CAPTION}>
         <span id={captionId} className="text-label text-ink">
-          {stageLabel(cornerStreets(corner), total, radiusM)}
+          {stageLabel(cornerStreets(corner), total, radiusM, asOf)}
         </span>
         {live && live.neighboursPublic === 0 && (
           <span className="font-display text-label text-ink uppercase">{NO_STORIES_LINE}</span>
