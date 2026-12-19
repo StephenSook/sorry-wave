@@ -41,6 +41,17 @@ The log below is history, newest first; an older entry can describe something th
 
 ## Log
 
+### 2026-12-19 - a parked vehicle beside the road user is not the other party
+
+- "A cyclist next to a parked truck turned right from Chastain onto Frey" was saved with the truck as the other party, which `accounts.matches` returns. Now `parkedBeside` in `convex/parse/lexicon.ts` skips a parked vehicle as the party when all three hold: a place word comes before it ("next to a parked truck", "behind the parked white van", "next to parked cars"); only helper words such as "was" or "just" come between it and the turn; and another road user is named before it. So the cyclist is the party, and "A car next to a parked truck" keeps the car.
+- A parked vehicle that moved keeps its reading: "A parked truck pulled out and turned right", "I saw a parked truck pull out and turn right", "a cyclist was next to a parked car that pulled out and turned right", and "Beside a parked truck turned right" with no road user before it.
+- A reply's vehicle words (`heardLine`) skip the same parked vehicle, so "A car next to a parked truck turned right" reads "A car was" where it read "A vehicle was". One after the turn ("turned right onto Frey past a parked truck") still makes it "A vehicle".
+- Not covered, read as before: "in front of a parked truck" ("of" is no place word, since "one of the" breaks movers), and "then turned", where "then" starts a new clause.
+- A sweep of 54,072 generated stories compared this change with main: 6 road users by 11 place words, 5 forms of "a", 3 adjectives, 9 vehicles and 4 verb forms where the road user turned beside a parked vehicle, and 9 kinds of story where the parked vehicle pulled out and turned. No story reads worse than main, 23,400 now name the road user who turned, no pulled-out story changed, and no reply names the parked vehicle.
+- Every reading of the 600 set B and B2 comments, the generated-speech rows and the parser test sentences was compared with main: 1126 readings, none differs.
+- Each part of the rule fails a test when removed or changed: the road user named before, the helper words, the turn coming after the vehicle, the reply's skip, "parked" itself, and the optional "a" or "the". `PARSE_VERSION` is now 5.
+- Set B and held-out set B2 match their last scorings in every number. Set B: 31 movements, 18 right, 7 refusals, 6 wrong. B2: 22 movements, 6 right, 10 refusals, 6 wrong. Only the recorded parse version changed. B2 was scored again on purpose for this grammar hash (run 8).
+
 ### 2026-12-18 - a vehicle word inside a place is not the other party
 
 - The parser took "bus" in "a cyclist near the bus stop turned right" as the other party, so the story was saved with a vehicle as the other party, and `accounts.matches` returned it as one. Now `partOfAPlace` in `convex/parse/lexicon.ts` decides when a vehicle word is part of a place, never a road user:
