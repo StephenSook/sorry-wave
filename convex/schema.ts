@@ -135,8 +135,9 @@ export const cornerFields = {
       /** The last run that read the corner's source in full and finished with no error. */
       checkedAt: v.optional(v.string()),
       /**
-       * The last run that inserted records, written in the same transaction as them, so a count
-       * that changed is dated even when the run stopped before checkedAt.
+       * The last time the shown records changed: a run that inserted some, or a seed that
+       * discarded or replaced some. Written in the same transaction, so a count that changed is
+       * dated even when the run stopped before checkedAt.
        */
       changedAt: v.optional(v.string()),
       /** The last failed run after checkedAt. `reason` only for an error class the job knows. */

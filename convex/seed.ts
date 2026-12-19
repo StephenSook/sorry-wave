@@ -607,10 +607,19 @@ export const finishRecords = internalMutation({
       );
     }
 
+    // A seed that changes which records show, on a corner that already showed some, dates the new
+    // count: the other city's last check can be older than this change (src/components/freshness.ts).
+    const changedAt =
+      corner.staging !== true && refreshedSlug(args.slug) && removed + revealed > 0
+        ? { added: 0, changedAt: new Date().toISOString() }
+        : undefined;
     let change: "updated" | "unchanged" = "unchanged";
     if (corner.pending !== undefined) {
       // The snapshot's fields replace the corner's, without `staging`, so it shows from now on.
-      await ctx.db.replace("corners", corner._id, cornerFieldsFor(args.slug, corner.pending));
+      await ctx.db.replace("corners", corner._id, {
+        ...cornerFieldsFor(args.slug, corner.pending),
+        ...(changedAt === undefined ? {} : { refresh: changedAt }),
+      });
       change = "updated";
     } else if (corner.staging === true) {
       await ctx.db.patch("corners", corner._id, { staging: undefined });
@@ -621,7 +630,7 @@ export const finishRecords = internalMutation({
     // corner has neither `refresh` nor `bakeWindow`.)
     if (corner.pending === undefined && (corner.refresh?.added ?? 0) > 0) {
       await ctx.db.patch("corners", corner._id, {
-        refresh: undefined,
+        refresh: changedAt,
         bakeWindow: undefined,
         ...(corner.bakeWindow ?? {}),
       });
@@ -769,6 +778,8 @@ export const refreshOnFile = internalQuery({
     snapshotSha256: v.string(),
     legs: v.array(leg),
     onFile: v.array(v.string()),
+    /** How many of them are hidden, leaving out those a discarding seed hid on purpose. */
+    hidden: v.number(),
     usage,
   }),
   handler: async (ctx, args) => {
@@ -777,6 +788,7 @@ export const refreshOnFile = internalQuery({
     }
     const { corner, meta } = await refreshCorner(ctx, args.slug);
     const onFile: string[] = [];
+    let hidden = 0;
     for (const sourceKey of args.sourceKeys) {
       const record = await ctx.db
         .query("records")
@@ -787,11 +799,13 @@ export const refreshOnFile = internalQuery({
         throw new ConvexError(`record ${sourceKey} already belongs to another corner`);
       }
       onFile.push(sourceKey);
+      if (record.removed && record.addedAt === undefined) hidden++;
     }
     return {
       snapshotSha256: corner.snapshotSha256,
       legs: corner.legs,
       onFile,
+      hidden,
       usage: await usageOf(ctx),
     };
   },

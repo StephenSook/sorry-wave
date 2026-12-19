@@ -195,6 +195,7 @@ async function refreshOne(
   const keys = keysWithin(ad, corner, crashes);
 
   const onFile = new Set<string>();
+  let hidden = 0;
   for (const part of chunks(keys, MAX_KEYS_PER_LOOKUP)) {
     const found = await ctx.runQuery(internal.seed.refreshOnFile, {
       slug: ad.slug,
@@ -205,6 +206,7 @@ async function refreshOne(
       throw new Error(`${ad.slug} moved to another snapshot during the run`);
     }
     for (const key of found.onFile) onFile.add(key);
+    hidden += found.hidden;
   }
   const fresh = new Set(keys.filter((k) => !onFile.has(k)));
 
@@ -225,11 +227,11 @@ async function refreshOne(
   // 40 m (no coordinates, all outside, all dated later) is a failure, never a good check.
   if (records.length === 0) throw new SourceError(`${ad.slug}: no usable crash within 40 m`);
   // The crash and vehicle tables update apart, so a new crash can come before its vehicles.
-  // A record is never changed once inserted, so a new crash with no vehicle rows waits for a
-  // later run. Every record of both bakes has vehicle rows.
-  const withUnits = new Set(vehicles.map((row) => row[ad.key]));
+  // A record is never changed once inserted, so a new crash with no vehicle on it yet waits for a
+  // later run. A pedestrian's row is not a vehicle: the build drops it. Every record of both
+  // bakes has a vehicle.
   const newRecords = records.filter((r) => fresh.has(r.sourceKey));
-  const toInsert = newRecords.filter((r) => withUnits.has(r.sourceKey));
+  const toInsert = newRecords.filter((r) => r.vehicles.length > 0);
 
   for (const batch of chunks(toInsert, MAX_RECORDS_PER_CALL)) {
     const r = await ctx.runMutation(internal.seed.refreshRecords, {
@@ -240,6 +242,11 @@ async function refreshOne(
     });
     addUsage(usage, r.usage);
     progress.inserted += r.inserted;
+  }
+  // The refresh only inserts, so it cannot show a hidden record again. Passing over it without a
+  // word would leave the count short for good: the check fails until a new bake holds the record.
+  if (hidden > 0) {
+    throw new Error(`${hidden} record(s) the source lists are hidden on file; bake and seed again`);
   }
   return {
     slug: ad.slug,

@@ -24,7 +24,7 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 
 /**
  * The time the count was on file: the latest of the bake, the last good check and the last
- * insert. Each count holds until the next check, insert or seed, so the latest one dates it.
+ * change to the shown records (an insert or a re-seed). Each count holds until the next check, insert or seed, so the latest one dates it.
  * Undefined when none is known.
  */
 export function countAsOf({ retrievedAt, checkedAt, changedAt }: AsOfInput): string | undefined {

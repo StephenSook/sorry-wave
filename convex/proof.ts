@@ -100,7 +100,7 @@ const proofCorner = v.object({
   refreshed: v.boolean(),
   /** The last good daily check, or null before the first one. */
   checkedAt: v.union(v.string(), v.null()),
-  /** The last daily run that inserted records, or null; it dates a count changed since checkedAt. */
+  /** The last insert or re-seed that changed the shown records, or null; it dates their count. */
   changedAt: v.union(v.string(), v.null()),
   /** The last failed check's reason, only when the source said what went wrong. */
   failureReason: v.union(v.string(), v.null()),

@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { internal } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 import { modules } from "./test.setup";
 import { loadCorner, batches, parseSeedArgs, seedCorner } from "../scripts/seed-core.mjs";
@@ -18,6 +18,7 @@ import { isLocalDeployment, MAX_PAGES, REASONS, RECORDS_REFRESH_MONITOR } from "
 import { cornerTally, scanShown, tallyOf } from "./tallies";
 import { refreshedSlug } from "./seed";
 import { keyListSha256, keyListText, SOURCES } from "../data/record-checks.mjs";
+import { countAsOf } from "../src/components/freshness";
 
 type Row = Record<string, unknown>;
 type Slug = "chi-halsted-roosevelt" | "nyc-atlantic-flatbush";
@@ -468,7 +469,7 @@ describe("a re-seed after the refresh added records", () => {
     ).rejects.toThrow(/holds 1 record\(s\)/);
   });
 
-  it("with discardRefresh clears refresh on a corner that stays on its snapshot", async () => {
+  it("with discardRefresh zeroes refresh on a corner that stays on its snapshot", async () => {
     // A late report: its crash date is older than the bake's window end, so windowEnd stays,
     // the re-seed stages nothing, and finishRecords settles the same snapshot.
     const t = await seeded();
@@ -479,8 +480,21 @@ describe("a re-seed after the refresh added records", () => {
     expect((await corner(t, "nyc-atlantic-flatbush"))?.windowEnd).toBe(windowEnd);
     const finish = await seed(t, "nyc-atlantic-flatbush", { discardRefresh: true });
     expect(finish.removed).toBe(2);
-    expect((await corner(t, "nyc-atlantic-flatbush"))?.refresh).toBeUndefined();
+    expect((await corner(t, "nyc-atlantic-flatbush"))?.refresh).toEqual({
+      added: 0,
+      changedAt: expect.any(String),
+    });
     await expectTallyCurrent(t, "nyc-atlantic-flatbush");
+  });
+
+  it("dates nothing on a first seed, even one that replaced another before it finished", async () => {
+    const t = makeTest();
+    const first = { ...bake("nyc-atlantic-flatbush").cornerArgs, snapshotSha256: "e".repeat(64) };
+    await t.mutation(internal.seed.upsertCorner, first);
+    await seed(t, "nyc-atlantic-flatbush");
+    // Its count is the bake's, as of the bake.
+    expect((await corner(t, "nyc-atlantic-flatbush"))?.refresh).toBeUndefined();
+    expect((await corner(t, "nyc-atlantic-flatbush"))?.staging).toBeUndefined();
   });
 
   it("with nothing added, leaves the corner unchanged and keeps checkedAt", async () => {
@@ -497,12 +511,12 @@ describe("a re-seed after the refresh added records", () => {
     expect(await corner(t, "nyc-atlantic-flatbush")).toEqual(before);
   });
 
-  it("with discardRefresh hides the added records, clears refresh, keeps the tally current", async () => {
+  it("with discardRefresh hides the added records, zeroes refresh, keeps the tally current", async () => {
     const t = await refreshed();
     const finish = await seed(t, "nyc-atlantic-flatbush", { discardRefresh: true });
     expect(finish.removed).toBe(2);
     const nyc = await corner(t, "nyc-atlantic-flatbush");
-    expect(nyc?.refresh).toBeUndefined();
+    expect(nyc?.refresh).toEqual({ added: 0, changedAt: expect.any(String) });
     expect(nyc?.windowEnd).toBe(bake("nyc-atlantic-flatbush").cornerArgs.windowEnd);
     await expectTallyCurrent(t, "nyc-atlantic-flatbush");
     const shown = await t.run(async (ctx) =>
@@ -565,6 +579,65 @@ describe("the refresh's edges", () => {
     expect(added).toHaveLength(1);
     expect(added[0].vehicles.length).toBeGreaterThan(0);
     await expectTallyCurrent(t, CHI);
+  });
+
+  it("waits while only a new crash's pedestrian row is filed, then inserts it with its driver", async () => {
+    const t = await seeded();
+    const rows = newRows(CHI, 1);
+    const walker = { ...rows.vehicles[0], [VEH_ID[CHI]]: "test-walker", unit_type: "PEDESTRIAN" };
+    fakeFetch({ [CHI]: { crashes: rows.crashes, vehicles: [walker] } });
+    const first = await t.action(internal.recordsRefresh.run, { paceMs: 0 });
+    expect(first.find((r) => r.slug === CHI)).toMatchObject({ ok: true, inserted: 0, waiting: 1 });
+    vi.unstubAllGlobals();
+    fakeFetch({ [CHI]: { crashes: rows.crashes, vehicles: [walker, ...rows.vehicles] } });
+    const second = await t.action(internal.recordsRefresh.run, { paceMs: 0 });
+    expect(second.find((r) => r.slug === CHI)).toMatchObject({ inserted: 1, waiting: 0 });
+    const added = (await records(t)).filter((r) => r.addedAt !== undefined);
+    expect(added).toHaveLength(1);
+    expect(added[0].movementKey).toBeDefined();
+    await expectTallyCurrent(t, CHI);
+  });
+
+  it("fails the check when the source lists a record that is on file but hidden", async () => {
+    const t = await seeded();
+    const { sourceKey } = bake(CHI).records[0];
+    await t.run(async (ctx) => {
+      const row = (await ctx.db.query("records").collect()).find((r) => r.sourceKey === sourceKey);
+      await ctx.db.patch("records", row!._id, { removed: true });
+    });
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    fakeFetch({ [CHI]: newRows(CHI, 1) });
+    await expect(t.action(internal.recordsRefresh.run, { paceMs: 0 })).rejects.toThrow(CHI);
+    expect(error.mock.calls.flat().join(" ")).toContain(
+      "1 record(s) the source lists are hidden on file",
+    );
+    // What is new still goes in; only the check is not a good one.
+    const refresh = (await corner(t, CHI))?.refresh;
+    expect(refresh).toMatchObject({ added: 1, failure: { at: expect.any(String) } });
+    expect(refresh?.checkedAt).toBeUndefined();
+  });
+
+  it("dates the total by a discard that changed one city's count after the other's check", async () => {
+    const t = await seeded();
+    fakeFetch({ [CHI]: newRows(CHI, 1), [NYC]: newRows(NYC, 1) });
+    await t.action(internal.recordsRefresh.run, { paceMs: 0 });
+    vi.unstubAllGlobals();
+    const checkedAt = (await corner(t, NYC))!.refresh!.checkedAt!;
+    const later = Date.parse(checkedAt) + 24 * 60 * 60 * 1000;
+    vi.useFakeTimers({ now: later, toFake: ["Date"] });
+    // The seed stopped before New York.
+    await seed(t, CHI, { discardRefresh: true });
+    vi.useRealTimers();
+    const refresh = (await corner(t, CHI))?.refresh;
+    expect(refresh).toEqual({ added: 0, changedAt: expect.any(String) });
+    expect(Date.parse(refresh!.changedAt!)).toBeGreaterThanOrEqual(later);
+    const { corners } = await t.query(api.proof.summary, {});
+    expect(
+      corners
+        .map((c) => countAsOf(c)!)
+        .sort()
+        .at(-1),
+    ).toBe(refresh!.changedAt);
   });
 
   it("dates a count by its insert, in the insert's own transaction", async () => {
@@ -651,7 +724,7 @@ describe("the refresh's edges", () => {
     expect(nyc?.windowStart).toBe(c.cornerArgs.windowStart);
     expect(nyc?.windowEnd).toBe(c.cornerArgs.windowEnd);
     expect(nyc?.bakeWindow).toBeUndefined();
-    expect(nyc?.refresh).toBeUndefined();
+    expect(nyc?.refresh).toEqual({ added: 0, changedAt: expect.any(String) });
     await expectTallyCurrent(t, NYC);
   });
 
