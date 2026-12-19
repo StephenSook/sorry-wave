@@ -13,9 +13,9 @@
   "falseHi": 0.17806552428419126,
   "confidence": 95,
   "sha256": "0519f1eca7113ba99afd780386fb4032906a01a75aa85e873667ed626d53ed4b",
-  "parseVersion": 4,
+  "parseVersion": 5,
   "labelStatus": "labelled blind by two AI models, Codex and Claude, which split on movement or none for 11 of 300 comments and picked a different turn for 1 more; a third Claude read settled those 12",
-  "grammarSha256": "2a568ecb8db827e4abbade8a51edbd8375d2bd128b0bb0b6894d9607e9a5b802",
+  "grammarSha256": "2f37d139b0d75266c865893e984f9654a48550b3c998a2b953fc3c45e720a16b",
   "date": "2026-12-19",
   "before": {
     "set": "B2",
@@ -104,6 +104,16 @@
       "reason": "Stop, line or stand makes a place only after a place word, then the, a or an, then at most one word; everything else reads as main. A reply names no kind for a vehicle word followed by any stop, line or stand. The dry run matched every number of the last scoring",
       "parseVersion": 4,
       "grammarSha256": "2a568ecb8db827e4abbade8a51edbd8375d2bd128b0bb0b6894d9607e9a5b802",
+      "right": 6,
+      "n": 22,
+      "falseDraws": 37,
+      "noneN": 278
+    },
+    {
+      "date": "2026-12-19",
+      "reason": "place-words: more place wordings read as places; every number matched the dry run",
+      "parseVersion": 5,
+      "grammarSha256": "2f37d139b0d75266c865893e984f9654a48550b3c998a2b953fc3c45e720a16b",
       "right": 6,
       "n": 22,
       "falseDraws": 37,
