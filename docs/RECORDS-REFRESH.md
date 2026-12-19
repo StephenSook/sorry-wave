@@ -1,6 +1,6 @@
 # Crash records refresh: design
 
-Status: design, written before any code. It covers what the refresh adds, where each count gets its date, and how each rule in the order is met.
+Status: built as written here. The design came before the code and is kept in step with it. It covers what the refresh adds, where each count gets its date, and how each rule in the order is met.
 
 ## What it does
 
@@ -40,23 +40,24 @@ What does not change:
 - `snapshotSha256`, `rowCount` and `keysSha256` stay the bake's values. They fingerprint the file the seed read, not the live table. A tally stays stamped with the bake's sha256.
 - The shown count becomes `rowCount + refresh.added` (`shownCount` in `convex/tallies.ts`). The stored-tally check (`countsCurrent`) and the deploy's tally backfill (`seed:backfillCornerTally`) both compare the tally total to that sum, not to `rowCount` alone.
 - A manual re-seed must not lose the job's records silently. `seed:upsertCorner`, the first call of every seed, refuses a corner whose `refresh.added` is above 0 unless the call passes `discardRefresh: true`, so nothing is staged. `seed:finishRecords` checks the same, in case the corner changed between the calls. The seed scripts pass it only with `--discard-refresh`.
-- With that flag, `seed:finishRecords` clears `refresh` in the same transaction, as it already rewrites the corner and its tally, and puts `bakeWindow` back as the window. A widened window also differs from the bake's, so `seed:upsertCorner` stages the same snapshot again and finishing it restores the bake's fields; `bakeWindow` covers the case where the job widened the window after `seed:upsertCorner` found the corner unchanged. The bake's key list decides what shows, as today: a record the job added that is not in that bake is hidden. Because the job only inserts, it does not show that record again. A newer bake that holds it shows it.
-- Why not the other guard: resetting `windowEnd` so the next run adds the records back does not work here. The job reads the full circle each run, not from `windowEnd`, and the hidden records are still on file, so the index finds them and the job skips them. Showing them again would be an update, which the order rules out.
+- With that flag, `seed:finishRecords` clears `refresh` in the same transaction, as it already rewrites the corner and its tally, and puts `bakeWindow` back as the window. A widened window also differs from the bake's, so `seed:upsertCorner` stages the same snapshot again and finishing it restores the bake's fields; `bakeWindow` covers the case where the job widened the window after `seed:upsertCorner` found the corner unchanged. The bake's key list decides what shows, as today: a record the job added that is not in that bake is deleted, not hidden. A hidden one would stay on file for good, and the job, which only inserts, could never show it again. Deleted, it goes back in on the next daily run if the city still lists it.
+- `--corner <slug>` sends one corner only; every file is still checked first. A Georgia update uses it, so it never meets the guard on Chicago or New York, and never drops their added records.
 
 ## The job
 
 - A daily cron in `convex/crons.ts` runs the internal action `recordsRefresh:run` at 10:37 UTC.
 - On a local backend (`CONVEX_CLOUD_URL` on 127.0.0.1 or localhost: `npm run dev:backend`, the e2e and CI runs) the cron reads nothing, so those runs never ask the city sites and their counts stay the bake's. `npx convex run recordsRefresh:run '{"local": true}'` runs it there by hand, as the measurement below did.
-- It skips a corner that is staging or has a pending snapshot, and it never reads a Georgia corner.
+- A corner that is staging or has a pending snapshot is refused, and that corner's check is recorded as failed. The job never reads a Georgia corner.
 - For each Socrata corner, in this order:
   1. Read the crash rows in the 60 m server circle, with the same select, filter and order as the bake. This is one small request. The full circle is read because a late report can carry an old crash date. A pull stops after 10 pages of 5,000 rows, or when a page starts with the same row as the page before (a site that ignores `$offset`).
   2. Parse each row as the bake does (the port below). Keep the rows within 40 m and dated before the run. As the bake refuses an empty snapshot, a pull with no usable crash within 40 m is a failure, never a good check.
   3. Ask Convex which of these keys are on file at the corner (an internal query, one `by_source_key` lookup per key, with the keys sent in chunks).
-  4. For the new keys only, read their vehicle rows, in the bake's chunk size, and place each vehicle on a leg. The crash and vehicle tables update apart, so a new crash with no vehicle on it yet waits for a later run (the run logs it as `waiting`): a record is never changed once inserted. A pedestrian's row is not a vehicle, so a crash with only that one waits too. Every record of both bakes has a vehicle (384 of 384 and 674 of 674).
-  5. Insert the new records with `seed:refreshRecords`, at most 500 a call. The mutation refuses a key already on file at the corner, a corner that is staging or pending, and a corner whose `snapshotSha256` changed after step 3. In the same transaction it adds to `refresh.added`, sets `refresh.changedAt`, moves `windowStart` and `windowEnd` out to the record dates (keeping `bakeWindow` the first time), and adds the records to the stored tally (`tallies.ts`, counts and, on the judge-door corner, its points).
-  6. Set `checkedAt` in a last call, also when no record was new.
+  4. A pull that lists fewer than half of the records the corner shows is a failure: the city answered with part of its table. Nothing is inserted from it.
+  5. For the new keys only, read their vehicle rows, in the bake's chunk size, and place each vehicle on a leg. The crash and vehicle tables update apart, so a new crash with no vehicle on it yet waits for a later run (the run logs it as `waiting`): a record is never changed once inserted. A pedestrian's row is not a vehicle, so a crash with only that one waits too. Every record of both bakes has a vehicle (384 of 384 and 674 of 674). A crash with only some of its vehicles filed goes in with those and stays that way until a new bake. Whether either city files one crash's vehicles in parts is not known.
+  6. Insert the new records with `seed:refreshRecords`, at most 500 a call. The mutation refuses a key already on file at the corner, a corner that is staging or pending, and a corner whose `snapshotSha256` changed after step 3. In the same transaction it adds to `refresh.added`, sets `refresh.changedAt`, moves `windowStart` and `windowEnd` out to the record dates (keeping `bakeWindow` the first time), and adds the records to the stored tally (`tallies.ts`, counts and, on the judge-door corner, its points).
+  7. Set `checkedAt` in a last call, also when no record was new. If the corner moved to another snapshot during the run, nothing is written and the run reports an error.
 - `seed.ts` stays the only module that writes records, and `tallies.ts` the only module that writes tallies. The guard tests that say so stay unchanged.
-- Pace: one request every 9 s to a city site, as in the bake (`GOV_PACE_S`). A quiet day costs one request a city.
+- Pace: one request every 9 s to a city site, as in the bake (`GOV_PACE_S`). A quiet day costs one request a city. Each request has 60 s to answer, its body included, so a silent city fails its own corner and the next one is still read.
 - Each query and mutation returns Convex's own counters for its transaction (`ctx.meta.getTransactionMetrics()`), and the job logs their sum per corner as `recordsRefresh: <json>`.
 
 ## Failures
@@ -64,10 +65,10 @@ What does not change:
 - A run that fails for one corner records `failure` on that corner and goes on to the next corner.
 - Known reasons, the only ones ever shown:
   - HTTP 429, or 403 with a throttling body: "The city's data site asked us to slow down."
-  - HTTP 5xx after one retry: "The city's data site did not answer."
+  - HTTP 5xx after one retry, or no full answer within 60 s: "The city's data site did not answer."
   - HTTP 400 whose body says a column does not exist: "The city changed its data columns."
 - Any other error records `failure` with no reason.
-- A record the source lists that is on file but hidden (a later bake left it out, then the city listed it again) fails the corner's check, after the new records go in. The job only inserts, so it cannot show the record; a new bake does. Records a discarding re-seed hid on purpose do not count.
+- A record the source lists that is on file but hidden (a later bake left it out, then the city listed it again) fails the corner's check, after the new records go in. The job only inserts, so it cannot show the record; a new bake does.
 - Throttling is reported, never retried around with a token, an account or a faster pace.
 
 ## Sentry
@@ -81,12 +82,12 @@ What does not change:
 The time a count is on file as of (`src/components/freshness.ts` `countAsOf`):
 
 - Live: the latest of the bake's `retrievedAt`, `refresh.checkedAt` and `refresh.changedAt`. An insert sets `changedAt`, and so does a re-seed that changes which records show. A count holds until the next check, insert or seed, so the latest one dates it.
-- A total across corners: the latest of its corners' days, for the same reason.
+- A total across corners (`totalAsOf`): the oldest of its corners' times, so no corner in it is older than the day beside it. The latest would date Georgia's records, updated by hand, or a city whose check is failing, by another city's check. The total can hold a record added after that day. On the Proof page it links to the section where each corner has its own day.
 - Docs and images: the bake's `retrieved_at` day in UTC, 2026-12-16 for all four corners (`asOf` in `docs/facts.json`).
 
 Wording:
 
-- The corner page count line: "384 crashes on file as of Dec 19, 2026, within 40 m, Sep 2017 to Dec 2026."
+- The corner page count line: "384 crashes on file as of Dec 19, 2026, within 40 m, Aug 2015 to Dec 2026."
 - The two screen-reader labels (the stage and the record drawing) carry the same day.
 - The Proof page uses ISO days, as its other dates do: "384 crashes within 40 m, on file as of 2026-12-16", and the scorecard "crash records at 4 corners as of 2026-12-16".
 - The Proof page, per corner, a freshness line decided in the browser from the stored times and the page's load time:
@@ -95,7 +96,9 @@ Wording:
   - The 48-hour rule applies only to the sources the job checks (Chicago and New York).
   - Georgia is never checked, so it never gets the stale wording. It reads, from the bake's own dates: "Georgia DOT crash data through <window end>, downloaded <retrieved day>. Updated by hand." The README uses the same wording. A test fails if any unchecked source is not Georgia's.
 - README lines 9, 13, 51 and 63, and the captions in `docs/images/writeup/captions.json`: "<n> crash records on file as of 2026-12-16". `tools/writeup/boards.py` writes the same captions and board text from `asOf`.
-- The public API: `/api/corners/<corner>/counts` adds `as_of` (the same time), and `/api/stats` adds `as_of` (the latest of the corners'). The live suite checks Georgia's.
+- The public API: `/api/corners/<corner>/counts` adds `as_of` (the same time), and `/api/stats` adds `as_of` (the oldest of the corners'). The live suite checks Georgia's.
+- The crash report (`/stats/report.html`, built by `stats/render.R`): one line at its top dates every count in it by the day the snapshots were taken, and says the daily refresh does not change it. The build stops if the four snapshots have different days.
+- The Proof page labels each corner's hash "Snapshot sha256": it is the hash of the seeded file, and added records are not in that file.
 - Not dated: the MATCH line "Same way as N on file". It counts the live records the moment an arrow lands and sits under the dated count line, and the product rule is few words on the main path.
 - Images: `numbers.webp`, `years.webp`, `screens.webp`, `screen-corner.webp` and `screen-proof.webp` come from one `tools/writeup/build.py` run, which also captures the deployed site. Their pixels can show the new wording only after it deploys, so their captions carry the date in this PR and the images are built again in the next PR, right after this one deploys. That PR also changes `tools/writeup/capture.py`: its locators read "crashes on file within" and wait for the bake's totals, and after this deploy the count line reads "on file as of <day>, within" and Chicago and New York totals can grow.
 - The iOS and Android apps: a small PR right after this one adds the as-of line in `ios/SorryWave/Corners.swift` and `android/.../Geometry.kt`. It reads `as_of` from `/api/corners/<corner>/counts` and uses the same wording per source: Georgia's "Updated by hand." label, and the 48-hour rule only for Chicago and New York. It ships in iOS build 5 and Android versionCode 3. iOS build 4 and Android versionCode 2 stay as they are: they show the live count, which is current, so nothing on them is false; they only do not say the day.
@@ -108,6 +111,7 @@ Wording:
 - Each count's day is the first "as of <day>" after it and before the sentence's next count. A day that opens a clause ("As of <day>, ...", ", and as of <day> ...") dates the next count after it instead, and only that one. So one count's day never stands in for another's. The day must be the count's fact's `asOf`. A count with no day, another day, or no dated fact fails (`undatedCounts` in `scripts/check-facts.mjs`).
 - Surfaces checked: `README.md`, `hackathon.md` above "## Log", the rendered Proof page, and `docs/images/writeup/captions.json`. The check fails if it reads fewer counts than surfaces.
 - The e2e scan of the live Proof page (`e2e/proof.spec.mjs`) runs the same rule with `live`: a later check day passes, an earlier one or none fails.
+- The crash report must hold its "on file as of <day>" line, with the facts' day.
 - Planted counts with no day, a wrong day and no dated fact prove the rule red in `data/facts.test.mjs`.
 
 ## The parse port
@@ -120,11 +124,11 @@ Wording:
 
 - The port: both cities equal the committed records.
 - `seed:refreshRecords`: inserts; refuses a key on file, a staging or pending corner and a changed snapshot; the stored tally stays current and equals a full recount; the judge-door points stay current.
-- The re-seed guard: `upsertCorner` and `finishRecords` refuse a corner with `refresh.added` above 0, before any write, and with `discardRefresh: true` the seed hides the job's records, sets `refresh.added` to 0 and dates the change in `changedAt`. The seed scripts send `discardRefresh` only with `--discard-refresh`.
+- The re-seed guard: `upsertCorner` and `finishRecords` refuse a corner with `refresh.added` above 0, before any write, and with `discardRefresh: true` the seed deletes the job's records, the next run adds them back, and the seed sets `refresh.added` to 0 and dates the change in `changedAt`. The seed scripts send `discardRefresh` only with `--discard-refresh`.
 - The job, with fetch replaced: new rows are inserted once, a second run inserts none, a 429 records the throttling reason, and the check-ins go to `corner-records-refresh` with `ok` or `error`.
 - The wording: fresh, stale, and stale with a reason.
 - The facts check: no date fails, a wrong date fails, the right date passes, one count's day never dates another, and a day's digits are never a count.
-- The edges: a crash waits for its vehicle rows, and while only a pedestrian's row is filed, then goes in with them; a listed record that is hidden on file fails the check; a discard dates the total; a count is dated by its insert even before the check is written; a pull with no usable crash fails and keeps the last good check; a repeated or endless page stops the pull; a late report moves `windowStart`; a discarding re-seed puts the bake's window back; the tally backfill works after inserts; an abandoned seed's hidden records are deleted, so the job adds them; a local backend reads nothing unless asked.
+- The edges: a crash waits for its vehicle rows, and while only a pedestrian's row is filed, then goes in with them; a listed record that is hidden on file fails the check; a discard dates its own corner's count; a total is dated by its oldest corner; a city that never answers, or stops halfway, fails alone; a pull with under half of the records on file fails; a corner that moved to a new bake is not marked; every public reply carries the check's and the insert's dates; a count is dated by its insert even before the check is written; a pull with no usable crash fails and keeps the last good check; a repeated or endless page stops the pull; a late report moves `windowStart`; a discarding re-seed puts the bake's window back; the tally backfill works after inserts; an abandoned seed's hidden records are deleted, so the job adds them; a local backend reads nothing unless asked.
 
 ## Measured cost
 
@@ -139,7 +143,7 @@ One real run, measured 2026-12-19 on a local Convex backend (`convex dev`, anony
 - Both cities returned exactly the bake's keys within 40 m, so the live data and the port agree.
 - Measured before review round 1 added `refresh.changedAt` and `bakeWindow`: each insert call now also writes those two short fields on the corner, a few dozen bytes.
 - A quiet day reads about 402 KB. The insert path adds about 1.9 KB read and 0.8 KB written per record, tally included (5,700 and 2,498 bytes for 3).
-- New records are rare: 384 Chicago records span Sep 2017 to Dec 2026, about one every nine days.
+- New records are rare: 384 Chicago records span 2015-08-29 to 2026-11-18, about one every eleven days.
 
 Monthly projection against the Free plan (limits from `node_modules/convex/docs/production/state/limits.mdx`, Convex 1.51.2):
 
@@ -155,4 +159,4 @@ Monthly projection against the Free plan (limits from `node_modules/convex/docs/
 
 ## Rollback
 
-- Remove the cron line to stop the job. A manual re-seed with `--discard-refresh` hides every record the job added and sets `refresh.added` to 0.
+- Remove the cron line to stop the job. A manual re-seed with `--discard-refresh` deletes every record the job added and sets `refresh.added` to 0.

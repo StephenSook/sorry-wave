@@ -1,5 +1,5 @@
 // Public reads for a corner. The page splits them in two on purpose: `pile` is the static
-// crash history and changes only when the seed runs; `live` holds the counts that move while
+// crash history and changes only when the seed runs or the daily refresh adds records; `live` holds the counts that move while
 // people tell their stories, so a new account never re-sends hundreds of records.
 //
 // An unknown slug gives null from `pile` and `live` (not an error), so the page can show

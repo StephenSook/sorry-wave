@@ -1,6 +1,6 @@
 // A corner's stored counts. corners.live and proof.summary read these instead of every crash
-// record of the corner, on every call: the shown records only change in seed:finishRecords,
-// which writes the tally in the same transaction. A stored tally that is missing, from another
+// record of the corner, on every call: the shown records only change in seed:finishRecords
+// and seed:refreshRecords, and each writes the tally in the same transaction. A stored tally that is missing, from another
 // snapshot or from an older TALLY_VERSION, or that does not add up (countsCurrent and
 // pointsCurrent below), is never read; the readers count the records instead.
 //

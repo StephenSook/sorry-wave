@@ -216,7 +216,7 @@ What exists today:
   `/proof`, `/stats` and `/corners/...`, and the clerk's `POST /clerk/scrub`, `/publish` and
   `/takedown`.
 - `convex/corners.ts`: public queries `corners.list`, `corners.pile` (a corner and its crash
-  records, which change only when the seed runs) and `corners.live` (the counts that move).
+  records, which change only with a seed or the daily refresh) and `corners.live` (the counts that move).
   `convex/seed.ts`: the internal mutations `npm run seed` calls. `convex/tallies.ts`: each
   corner's stored record counts, written by the seed's last step, which `corners.live` and
   `proof.summary` read instead of every crash record.

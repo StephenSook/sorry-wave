@@ -53,7 +53,7 @@ function plural(n: number, one: string, many: string): string {
 }
 
 /**
- * "384 crashes on file as of Dec 19, 2026, within 40 m, Sep 2017 to Dec 2026. 7 near-miss
+ * "384 crashes on file as of Dec 19, 2026, within 40 m, Aug 2015 to Dec 2026. 7 near-miss
  * reports from people." Without `asOf`, the first sentence has no day and no comma before
  * "within".
  * With none yet, the second sentence is "0 near-miss reports from people yet." The number

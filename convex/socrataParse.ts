@@ -479,7 +479,7 @@ export const ADAPTERS: Readonly<Record<Adapter["slug"], Adapter>> = {
 // ---------------------------------------------------------------------------------------------
 // The build (arrow_bake.py)
 
-/** The crash keys within 40 m and dated no later than `retrievedMs`, as the pull selects them. */
+/** The crash keys within 40 m, of any date, as the pull selects them. */
 export function keysWithin(ad: Adapter, corner: CornerGeo, crashes: readonly Row[]): string[] {
   const { lat: lat0, lon: lon0 } = corner.center;
   const keys = new Set<string>();
