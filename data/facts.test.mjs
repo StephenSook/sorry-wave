@@ -249,6 +249,23 @@ describe("crash counts carry the day they were on file", () => {
     expect(errors("As of 2026-12-16, the corners hold 384 crashes.")).toEqual([]);
   });
 
+  it("gives a day that opens a clause to the next count, never to the count before it", () => {
+    expect(
+      errors(
+        "As of 2026-12-15, Chicago had 384 crashes, and as of 2026-12-16 the app covered 4 corners.",
+      ),
+    ).toEqual(["README.md:1: 384 crash count is dated 2026-12-15, not 2026-12-16"]);
+    expect(
+      errors(
+        "As of 2026-12-16, Chicago had 384 crashes, and as of 2026-12-16 the corners had 1,382 crashes.",
+      ),
+    ).toEqual([]);
+    // One day dates one count.
+    expect(errors("As of 2026-12-16, 384 crashes and 1,382 crash records.")).toEqual([
+      'README.md:1: 1,382 crash count does not say "as of 2026-12-16"',
+    ]);
+  });
+
   it("never reads the digits of a written day as a count", () => {
     expect(errors("As of 2026-12-16, the crash count is 384.")).toEqual([]);
     expect(errors("As of Dec 16, 2026, 4 corners hold 1,382 crash records.")).toEqual([]);

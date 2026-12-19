@@ -121,6 +121,9 @@ const MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
 const DAY = String.raw`\d{4}-\d{2}-\d{2}|(?:${MONTHS.join("|")}) \d{1,2}, \d{4}`;
 // "as of 2026-12-16" in the docs and on /proof, "as of Dec 16, 2026" on a corner page.
 const AS_OF = new RegExp(String.raw`\b[Aa]s of (${DAY})\b`, "g");
+// What stands before an "as of" that opens a clause: nothing but marks, or a comma, semicolon or
+// colon, or a joining word.
+const OPENS_CLAUSE = /^[^\p{L}\d]*$|[,;:]\s*$|\b(?:and|but|while)\s+$/iu;
 // Any written day: its digits are never a count.
 const DAY_SPAN = new RegExp(String.raw`\b(?:${DAY})\b`, "g");
 // The next one to three words, none a number, end on a crash word. "One for each crash" or
@@ -138,9 +141,9 @@ function isoDay(text) {
  * A crash count must say the day it was on file. A count is a number followed within three
  * words by "crash", "crashes", "record" or "records" with no other number between, or a number
  * whose value only crash-count facts hold; a number inside a written day is never one. Its day
- * is the first "as of <day>" after it and before the sentence's next count, or, for the
- * sentence's first count only, an "as of <day>" before it ("As of 2026-12-16, 384 crashes").
- * That day must be its fact's asOf. A live page shows the latest check, so with `live` any day
+ * is the first "as of <day>" after it and before the sentence's next count. A day that opens a
+ * clause ("As of 2026-12-16, 384 crashes", ", and as of 2026-12-16 ...") dates the next count
+ * after it instead, and only that one. That day must be its fact's asOf. A live page shows the latest check, so with `live` any day
  * from asOf on passes.
  */
 export function undatedCounts(file, text, facts, { live = false } = {}) {
@@ -165,7 +168,11 @@ export function undatedCounts(file, text, facts, { live = false } = {}) {
   let counts = 0;
   text.split("\n").forEach((line, i) => {
     for (const sentence of line.split(/(?<=[.!?])\s+/)) {
-      const asOfs = [...sentence.matchAll(AS_OF)].map((m) => ({ at: m.index, day: isoDay(m[1]) }));
+      const asOfs = [...sentence.matchAll(AS_OF)].map((m) => ({
+        at: m.index,
+        day: isoDay(m[1]),
+        opens: OPENS_CLAUSE.test(sentence.slice(0, m.index)),
+      }));
       const spans = [...sentence.matchAll(DAY_SPAN)].map((m) => [m.index, m.index + m[0].length]);
       const found = [];
       for (const match of sentence.matchAll(number)) {
@@ -182,9 +189,10 @@ export function undatedCounts(file, text, facts, { live = false } = {}) {
       found.forEach(({ token, value, at: index }, k) => {
         counts++;
         const end = k + 1 < found.length ? found[k + 1].at : Infinity;
+        const start = k > 0 ? found[k - 1].at : -1;
         const own =
-          asOfs.find((d) => d.at > index && d.at < end) ??
-          (k === 0 ? asOfs.find((d) => d.at < index) : undefined);
+          asOfs.find((d) => !d.opens && d.at > index && d.at < end) ??
+          asOfs.findLast((d) => d.opens && d.at > start && d.at < index);
         const asOf = dated.get(value);
         const at = `${file}:${i + 1}: ${token}`;
         if (asOf === undefined)
