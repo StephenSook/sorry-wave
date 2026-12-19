@@ -15,7 +15,7 @@
   "sha256": "0519f1eca7113ba99afd780386fb4032906a01a75aa85e873667ed626d53ed4b",
   "parseVersion": 4,
   "labelStatus": "labelled blind by two AI models, Codex and Claude, which split on movement or none for 11 of 300 comments and picked a different turn for 1 more; a third Claude read settled those 12",
-  "grammarSha256": "a8fb340ae0c7ef50a3254d8139192d2726887fef2b9f633fbe0abd0cb6a8bdd4",
+  "grammarSha256": "2a568ecb8db827e4abbade8a51edbd8375d2bd128b0bb0b6894d9607e9a5b802",
   "date": "2026-12-19",
   "before": {
     "set": "B2",
@@ -94,6 +94,16 @@
       "reason": "A place word needs the, a or such before the vehicle word, so the approaching truck that stops and turns stays the mover; a reply names no kind for many stops after near one of the. The dry run matched every number of the last scoring",
       "parseVersion": 4,
       "grammarSha256": "a8fb340ae0c7ef50a3254d8139192d2726887fef2b9f633fbe0abd0cb6a8bdd4",
+      "right": 6,
+      "n": 22,
+      "falseDraws": 37,
+      "noneN": 278
+    },
+    {
+      "date": "2026-12-19",
+      "reason": "Stop, line or stand makes a place only after a place word, then the, a or an, then at most one word; everything else reads as main. A reply names no kind for a vehicle word followed by any stop, line or stand. The dry run matched every number of the last scoring",
+      "parseVersion": 4,
+      "grammarSha256": "2a568ecb8db827e4abbade8a51edbd8375d2bd128b0bb0b6894d9607e9a5b802",
       "right": 6,
       "n": 22,
       "falseDraws": 37,
