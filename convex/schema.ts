@@ -123,6 +123,21 @@ export const cornerFields = {
    * field existed lack it and stay shown.
    */
   staging: v.optional(v.literal(true)),
+  /**
+   * The daily refresh's state (docs/RECORDS-REFRESH.md). Bookkeeping, not part of the snapshot:
+   * snapshotSha256, rowCount and keysSha256 stay the bake's, and fingerprint the file the seed
+   * read, not the live table. The shown count is rowCount + added.
+   */
+  refresh: v.optional(
+    v.object({
+      /** Records the refresh inserted since the corner's last seed. */
+      added: v.number(),
+      /** The last run that read the corner's source in full and finished with no error. */
+      checkedAt: v.optional(v.string()),
+      /** The last failed run after checkedAt. `reason` only for an error class the job knows. */
+      failure: v.optional(v.object({ at: v.string(), reason: v.optional(v.string()) })),
+    }),
+  ),
 };
 
 /** The values a snapshot sets on a crash record. */
@@ -154,6 +169,11 @@ export const recordFields = {
    * page never reads it, so a seed that stops partway shows nothing of the new snapshot.
    */
   staged: v.optional(v.object({ snapshotSha256: v.string(), ...recordValueFields })),
+  /**
+   * When the daily refresh (convex/recordsRefresh.ts) inserted the record, as an ISO time.
+   * Seeded records lack it, and seed:finishRecords drops it when a bake takes the record over.
+   */
+  addedAt: v.optional(v.string()),
 };
 
 /** What an account's arrow landed on: crashes (or neighbours) that moved the same way, or none. */

@@ -145,7 +145,9 @@ type StoredCounts = Pick<Doc<"cornerTallies">, "version" | "snapshotSha256" | "r
  */
 function countsCurrent(counts: StoredCounts | null, corner: Doc<"corners">) {
   if (counts === null || !stampedFor(counts, corner)) return false;
-  if (corner.rowCount === undefined || counts.recordsTotal !== corner.rowCount) return false;
+  // The bake's bound count plus the records the daily refresh inserted since (schema.ts).
+  if (corner.rowCount === undefined) return false;
+  if (counts.recordsTotal !== corner.rowCount + (corner.refresh?.added ?? 0)) return false;
   const values = Object.values(counts.byMovement);
   if (!values.every((n) => Number.isInteger(n) && n >= 0)) return false;
   if (SOURCES[corner.slug as keyof typeof SOURCES] === "gdot" && values.some((n) => n > 0)) {
@@ -277,4 +279,59 @@ export async function writeTally(ctx: MutationCtx, cornerId: Id<"corners">, tall
   if (canonical(current) === canonical(nextPoints)) return wrote;
   await ctx.db.replace("cornerPoints", _id, nextPoints);
   return true;
+}
+
+/**
+ * Adds the records the daily refresh just inserted (seed:refreshRecords) to the corner's stored
+ * tally, in the same transaction. `before` is the corner as it was before this insert, `after`
+ * the corner with its new `refresh.added`. Each added point goes at the end of its movementKey
+ * group, where tallyOf would put it: it is the newest record of that group. A stored tally that
+ * was not current for `before` is deleted rather than added to, so it can never become one that
+ * only looks current; the readers then count the records, as they already did, until
+ * backfillTallies writes it again.
+ */
+export async function addToStoredTally(
+  ctx: MutationCtx,
+  before: Doc<"corners">,
+  after: Doc<"corners">,
+  added: readonly Shown[],
+): Promise<"added" | "dropped"> {
+  const counts = await storedCounts(ctx, before._id);
+  const wantPoints = before.judgeDoor === true;
+  const stored = await storedPoints(ctx, before._id);
+  const current =
+    counts !== null &&
+    countsCurrent(counts, before) &&
+    (!wantPoints || pointsCurrent(stored, counts, before));
+  if (!current) {
+    if (counts !== null) await ctx.db.delete("cornerTallies", counts._id);
+    if (stored !== null) await ctx.db.delete("cornerPoints", stored._id);
+    return "dropped";
+  }
+  const byMovement: Record<string, number> = { ...counts.byMovement };
+  for (const r of added) {
+    if (r.source !== "gdot" && r.movementKey !== undefined)
+      byMovement[r.movementKey] = (byMovement[r.movementKey] ?? 0) + 1;
+  }
+  const next: TallyValues = {
+    version: TALLY_VERSION,
+    snapshotSha256: after.snapshotSha256,
+    recordsTotal: counts.recordsTotal + added.length,
+    byMovement,
+  };
+  if (wantPoints && stored !== null) {
+    const points = [...stored.points];
+    for (const r of [...added].sort((a, b) => a._creationTime - b._creationTime)) {
+      let at = points.length;
+      while (at > 0 && compareKeys(points[at - 1].movementKey, r.movementKey) > 0) at--;
+      points.splice(at, 0, {
+        x: r.x,
+        y: r.y,
+        ...(r.movementKey === undefined ? {} : { movementKey: r.movementKey }),
+      });
+    }
+    next.points = points;
+  }
+  await writeTally(ctx, after._id, next);
+  return "added";
 }

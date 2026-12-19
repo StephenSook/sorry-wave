@@ -1,5 +1,6 @@
 // Seeds the four corners and their crash records into a PRODUCTION Convex deployment.
 // Usage: npm run seed:prod -- --deployment NAME [--dry-run] [--data-dir DIR] [--private-dir DIR]
+//        [--discard-refresh]
 // with CONVEX_DEPLOY_KEY set in the shell (never in a file) to that deployment's production key.
 //
 // 1. Refuses unless --deployment names a deployment and, for a real run, CONVEX_DEPLOY_KEY is a
@@ -165,7 +166,7 @@ function main() {
   // exits non-zero with the corners before it on the new snapshot and the rest on the old one,
   // each consistent with its own records. Running the seed again completes it, and the corners
   // already done write nothing (convex/seed.ts).
-  for (const c of corners) seedCorner(run, c);
+  for (const c of corners) seedCorner(run, c, opts);
 }
 
 try {

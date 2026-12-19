@@ -74,6 +74,11 @@ const REVIEWED_STRINGS: Readonly<Record<string, readonly string[]>> = {
     "corner.eraNotes",
     "corner.legs[].legId",
     "corner.legs[].name",
+    // The daily refresh's state (convex/recordsRefresh.ts): two ISO times and a reason that
+    // is one of the job's own fixed sentences (REASONS). Never a person's words.
+    "corner.refresh.checkedAt",
+    "corner.refresh.failure.at",
+    "corner.refresh.failure.reason",
     "corner.retrievedAt",
     "corner.slug",
     "corner.snapshotSha256",
