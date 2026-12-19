@@ -139,6 +139,13 @@ export async function keyListSha256(keys) {
 export const LEG_FIELDS = /* @__PURE__ */ Object.freeze(["legId", "name", "bearingDeg"]);
 
 /**
+ * A leg id: its street in lower case, then a compass suffix ("chastain-e", "barrett-lakes-se").
+ * streetOfLeg in src/kernel/place.ts reads the street by that suffix and throws on an id without
+ * one, which would stop the text line's YES before it can reply.
+ */
+export const LEG_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*-(?:n|ne|e|se|s|sw|w|nw)$/;
+
+/**
  * The arguments seed:upsertCorner accepts, in the order of upsertCornerArgs in convex/seed.ts.
  * convex/corners.test.ts fails when the two drift.
  */
@@ -248,6 +255,13 @@ export const CORNER_CHECKS = /* @__PURE__ */ Object.freeze([
         ? "legs must have distinct, non-empty legIds"
         : undefined;
     },
+  },
+  {
+    name: "legId compass",
+    problem: (c) =>
+      /** @type {{ legId: string }[]} */ (c.legs).every((leg) => LEG_ID.test(leg.legId))
+        ? undefined
+        : "each legId must be a lower-case street and a compass suffix: -n, -ne, -e, -se, -s, -sw, -w or -nw",
   },
   {
     name: "createOnly",

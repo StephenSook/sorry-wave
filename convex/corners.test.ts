@@ -17,11 +17,13 @@ import {
   cornerProblem,
   keyListSha256,
   keyListText,
+  LEG_ID,
   MANEUVERS,
   RECORD_FIELDS,
   recordsProblem,
   VEHICLE_FIELDS,
 } from "../data/record-checks.mjs";
+import { streetOfLeg } from "../src/kernel/place";
 import { maneuver, vehicle } from "./schema";
 import { movementKeyOf, snapshotRecord, upsertCornerArgs } from "./seed";
 import { scanShown, tallyOf, TALLY_VERSION } from "./tallies";
@@ -793,6 +795,14 @@ describe("seed: the corner pre-check refuses every corner the mutation refuses",
     ["leg fields", "a leg field the server lacks", { legs: [{ ...legA, lanes: 2 }] }],
     ["legIds", "two legs with one legId", { legs: [legA, { ...legB, legId: legA.legId }] }],
     ["legIds", "an empty legId", { legs: [{ ...legA, legId: "" }, legB] }],
+    // streetOfLeg throws on these, so the text line's YES would stop before it replies.
+    [
+      "legId compass",
+      "a legId with no compass suffix",
+      { legs: [{ ...legA, legId: "chastain-east" }, legB] },
+    ],
+    ["legId compass", "a legId in upper case", { legs: [{ ...legA, legId: "Chastain-E" }, legB] }],
+    ["legId compass", "a legId with no street", { legs: [{ ...legA, legId: "-e" }, legB] }],
     [
       "key list",
       "no key list on a call that sends records",
@@ -838,6 +848,29 @@ describe("seed: the corner pre-check refuses every corner the mutation refuses",
     expect(await keyListSha256(keys)).toBe(
       createHash("sha256").update(keyListText(keys)).digest("hex"),
     );
+  });
+
+  it("accepts a leg id only when streetOfLeg can read its street", () => {
+    for (const suffix of ["n", "ne", "e", "se", "s", "sw", "w", "nw"]) {
+      const legId = `barrett-lakes-${suffix}`;
+      expect([legId, LEG_ID.test(legId), streetOfLeg(legId)]).toEqual([
+        legId,
+        true,
+        "barrett-lakes",
+      ]);
+    }
+    for (const legId of [
+      "chastain-east",
+      "chastain",
+      "chastain-e-",
+      "Chastain-E",
+      "chastain-north",
+    ]) {
+      expect([legId, LEG_ID.test(legId)]).toEqual([legId, false]);
+      expect(() => streetOfLeg(legId)).toThrow(/compass suffix/);
+    }
+    // streetOfLeg reads "" from "-e" without throwing; the check refuses it all the same.
+    expect(LEG_ID.test("-e")).toBe(false);
   });
 
   it("plants a bad value for every check in the shared table", () => {
