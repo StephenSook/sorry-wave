@@ -264,6 +264,40 @@ describe("heardLine", () => {
     expect(tesla.toLowerCase()).not.toContain("tesla");
   });
 
+  it("never calls a pickup's or a truck's cab a taxi", () => {
+    // From a second-model review of PR #141, without the parked van those stories also had.
+    expect(
+      heard(
+        "A crew cab turned right from Chastain onto Frey and the lumber sticking out of its bed nearly hit me.",
+      ),
+    ).toBe("A vehicle was turning right from the east on Chastain Rd.");
+    expect(
+      heard(
+        "A sleeper cab turned right from Chastain onto Frey and its trailer knocked me off my bike.",
+      ),
+    ).toBe("A vehicle was turning right from the east on Chastain Rd.");
+    expect(
+      heard("A day cab turned right from Chastain onto Frey and its trailer clipped me."),
+    ).toBe("A vehicle was turning right from the east on Chastain Rd.");
+    for (const kind of ["extended", "ext", "king", "double", "quad", "super", "regular"]) {
+      expect(heard(`a ${kind} cab on Chastain turned right onto Frey`), kind).toMatch(
+        /^A vehicle /,
+      );
+    }
+    for (const kind of ["single", "club", "access", "mega"]) {
+      expect(heard(`a ${kind} cab on Chastain turned right onto Frey`), kind).toMatch(
+        /^A vehicle /,
+      );
+    }
+    expect(heard("a crew-cab on Chastain turned right onto Frey")).toMatch(/^A vehicle was /);
+    expect(heard("two crew cabs on Chastain turned right onto Frey")).toMatch(/^A vehicle was /);
+    // A cab alone, or a taxi's cab, is still a taxi, and the words before other vehicles change
+    // nothing.
+    expect(heard("a cab on Chastain turned right onto Frey")).toMatch(/^A taxi was /);
+    expect(heard("a taxi cab on Chastain turned right onto Frey")).toMatch(/^A taxi was /);
+    expect(heard("the day bus on Chastain turned right onto Frey")).toMatch(/^A bus was /);
+  });
+
   it("reads every word in the lexicon's vehicle list, and says only the list's own words", () => {
     expect(VEHICLE_WORDS.size).toBeGreaterThan(30);
     for (const [word, said] of VEHICLE_WORDS) {
