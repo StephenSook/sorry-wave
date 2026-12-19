@@ -8,6 +8,7 @@ import com.stephensookra.sorrywave.shipped.Opened as ShippedOpened
 import com.stephensookra.sorrywave.shipped.Pile as ShippedPile
 import com.stephensookra.sorrywave.shipped.Pushed as ShippedPushed
 import com.stephensookra.sorrywave.shipped.Reading as ShippedReading
+import com.stephensookra.sorrywave.shipped.Refusal as ShippedRefusal
 import com.stephensookra.sorrywave.shipped.Removed as ShippedRemoved
 import com.stephensookra.sorrywave.shipped.Saved as ShippedSaved
 import com.stephensookra.sorrywave.shipped.Story as ShippedStory
@@ -36,18 +37,24 @@ class ContractTest {
         val list: List<CornerSummary>,
         val pileChicago: Pile,
         val pileGeorgia: Pile,
+        val pileUnknown: Pile? = null,
         val live: Live,
+        val liveUnknown: Live? = null,
         val mint: Mint,
         val mintRefused: Mint,
         val opened: Opened,
         val pushed: Pushed,
         val currentEmpty: Current,
+        val currentUnknown: Current? = null,
         val currentWords: Current,
         val currentLanded: Current,
         val reading: Reading,
         val readingRefused: Reading,
+        val refusedPickALeg: Refusal,
+        val refusedReadingChanged: Refusal,
         val saved: Saved,
         val matches: List<Story>,
+        val matchesUnknown: List<Story>? = null,
         val removed: Removed,
     )
 
@@ -56,18 +63,24 @@ class ContractTest {
         val list: List<ShippedCornerSummary>,
         val pileChicago: ShippedPile,
         val pileGeorgia: ShippedPile,
+        val pileUnknown: ShippedPile? = null,
         val live: ShippedLive,
+        val liveUnknown: ShippedLive? = null,
         val mint: ShippedMint,
         val mintRefused: ShippedMint,
         val opened: ShippedOpened,
         val pushed: ShippedPushed,
         val currentEmpty: ShippedCurrent,
+        val currentUnknown: ShippedCurrent? = null,
         val currentWords: ShippedCurrent,
         val currentLanded: ShippedCurrent,
         val reading: ShippedReading,
         val readingRefused: ShippedReading,
+        val refusedPickALeg: ShippedRefusal,
+        val refusedReadingChanged: ShippedRefusal,
         val saved: ShippedSaved,
         val matches: List<ShippedStory>,
+        val matchesUnknown: List<ShippedStory>? = null,
         val removed: ShippedRemoved,
     )
 
@@ -83,6 +96,9 @@ class ContractTest {
         assertEquals(1, r.matches.size)
         assertTrue(r.mint.ok && !r.mintRefused.ok)
         assertTrue(r.removed.removed)
+        assertEquals(listOf("roosevelt-e", "roosevelt-w"), r.refusedPickALeg.options)
+        assertEquals("READING_CHANGED", r.refusedReadingChanged.code)
+        assertTrue(r.mintRefused.retryAfterMs!! > 0)
     }
 
     @Test fun thisBuildDecodesEveryReply() {
@@ -93,6 +109,9 @@ class ContractTest {
         assertEquals(1, r.matches.size)
         assertTrue(r.mint.ok && !r.mintRefused.ok)
         assertTrue(r.removed.removed)
+        assertEquals(listOf("roosevelt-e", "roosevelt-w"), r.refusedPickALeg.options)
+        assertEquals("READING_CHANGED", r.refusedReadingChanged.code)
+        assertTrue(r.mintRefused.retryAfterMs!! > 0)
     }
 
     /** A null key may be left out of a later reply, as records[].collisionType was. */

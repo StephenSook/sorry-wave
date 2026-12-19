@@ -133,6 +133,7 @@
     ],
     "rowsHidden": false
   },
+  "pileUnknown": null,
   "live": {
     "byMovement": {
       "roosevelt-w:STRAIGHT": 1
@@ -141,6 +142,7 @@
     "neighboursPublic": 1,
     "recordsTotal": 2
   },
+  "liveUnknown": null,
   "mint": {
     "expiresInSeconds": 60,
     "maxSessionSeconds": 180,
@@ -150,7 +152,8 @@
   },
   "mintRefused": {
     "ok": false,
-    "reason": "PAUSED"
+    "reason": "DEVICE_LIMIT",
+    "retryAfterMs": 20000
   },
   "opened": {
     "expiresAt": 1797606000001,
@@ -159,6 +162,7 @@
   "pushed": {
     "written": true
   },
+  "stopped": null,
   "currentEmpty": {
     "_id": "000000000000000000000010008rooms",
     "cornerSlug": "chi-halsted-roosevelt",
@@ -167,6 +171,7 @@
     "kind": "public",
     "live": null
   },
+  "currentUnknown": null,
   "currentWords": {
     "_id": "000000000000000000000010008rooms",
     "cornerSlug": "chi-halsted-roosevelt",
@@ -192,7 +197,7 @@
       "engine": "voice",
       "fromLeg": "roosevelt-e",
       "landed": {
-        "accountId": "000000000000000000010011accounts",
+        "accountId": "000000000000000000010014accounts",
         "basis": "records",
         "held": false,
         "matchCount": 0,
@@ -222,8 +227,20 @@
     "code": "NO_MOVEMENT",
     "kind": "refused"
   },
+  "refusedPickALeg": {
+    "code": "PICK_A_LEG",
+    "options": [
+      "roosevelt-e",
+      "roosevelt-w"
+    ]
+  },
+  "refusedReadingChanged": {
+    "code": "READING_CHANGED",
+    "fromLeg": "roosevelt-e",
+    "movement": "LEFT"
+  },
   "saved": {
-    "accountId": "000000000000000000010011accounts",
+    "accountId": "000000000000000000010014accounts",
     "basis": "records",
     "fromLeg": "roosevelt-e",
     "held": false,
@@ -233,13 +250,14 @@
   },
   "matches": [
     {
-      "accountId": "000000000000000000010011accounts",
+      "accountId": "000000000000000000010014accounts",
       "engine": "voice",
       "monthBucket": "2026-12",
       "otherParty": "vehicle",
       "seat": "walker"
     }
   ],
+  "matchesUnknown": null,
   "removed": {
     "removed": true
   }

@@ -5,7 +5,8 @@
 //
 // Three checks hold this together:
 // 1. This file fails when a reply no longer equals the committed one.
-// 2. This file fails when a reply lacks a key a shipped app requires (REQUIRED).
+// 2. This file fails when a reply is not one a shipped app can decode (SHIPPED): a key missing, or
+//    a value of another type. Deploys wait for this one, so accepting a change with -u is not enough.
 // 3. android/ and ios/ decode the committed file with their current models and with a frozen copy
 //    of the shipped ones (ContractTest.kt, ContractTests.swift). Their CI runs when it changes.
 // To accept a change on purpose: npx vitest run convex/nativeContract.test.ts -u
@@ -14,6 +15,7 @@
 // The Chicago rows are from the committed City of Chicago snapshot.
 import { readFileSync } from "node:fs";
 import { convexTest } from "convex-test";
+import { ConvexError } from "convex/values";
 import rateLimiter from "@convex-dev/rate-limiter/test";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api, internal } from "./_generated/api";
@@ -94,6 +96,16 @@ async function seed(t: T, slug: string, records: Row[]) {
   await t.mutation(internal.seed.finishRecords, { slug, snapshotSha256, sourceKeys });
 }
 
+/** The data of the ConvexError a call was refused with, as an app decodes it. */
+async function refusal(call: Promise<unknown>): Promise<Record<string, unknown>> {
+  const error = await call.then(
+    () => undefined,
+    (e: unknown) => e,
+  );
+  if (!(error instanceof ConvexError)) throw new Error("test setup: the call was not refused");
+  return error.data as Record<string, unknown>;
+}
+
 /** Every reply the apps decode, from one person's visit: open, speak, read back, save, remove. */
 async function replies() {
   const t = setup();
@@ -102,10 +114,8 @@ async function replies() {
   const list = await t.query(api.corners.list, {});
   const pileChicago = await t.query(api.corners.pile, { slug: CHI });
   const pileGeorgia = await t.query(api.corners.pile, { slug: GA });
-  const mint = await t.action(api.speech.mintToken, { keyHash: KEY });
-  vi.stubEnv("SW_PAUSE", "1");
-  const mintRefused = await t.action(api.speech.mintToken, { keyHash: KEY });
-  vi.stubEnv("SW_PAUSE", "");
+  const pileUnknown = await t.query(api.corners.pile, { slug: "nowhere" });
+  const liveUnknown = await t.query(api.corners.live, { slug: "nowhere" });
 
   const opened = await t.mutation(api.rooms.open, {
     cornerSlug: CHI,
@@ -115,6 +125,11 @@ async function replies() {
   const roomId = opened.roomId;
   const current = async () => await t.query(api.rooms.current, { roomId, keyHash: KEY });
   const currentEmpty = await current();
+  const talk = async () => await t.action(api.speech.mintToken, { roomId, keyHash: KEY });
+  const mint = await talk();
+  for (let i = 0; i < 2; i++) await talk();
+  const mintRefused = await talk();
+  const stopped = await t.mutation(api.rooms.stop, { roomId, keyHash: KEY, reason: "STOPPED" });
   vi.setSystemTime(NOW + 1000);
   const pushed = await t.mutation(api.rooms.pushPartial, {
     roomId,
@@ -129,16 +144,19 @@ async function replies() {
   if (reading.kind !== "read") throw new Error("test setup: the words were refused");
   const { fromLeg } = reading.choices[0];
   const { movement } = reading;
-  const saved = await t.mutation(api.accounts.add, {
-    roomId,
-    keyHash: KEY,
-    text: WORDS,
-    fromLeg,
-    movement,
-    clientVersion: 1,
-    engine: "voice",
-    consent: { publicCorner: true, storeWords: true, trainingDisclosed: false },
-  });
+  const save = async (confirmed: { fromLeg?: string; movement?: typeof movement | "RIGHT" }) =>
+    await t.mutation(api.accounts.add, {
+      roomId,
+      keyHash: KEY,
+      text: WORDS,
+      ...confirmed,
+      engine: "voice",
+      consent: { publicCorner: true, storeWords: true, trainingDisclosed: false },
+    });
+  // Android versionCode 1 saves with no leg and asks with the options it gets back.
+  const refusedPickALeg = await refusal(save({}));
+  const refusedReadingChanged = await refusal(save({ fromLeg, movement: "RIGHT" }));
+  const saved = await save({ fromLeg, movement });
   vi.advanceTimersByTime(1);
   await t.finishInProgressScheduledFunctions();
   const currentLanded = await current();
@@ -148,27 +166,42 @@ async function replies() {
     movement,
     pile: "public",
   });
+  const matchesUnknown = await t.query(api.accounts.matches, {
+    cornerSlug: "nowhere",
+    fromLeg,
+    movement,
+    pile: "public",
+  });
   const live = await t.query(api.corners.live, { slug: CHI });
   const removed = await t.mutation(api.accounts.removeMine, {
     accountId: saved.accountId,
     keyHash: KEY,
   });
+  await t.run(async (ctx) => await ctx.db.delete("rooms", roomId));
+  const currentUnknown = await current();
   return {
     list,
     pileChicago,
     pileGeorgia,
+    pileUnknown,
     live,
+    liveUnknown,
     mint,
     mintRefused,
     opened,
     pushed,
+    stopped,
     currentEmpty,
+    currentUnknown,
     currentWords,
     currentLanded,
     reading,
     readingRefused,
+    refusedPickALeg,
+    refusedReadingChanged,
     saved,
     matches,
+    matchesUnknown,
     removed,
   };
 }
@@ -202,75 +235,161 @@ it("the committed replies are what the server sends", async () => {
 });
 
 /**
- * The keys a shipped app cannot decode a reply without: Android versionCode 1 and 2 (Models.kt,
- * Rooms.kt and Speech.kt at 5bb16fd, every field with no default, null allowed) and iOS up to
- * build 4 (Models.swift, Room.swift and Voice.swift, every non-optional field). Never remove a
- * key here while a build that needs it can still be installed.
+ * What a shipped app can decode, from Android versionCode 1 and 2 (Models.kt, Rooms.kt and
+ * Speech.kt at 5bb16fd) and iOS up to build 4 (Models.swift, Room.swift, ConvexStore.swift and
+ * Voice.swift), the stricter of the two for each key. "key" must be sent; "key?" may be left out,
+ * but is never null, which Android refuses for a list; "key|null" must be sent and may be null.
+ * "int" is a whole number, which Swift's Int needs. null is a reply that is null. Never loosen a
+ * line here while a build that needs it can still be installed.
  */
-const SUMMARY = ["slug", "title", "city", "sourceKind", "judgeDoor", "windowStart", "windowEnd"];
-const CORNER = [
-  ...SUMMARY,
-  ...["_id", "_creationTime", "radiusM", "legs", "snapshotSha256", "attribution"],
-];
-const ROOM = ["_id", "cornerSlug", "kind", "expiresAt", "expired", "live"];
-const REQUIRED: [string, (r: Replies) => unknown[], string[]][] = [
-  ["corners.list", (r) => r.list, SUMMARY],
-  ["corners.pile", (r) => [r.pileChicago, r.pileGeorgia], ["corner", "records", "rowsHidden"]],
-  ["corners.pile corner", (r) => [r.pileChicago?.corner, r.pileGeorgia?.corner], CORNER],
-  [
-    "corners.pile corner legs",
-    (r) => [...(r.pileChicago?.corner.legs ?? []), ...(r.pileGeorgia?.corner.legs ?? [])],
-    ["legId", "name", "bearingDeg"],
+type Shape = string | null | Shape[] | { [key: string]: Shape };
+const SUMMARY = {
+  slug: "string",
+  title: "string",
+  city: "string",
+  sourceKind: "string",
+  judgeDoor: "boolean",
+  windowStart: "string",
+  windowEnd: "string",
+};
+const PILE = {
+  corner: {
+    ...SUMMARY,
+    _id: "string",
+    _creationTime: "number",
+    radiusM: "number",
+    legs: [{ legId: "string", name: "string", bearingDeg: "number" }],
+    "eraNotes?": "string",
+    snapshotSha256: "string",
+    "retrievedAt?": "string",
+    attribution: ["string"],
+  },
+  records: [
+    {
+      _id: "string",
+      date: "string",
+      x: "number",
+      y: "number",
+      "collisionType|null": "string",
+      "vehicles?": [{ "leg|null": "string", maneuver: "string", "onRed?": "boolean" }],
+      "movementKey?": "string",
+      "pedBike?": "boolean",
+    },
   ],
-  [
-    "corners.pile records",
-    (r) => [...(r.pileChicago?.records ?? []), ...(r.pileGeorgia?.records ?? [])],
-    ["_id", "date", "x", "y", "collisionType"],
+  rowsHidden: "boolean",
+};
+const MINT = {
+  ok: "boolean",
+  "token?": "string",
+  "model?": "string",
+  "reason?": "string",
+  "expiresInSeconds?": "int",
+  "maxSessionSeconds?": "int",
+  "retryAfterMs?": "int",
+};
+const LANDED = {
+  accountId: "string",
+  matchCount: "int",
+  stamp: "string",
+  basis: "string",
+  held: "boolean",
+};
+const CURRENT = {
+  _id: "string",
+  cornerSlug: "string",
+  kind: "string",
+  expiresAt: "number",
+  expired: "boolean",
+  "live|null": {
+    words: "string",
+    "fromLeg?": "string",
+    "movement?": "string",
+    progress: "number",
+    engine: "string",
+    updatedAt: "number",
+    "clearGen?": "int",
+    "landed?": LANDED,
+    "ended?": "string",
+  },
+};
+const READING = {
+  kind: "string",
+  "movement?": "string",
+  "choices?": [{ fromLeg: "string", line: "string" }],
+  "code?": "string",
+};
+const REFUSAL = { code: "string", "options?": ["string"] };
+const SHIPPED: Record<keyof Replies, Shape> = {
+  list: [SUMMARY],
+  pileChicago: PILE,
+  pileGeorgia: PILE,
+  pileUnknown: null,
+  live: { recordsTotal: "int", neighboursPublic: "int", byMovement: "ints" },
+  liveUnknown: null,
+  mint: MINT,
+  mintRefused: MINT,
+  opened: { roomId: "string", expiresAt: "number" },
+  pushed: { written: "boolean" },
+  stopped: null,
+  currentEmpty: CURRENT,
+  currentUnknown: null,
+  currentWords: CURRENT,
+  currentLanded: CURRENT,
+  reading: READING,
+  readingRefused: READING,
+  refusedPickALeg: REFUSAL,
+  refusedReadingChanged: REFUSAL,
+  saved: { ...LANDED, fromLeg: "string", movement: "string" },
+  matches: [
+    {
+      accountId: "string",
+      seat: "string",
+      "otherParty?": "string",
+      monthBucket: "string",
+      engine: "string",
+    },
   ],
-  ["corners.live", (r) => [r.live], ["recordsTotal", "neighboursPublic", "byMovement"]],
-  ["speech.mintToken", (r) => [r.mint, r.mintRefused], ["ok"]],
-  ["rooms.open", (r) => [r.opened], ["roomId", "expiresAt"]],
-  ["rooms.pushPartial", (r) => [r.pushed], ["written"]],
-  ["rooms.current", (r) => [r.currentEmpty, r.currentWords, r.currentLanded], ROOM],
-  [
-    "rooms.current live",
-    (r) => [r.currentWords?.live, r.currentLanded?.live],
-    ["words", "engine", "progress", "updatedAt"],
-  ],
-  [
-    "rooms.current landed",
-    (r) => [r.currentLanded?.live?.landed],
-    ["accountId", "matchCount", "stamp", "basis", "held"],
-  ],
-  ["accounts.reading", (r) => [r.reading, r.readingRefused], ["kind"]],
-  [
-    "accounts.reading choices",
-    (r) => (r.reading.kind === "read" ? r.reading.choices : []),
-    ["fromLeg", "line"],
-  ],
-  [
-    "accounts.add",
-    (r) => [r.saved],
-    ["accountId", "fromLeg", "movement", "matchCount", "stamp", "basis", "held"],
-  ],
-  ["accounts.matches", (r) => r.matches ?? [], ["accountId", "seat", "monthBucket", "engine"]],
-  ["accounts.removeMine", (r) => [r.removed], ["removed"]],
-];
+  matchesUnknown: null,
+  removed: { removed: "boolean" },
+};
 
-it("every reply has the keys a shipped app requires", async () => {
-  // Read back from the file's own text, as an app gets it: a key set to undefined is not sent.
-  const sent = JSON.parse(JSON.stringify(await replies())) as Replies;
-  const missing: string[] = [];
-  for (const [name, pick, keys] of REQUIRED) {
-    const values = pick(sent);
-    expect(values.length, `${name}: nothing was checked`).toBeGreaterThan(0);
-    for (const value of values) {
-      for (const key of keys) {
-        if (!Object.hasOwn((value ?? {}) as object, key)) missing.push(`${name}: ${key}`);
-      }
-    }
+/** Where a reply is not what the shape allows. An empty list is one too: it would check nothing. */
+function problems(value: unknown, shape: Shape, at: string): string[] {
+  const not = (what: string) => [`${at} is not ${what}: ${JSON.stringify(value)}`];
+  if (shape === null) return value === null ? [] : not("null");
+  if (shape === "int") return Number.isInteger(value) ? [] : not("a whole number");
+  if (Array.isArray(shape)) {
+    if (!Array.isArray(value) || value.length === 0) return not("a list with something in it");
+    return value.flatMap((v, i) => problems(v, shape[0], `${at}[${i}]`));
   }
-  expect([...new Set(missing)]).toEqual([]);
+  if (typeof shape === "string" && shape !== "ints") {
+    return typeof value === shape ? [] : not(`a ${shape}`);
+  }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return not("an object");
+  const sent = value as Record<string, unknown>;
+  if (shape === "ints") {
+    return Object.entries(sent).flatMap(([k, v]) => problems(v, "int", `${at}.${k}`));
+  }
+  return Object.entries(shape as Record<string, Shape>).flatMap(([name, inner]) => {
+    const [key] = name.split(/[?|]/);
+    if (!Object.hasOwn(sent, key)) return name.endsWith("?") ? [] : [`${at}.${key} is missing`];
+    if (sent[key] === null && name.endsWith("|null")) return [];
+    return problems(sent[key], inner, `${at}.${key}`);
+  });
+}
+
+it("every reply is one the shipped apps can decode", async () => {
+  // Read back from text, as an app gets it: a key set to undefined is not sent.
+  const sent = JSON.parse(JSON.stringify(await replies())) as Record<string, unknown>;
+  expect(Object.keys(sent).sort()).toEqual(Object.keys(SHIPPED).sort());
+  expect(Object.entries(SHIPPED).flatMap(([k, shape]) => problems(sent[k], shape, k))).toEqual([]);
+  // What the apps need beyond the types, or Talk and a save with two approaches do nothing.
+  expect(sent.mint).toMatchObject({ ok: true, token: expect.stringMatching(/./) });
+  expect(sent.mintRefused).toMatchObject({ ok: false, retryAfterMs: expect.any(Number) });
+  expect(sent.refusedPickALeg).toEqual({
+    code: "PICK_A_LEG",
+    options: ["roosevelt-e", "roosevelt-w"],
+  });
 });
 
 it("every closed set of values is the one the shipped iOS app knows", () => {

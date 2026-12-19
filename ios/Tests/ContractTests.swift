@@ -66,6 +66,9 @@ final class ContractTests: XCTestCase {
         XCTAssertNotNil(sent.currentLanded.live?.landed)
         XCTAssertEqual(sent.matches.count, 1)
         XCTAssertTrue(sent.mint.ok && !sent.mintRefused.ok)
+        XCTAssertEqual(sent.refusedPickALeg.options, ["roosevelt-e", "roosevelt-w"])
+        XCTAssertEqual(sent.refusedReadingChanged.code, "READING_CHANGED")
+        XCTAssertNotNil(sent.mintRefused.retryAfterMs)
     }
 
     func testTheReleasedAppDecodesEveryServerReply() throws {
@@ -76,6 +79,9 @@ final class ContractTests: XCTestCase {
         XCTAssertNotNil(sent.currentLanded.live?.landed)
         XCTAssertEqual(sent.matches.count, 1)
         XCTAssertTrue(sent.mint.ok && !sent.mintRefused.ok)
+        XCTAssertEqual(sent.refusedPickALeg.options, ["roosevelt-e", "roosevelt-w"])
+        XCTAssertEqual(sent.refusedReadingChanged.code, "READING_CHANGED")
+        XCTAssertNotNil(sent.mintRefused.retryAfterMs)
     }
 }
 
@@ -83,18 +89,23 @@ private struct Replies: Decodable {
     let list: [CornerSummary]
     let pileChicago: Pile
     let pileGeorgia: Pile
+    let pileUnknown: Pile?
     let live: Live
+    let liveUnknown: Live?
     let mint: Mint
     let mintRefused: Mint
     let opened: OpenRoom
     let pushed: PartialResult
     let currentEmpty: CurrentRoom
+    let currentUnknown: CurrentRoom?
     let currentWords: CurrentRoom
     let currentLanded: CurrentRoom
     let reading: Reading
     let readingRefused: Reading
+    let refusedPickALeg, refusedReadingChanged: Refusal
     let saved: Receipt
     let matches: [Story]
+    let matchesUnknown: [Story]?
     let removed: Removed
 }
 
@@ -107,18 +118,23 @@ private enum Shipped {
         let list: [CornerSummary]
         let pileChicago: Pile
         let pileGeorgia: Pile
+        let pileUnknown: Pile?
         let live: Live
+        let liveUnknown: Live?
         let mint: Mint
         let mintRefused: Mint
         let opened: OpenRoom
         let pushed: PartialResult
         let currentEmpty: CurrentRoom
+        let currentUnknown: CurrentRoom?
         let currentWords: CurrentRoom
         let currentLanded: CurrentRoom
         let reading: Reading
         let readingRefused: Reading
+        let refusedPickALeg, refusedReadingChanged: Refusal
         let saved: Receipt
         let matches: [Story]
+        let matchesUnknown: [Story]?
         let removed: Removed
     }
 
@@ -265,4 +281,9 @@ private enum Shipped {
     }
 
     struct Removed: Decodable { let removed: Bool }
+
+    struct Refusal: Decodable {
+        let code: String
+        var options: [String]?
+    }
 }
