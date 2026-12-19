@@ -578,6 +578,124 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
     expect(lane.otherParty?.label).toBe("car");
   });
 
+  it("never takes a vehicle word inside a place as the road user", () => {
+    const party = (text: string) => movement(parseFinal(text, CHASTAIN_FREY)).otherParty;
+    expect(party("A cyclist near the bus stop turned right from Chastain onto Frey")).toEqual({
+      kind: "cyclist",
+      label: "cyclist",
+    });
+    expect(party("A car near the bus stop turned right from Chastain onto Frey")?.label).toBe(
+      "car",
+    );
+    expect(party("A car near the bus-stop turned right from Chastain onto Frey")?.label).toBe(
+      "car",
+    );
+    expect(party("A car by the bus station turned right from Chastain onto Frey")?.label).toBe(
+      "car",
+    );
+    expect(
+      party("Someone in the school pickup line turned right from Chastain onto Frey")?.label,
+    ).toBe("someone");
+    // "Stopped" and "lines up" are the vehicle moving, not a place: the first bus, and the car.
+    const stopped = movement(
+      parseFinal(
+        "The bus stopped at the bus stop before turning right from Chastain onto Frey",
+        CHASTAIN_FREY,
+      ),
+    );
+    expect(stopped.otherParty?.label).toBe("bus");
+    expect(stopped.evidence.find((e) => e.role === "party")?.start).toBe(4);
+    expect(party("A car lines up behind me and turns right from Chastain onto Frey")?.label).toBe(
+      "car",
+    );
+    expect(
+      party("A cyclist just beyond the bus stop turned right from Chastain onto Frey")?.kind,
+    ).toBe("cyclist");
+    // Passing a bus stop is no bus going straight: the truck turned.
+    const passing = movement(
+      parseFinal(
+        "I was passing the bus stop going straight on Frey when a truck turned left from Chastain",
+        CHASTAIN_FREY,
+      ),
+    );
+    expect([
+      passing.mover,
+      passing.movement,
+      passing.otherParty?.label,
+      passing.fromStreet,
+    ]).toEqual(["other", "LEFT", "truck", "chastain"]);
+  });
+
+  it("reads 'stop', 'line' and 'stand' after a road user as what it did, not a place", () => {
+    // "Saw a truck stop and turn": the truck moved, not the speaker going straight.
+    const truck = movement(
+      parseFinal(
+        "I was going straight on Frey when I saw a truck stop and turn left from Chastain",
+        CHASTAIN_FREY,
+      ),
+    );
+    expect([truck.mover, truck.movement, truck.otherParty?.label, truck.fromStreet]).toEqual([
+      "other",
+      "LEFT",
+      "truck",
+      "chastain",
+    ]);
+    const car = movement(
+      parseFinal("I watched a car line up to turn right from Chastain onto Frey", CHASTAIN_FREY),
+    );
+    expect([car.mover, car.movement, car.otherParty?.label]).toEqual(["other", "RIGHT", "car"]);
+    const cyclist = movement(
+      parseFinal("I saw a cyclist stand up and turn left from Chastain", CHASTAIN_FREY),
+    );
+    expect([cyclist.mover, cyclist.movement, cyclist.otherParty?.kind]).toEqual([
+      "other",
+      "LEFT",
+      "cyclist",
+    ]);
+    // "One of the trucks stops": a road user in a group, and "stops" is what it did.
+    for (const [text, label] of [
+      [
+        "I'm going straight on Frey and one of the trucks stops and turns left from Chastain",
+        "trucks",
+      ],
+      [
+        "I'm going straight on Frey and one of the cars lines up to turn left from Chastain",
+        "cars",
+      ],
+      ["I'm going straight on Frey and two of the cars stop and turn left from Chastain", "cars"],
+      // "Approaching" and "passing" here say which road user, not where it was.
+      [
+        "I was going straight on Frey when I saw the approaching truck stop and turn left from Chastain",
+        "truck",
+      ],
+      [
+        "I was going straight on Frey when I saw a passing car stop and turn left from Chastain",
+        "car",
+      ],
+      [
+        "I was going straight on Frey when I saw the first of those two cars stop and turn left from Chastain",
+        "cars",
+      ],
+    ] as const) {
+      const m = movement(parseFinal(text, CHASTAIN_FREY));
+      expect([m.mover, m.movement, m.otherParty?.label, m.fromStreet]).toEqual([
+        "other",
+        "LEFT",
+        label,
+        "chastain",
+      ]);
+    }
+    // Plural stops, lines and stands stay what the road user did, even after "near the".
+    expect(
+      movement(
+        parseFinal(
+          "A cyclist near the taxi stands turned right from Chastain onto Frey",
+          CHASTAIN_FREY,
+        ),
+      ).otherParty?.label,
+    ).toBe("taxi");
+  });
+
   it("ends the sentence at an abbreviation's period before 'suddenly'", () => {
     const m = movement(
       parseFinal(

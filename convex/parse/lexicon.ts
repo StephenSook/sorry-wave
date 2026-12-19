@@ -91,6 +91,45 @@ export const VEHICLE_WORDS: ReadonlyMap<string, string | null> = new Map([
   ["chevy", null],
 ]);
 
+/** After a party word, nouns that always make it part of a place: "the bus lane", "a bus station". */
+const PLACE_NOUN_AFTER = /^[\s-]+(?:lanes?|shelters?|racks?|stations?|depots?|terminals?)\b/;
+/** "Stop", "line" and "stand" after a hyphen: "the bus-stop". */
+const HYPHEN_PLACE_AFTER = /^\s*-\s*(?:stops?|lines?|stands?)\b/;
+/** One stop, line or stand: a place ("near the bus stop") or what a road user did ("saw a truck stop"). */
+const ONE_PLACE_OR_VERB_AFTER = /^\s+(?:stop|line|stand)\b/;
+/** Any stop, line or stand, one or many: "the bus stop", "the truck stops", "a car lines up". */
+const ANY_PLACE_OR_VERB_AFTER = /^\s+(?:stops?|lines?|stands?)\b/;
+/**
+ * The one frame in which a stop, line or stand after a party word is a place: a place word, then
+ * "the", "a" or "an", then at most one more word: "near the bus stop", "passing the bus stop", "in
+ * the school pickup line". Anything else ("saw the approaching truck stop", "two of the cars
+ * stop", "the first of those two cars stop", "near another bus stop") reads as main read it.
+ */
+const PLACE_BEFORE =
+  /\b(?:near|at|by|in|inside|from|to|past|passing|passed|beyond|behind|beside|outside|across|into|onto|on|off|opposite|toward|towards|around|through|along|leaving|left|approaching|reaching)\s+(?:the|a|an)\s+(?:[a-z]+\s+)?$/;
+
+/**
+ * Whether the party word at lower[start, end) is part of a place, never a road user: "the bus
+ * lane", "a bus station", "the bus-stop", "near the bus stop", "passing the bus stop", "in the
+ * school pickup line". One stop, line or stand makes a place only in PLACE_BEFORE's frame, so "I
+ * saw a truck stop and turn left", "a car lines up" and "two of the cars stop" are road users
+ * that moved. The parser and a reply's vehicle words both read places this one way.
+ */
+export function partOfAPlace(lower: string, start: number, end: number): boolean {
+  const after = lower.slice(end);
+  if (PLACE_NOUN_AFTER.test(after) || HYPHEN_PLACE_AFTER.test(after)) return true;
+  return ONE_PLACE_OR_VERB_AFTER.test(after) && PLACE_BEFORE.test(lower.slice(0, start));
+}
+
+/**
+ * Whether a stop, line or stand follows the party word at lower[..., end): it may be a place the
+ * parser kept as a road user ("near another bus stop", "near the taxi stands"), so a reply names
+ * no kind for it ("A vehicle"), even where it is only what the road user did ("a truck stops").
+ */
+export function maybeAPlace(lower: string, end: number): boolean {
+  return ANY_PLACE_OR_VERB_AFTER.test(lower.slice(end));
+}
+
 const SUFFIX =
   "(?:\\s+(?:road|rd|street|st|avenue|ave|av|boulevard|blvd|drive|dr|connector|parkway|pkwy|lane|ln|way))?";
 

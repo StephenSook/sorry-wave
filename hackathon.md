@@ -41,6 +41,21 @@ The log below is history, newest first; an older entry can describe something th
 
 ## Log
 
+### 2026-12-18 - a vehicle word inside a place is not the other party
+
+- The parser took "bus" in "a cyclist near the bus stop turned right" as the other party, so the story was saved with a vehicle as the other party, and `accounts.matches` returned it as one. Now `partOfAPlace` in `convex/parse/lexicon.ts` decides when a vehicle word is part of a place, never a road user:
+  - Lane, shelter and rack as before, and now station, depot and terminal, always make a place.
+  - Stop, line or stand after a hyphen makes a place ("the bus-stop").
+  - One stop, line or stand makes a place in one frame only: a place word such as "near", "at", "passing" or "beyond", then "the", "a" or "an", then at most one more word ("near the bus stop", "passing the bus stop", "in the school pickup line").
+  - Every other wording reads as main read it: "I saw a truck stop and turn left", "the approaching truck stop and turn", "two of the cars stop", "one of the trucks stops", "a car lines up", "near another bus stop" and "near the taxi stands" keep their vehicles.
+- A reply's vehicle words (`heardLine`) skip a place's vehicle word as a second vehicle, so "A car near the bus stop turned right" reads "A car was" and "A cyclist near the bus stop" reads "A cyclist was". A reply names no kind when any stop, line or stand follows the party's word (`maybeAPlace`): "near another bus stop", "near the taxi stands" and "a truck stops before turning" read "A vehicle was", since the word may be a place the parser kept.
+- Where the other party shows: `accounts.matches`, a public query, returns its kind (vehicle, cyclist or walker). The iOS and Android apps decode it but no view shows it. The site never reads it. The text line and the apps' confirm step say it through `heardLine`.
+- Three earlier versions of this change read places more widely. A second-model review, four rounds, found each read some stories worse than main, such as "I was going straight on Frey when I saw a truck stop and turn left from Chastain" as the speaker going straight. Every story it found is now a test that pins main's mover, turn, street and party: "saw a truck stop", "watched a car line up", "saw a cyclist stand up", "one of the trucks stops", "two of the cars stop", "the approaching truck", "a passing car" and "the first of those two cars". Replies that named a vehicle it found ("near one of the taxi stands", "near another bus stop", "near two taxi stands") are tests that now read "A vehicle was". Each part of the rule fails a test when it is removed or widened.
+- A sweep of 15,444 generated stories compared this change with main: 9 kinds of subject, 5 adjectives, 6 vehicles and 6 verb forms where the vehicle moved, and 3 movers by 12 place words, 8 forms such as "the", "another", "two" and "one of the", 6 vehicles and 8 place endings. No story reads worse than main; 5,460 now name the road user who moved. Where a vehicle moved, every reply says what main said or "A vehicle"; where a vehicle word was a place, no reply names that vehicle.
+- Every reading of the 600 set B and B2 comments, the generated-speech rows and the parser test sentences was compared between main and this change: 1126 readings, and one differs, "I was passing the bus stop going straight on Frey when a truck turned left from Chastain", now the truck's left turn where main read a bus going straight.
+- `PARSE_VERSION` is now 4, since the parser reads some sentences differently. Stories saved before this change keep the party and the version they were saved with.
+- Set B and held-out set B2 match their last scorings in every number. Set B: 31 movements, 18 right, 7 refusals, 6 wrong. B2: 22 movements, 6 right, 10 refusals, 6 wrong. Only the recorded parse version changed. B2 was scored again on purpose for each grammar hash of this change (runs 3 to 7).
+
 ### 2026-12-18 - a reading names the vehicle that was said
 
 - Every reading said "A car was" for any vehicle, so a bus story asked the person to confirm "A car was turning right...". The text line, and now the apps' confirm step, both use this one sentence (`heardLine` in `convex/photonText.ts`); the site shows an arrow, not this sentence.

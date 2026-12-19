@@ -184,8 +184,8 @@ describe("heardLine", () => {
   });
 
   it("says a vehicle when the words name more than one kind, so it never names the wrong one", () => {
-    // The party read is the last vehicle word before the turn, which here is a place.
-    expect(heard("A car near the bus stop turned right from Chastain onto Frey")).toBe(
+    // The parser reads the last vehicle word before the turn, the bus, which did not turn.
+    expect(heard("A car behind the bus turned right from Chastain onto Frey")).toBe(
       "A vehicle was turning right from the east on Chastain Rd.",
     );
     expect(heard("a car on Chastain turned right onto Frey past a parked truck")).toMatch(
@@ -205,11 +205,29 @@ describe("heardLine", () => {
     expect(heard("Someone near the bus stop turned right from Chastain onto Frey")).toBe(
       "A vehicle was turning right from the east on Chastain Rd.",
     );
-    expect(heard("A cyclist near the bus stop turned right from Chastain onto Frey")).not.toMatch(
-      /^A bus /,
+    expect(heard("A cyclist near the bus stop turned right from Chastain onto Frey")).toBe(
+      "A cyclist was turning right from the east on Chastain Rd.",
+    );
+    // The parser keeps the taxi of "the taxi stands", so the reply names no kind.
+    expect(heard("A cyclist near the taxi stands turned right from Chastain onto Frey")).toBe(
+      "A vehicle was turning right from the east on Chastain Rd.",
+    );
+    expect(heard("A cyclist just beyond the bus stop turned right from Chastain onto Frey")).toBe(
+      "A cyclist was turning right from the east on Chastain Rd.",
+    );
+    expect(
+      heard("A cyclist near one of the taxi stands turned right from Chastain onto Frey"),
+    ).toBe("A vehicle was turning right from the east on Chastain Rd.");
+    // The parser keeps these trucks (convex/parse/grammar.test.ts), and the reply stays careful.
+    expect(
+      heard("I'm going straight on Frey and one of the trucks stops and turns left from Chastain"),
+    ).toBe("A vehicle was turning left from the east on Chastain Rd.");
+    // The bus of a place is no second kind of vehicle.
+    expect(heard("A car near the bus stop turned right from Chastain onto Frey")).toBe(
+      "A car was turning right from the east on Chastain Rd.",
     );
     expect(heard("a car near the bus station turned right from Chastain onto Frey")).toMatch(
-      /^A vehicle was /,
+      /^A car was /,
     );
     expect(heard("Someone near the bus-stop turned right from Chastain onto Frey")).toMatch(
       /^A vehicle was /,
@@ -219,13 +237,20 @@ describe("heardLine", () => {
     );
   });
 
-  it("never names a parked vehicle as the one that moved, and keeps a truck that stops", () => {
+  it("never names a parked vehicle, or one followed by a stop, line or stand", () => {
     expect(heard("Someone next to a parked truck turned right from Chastain onto Frey")).toMatch(
       /^A vehicle was /,
     );
-    // The parser keeps this truck on purpose (convex/parse/grammar.test.ts): "stops" is a verb.
+    // The parser keeps this truck (convex/parse/grammar.test.ts), but "truck stops" can be a
+    // place, so the reply names no kind.
     expect(heard("i go straight on frey and a truck stops before turning left from chastain")).toBe(
-      "A truck was turning left from the east on Chastain Rd.",
+      "A vehicle was turning left from the east on Chastain Rd.",
+    );
+    expect(heard("A cyclist near another bus stop turned right from Chastain onto Frey")).toBe(
+      "A vehicle was turning right from the east on Chastain Rd.",
+    );
+    expect(heard("A cyclist near two taxi stands turned right from Chastain onto Frey")).toBe(
+      "A vehicle was turning right from the east on Chastain Rd.",
     );
   });
 
