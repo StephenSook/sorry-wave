@@ -45,7 +45,12 @@ android {
         isIncludeAndroidResources = true
         all {
             it.systemProperty("maven.repo.local", gradle.gradleUserHomeDir.resolve("robolectric"))
-            it.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
+            // Google's mirror of Maven Central: Robolectric fetches its Android jar (156 MB) during
+            // the tests, outside Gradle's cache, and Maven Central answers some CI runners with 429.
+            it.systemProperty(
+                "robolectric.dependency.repo.url",
+                "https://maven-central.storage-download.googleapis.com/maven2",
+            )
         }
     }
     compileOptions {
