@@ -41,7 +41,7 @@ What does not change:
 
 ## The job
 
-- A daily cron in `convex/crons.ts` runs the internal action `refresh:run`.
+- A daily cron in `convex/crons.ts` runs the internal action `recordsRefresh:run` at 10:37 UTC.
 - It skips a corner that is staging or has a pending snapshot, and it never reads a Georgia corner.
 - For each Socrata corner, in this order:
   1. Read the crash rows in the 60 m server circle, with the same select, filter and order as the bake. This is one small request. The full circle is read because a late report can carry an old crash date.
@@ -52,6 +52,7 @@ What does not change:
   6. Set `checkedAt` in a last call, also when no record was new.
 - `seed.ts` stays the only module that writes records, and `tallies.ts` the only module that writes tallies. The guard tests that say so stay unchanged.
 - Pace: one request every 9 s to a city site, as in the bake (`GOV_PACE_S`). A quiet day costs one request a city.
+- Each query and mutation returns Convex's own counters for its transaction (`ctx.meta.getTransactionMetrics()`), and the job logs their sum per corner as `recordsRefresh: <json>`.
 
 ## Failures
 
@@ -59,7 +60,7 @@ What does not change:
 - Known reasons, the only ones ever shown:
   - HTTP 429, or 403 with a throttling body: "The city's data site asked us to slow down."
   - HTTP 5xx after one retry: "The city's data site did not answer."
-  - A required column is missing from the dataset: "The city changed its data columns."
+  - HTTP 400 whose body says a column does not exist: "The city changed its data columns."
 - Any other error records `failure` with no reason.
 - Throttling is reported, never retried around with a token, an account or a faster pace.
 
@@ -67,39 +68,42 @@ What does not change:
 
 - The job runs inside `withCheckIns` on the monitor `corner-records-refresh`: `in_progress`, then `ok` when every Socrata corner checked with no error, or `error` when any corner failed.
 - `sendCheckIn` in `convex/sentryCron.ts` takes the monitor's config as an argument, so the clerk sweep and this job each send their own schedule. The clerk sweep's check-ins stay byte-identical (a test pins them).
-- Georgia sends nothing and is never read. "Monitor-only" here means its age shows on the site and goes stale. If the order meant a check of GDOT's published date, that is a request to GDOT and needs its own decision.
+- Georgia sends nothing and is never read. "Monitor-only" here means the site shows the bake's own Georgia dates and says it is updated by hand. A check of GDOT's published date would be a request to GDOT and needs its own decision.
 
 ## Dates on every surface
 
-The date a count is on file as of:
+The time a count is on file as of (`src/components/freshness.ts` `countAsOf`):
 
-- Live: `refresh.checkedAt` when set, else the bake's `retrieved_at`.
-- Docs and images: the bake's `retrieved_at` date, 2026-12-16 for all four corners.
+- Live: the later of `refresh.checkedAt` and the bake's `retrievedAt`. A count holds until the next check or seed, so the later one dates it.
+- A total across corners: the latest of its corners' days, for the same reason.
+- Docs and images: the bake's `retrieved_at` day in UTC, 2026-12-16 for all four corners (`asOf` in `docs/facts.json`).
 
 Wording:
 
 - The corner page count line: "384 crashes on file as of Dec 19, 2026, within 40 m, Sep 2017 to Dec 2026."
-- The two screen-reader labels carry the same date.
-- The Proof page, per corner, decided in the browser from the as-of time and the browser's clock:
-  - Fresh, checked in the last 48 hours: "Crash records through <windowEnd>. Checked <date>."
-  - Stale: "Not updated since <date>." plus the reason when `failure.reason` is set.
+- The two screen-reader labels (the stage and the record drawing) carry the same day.
+- The Proof page uses ISO days, as its other dates do: "384 crashes within 40 m, on file as of 2026-12-16", and the scorecard "crash records at 4 corners as of 2026-12-16".
+- The Proof page, per corner, a freshness line decided in the browser from the stored times and the page's load time:
+  - Fresh, checked in the last 48 hours: "Crash records through <windowEnd>. Checked <day>."
+  - Stale: "Not updated since <day>." plus the reason when `failure.reason` is set.
   - The 48-hour rule applies only to the sources the job checks (Chicago and New York).
-  - Georgia is never checked, so it never gets the stale wording. It reads, from the bake's own dates: "Georgia DOT crash data through <window end>, downloaded <retrieved date>. Updated by hand." The README uses the same wording.
-- README lines 9, 13, 51 and 63, and the captions in `docs/images/writeup/captions.json`: "<n> crash records on file as of 2026-12-16".
-- `numbers.webp` is rebuilt by `tools/writeup/build.py` from `docs/facts.json`.
-- `screen-corner.webp`, `screens.webp` and `screen-proof.webp` are captures of the deployed site, so their pixels can show the new wording only after it deploys. Their captions carry the date in this PR. They are captured again from the deployed site in the next PR, right after this one deploys.
+  - Georgia is never checked, so it never gets the stale wording. It reads, from the bake's own dates: "Georgia DOT crash data through <window end>, downloaded <retrieved day>. Updated by hand." The README uses the same wording. A test fails if any unchecked source is not Georgia's.
+- README lines 9, 13, 51 and 63, and the captions in `docs/images/writeup/captions.json`: "<n> crash records on file as of 2026-12-16". `tools/writeup/boards.py` writes the same captions and board text from `asOf`.
+- Not dated: the MATCH line "Same way as N on file". It counts the live records the moment an arrow lands and sits under the dated count line, and the product rule is few words on the main path.
+- Images: `numbers.webp`, `years.webp`, `screens.webp`, `screen-corner.webp` and `screen-proof.webp` come from one `tools/writeup/build.py` run, which also captures the deployed site. Their pixels can show the new wording only after it deploys, so their captions carry the date in this PR and the images are built again in the next PR, right after this one deploys.
 
 ## The facts check
 
-- Each crash-count fact in `docs/facts.json` gets `asOf`, the date of the bake it was counted from.
-- A count is a number followed within three words by "crash", "crashes" or "records", or a number whose value belongs only to crash-count facts.
-- Each count must have "as of <date>" in the same sentence, and the date must be its fact's `asOf`. A count with no date, or with another date, fails the check.
-- Surfaces checked: `README.md`, `hackathon.md` above "## Log", the rendered Proof page, and `docs/images/writeup/captions.json`.
-- A planted count with no date, and one with a wrong date, prove the rule red in its own test.
+- Each crash-count fact in `docs/facts.json` has `asOf`, the UTC day of the bake it was counted from (`scripts/facts.mjs`).
+- A count is a number followed within three words by "crash", "crashes", "record" or "records" with no other number between, or a number whose value only crash-count facts hold. "One for each crash record" is a rate, not a count: "each", "every" and "per" end the match.
+- Each count must have "as of <day>" in the same sentence, and the day must be its fact's `asOf`. A count with no day, another day, or no dated fact fails (`undatedCounts` in `scripts/check-facts.mjs`).
+- Surfaces checked: `README.md`, `hackathon.md` above "## Log", the rendered Proof page, and `docs/images/writeup/captions.json`. The check fails if it reads fewer counts than surfaces.
+- The e2e scan of the live Proof page (`e2e/proof.spec.mjs`) runs the same rule with `live`: a later check day passes, an earlier one or none fails.
+- Planted counts with no day, a wrong day and no dated fact prove the rule red in `data/facts.test.mjs`.
 
 ## The parse port
 
-- `convex/refresh/parse.ts` ports, framework-free: `local_xy`, `geodesic_m`, the bearing and tenths arithmetic, `place_leg`, and each city's `parse_crash`, `parse_unit`, `ped_bike` and maneuver map.
+- `convex/socrataParse.ts` ports, framework-free: `local_xy`, `geodesic_m`, the bearing and tenths arithmetic, `place_leg`, and each city's `parse_crash`, `parse_unit`, `ped_bike` and maneuver map.
 - Python's `round(x, 2)` rounds half to even, and JavaScript's `toFixed` rounds half up, so the port rounds with Python's rule.
 - A test runs the committed raw pulls in `data/raw/<slug>/` through the port and requires every record to equal the committed `data/snapshots/<slug>/records.json`, value for value, for both cities.
 
@@ -107,10 +111,36 @@ Wording:
 
 - The port: both cities equal the committed records.
 - `seed:refreshRecords`: inserts; refuses a key on file, a staging or pending corner and a changed snapshot; the stored tally stays current and equals a full recount; the judge-door points stay current.
-- The re-seed guard: `upsertCorner` and `finishRecords` refuse a corner with `refresh.added` above 0, and with `discardRefresh: true` the seed clears `refresh`. The seed script refuses without `--discard-refresh`.
+- The re-seed guard: `upsertCorner` and `finishRecords` refuse a corner with `refresh.added` above 0, before any write, and with `discardRefresh: true` the seed hides the job's records and clears `refresh`. The seed scripts send `discardRefresh` only with `--discard-refresh`.
 - The job, with fetch replaced: new rows are inserted once, a second run inserts none, a 429 records the throttling reason, and the check-ins go to `corner-records-refresh` with `ok` or `error`.
 - The wording: fresh, stale, and stale with a reason.
 - The facts check: no date fails, a wrong date fails, the right date passes.
+
+## Measured cost
+
+One real run, measured 2026-12-19 on a local Convex backend (`convex dev`, anonymous) seeded from the committed snapshots, reading the live Chicago and New York data. Numbers are Convex's own transaction counters.
+
+| Run               | Corner                                              | Keys within 40 m | New | City requests | Documents read | Bytes read | Bytes written |
+| ----------------- | --------------------------------------------------- | ---------------- | --- | ------------- | -------------- | ---------- | ------------- |
+| Quiet day         | chi-halsted-roosevelt                               | 384              | 0   | 1             | 386            | 179,612    | 0             |
+| Quiet day         | nyc-atlantic-flatbush                               | 674              | 0   | 1             | 676            | 222,304    | 0             |
+| Insert, 3 records | nyc-atlantic-flatbush (`seed:refreshRecords` alone) |                  | 3   |               | 9              | 5,700      | 2,498         |
+
+- Both cities returned exactly the bake's keys within 40 m, so the live data and the port agree.
+- A quiet day reads about 402 KB. The insert path adds about 1.9 KB read and 0.8 KB written per record, tally included (5,700 and 2,498 bytes for 3).
+- New records are rare: 384 Chicago records span Sep 2017 to Dec 2026, about one every nine days.
+
+Monthly projection against the Free plan (limits from `node_modules/convex/docs/production/state/limits.mdx`, Convex 1.51.2):
+
+| Resource       | Free plan           | This job, 30 days                                           | Share       |
+| -------------- | ------------------- | ----------------------------------------------------------- | ----------- |
+| Database I/O   | 1 GB a month        | about 12.1 MB, plus about 1 MB even at 10 new records a day | about 1.3%  |
+| Function calls | 1,000,000 a month   | about 8 a day, 240 a month                                  | 0.02%       |
+| Action compute | 20 GB-hours a month | 64 MiB for about 10 s a day                                 | about 0.03% |
+| Data egress    | 1 GB a month        | none: it covers files and backups, and the job uses neither | 0%          |
+
+- This is well under 5% of the Free plan, so the job keeps reading the full circle and needs no `windowEnd` query.
+- After deploy, the first full day's production usage is compared with this projection. The job's 0.4 MB is small next to production's daily I/O, so the comparison needs the usage page's per-function view (`seed:refreshOnFile`, `seed:refreshRecords`, `seed:refreshChecked`), not the daily total.
 
 ## Rollback
 
