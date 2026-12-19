@@ -3,6 +3,8 @@ import { useQuery, useAction } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
 import { OSM_CREDIT, OSM_COPYRIGHT_URL } from "../../../data/attribution";
+import gemmaDev from "../../../data/evals/gateway/candidates/assemblyai-gemma-4-31b/dev-result.json";
+import gemma from "../../../data/evals/gateway/candidates/assemblyai-gemma-4-31b/setB-result.json";
 import gatewayDev from "../../../data/evals/gateway/dev-result.json";
 import gateway from "../../../data/evals/gateway/setB-result.json";
 import beforeTuning from "../../../data/evals/setB/before-tuning.json";
@@ -272,6 +274,15 @@ function ModelCheck({ live }: { live: boolean | undefined }) {
             site&apos;s {time.timeoutMs / 1000} s wait, which keeps the grammar&apos;s arrow.
           </>
         )}
+      </p>
+      <p className="mt-2">
+        We also tested Gemma 4 31B ({gemma.model}) through the same Gateway, with the rule for a
+        switch fixed before the run: nothing may get worse. Set B, drawn right:{" "}
+        <strong className="font-display tabular-nums">
+          {m.right} of {m.n}
+        </strong>{" "}
+        with the live model, {gemma.withModel.right} with Gemma. So the live model stays. Gemma was
+        faster: {gemmaDev.latency.p50Ms} ms at the median on the dev set, against {time.p50Ms} ms.
       </p>
     </div>
   );

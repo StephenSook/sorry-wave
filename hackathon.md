@@ -47,6 +47,7 @@ The log below is history, newest first; an older entry can describe something th
 - It fails four of the eight lines. With it, set B scores as the grammar alone does (18 of 31 right, against 19 with the live model), so the site keeps `gemini-2.5-flash-lite`.
 - It is faster: half of the dev calls came back within 398 ms, against 884 ms. But in 17 of 18 takes where the street is said, it found the right street and turn and then marked the answer "none".
 - The recorder now stops before the call that could pass its spending limit. The whole test cost $0.085 at list price. The table, and why the Dictation API stays off, are in `docs/DECISIONS.md`.
+- The proof page says it in one short paragraph beside the live model's scores, with every number read from the recorded results.
 
 ### 2026-12-19 - four checks that stopped reading too early
 
