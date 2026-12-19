@@ -685,7 +685,8 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
         "chastain",
       ]);
     }
-    // Plural stops, lines and stands stay what the road user did, even after "near the".
+    // After "the", "stands" can be what the taxi did ("right behind the truck stops and turns
+    // left"), so the taxi stays. Only "two", "those" or "one of the" make stands a place.
     expect(
       movement(
         parseFinal(
@@ -694,6 +695,102 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
         ),
       ).otherParty?.label,
     ).toBe("taxi");
+  });
+
+  it("reads more wordings of a place as a place, never the road user", () => {
+    const party = (text: string) => movement(parseFinal(text, CHASTAIN_FREY)).otherParty;
+    for (const place of [
+      // Other words before the vehicle, plural stops, two describing words, "in front of".
+      "near another bus stop",
+      "near one of the taxi stands",
+      "near two taxi stands",
+      "near his bus stop",
+      "near those bus stops",
+      "near a busy school bus stop",
+      "in front of the bus stop",
+      "in the car park",
+      "at the pickup spot",
+      // Nouns that make a place whatever comes before them.
+      "near the car wash",
+      "by the car lot",
+      "near the car dealership",
+      "at the taxi rank",
+      "in the bus bay",
+      "near the bus garage",
+      "in the Uber pickup zone",
+      "near the busy school bus pickup zone",
+      "on the truck route",
+      "in the bus only lane",
+      "at the pedestrian bridge",
+      "near the pedestrian crosswalk",
+      "in the bus yard",
+      "near the car rental",
+      "in the bus drop-off zone",
+      "by the student parking lot",
+    ]) {
+      expect(party(`A cyclist ${place} turned right from Chastain onto Frey`), place).toEqual({
+        kind: "cyclist",
+        label: "cyclist",
+      });
+    }
+    // The road user named before the place stays the road user.
+    expect(
+      party("A truck in front of the bus stop turned right from Chastain onto Frey")?.label,
+    ).toBe("truck");
+    expect(party("A car near the car wash turned right from Chastain onto Frey")?.label).toBe(
+      "car",
+    );
+    // What a vehicle did is no place, and these keep main's road user.
+    for (const [text, label] of [
+      ["I saw the bus only after it turned right from Chastain onto Frey", "bus"],
+      ["A truck yards ahead of me turned right from Chastain onto Frey", "truck"],
+      ["I was going straight on Frey when that truck stops and turns left from Chastain", "truck"],
+      [
+        "I was going straight on Frey and at that point the truck stops and turns left from Chastain",
+        "truck",
+      ],
+      [
+        "I was going straight on Frey when I saw the truck park and turn left from Chastain",
+        "truck",
+      ],
+      [
+        "I was going straight on Frey and behind me two cars stop and turn left from Chastain",
+        "cars",
+      ],
+      // A place word can end one phrase just before the next road user's words.
+      [
+        "I was going straight on Frey and right behind the truck stops and turns left from Chastain",
+        "truck",
+      ],
+      [
+        "I was going straight on Frey and right behind that truck stops and turns left from Chastain",
+        "truck",
+      ],
+      [
+        "I was going straight on Frey and right behind two cars stop and turn left from Chastain",
+        "cars",
+      ],
+      [
+        "I was going straight on Frey and at the light one truck stops and turns left from Chastain",
+        "truck",
+      ],
+      [
+        "I was going straight on Frey when I saw the bus routes around and turns left from Chastain",
+        "bus",
+      ],
+      // Some speakers, and some transcripts, drop the -s: "the truck stop and turn" is the truck.
+      [
+        "I was going straight on Frey and at that point the truck stop and turn left from Chastain",
+        "truck",
+      ],
+      [
+        "I was going straight on Frey and at the light one truck stop and turn left from Chastain",
+        "truck",
+      ],
+    ] as const) {
+      const m = movement(parseFinal(text, CHASTAIN_FREY));
+      expect([m.mover, m.otherParty?.label], text).toEqual(["other", label]);
+    }
   });
 
   it("ends the sentence at an abbreviation's period before 'suddenly'", () => {

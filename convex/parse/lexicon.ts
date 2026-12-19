@@ -91,39 +91,90 @@ export const VEHICLE_WORDS: ReadonlyMap<string, string | null> = new Map([
   ["chevy", null],
 ]);
 
-/** After a party word, nouns that always make it part of a place: "the bus lane", "a bus station". */
-const PLACE_NOUN_AFTER = /^[\s-]+(?:lanes?|shelters?|racks?|stations?|depots?|terminals?)\b/;
-/** "Stop", "line" and "stand" after a hyphen: "the bus-stop". */
-const HYPHEN_PLACE_AFTER = /^\s*-\s*(?:stops?|lines?|stands?)\b/;
+/** "Pickup" or "drop-off" between a party word and its place: "the Uber pickup zone". */
+const PICKUP = String.raw`(?:[\s-]+(?:pickup|drop-?off))?`;
+/**
+ * After a party word, nouns that always make it part of a place, words that are never what a
+ * road user did: "the bus lane", "a bus station", "the car lot", "a pedestrian bridge", "the
+ * student parking lot", "the taxi rank".
+ */
+const PLACE_NOUN_AFTER = new RegExp(
+  String.raw`^${PICKUP}[\s-]+(?:lanes?|shelters?|racks?|stations?|depots?|terminals?|lots?|dealerships?|ranks?|bays?|garages?|yard|rentals?|bridges?|crosswalks?|parking\s+(?:lots?|decks?|garages?|areas?|spots?|spaces?))\b`,
+);
+/** "Stop", "line" and "stand" after a hyphen: "the bus-stop". "-only", or "only lane": "the bus-only lane". */
+const HYPHEN_PLACE_AFTER = /^\s*-\s*(?:stops?|lines?|stands?|only)\b|^\s+only\s+lanes?\b/;
 /** One stop, line or stand: a place ("near the bus stop") or what a road user did ("saw a truck stop"). */
 const ONE_PLACE_OR_VERB_AFTER = /^\s+(?:stop|line|stand)\b/;
 /** Any stop, line or stand, one or many: "the bus stop", "the truck stops", "a car lines up". */
 const ANY_PLACE_OR_VERB_AFTER = /^\s+(?:stops?|lines?|stands?)\b/;
 /**
- * The one frame in which a stop, line or stand after a party word is a place: a place word, then
- * "the", "a" or "an", then at most one more word: "near the bus stop", "passing the bus stop", "in
- * the school pickup line". Anything else ("saw the approaching truck stop", "two of the cars
- * stop", "the first of those two cars stop", "near another bus stop") reads as main read it.
+ * The first frame in which a stop, line or stand after a party word is a place: a place word,
+ * then "the", "a" or "an", then at most one more word: "near the bus stop", "passing the bus
+ * stop", "in the school pickup line". It holds for one vehicle or many. "Saw the approaching
+ * truck stop", "two of the cars stop" and "the first of those two cars stop" are not in it.
  */
-const PLACE_BEFORE =
-  /\b(?:near|at|by|in|inside|from|to|past|passing|passed|beyond|behind|beside|outside|across|into|onto|on|off|opposite|toward|towards|around|through|along|leaving|left|approaching|reaching)\s+(?:the|a|an)\s+(?:[a-z]+\s+)?$/;
+const PLACE_WORDS =
+  "near|at|by|in|inside|from|to|past|passing|passed|beyond|behind|beside|outside|across|into|onto|on|off|opposite|toward|towards|around|through|along|leaving|left|approaching|reaching";
+const PLACE_BEFORE = new RegExp(String.raw`\b(?:${PLACE_WORDS})\s+(?:the|a|an)\s+(?:[a-z]+\s+)?$`);
+/** Words that open a new phrase, so they never describe the vehicle of a place. */
+const NOT_A_DESCRIBER =
+  "the|a|an|another|that|this|those|these|my|his|her|our|their|its|some|both|one|two|three|four|five|each|every|no|any|which|what|whose|other|there|here|now|suddenly|also|still|again|too|even|only|i|me|he|him|she|it|they|them|we|us|you|and|or|but|when|then|so|as|while|if|saw|see|seen|watched|watch|was|were|is|are|be|been|had|has|have|did|do|does|just|to|of|from|on|in|at|by|with|for|up|down|" +
+  PLACE_WORDS;
+/** Words before a place's vehicle that say there is one of it, or many: "the", "two", "one of the". */
+const ONE_DET = "the|a|an|another|that|this|my|his|her|our|their|its|some";
+const MANY_DET = String.raw`those|these|both|two|three|four|one\s+of\s+(?:the|those|these)`;
+/**
+ * The wider frame, for one vehicle only: a place word or "in front of", then such a word, then
+ * at most two describing words: "near another bus stop", "near one of the taxi stands", "near a
+ * busy school bus stop", "in front of the bus stop". One vehicle word may follow them, as in
+ * "near the busy school bus pickup zone". The place word still comes right before these words,
+ * so "saw the approaching truck stop" and "that truck stops and turns" stay road users that moved.
+ */
+const wideBefore = (dets: string) =>
+  new RegExp(
+    String.raw`\b(?:${PLACE_WORDS}|(?:front|out|outside|side|back)\s+of)\s+(?:${dets})\s+(?:(?!(?:${NOT_A_DESCRIBER})\s)[a-z]+\s+){0,2}(?:(?:${[...VEHICLE_WORDS.keys()].join("|")})\s+)?$`,
+  );
+const WIDE_BEFORE_ANY = wideBefore(`${ONE_DET}|${MANY_DET}`);
+const WIDE_BEFORE_MANY = wideBefore(MANY_DET);
+/**
+ * After one vehicle in the wider frame: its stop, line, stand, park, spot, wash, route or zone.
+ * Each can also be what a road user did ("saw the bus route around"), so each makes a place only
+ * in the frame: "near the car wash", "on the truck route", "in the pickup zone". With an -s, each
+ * can be what one road user does ("right behind the truck stops and turns left"), so stops and
+ * stands make a place only after a word for many: "near two taxi stands", "near those bus stops".
+ */
+const WIDE_ONE_AFTER = new RegExp(
+  String.raw`^${PICKUP}\s+(?:stop|line|stand|park|spot|wash|route|zone)\b`,
+);
+const WIDE_MANY_AFTER = new RegExp(
+  String.raw`^${PICKUP}\s+(?:stops|lines|stands|parks|spots|washes|routes|zones)\b`,
+);
+/** "Cars", "buses", "taxis": many road users, where a "stop" after them is what they did. */
+const MANY = /(?:[^su]s|buses)$/;
 
 /**
  * Whether the party word at lower[start, end) is part of a place, never a road user: "the bus
- * lane", "a bus station", "the bus-stop", "near the bus stop", "passing the bus stop", "in the
- * school pickup line". One stop, line or stand makes a place only in PLACE_BEFORE's frame, so "I
- * saw a truck stop and turn left", "a car lines up" and "two of the cars stop" are road users
- * that moved. The parser and a reply's vehicle words both read places this one way.
+ * lane", "a bus station", "the car wash", "the bus-stop", "near the bus stop", "passing the bus
+ * stop", "in the school pickup line", "near another bus stop", "near two taxi stands". A stop,
+ * line or stand makes a place only after a place word and a word such as "the", so "I saw a truck
+ * stop and turn left", "a car lines up" and "two of the cars stop" are road users that moved. The
+ * parser and a reply's vehicle words both read places this one way.
  */
 export function partOfAPlace(lower: string, start: number, end: number): boolean {
   const after = lower.slice(end);
   if (PLACE_NOUN_AFTER.test(after) || HYPHEN_PLACE_AFTER.test(after)) return true;
-  return ONE_PLACE_OR_VERB_AFTER.test(after) && PLACE_BEFORE.test(lower.slice(0, start));
+  const before = lower.slice(0, start);
+  if (ONE_PLACE_OR_VERB_AFTER.test(after) && PLACE_BEFORE.test(before)) return true;
+  if (MANY.test(lower.slice(start, end))) return false;
+  return (
+    (WIDE_ONE_AFTER.test(after) && WIDE_BEFORE_ANY.test(before)) ||
+    (WIDE_MANY_AFTER.test(after) && WIDE_BEFORE_MANY.test(before))
+  );
 }
 
 /**
  * Whether a stop, line or stand follows the party word at lower[..., end): it may be a place the
- * parser kept as a road user ("near another bus stop", "near the taxi stands"), so a reply names
+ * parser kept as a road user ("near the taxi stands", "next to the cab stands"), so a reply names
  * no kind for it ("A vehicle"), even where it is only what the road user did ("a truck stops").
  */
 export function maybeAPlace(lower: string, end: number): boolean {

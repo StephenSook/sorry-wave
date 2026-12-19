@@ -217,7 +217,20 @@ describe("heardLine", () => {
     );
     expect(
       heard("A cyclist near one of the taxi stands turned right from Chastain onto Frey"),
-    ).toBe("A vehicle was turning right from the east on Chastain Rd.");
+    ).toBe("A cyclist was turning right from the east on Chastain Rd.");
+    // A car wash, a bus bay and a truck route are places: no car, bus or truck turned.
+    expect(heard("A cyclist near the car wash turned right from Chastain onto Frey")).toBe(
+      "A cyclist was turning right from the east on Chastain Rd.",
+    );
+    expect(heard("A cyclist in the bus bay turned right from Chastain onto Frey")).toBe(
+      "A cyclist was turning right from the east on Chastain Rd.",
+    );
+    expect(heard("Someone on the truck route turned right from Chastain onto Frey")).toBe(
+      "A vehicle was turning right from the east on Chastain Rd.",
+    );
+    expect(heard("A car near the car wash turned right from Chastain onto Frey")).toBe(
+      "A car was turning right from the east on Chastain Rd.",
+    );
     // The parser keeps these trucks (convex/parse/grammar.test.ts), and the reply stays careful.
     expect(
       heard("I'm going straight on Frey and one of the trucks stops and turns left from Chastain"),
@@ -247,10 +260,10 @@ describe("heardLine", () => {
       "A vehicle was turning left from the east on Chastain Rd.",
     );
     expect(heard("A cyclist near another bus stop turned right from Chastain onto Frey")).toBe(
-      "A vehicle was turning right from the east on Chastain Rd.",
+      "A cyclist was turning right from the east on Chastain Rd.",
     );
     expect(heard("A cyclist near two taxi stands turned right from Chastain onto Frey")).toBe(
-      "A vehicle was turning right from the east on Chastain Rd.",
+      "A cyclist was turning right from the east on Chastain Rd.",
     );
   });
 
