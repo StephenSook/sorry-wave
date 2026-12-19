@@ -47,6 +47,7 @@ The log below is history, newest first; an older entry can describe something th
 - `corners.pile` sends `collisionType: null` on every record again, so installed apps work without an update. The type itself still stays on the server.
 - In the Android app every nullable reply field now has a default, so the next build keeps working when such a key is left out.
 - `convex/nativeContract.test.ts` runs the server's own functions through one visit (open a corner, speak, read back, save, remove) and compares the 23 replies and refusals with `data/native-contract/replies.json`. It also fails when a reply lacks a key a shipped app requires or sends it as another type, and a deploy waits for that check. Both apps' tests decode the same file with their current models and with a frozen copy of the shipped ones, and both native CI workflows now run when the file changes. Before the fix, the Kotlin test failed on it with the phone's own error: "Field 'collisionType' is required".
+- After the deploy, the same release APK (versionCode 2, not rebuilt) opened Chastain x Frey on the Pixel 10 against production. A typed story reached Review with 2 choices, and Save stayed off until one was picked. Nothing was saved. The app is still not published.
 
 ### 2026-12-19 - a pickup's cab is "a vehicle", never "a taxi"
 
