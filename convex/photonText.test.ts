@@ -225,7 +225,7 @@ describe("heardLine", () => {
     expect(heard("A cyclist in the bus bay turned right from Chastain onto Frey")).toBe(
       "A cyclist was turning right from the east on Chastain Rd.",
     );
-    expect(heard("Someone on the truck route turned right from Chastain onto Frey")).toBe(
+    expect(heard("Someone near the truck route turned right from Chastain onto Frey")).toBe(
       "A vehicle was turning right from the east on Chastain Rd.",
     );
     expect(heard("A car near the car wash turned right from Chastain onto Frey")).toBe(
@@ -246,6 +246,25 @@ describe("heardLine", () => {
     ).toBe("A vehicle was turning left from the east on Chastain Rd.");
     expect(
       heard("I was behind a bus and a car - rental plates - turned left from Chastain onto Frey"),
+    ).toBe("A vehicle was turning left from the east on Chastain Rd.");
+    // From the third review round: a person in or on the vehicle, a second "a" among the place's
+    // words, and two vehicles joined by "and" each keep main's reply.
+    expect(heard("A man in a Penske truck rental turned left from Chastain onto Frey")).toBe(
+      "A truck was turning left from the east on Chastain Rd.",
+    );
+    expect(heard("Some guy in a white van park turned left from Chastain onto Frey")).toBe(
+      "A van was turning left from the east on Chastain Rd.",
+    );
+    expect(heard("A man on his truck route turned left from Chastain onto Frey")).toBe(
+      "A truck was turning left from the east on Chastain Rd.",
+    );
+    expect(
+      heard(
+        "I was going straight on Frey in my car at the light a truck stop turned right, sorry, left from Chastain",
+      ),
+    ).toBe("A vehicle was turning left from the east on Chastain Rd.");
+    expect(
+      heard("Someone near the bus and taxi stand turned left from Chastain onto Frey in a BMW"),
     ).toBe("A vehicle was turning left from the east on Chastain Rd.");
     // The parser keeps these trucks (convex/parse/grammar.test.ts), and the reply stays careful.
     expect(

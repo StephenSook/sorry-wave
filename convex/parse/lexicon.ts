@@ -118,8 +118,19 @@ const PLACE_BEFORE = new RegExp(String.raw`\b(?:${PLACE_WORDS})\s+(?:the|a|an)\s
 /** Words before a place's vehicle that say there is one of it, or many: "the", "two", "one of the". */
 const ONE_DET = "the|a|an|another|that|this|my|his|her|our|their|its|some";
 const MANY_DET = String.raw`those|these|both|two|three|four|one\s+of\s+(?:the|those|these)`;
-/** The parser's party words: the road user whose place the wider frame names comes right before it. */
-const ROAD_USER = `${[...VEHICLE_WORDS.keys()].join("|")}|${CYCLIST_WORDS}|${WALKER_WORDS}|${SOMEONE_WORDS}`;
+/**
+ * The parser's party words: the road user whose place the wider frame names comes right before
+ * it. A person can also sit in or on the vehicle a place word starts ("A man in a Penske truck
+ * rental turned", "a guy in a white van park turned", "a man on his truck route turned"), so
+ * after a person's word "in", "inside", "into", "on" and "onto" never start the frame, and the
+ * vehicle stays the party, as on main. "A woman near her bus stop" and "a man in front of the
+ * bus stop" are still places.
+ */
+const VEHICLE_OR_CYCLIST = `${[...VEHICLE_WORDS.keys()].join("|")}|${CYCLIST_WORDS}`;
+const PERSON = `${WALKER_WORDS}|${SOMEONE_WORDS}`;
+const NOT_AFTER_A_PERSON = String.raw`(?:inside|into|onto|on)\s|in\s+(?!front\s+of\b)`;
+/** Such words, "one", "of", "and" and "or" never describe the place ("the bus and taxi stand"). */
+const NOT_A_DESCRIBER = `${ONE_DET}|those|these|both|two|three|four|one|of|and|or`;
 /**
  * The wider frame: a road user's word ("A cyclist", "someone", "a truck"), then a place word,
  * "next to" or "in front of", then such a word, then at most two describing words: "A cyclist near another bus
@@ -132,7 +143,7 @@ const ROAD_USER = `${[...VEHICLE_WORDS.keys()].join("|")}|${CYCLIST_WORDS}|${WAL
  */
 const wideBefore = (dets: string) =>
   new RegExp(
-    String.raw`\b(?:${ROAD_USER})\s+(?:${PLACE_WORDS}|next\s+to|(?:in\s+)?(?:front|out|outside|side|back)\s+of)\s+(?:${dets})\s+(?:[a-z]+\s+){0,2}(?:(?:${[...VEHICLE_WORDS.keys()].join("|")})\s+)?$`,
+    String.raw`(?:\b(?:${VEHICLE_OR_CYCLIST})\s+|\b(?:${PERSON})\s+(?!${NOT_AFTER_A_PERSON}))(?:${PLACE_WORDS}|next\s+to|(?:in\s+)?(?:front|out|outside|side|back)\s+of)\s+(?:${dets})\s+(?:(?!(?:${NOT_A_DESCRIBER})\s)[a-z]+\s+){0,2}(?:(?:${[...VEHICLE_WORDS.keys()].join("|")})\s+)?$`,
   );
 const WIDE_BEFORE_ANY = wideBefore(`${ONE_DET}|${MANY_DET}`);
 const WIDE_BEFORE_MANY = wideBefore(MANY_DET);

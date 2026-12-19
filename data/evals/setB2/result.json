@@ -15,7 +15,7 @@
   "sha256": "0519f1eca7113ba99afd780386fb4032906a01a75aa85e873667ed626d53ed4b",
   "parseVersion": 5,
   "labelStatus": "labelled blind by two AI models, Codex and Claude, which split on movement or none for 11 of 300 comments and picked a different turn for 1 more; a third Claude read settled those 12",
-  "grammarSha256": "55ded562e6016acfab6eda59aa3c6877e44049f0cae16ea76e970f9e7c6b7178",
+  "grammarSha256": "d2df2357eee98438b804fb8c9d19cac2f086c59f780d1a4aee30979c59af97a0",
   "date": "2026-12-19",
   "before": {
     "set": "B2",
@@ -134,6 +134,16 @@
       "reason": "place-words review round 2: the wider frame needs a road user the parser knows right before the place; every number matched the dry run",
       "parseVersion": 5,
       "grammarSha256": "55ded562e6016acfab6eda59aa3c6877e44049f0cae16ea76e970f9e7c6b7178",
+      "right": 6,
+      "n": 22,
+      "falseDraws": 37,
+      "noneN": 278
+    },
+    {
+      "date": "2026-12-19",
+      "reason": "place-words review round 3: a person in or on a vehicle never starts the wider frame, and a determiner, and or or never describes the place; every number matched the dry run",
+      "parseVersion": 5,
+      "grammarSha256": "d2df2357eee98438b804fb8c9d19cac2f086c59f780d1a4aee30979c59af97a0",
       "right": 6,
       "n": 22,
       "falseDraws": 37,
