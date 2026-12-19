@@ -13,6 +13,7 @@ import {
   findStreets,
   findUnknownStreets,
   lowerSameLength,
+  parkedBeside,
   partOfAPlace,
   VEHICLE_WORDS,
   type CornerLexicon,
@@ -301,11 +302,20 @@ function lastSubject(lower: string, from: number, to: number): Subject | undefin
   const inSpan = (m: RegExpExecArray) => m.index + m[0].length <= to - from;
   let best: { end: number; mover: "self" | "other"; party?: Evidence } | undefined;
   const selves = allMatches(before, SELF_SUBJECT).filter(inSpan);
+  const someoneElse = allMatches(before, SOMEONE_ELSE).filter(inSpan);
+  const parties = PARTY_NOUNS.flatMap(([re]) =>
+    allMatches(before, re)
+      .filter(inSpan)
+      .filter((m) => !partOfAPlace(lower, from + m.index, from + m.index + m[0].length)),
+  );
+  /** Whether a road user is named before `at`, an index into `before`. */
+  const namedBefore = (at: number) =>
+    [...selves, ...someoneElse, ...parties].some((m) => m.index + m[0].length <= at);
   for (const m of selves) {
     const end = m.index + m[0].length;
     if (!best || end >= best.end) best = { end, mover: "self" };
   }
-  for (const m of allMatches(before, SOMEONE_ELSE).filter(inSpan)) {
+  for (const m of someoneElse) {
     const end = m.index + m[0].length;
     if (!best || end >= best.end) best = { end, mover: "other" };
   }
@@ -314,6 +324,15 @@ function lastSubject(lower: string, from: number, to: number): Subject | undefin
       const end = m.index + m[0].length;
       // A place, not a road user: "near the bus stop", "a bike rack".
       if (partOfAPlace(lower, from + m.index, from + end)) continue;
+      // A parked vehicle beside a road user named before it: "a cyclist next to a parked truck
+      // turned right".
+      if (
+        kind === "vehicle" &&
+        namedBefore(m.index) &&
+        parkedBeside(lower, from + m.index, from + end, to)
+      ) {
+        continue;
+      }
       if (kind !== "vehicle" && MY_OWN.test(before.slice(0, m.index))) continue;
       // "My car" is the speaker, not a second car.
       if (selves.some((sm) => sm.index <= m.index && end <= sm.index + sm[0].length)) continue;

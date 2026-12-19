@@ -43,7 +43,7 @@ import { placeMovement, type PlacedMove } from "../src/kernel/place";
 import { countSameMovements } from "../src/kernel/movements";
 
 /** The grammar's output version. Raise it when parseFinal would read a sentence differently. */
-export const PARSE_VERSION = 4;
+export const PARSE_VERSION = 5;
 /** The consent wording's version, stored with every consent. */
 export const CONSENT_VERSION = 1;
 /** Most accounts one matches call returns. */

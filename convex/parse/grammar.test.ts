@@ -578,6 +578,51 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
     expect(lane.otherParty?.label).toBe("car");
   });
 
+  it("never takes a parked vehicle beside the road user as the one that turned", () => {
+    const read = (text: string) => {
+      const m = movement(parseFinal(text, CHASTAIN_FREY));
+      return [m.mover, m.movement, m.otherParty?.kind, m.otherParty?.label, m.fromStreet];
+    };
+    expect(read("A cyclist next to a parked truck turned right from Chastain onto Frey")).toEqual([
+      "other",
+      "RIGHT",
+      "cyclist",
+      "cyclist",
+      "chastain",
+    ]);
+    expect(read("A cyclist riding next to parked cars turned right from Chastain")).toEqual([
+      "other",
+      "RIGHT",
+      "cyclist",
+      "cyclist",
+      "chastain",
+    ]);
+    expect(read("A car next to a parked truck turned right from Chastain onto Frey")).toEqual([
+      "other",
+      "RIGHT",
+      "vehicle",
+      "car",
+      "chastain",
+    ]);
+    expect(read("Someone behind the parked white van was turning right from Chastain")).toEqual([
+      "other",
+      "RIGHT",
+      "vehicle",
+      "someone",
+      "chastain",
+    ]);
+    // A parked vehicle that pulled out did move, and with no road user named before it the
+    // parked vehicle is still the one that turned: these read as before.
+    for (const [text, label] of [
+      ["A parked truck pulled out and turned right from Chastain onto Frey", "truck"],
+      ["I saw a parked truck pull out and turn right from Chastain onto Frey", "truck"],
+      ["A cyclist was next to a parked car that pulled out and turned right from Chastain", "car"],
+      ["Beside a parked truck turned right from Chastain onto Frey", "truck"],
+    ] as const) {
+      expect([text, read(text)]).toEqual([text, ["other", "RIGHT", "vehicle", label, "chastain"]]);
+    }
+  });
+
   it("never takes a vehicle word inside a place as the road user", () => {
     const party = (text: string) => movement(parseFinal(text, CHASTAIN_FREY)).otherParty;
     expect(party("A cyclist near the bus stop turned right from Chastain onto Frey")).toEqual({

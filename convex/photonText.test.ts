@@ -241,6 +241,13 @@ describe("heardLine", () => {
     expect(heard("Someone next to a parked truck turned right from Chastain onto Frey")).toMatch(
       /^A vehicle was /,
     );
+    // The parser takes the road user beside the parked truck (convex/parse/grammar.test.ts).
+    expect(heard("A cyclist next to a parked truck turned right from Chastain onto Frey")).toBe(
+      "A cyclist was turning right from the east on Chastain Rd.",
+    );
+    expect(heard("A car next to a parked truck turned right from Chastain onto Frey")).toBe(
+      "A car was turning right from the east on Chastain Rd.",
+    );
     // The parser keeps this truck (convex/parse/grammar.test.ts), but "truck stops" can be a
     // place, so the reply names no kind.
     expect(heard("i go straight on frey and a truck stops before turning left from chastain")).toBe(

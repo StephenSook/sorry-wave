@@ -130,6 +130,30 @@ export function maybeAPlace(lower: string, end: number): boolean {
   return ANY_PLACE_OR_VERB_AFTER.test(lower.slice(end));
 }
 
+/**
+ * Before a vehicle word: a parked one, after a place word: "next to a parked truck", "behind
+ * the parked white van", "next to parked cars".
+ */
+const PARKED_BESIDE =
+  /\b(?:near|at|by|beside|behind|past|passing|passed|to|alongside|around|between|outside|across|from|opposite|beyond)\s+(?:(?:the|a|an|some|two|three|several)\s+)?parked\s+(?:[a-z]+\s+)?$/;
+/** From a vehicle word to its turn: only helper words ("truck turned", "van was turning"). */
+const ONLY_HELPERS_TO_TURN = /^(?:\s+(?:was|were|is|are|had|has|just|then|suddenly|also))*\s*$/;
+
+/**
+ * Whether the vehicle word at lower[start, end) is a parked vehicle beside the road user who
+ * turned at `turn`: "a cyclist next to a parked truck turned right". Only helper words may come
+ * between it and the turn, so "a parked car that pulled out and turned" and "I saw a parked
+ * truck pull out and turn" keep their vehicles, and one after the turn ("turned right past a
+ * parked truck") is no part of it. The caller also needs another road user named before it.
+ */
+export function parkedBeside(lower: string, start: number, end: number, turn: number): boolean {
+  return (
+    end <= turn &&
+    PARKED_BESIDE.test(lower.slice(0, start)) &&
+    ONLY_HELPERS_TO_TURN.test(lower.slice(end, turn))
+  );
+}
+
 const SUFFIX =
   "(?:\\s+(?:road|rd|street|st|avenue|ave|av|boulevard|blvd|drive|dr|connector|parkway|pkwy|lane|ln|way))?";
 

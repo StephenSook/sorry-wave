@@ -12,6 +12,7 @@ import { keytermsFor } from "./parse/keyterms";
 import {
   lowerSameLength,
   maybeAPlace,
+  parkedBeside,
   partOfAPlace,
   VEHICLE_WORDS,
   type CornerLexicon,
@@ -316,9 +317,10 @@ const PARKED_BEFORE = /\bparked\s+(?:[a-z]+\s+)?$/;
 /**
  * The lexicon's fixed words for the vehicle that moved ("A bus"), or "A vehicle" when the words
  * cannot tell: the party's word names no kind of vehicle, is followed by a stop, line or stand
- * ("near another bus stop", "near the taxi stands", "a truck stops"), is parked, or the words hold any other vehicle word outside a place ("a car near a
- * parked truck", "in front of my car", "a driver next to a truck"). The parser never reads a
- * place ("near the bus stop") as the party, and a place's vehicle word is no second vehicle.
+ * ("near another bus stop", "near the taxi stands", "a truck stops"), is parked, or the words hold any other vehicle word outside a place ("in front of my car", "a
+ * driver next to a truck"). The parser never reads a place ("near the bus stop") as the party,
+ * and a place's vehicle word is no second vehicle; nor is a parked one beside the road user who
+ * turned ("a car next to a parked truck turned right"), which the parser skips the same way.
  * Never the word as typed. This reads the parser's party, so a story the parser misreads can
  * still get the wrong vehicle.
  */
@@ -331,8 +333,13 @@ function vehicleSaid(result: Movement, words: string): string {
   if (PARKED_BEFORE.test(lower.slice(0, party.start))) return "A vehicle";
   // The same words the parser reads as a vehicle (convex/parse/grammar.ts builds it this way).
   const pattern = new RegExp(`\\b(?:${[...VEHICLE_WORDS.keys()].join("|")})\\b`, "g");
+  const turn = result.evidence.find((e) => e.role === "maneuver")?.start;
   for (const m of lower.matchAll(pattern)) {
     if (partOfAPlace(lower, m.index, m.index + m[0].length)) continue;
+    const end = m.index + m[0].length;
+    if (m.index !== party.start && turn !== undefined && parkedBeside(lower, m.index, end, turn)) {
+      continue;
+    }
     if (VEHICLE_WORDS.get(m[0]) !== said) return "A vehicle";
   }
   return said;
