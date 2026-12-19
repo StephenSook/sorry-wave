@@ -276,15 +276,7 @@ describe("heardLine", () => {
         "A sleeper cab turned right from Chastain onto Frey and its trailer knocked me off my bike.",
       ),
     ).toBe("A vehicle was turning right from the east on Chastain Rd.");
-    expect(
-      heard("A day cab turned right from Chastain onto Frey and its trailer clipped me."),
-    ).toBe("A vehicle was turning right from the east on Chastain Rd.");
-    for (const kind of ["extended", "ext", "king", "double", "quad", "super", "regular"]) {
-      expect(heard(`a ${kind} cab on Chastain turned right onto Frey`), kind).toMatch(
-        /^A vehicle /,
-      );
-    }
-    for (const kind of ["single", "club", "access", "mega"]) {
+    for (const kind of ["extended", "ext", "king", "double", "quad", "super", "mega"]) {
       expect(heard(`a ${kind} cab on Chastain turned right onto Frey`), kind).toMatch(
         /^A vehicle /,
       );
@@ -295,7 +287,24 @@ describe("heardLine", () => {
     // nothing.
     expect(heard("a cab on Chastain turned right onto Frey")).toMatch(/^A taxi was /);
     expect(heard("a taxi cab on Chastain turned right onto Frey")).toMatch(/^A taxi was /);
-    expect(heard("the day bus on Chastain turned right onto Frey")).toMatch(/^A bus was /);
+    expect(heard("a crew van on Chastain turned right onto Frey")).toMatch(/^A van was /);
+  });
+
+  it("still calls a taxi a taxi where a pickup's word is everyday English", () => {
+    // From the second-model review of this change: each read "A vehicle" in its first version.
+    for (const text of [
+      "Every single cab turns right from Chastain onto Frey without stopping.",
+      "Not a single cab stopped and one turned right from Chastain onto Frey and hit me.",
+      "During the day cabs turn right from Chastain onto Frey way too fast.",
+      "A regular cab turned right from Chastain onto Frey and cut me off in the bike lane.",
+      "A wheelchair access cab turned right from Chastain onto Frey and nearly hit me.",
+      "Outside the club cabs turn right from Chastain onto Frey all night.",
+      // A pickup's word that ends one line or phrase is not before the next line's cab.
+      "It happened in the crew\nCab turned right from Chastain onto Frey and hit my bike",
+      "We were a crew - cab turned right from Chastain onto Frey, nearly hit me",
+    ]) {
+      expect(heard(text), text).toMatch(/^A taxi was /);
+    }
   });
 
   it("reads every word in the lexicon's vehicle list, and says only the list's own words", () => {

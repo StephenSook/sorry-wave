@@ -313,12 +313,15 @@ export function approachLabel(slug: string, legId: string): string {
 /** Before the party's word: a parked vehicle did not move ("a parked truck", "a parked white van"). */
 const PARKED_BEFORE = /\bparked\s+(?:[a-z]+\s+)?$/;
 /**
- * Before "cab": a pickup's or a truck's cab ("a crew cab", "a sleeper cab"), which is no taxi. A
- * match can only turn "A taxi" into "A vehicle", so a wrong match ("the other day a cab") still
- * never names the wrong kind.
+ * Before "cab": a pickup's or a truck's cab ("a crew cab", "a sleeper cab"), which is no taxi.
+ * Spaces or one hyphen only, so a line break or a dash between phrases never joins them. Words
+ * that are also everyday English are left out, since "every single cab", "every day cabs", "a
+ * regular cab", "a wheelchair access cab" and "outside the club cabs" are taxis: so "a day cab"
+ * or "a single cab" still reads "A taxi", as on main. A match can only turn "A taxi" into "A
+ * vehicle", so a wrong match ("a flight crew cab") never names the wrong kind.
  */
 const PICKUP_CAB_BEFORE =
-  /\b(?:crew|extended|ext|king|double|quad|super|regular|single|club|access|mega|sleeper|day)[\s-]+$/;
+  /\b(?:crew|extended|ext|king|double|quad|super|mega|sleeper)(?:[ \t]+|-)$/;
 
 /**
  * The lexicon's fixed words for the vehicle that moved ("A bus"), or "A vehicle" when the words
