@@ -3,6 +3,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ConnectedApp } from "../../App";
 import { api } from "../../../convex/_generated/api";
 import { getFunctionName, type FunctionReturnType } from "convex/server";
+import compare from "../../../data/evals/gateway/candidates/assemblyai-gemma-4-31b/compare.json";
+import gemmaDev from "../../../data/evals/gateway/candidates/assemblyai-gemma-4-31b/dev-result.json";
+import gemma from "../../../data/evals/gateway/candidates/assemblyai-gemma-4-31b/setB-result.json";
+import gatewayDev from "../../../data/evals/gateway/dev-result.json";
 import gateway from "../../../data/evals/gateway/setB-result.json";
 import setBManifest from "../../../data/evals/setB/manifest.json";
 import beforeTuning from "../../../data/evals/setB/before-tuning.json";
@@ -290,6 +294,19 @@ it("shows the model check against the grammar on set B", () => {
   expect(block).toHaveTextContent(
     `The prompt and every check were settled on our own test sentences before any set B answer was read, and set B ran ${gateway.runs === 1 ? "once" : `${gateway.runs} times`}.`,
   );
+});
+
+it("shows the model tested against the live one, and why the live one stays", () => {
+  render(<ProofPage summary={summary} modelLive />);
+  expect(screen.getByTestId("model-check")).toHaveTextContent(
+    `We also tested Gemma 4 31B (${gemma.model}) through the same Gateway, with the rule for a switch fixed before the run: nothing may get worse. Set B, drawn right: ${gateway.withModel.right} of ${gateway.withModel.n} with the live model, ${gemma.withModel.right} with Gemma. So the live model stays. Gemma was faster: ${gemmaDev.latency.p50Ms} ms at the median on the dev set, against ${gatewayDev.latency.p50Ms} ms.`,
+  );
+  // Each claim in those words, held to the recorded comparison.
+  expect(compare).toMatchObject({ live: gateway.model, candidate: gemma.model, switch: false });
+  expect(gemma.model).toMatch(/gemma-4-31b/);
+  expect(gemma.withModel.n).toBe(gateway.withModel.n);
+  expect(gemma.withModel.right).toBeLessThan(gateway.withModel.right);
+  expect(gemmaDev.latency.p50Ms).toBeLessThan(gatewayDev.latency.p50Ms);
 });
 
 it("shows live clerk events and requests fresh answers on each click", async () => {
