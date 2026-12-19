@@ -41,6 +41,15 @@ The log below is history, newest first; an older entry can describe something th
 
 ## Log
 
+### 2026-12-19 - a daily job adds new crash records, and every count says its day
+
+- Once a day a Convex cron reads the open crash data of Chicago and New York and adds each record that is not on file yet. It never changes or removes a record, uses no token and no account, and asks a city site at most once every 9 seconds.
+- The two Georgia corners are not read. Their records come from a file downloaded by hand, and the page says so: "Updated by hand."
+- Every public crash count now says the day it was on file. `npm run check:facts` fails a count in the README, this file, the image captions or the rendered proof page that has no day or the wrong one.
+- The proof page says when each city was last checked. After 48 hours with no good check it says "Not updated since", with a reason only when the failure shows what went wrong. Each run also reports to Sentry.
+- The snapshot's sha256 still names the file the seed read. Records added later are not in that file, so the page labels it "Snapshot sha256".
+- Two reviews found that a crash filed before its vehicles would have gone in without them for good, and that one silent city could stop the whole run. Both are fixed and tested. The design and its limits are in `docs/RECORDS-REFRESH.md`.
+
 ### 2026-12-19 - Gemma 4 31B tried for the street check, not switched
 
 - AssemblyAI announced Gemma 4 31B on its LLM Gateway on 2026-12-18. I ran it on the same 528 comments as the live model, with the same frozen prompt: the 228 dev takes and set B, once. The rule for a switch was committed before the first recorded call.
