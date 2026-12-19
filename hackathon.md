@@ -41,6 +41,13 @@ The log below is history, newest first; an older entry can describe something th
 
 ## Log
 
+### 2026-12-19 - a pickup's cab is "a vehicle", never "a taxi"
+
+- "A crew cab turned right from Chastain onto Frey" was saved with the cab as the other party, and the text line's reply said "A taxi was turning right". `PICKUP_CAB_BEFORE` in `convex/photonText.ts` now reads crew, extended, ext, king, double, quad, super, mega or sleeper right before "cab" as a pickup's cab, so the reply says "A vehicle". Only the reply's words change; the parser's reading is the same.
+- The pickup's word counts only where its phrase opens the words ("A crew cab turned right", "Crew cab turned right", "Two crew cabs"), or opens a sentence or a clause after a comma with a word such as "the" before it ("I waited. The crew cab", "Then, a crew cab"). Review found real taxis that a wider rule took "A taxi" from: "When I left the quad cabs were turning right", "Me and my crew cabs kept turning right", "A taxi passed a crew cab and turned right", "A flight crew cab". Each is a test that reads "A taxi", as on main. "I saw a crew cab turn right" still reads "A taxi", as on main; that follow-up is in `docs/PARTY-IDENTITY.md`.
+- "King Cab" and "Super Cab" (and "SuperCab") are pickup names, so they read "A vehicle" where main said "A taxi". They are the two approved exceptions, each listed in the PR with main's reply, the new reply and the reason.
+- A sweep of 27,344 generated texts compared the reply with main's: 0 of 21,800 controls changed, and all 5,544 pickup texts read "A vehicle". The replies over every movement in set B, B2 and the speech rows (562): none differs from main. 43 mutants of the rule each fail the suite. A run of 20,000 spaces before "cab" takes under 0.2 ms.
+
 ### 2026-12-18 - a corner leg id must end in a compass suffix
 
 - `streetOfLeg` in `src/kernel/place.ts` reads a leg's street by its compass suffix ("chastain-e") and throws on an id without one, which would stop the text line's YES before it replies. A new record check, `legId compass` in `data/record-checks.mjs`, refuses such a corner before anything is sent: the seed scripts and `seed:upsertCorner` run the same table. A leg id is now a lower-case street, then -n, -ne, -e, -se, -s, -sw, -w or -nw.

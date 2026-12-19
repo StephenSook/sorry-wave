@@ -312,12 +312,30 @@ export function approachLabel(slug: string, legId: string): string {
 
 /** Before the party's word: a parked vehicle did not move ("a parked truck", "a parked white van"). */
 const PARKED_BEFORE = /\bparked\s+(?:[a-z]+\s+)?$/;
+/**
+ * Before "cab": a pickup's or a truck's cab ("A crew cab turned right", "The sleeper cab", "Two crew
+ * cabs"), which is no taxi. The pickup's word must open the words, after at most "a", "the", "two"
+ * or a word like them, or open a sentence or a clause after a comma with such a word ("I waited.
+ * The crew cab turned right", "Then, a crew cab"). Anywhere else the words before it can end
+ * another phrase ("leaving the quad cabs", "with my arm extended cabs", "me and my crew cabs", "a
+ * flight crew cab"), or the cab can be one the real taxi passed ("A taxi passed a crew cab"), so
+ * they read "A taxi", as on main. Between the pickup's word and the cab, spaces or one hyphen
+ * only, so a line break or a dash between phrases never joins them. "King Cab" and "Super Cab"
+ * are pickup names too ("A King Cab"), so they read "A vehicle", where main said "A taxi". A match
+ * can only turn "A taxi" into "A vehicle", so it never names the wrong kind.
+ */
+const PICKUP_DET =
+  "a|an|the|that|this|his|her|my|our|their|your|its|one|two|three|another|some|those|these";
+const PICKUP_CAB_BEFORE = new RegExp(
+  String.raw`(?:^\s*(?:(?:${PICKUP_DET})\s+)?|[.!?,]\s+(?:${PICKUP_DET})\s+)(?:crew|extended|ext|king|double|quad|super|mega|sleeper)(?:[ \t]+|-)$`,
+);
 
 /**
  * The lexicon's fixed words for the vehicle that moved ("A bus"), or "A vehicle" when the words
  * cannot tell: the party's word names no kind of vehicle, is followed by a stop, line or stand
- * ("near another bus stop", "near the taxi stands", "a truck stops"), is parked, or the words hold any other vehicle word outside a place ("a car near a
- * parked truck", "in front of my car", "a driver next to a truck"). The parser never reads a
+ * ("near another bus stop", "near the taxi stands", "a truck stops"), is parked, is a pickup's or
+ * a truck's cab ("a crew cab"), or the words hold any other vehicle word outside a place ("a car
+ * near a parked truck", "in front of my car", "a driver next to a truck"). The parser never reads a
  * place ("near the bus stop") as the party, and a place's vehicle word is no second vehicle.
  * Never the word as typed. This reads the parser's party, so a story the parser misreads can
  * still get the wrong vehicle.
@@ -329,6 +347,8 @@ function vehicleSaid(result: Movement, words: string): string {
   const party = result.evidence.find((e) => e.role === "party");
   if (!party || maybeAPlace(lower, party.end)) return "A vehicle";
   if (PARKED_BEFORE.test(lower.slice(0, party.start))) return "A vehicle";
+  const cab = /^cabs?$/.test(lower.slice(party.start, party.end));
+  if (cab && PICKUP_CAB_BEFORE.test(lower.slice(0, party.start))) return "A vehicle";
   // The same words the parser reads as a vehicle (convex/parse/grammar.ts builds it this way).
   const pattern = new RegExp(`\\b(?:${[...VEHICLE_WORDS.keys()].join("|")})\\b`, "g");
   for (const m of lower.matchAll(pattern)) {

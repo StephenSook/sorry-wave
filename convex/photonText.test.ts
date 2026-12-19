@@ -264,6 +264,122 @@ describe("heardLine", () => {
     expect(tesla.toLowerCase()).not.toContain("tesla");
   });
 
+  it("never calls a pickup's or a truck's cab a taxi", () => {
+    // From a second-model review of PR #141, without the parked van those stories also had.
+    expect(
+      heard(
+        "A crew cab turned right from Chastain onto Frey and the lumber sticking out of its bed nearly hit me.",
+      ),
+    ).toBe("A vehicle was turning right from the east on Chastain Rd.");
+    expect(
+      heard(
+        "A sleeper cab turned right from Chastain onto Frey and its trailer knocked me off my bike.",
+      ),
+    ).toBe("A vehicle was turning right from the east on Chastain Rd.");
+    for (const kind of ["extended", "ext", "king", "double", "quad", "super", "mega"]) {
+      expect(heard(`a ${kind} cab on Chastain turned right onto Frey`), kind).toMatch(
+        /^A vehicle /,
+      );
+    }
+    expect(heard("a crew-cab on Chastain turned right onto Frey")).toMatch(/^A vehicle was /);
+    expect(heard("two crew cabs on Chastain turned right onto Frey")).toMatch(/^A vehicle was /);
+    // The pickup's word opens the words, after at most a word such as "a", "the" or "two".
+    for (const before of ["a", "an", "the", "that", "this", "his", "her", "my", "our", "their"]) {
+      expect(heard(`${before} crew cab on Chastain turned right onto Frey`), before).toMatch(
+        /^A vehicle was /,
+      );
+    }
+    for (const before of [
+      "your",
+      "its",
+      "one",
+      "two",
+      "three",
+      "another",
+      "some",
+      "those",
+      "these",
+    ]) {
+      expect(heard(`${before} crew cab on Chastain turned right onto Frey`), before).toMatch(
+        /^A vehicle was /,
+      );
+    }
+    // Or it opens a sentence or a clause after a comma, with such a word before it.
+    for (const text of [
+      "Crew cab on Chastain turned right onto Frey",
+      "  the crew cab on Chastain turned right onto Frey",
+      "I waited. The crew cab on Chastain turned right onto Frey",
+      "I waited! The crew cab on Chastain turned right onto Frey",
+      "Did you see? The crew cab on Chastain turned right onto Frey",
+      "Then, a crew cab on Chastain turned right onto Frey",
+      "I waited.\nThe crew cab on Chastain turned right onto Frey",
+      "Then, the\ncrew cab on Chastain turned right onto Frey",
+      "the\ncrew cab on Chastain turned right onto Frey",
+    ]) {
+      expect(heard(text), text).toMatch(/^A vehicle was /);
+    }
+    // King Cab and Super Cab are pickup names, so these read "A vehicle", where main said "A taxi".
+    expect(heard("A King Cab turned right from Chastain onto Frey.")).toMatch(/^A vehicle was /);
+    expect(heard("A Super Cab turned right from Chastain onto Frey.")).toMatch(/^A vehicle was /);
+    expect(heard("A SuperCab turned right from Chastain onto Frey.")).toMatch(/^A vehicle was /);
+    // A cab alone, or a taxi's cab, is still a taxi, and the words before other vehicles change
+    // nothing.
+    expect(heard("a cab on Chastain turned right onto Frey")).toMatch(/^A taxi was /);
+    expect(heard("a taxi cab on Chastain turned right onto Frey")).toMatch(/^A taxi was /);
+    expect(heard("a crew van on Chastain turned right onto Frey")).toMatch(/^A van was /);
+  });
+
+  it("still calls a taxi a taxi where a pickup's word is everyday English", () => {
+    // From the second-model review of this change: each read "A vehicle" in its first version.
+    for (const text of [
+      "Every single cab turns right from Chastain onto Frey without stopping.",
+      "Not a single cab stopped and one turned right from Chastain onto Frey and hit me.",
+      "During the day cabs turn right from Chastain onto Frey way too fast.",
+      "A regular cab turned right from Chastain onto Frey and cut me off in the bike lane.",
+      "A wheelchair access cab turned right from Chastain onto Frey and nearly hit me.",
+      "Outside the club cabs turn right from Chastain onto Frey all night.",
+      // A pickup's word that ends one line or phrase is not before the next line's cab.
+      "It happened in the crew\nCab turned right from Chastain onto Frey and hit my bike",
+      "We were a crew - cab turned right from Chastain onto Frey, nearly hit me",
+      "That was the crew\nCab turned right from Chastain onto Frey and hit my bike",
+      "The crew\nCab turned right from Chastain onto Frey and hit my bike",
+      "The crew - cab turned right from Chastain onto Frey, nearly hit me",
+      // From the second review round: the pickup's word ends another phrase, so it needs a word
+      // such as "a" or "the" right before it.
+      "Since the bike lane was extended cabs turn right from Chastain onto Frey to pick up fares.",
+      "With my arm extended cabs kept turning right from Chastain onto Frey instead of stopping for me.",
+      "Near the quad cabs turn right from Chastain onto Frey to pick up students.",
+      "outside burger king cabs turn right from Chastain onto Frey to pick up passengers.",
+      // A crew that flies rides a taxi.
+      "A flight crew cab turned right from Chastain onto Frey.",
+      "An airline crew cab turned right from Chastain onto Frey.",
+      "The cabin crew cab turned right from Chastain onto Frey.",
+      // From the third review round: a phrase that ends in "the quad", "my crew" or "a double"
+      // with no comma, and a taxi that moved past a pickup's cab. The pickup's word must open the
+      // words, a sentence or a clause after a comma.
+      "When I left the quad cabs were turning right from Chastain onto Frey",
+      "Leaving the quad cabs were turning right from Chastain onto Frey without looking",
+      "In front of the quad cabs were turning right from Chastain onto Frey",
+      "Me and my crew cabs kept turning right from Chastain onto Frey",
+      "After working a double cabs were turning right from Chastain onto Frey",
+      "Walking home after a double cab turned right from Chastain onto Frey almost hit me",
+      "A taxi passed a crew cab and turned right from Chastain onto Frey",
+      "A taxi, not the crew cab, turned right from Chastain onto Frey",
+      "The taxi in front of my crew cab turned right from Chastain onto Frey without signaling",
+      "A taxi clipped my crew cab and turned right from Chastain onto Frey",
+      // A sentence that opens with the pickup's word and no word such as "the" before it.
+      "At 5 p.m. double cabs were turning right from Chastain onto Frey",
+      "I was with Mr. King cabs were turning right from Chastain onto Frey",
+    ]) {
+      expect(heard(text), text).toMatch(/^A taxi was /);
+    }
+    // After a place word and "the" or "a", the words are a place and the cab, as main reads them.
+    for (const place of ["near", "outside", "behind", "past"]) {
+      const text = `I was waiting ${place} the quad cabs turn right from Chastain onto Frey.`;
+      expect(heard(text), text).toMatch(/^A taxi was /);
+    }
+  });
+
   it("reads every word in the lexicon's vehicle list, and says only the list's own words", () => {
     expect(VEHICLE_WORDS.size).toBeGreaterThan(30);
     for (const [word, said] of VEHICLE_WORDS) {
