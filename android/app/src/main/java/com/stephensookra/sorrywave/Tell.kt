@@ -208,9 +208,11 @@ internal fun ReviewSheet(
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 TextButton(onClick = onEdit, enabled = !saving) { Text("Edit") }
-                val pick = chosen
-                val movement = reading?.movement
-                Button(enabled = !saving && !uncertain && pick != null && movement != null, onClick = {
+                Button(enabled = !saving && !uncertain && chosen != null && reading?.movement != null, onClick = {
+                    // Read the tap and the reading when Save is pressed, not when it was drawn.
+                    val shown = reading
+                    val pick = chosen?.takeIf { shown?.choices.orEmpty().contains(it) }
+                    val movement = shown?.movement
                     if (saving || pick == null || movement == null) return@Button
                     saving = true
                     error = null
