@@ -355,7 +355,7 @@
   },
   {
     "name": "Set B2 (held out) scorings recorded",
-    "value": 10,
+    "value": 11,
     "tag": "SOURCED",
     "source": "data/evals/setB2/result.json runs, counted"
   },

@@ -15,7 +15,7 @@
   "sha256": "0519f1eca7113ba99afd780386fb4032906a01a75aa85e873667ed626d53ed4b",
   "parseVersion": 5,
   "labelStatus": "labelled blind by two AI models, Codex and Claude, which split on movement or none for 11 of 300 comments and picked a different turn for 1 more; a third Claude read settled those 12",
-  "grammarSha256": "a7fac69e1646e66c6296fa749c40bc0b35abf59766a7d9f9510fe23f988b977c",
+  "grammarSha256": "bc18df976f736350136fb45df8ac4e9b167b62aee383ce1040259ccb703c6928",
   "date": "2026-12-19",
   "before": {
     "set": "B2",
@@ -134,6 +134,16 @@
       "reason": "Second review fix: a person whose kind is only a guess (a woman, a man, a kid) never sets a parked vehicle aside, and a second car's correction is its own. The dry run matched every number of the last scoring",
       "parseVersion": 5,
       "grammarSha256": "a7fac69e1646e66c6296fa749c40bc0b35abf59766a7d9f9510fe23f988b977c",
+      "right": 6,
+      "n": 22,
+      "falseDraws": 37,
+      "noneN": 278
+    },
+    {
+      "date": "2026-12-19",
+      "reason": "Third review fix: only a or another brings in a second car, a biker is a guessed kind, and a sleeper or day cab is no taxi. The dry run matched every number of the last scoring",
+      "parseVersion": 5,
+      "grammarSha256": "bc18df976f736350136fb45df8ac4e9b167b62aee383ce1040259ccb703c6928",
       "right": 6,
       "n": 22,
       "falseDraws": 37,
