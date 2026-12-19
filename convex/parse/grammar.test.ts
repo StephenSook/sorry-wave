@@ -729,12 +729,33 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
       "near two pedestrian bridges",
       "in the bus drop-off zone",
       "by the student parking lot",
+      // Each place noun of the wider frame, one and many, and "next to".
+      "in another school bus line",
+      "next to another taxi stand",
+      "next to the car wash",
+      "near those bus lines",
+      "near two car parks",
+      "by those taxi spots",
+      "near two car washes",
+      "on those truck routes",
+      "in two bus zones",
+      "near two taxi ranks",
+      "by those bus yards",
     ]) {
       expect(party(`A cyclist ${place} turned right from Chastain onto Frey`), place).toEqual({
         kind: "cyclist",
         label: "cyclist",
       });
     }
+    // A person on foot, and a vehicle out of a place, stay the road user too.
+    expect(party("A woman near the car wash turned right from Chastain onto Frey")?.kind).toBe(
+      "walker",
+    );
+    expect(party("A van out of the car park turned left from Chastain onto Frey")?.label).toBe(
+      "van",
+    );
+    // "Bay" is a place only in the frame, so "Bay Ridge" after a bus keeps the bus.
+    expect(party("A bus Bay Ridge bound turned left from Chastain onto Frey")?.label).toBe("bus");
     // The road user named before the place stays the road user.
     expect(
       party("A truck in front of the bus stop turned right from Chastain onto Frey")?.label,
@@ -844,6 +865,44 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
       [
         "I saw a truck lots bigger than mine turn left from Chastain onto Frey",
         ["other", "LEFT", false, "truck"],
+      ],
+      // Round two: a place describes only a road user the parser knows, right before it.
+      [
+        "I was going straight on Frey and at the light the truck stop turned left from Chastain",
+        ["other", "LEFT", false, "truck"],
+      ],
+      [
+        "I was going straight on Frey and behind those cars a truck stops turns left from Chastain",
+        ["other", "LEFT", false, "truck"],
+      ],
+      [
+        "A truck - lot of smoke coming out of it - turned left from Chastain onto Frey",
+        ["other", "LEFT", false, "truck"],
+      ],
+      [
+        "I saw a truck lot bigger than mine turn left from Chastain onto Frey",
+        ["other", "LEFT", false, "truck"],
+      ],
+      [
+        "I saw a U-Haul truck rental turn left from Chastain onto Frey",
+        ["other", "LEFT", false, "truck"],
+      ],
+      [
+        "I saw the bus only lane change once and turn left from Chastain onto Frey",
+        ["other", "LEFT", false, "bus"],
+      ],
+      // The parser has no word for the BMW, so the place's car stays the party, as on main.
+      [
+        "I was walking past the car dealership and a BMW turned right from Chastain onto Frey and almost hit me",
+        ["other", "RIGHT", false, "car"],
+      ],
+      [
+        "I was crossing Frey and out of the car wash came a BMW turning left onto Chastain",
+        ["other", "LEFT", false, "car"],
+      ],
+      [
+        "A truck stopped to let me cross and a BMW coming out of the car lot turned left from Chastain and almost hit me",
+        ["other", "LEFT", false, "car"],
       ],
     ] as const) {
       const m = movement(parseFinal(text, CHASTAIN_FREY));

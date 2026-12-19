@@ -15,7 +15,7 @@
   "sha256": "0519f1eca7113ba99afd780386fb4032906a01a75aa85e873667ed626d53ed4b",
   "parseVersion": 5,
   "labelStatus": "labelled blind by two AI models, Codex and Claude, which split on movement or none for 11 of 300 comments and picked a different turn for 1 more; a third Claude read settled those 12",
-  "grammarSha256": "2a13318e6ecd87046812643d64c0fbca200f04048325f7e9a42915c2e75809d7",
+  "grammarSha256": "55ded562e6016acfab6eda59aa3c6877e44049f0cae16ea76e970f9e7c6b7178",
   "date": "2026-12-19",
   "before": {
     "set": "B2",
@@ -124,6 +124,16 @@
       "reason": "place-words review round 1: the wider frame now needs the clause's own verb after the place; every number matched the dry run",
       "parseVersion": 5,
       "grammarSha256": "2a13318e6ecd87046812643d64c0fbca200f04048325f7e9a42915c2e75809d7",
+      "right": 6,
+      "n": 22,
+      "falseDraws": 37,
+      "noneN": 278
+    },
+    {
+      "date": "2026-12-19",
+      "reason": "place-words review round 2: the wider frame needs a road user the parser knows right before the place; every number matched the dry run",
+      "parseVersion": 5,
+      "grammarSha256": "55ded562e6016acfab6eda59aa3c6877e44049f0cae16ea76e970f9e7c6b7178",
       "right": 6,
       "n": 22,
       "falseDraws": 37,
