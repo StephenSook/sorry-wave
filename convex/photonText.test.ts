@@ -183,6 +183,22 @@ describe("heardLine", () => {
     expect(heard("a driver on Chastain turned right onto Frey")).toMatch(/^A vehicle was /);
   });
 
+  it("never calls a pickup's crew cab a taxi", () => {
+    for (const text of [
+      "A crew cab turned right from Chastain onto Frey and nearly hit me",
+      "An extended cab turned right from Chastain onto Frey",
+      "A crew cab next to a parked van turned right from Chastain onto Frey and the lumber sticking out of its bed nearly hit me",
+    ]) {
+      expect([text, heard(text)]).toEqual([
+        text,
+        "A vehicle was turning right from the east on Chastain Rd.",
+      ]);
+    }
+    expect(heard("A cab turned right from Chastain onto Frey")).toBe(
+      "A taxi was turning right from the east on Chastain Rd.",
+    );
+  });
+
   it("says a vehicle when the words name more than one kind, so it never names the wrong one", () => {
     // The parser reads the last vehicle word before the turn, the bus, which did not turn.
     expect(heard("A car behind the bus turned right from Chastain onto Frey")).toBe(

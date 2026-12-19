@@ -313,6 +313,9 @@ export function approachLabel(slug: string, legId: string): string {
 
 /** Before the party's word: a parked vehicle did not move ("a parked truck", "a parked white van"). */
 const PARKED_BEFORE = /\bparked\s+(?:[a-z]+\s+)?$/;
+/** Before "cab": a pickup's cab ("a crew cab", "an extended cab"), which is no taxi. */
+const PICKUP_CAB_BEFORE =
+  /\b(?:crew|extended|ext|king|double|quad|super|regular|single|club|access|mega)[\s-]+$/;
 
 /**
  * The lexicon's fixed words for the vehicle that moved ("A bus"), or "A vehicle" when the words
@@ -331,6 +334,8 @@ function vehicleSaid(result: Movement, words: string): string {
   const party = result.evidence.find((e) => e.role === "party");
   if (!party || maybeAPlace(lower, party.end)) return "A vehicle";
   if (PARKED_BEFORE.test(lower.slice(0, party.start))) return "A vehicle";
+  const cab = /^cabs?$/.test(lower.slice(party.start, party.end));
+  if (cab && PICKUP_CAB_BEFORE.test(lower.slice(0, party.start))) return "A vehicle";
   // The same words the parser reads as a vehicle (convex/parse/grammar.ts builds it this way).
   const pattern = new RegExp(`\\b(?:${[...VEHICLE_WORDS.keys()].join("|")})\\b`, "g");
   const turn = result.evidence.find((e) => e.role === "maneuver")?.start;
