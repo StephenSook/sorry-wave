@@ -7,9 +7,9 @@
 
 import { legSide, legStreet } from "../src/corner/arrow";
 import { CORNER_LEXICONS } from "./parse/corners";
-import { parseFinal, type Maneuver, type ParseResult } from "./parse/grammar";
+import { parseFinal, type Maneuver, type Movement, type ParseResult } from "./parse/grammar";
 import { keytermsFor } from "./parse/keyterms";
-import type { CornerLexicon } from "./parse/lexicon";
+import { lowerSameLength, VEHICLE_WORDS, type CornerLexicon } from "./parse/lexicon";
 import { scrubKept } from "./parse/scrub";
 
 /** Any E.164 phone number inside a string. Tests use it to prove none is stored. */
@@ -305,12 +305,44 @@ export function approachLabel(slug: string, legId: string): string {
 }
 
 /**
- * The facts read from the words, never the words themselves: the outbox keeps every reply.
+ * After the party's word, words that make it a place: "the bus stop", "the bus-stop", "the
+ * pickup line". "Stop" only: "a truck stops before turning" is a truck that moved.
+ */
+const PLACE_AFTER =
+  /^[\s-]+(?:stop|stations?|depots?|terminals?|stands?|lines?|lanes?|shelters?|racks?)\b/;
+/** Before the party's word: a parked vehicle did not move ("a parked truck", "a parked white van"). */
+const PARKED_BEFORE = /\bparked\s+(?:[a-z]+\s+)?$/;
+
+/**
+ * The lexicon's fixed words for the vehicle that moved ("A bus"), or "A vehicle" when the words
+ * cannot tell: the party's word names no kind of vehicle, is part of a place ("the bus stop"),
+ * is parked, or the words hold any other vehicle word ("a car near a parked truck", "in front
+ * of my car", "a driver next to a truck"). Never the word as typed. This reads the parser's
+ * party, so a story the parser misreads can still get the wrong vehicle.
+ */
+function vehicleSaid(result: Movement, words: string): string {
+  const said = VEHICLE_WORDS.get(result.otherParty?.label ?? "");
+  if (!said) return "A vehicle";
+  const lower = lowerSameLength(words);
+  const party = result.evidence.find((e) => e.role === "party");
+  if (!party || PLACE_AFTER.test(lower.slice(party.end))) return "A vehicle";
+  if (PARKED_BEFORE.test(lower.slice(0, party.start))) return "A vehicle";
+  // The same words the parser reads as a vehicle (convex/parse/grammar.ts builds it this way).
+  const pattern = new RegExp(`\\b(?:${[...VEHICLE_WORDS.keys()].join("|")})\\b`, "g");
+  for (const m of lower.matchAll(pattern)) {
+    if (VEHICLE_WORDS.get(m[0]) !== said) return "A vehicle";
+  }
+  return said;
+}
+
+/**
+ * The facts read from `words`, never the words themselves: the outbox keeps every reply.
  * `approach`, the placed leg in the words of the pick list ("From the east on Chastain Rd"),
  * says which side: a street can reach the corner from two sides.
  */
 export function heardLine(
   result: Exclude<ParseResult, { kind: "refusal" }>,
+  words: string,
   slug: string,
   approach?: string,
 ): string {
@@ -323,7 +355,7 @@ export function heardLine(
         ? "A cyclist was"
         : result.otherParty?.kind === "walker"
           ? "Someone walking was"
-          : "A car was";
+          : `${vehicleSaid(result, words)} was`;
   const from = approach
     ? approach.replace(/^From/, "from")
     : street(result.fromStreet) && `from ${street(result.fromStreet)}`;
@@ -523,7 +555,12 @@ export async function decide(input: {
       // the reply a YES confirms (photonData.takeDraft).
       const result = readAt(draft.words, draft.cornerSlug);
       if (result !== null && result.kind !== "refusal" && result.movement === draft.movement) {
-        const heard = heardLine(result, draft.cornerSlug, legLabel(draft.cornerSlug, fromLeg));
+        const heard = heardLine(
+          result,
+          draft.words,
+          draft.cornerSlug,
+          legLabel(draft.cornerSlug, fromLeg),
+        );
         return withExtra({
           replies: [`${heard} ${yesPrompt(draft.cornerSlug)}`],
           draft: { ...draft, step: "yes", fromLeg, legOptions: undefined },
@@ -563,7 +600,8 @@ export async function decide(input: {
     const slug = held.cornerSlug!;
     const result = readAt(held.words, slug);
     const side = held.fromLeg !== undefined ? legLabel(slug, held.fromLeg) : undefined;
-    const heard = result !== null && result.kind !== "refusal" ? heardLine(result, slug, side) : "";
+    const heard =
+      result !== null && result.kind !== "refusal" ? heardLine(result, held.words, slug, side) : "";
     return `${heard} ${yesPrompt(slug)}`.trim();
   }
 
@@ -597,7 +635,7 @@ export async function decide(input: {
     if (placed.status === "no_corner")
       return { replies: [WHICH_CORNER], draft: { words, step: "corner", heldSince } };
     if (placed.status === "options") {
-      const heard = heardLine(result, slug);
+      const heard = heardLine(result, words, slug);
       const list = placed.options.map((leg, i) => `${i + 1} ${legLabel(slug, leg)}`).join(", ");
       return {
         replies: [`${heard} Which way were they coming? ${list}`],
@@ -611,7 +649,7 @@ export async function decide(input: {
         },
       };
     }
-    const heard = heardLine(result, slug, legLabel(slug, placed.fromLeg));
+    const heard = heardLine(result, words, slug, legLabel(slug, placed.fromLeg));
     return {
       replies: [`${heard} ${yesPrompt(slug)}`],
       draft: {

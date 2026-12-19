@@ -1268,7 +1268,7 @@ describe("accounts.reading and the apps' confirm step", () => {
   function threadLine(text: string, slug: string, fromLeg: string): string {
     const parsed = readAt(text, slug);
     if (parsed === null || parsed.kind === "refusal") throw new Error("test setup: no reading");
-    return heardLine(parsed, slug, approachLabel(slug, fromLeg));
+    return heardLine(parsed, text, slug, approachLabel(slug, fromLeg));
   }
 
   it("gives one choice per approach the words allow, in the text line's own sentences", async () => {

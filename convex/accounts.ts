@@ -245,7 +245,7 @@ export const reading = query({
       movement: parsed.movement,
       choices: [...new Set(legs)].sort().map((fromLeg) => ({
         fromLeg,
-        line: heardLine(parsed, corner.slug, approachLabel(corner.slug, fromLeg)),
+        line: heardLine(parsed, text, corner.slug, approachLabel(corner.slug, fromLeg)),
       })),
     };
   },

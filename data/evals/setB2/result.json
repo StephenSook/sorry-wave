@@ -15,8 +15,8 @@
   "sha256": "0519f1eca7113ba99afd780386fb4032906a01a75aa85e873667ed626d53ed4b",
   "parseVersion": 3,
   "labelStatus": "labelled blind by two AI models, Codex and Claude, which split on movement or none for 11 of 300 comments and picked a different turn for 1 more; a third Claude read settled those 12",
-  "grammarSha256": "8177957452cf4395d032f27c430eb8b9876e8bffec7bcef0d94be50f04e33488",
-  "date": "2026-12-18",
+  "grammarSha256": "ee975196334b2a54d9e122f5f6dd72993d9046967b6b11e120f339333b67a763",
+  "date": "2026-12-19",
   "before": {
     "set": "B2",
     "sampleSize": 300,
@@ -44,6 +44,16 @@
       "reason": "First held-out scoring, after the grammar was tuned on set B and reviewed; the grammar was final before this run.",
       "parseVersion": 3,
       "grammarSha256": "8177957452cf4395d032f27c430eb8b9876e8bffec7bcef0d94be50f04e33488",
+      "right": 6,
+      "n": 22,
+      "falseDraws": 37,
+      "noneN": 278
+    },
+    {
+      "date": "2026-12-19",
+      "reason": "The parser's vehicle words moved into lexicon.ts with the words a reply says for each; the same 41 words, so nothing it reads changed",
+      "parseVersion": 3,
+      "grammarSha256": "ee975196334b2a54d9e122f5f6dd72993d9046967b6b11e120f339333b67a763",
       "right": 6,
       "n": 22,
       "falseDraws": 37,
