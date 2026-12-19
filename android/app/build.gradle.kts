@@ -71,6 +71,11 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
 }
 
+// ContractTest reads this file from the repo, so a change to it must run the tests again.
+tasks.withType<Test>().configureEach {
+    inputs.dir(rootProject.layout.projectDirectory.dir("../data/native-contract"))
+}
+
 abstract class CopyRoads : DefaultTask() {
     @get:InputDirectory abstract val roads: DirectoryProperty
     @get:OutputDirectory abstract val output: DirectoryProperty

@@ -30,7 +30,7 @@ data class Room(val id: String, val kind: String, val slug: String, val keyHash:
 @Serializable
 data class Current(
     @SerialName("_id") val id: String, val cornerSlug: String, val kind: String,
-    val expiresAt: Double, val expired: Boolean, val live: Partial?,
+    val expiresAt: Double, val expired: Boolean, val live: Partial? = null,
 ) {
     fun wordsFor(room: Room, engine: String): String? {
         if (expired || room.id != id || room.slug != cornerSlug || room.kind != kind) return null

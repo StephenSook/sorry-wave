@@ -3,6 +3,8 @@ package com.stephensookra.sorrywave
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
+// The server may stop sending a nullable field, so each one needs "= null": without a default, a
+// missing key fails the whole reply.
 @Serializable
 data class CornerSummary(
     val slug: String, val title: String, val city: String, val sourceKind: String,
@@ -24,13 +26,12 @@ data class Corner(
 )
 
 @Serializable
-data class Vehicle(val leg: String?, val maneuver: String, val onRed: Boolean? = null)
+data class Vehicle(val leg: String? = null, val maneuver: String, val onRed: Boolean? = null)
 
 @Serializable
 data class Crash(
     @SerialName("_id") val id: String,
-    val date: String, val x: Double, val y: Double, val collisionType: String?,
-    // The dots view omits all three fields.
+    val date: String, val x: Double, val y: Double, val collisionType: String? = null,
     val vehicles: List<Vehicle>? = null, val movementKey: String? = null, val pedBike: Boolean? = null,
 )
 

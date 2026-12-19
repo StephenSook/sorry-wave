@@ -13,6 +13,7 @@
 - The signed release APK (upload key) cold-launched on a Revyl emulator and drew the Chastain corner in the public room. Run: https://app.revyl.ai/sessions/report?sessionId=82791f68-9edc-4ce0-84e8-ed7dbb04f6bf .
 - Sentry: one test error from the debug build reached project sorry-wave-android (issue SORRY-WAVE-ANDROID-1, event d17c95a48d454056887ae733708019dc), then was resolved. Session: https://app.revyl.ai/sessions/report?sessionId=fc3e82ca-4973-40f7-ae41-2cec1c106a4f . The test call was removed before commit.
 - 2026-12-18, versionCode 2 (confirm step): `:app:assembleDebug :app:testDebugUnitTest :app:lintDebug` passed locally on OpenJDK 24.0.2 (CI uses JDK 21), 33 tests and 0 failures. The new Compose test "Save stays off until a reading is tapped" failed on the versionCode 1 sheet first with "Failed to assert the following: (is not enabled)", and fails again when Save's tap check is removed. No device or emulator ran this build, and no Android test called a backend.
+- 2026-12-19: versionCode 1 and 2 could not open a corner on production, because `corners.pile` had stopped sending `records[].collisionType` (seen on a physical Pixel 10). The server sends the key again, as null. `ContractTest` decodes the server's own replies with this build's models and with the released ones (`ShippedModels.kt`): red before the fix with the phone's MissingFieldException, green after, 36 tests and 0 failures.
 
 ## NOT VERIFIED
 
