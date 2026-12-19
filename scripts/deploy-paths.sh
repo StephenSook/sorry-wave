@@ -109,7 +109,7 @@ decide() {
 
 # Prints the 40-character sha in a status.json body on stdin, or nothing.
 status_sha() {
-  grep -oE '"sha"[[:space:]]*:[[:space:]]*"[0-9a-f]{40}"' | head -1 | grep -oE '[0-9a-f]{40}' || true
+  grep -oE '"sha"[[:space:]]*:[[:space:]]*"[0-9a-f]{40}"' | sed -n 1p | grep -oE '[0-9a-f]{40}' || true
 }
 
 # Compares the live site's release with <sha>.
@@ -198,6 +198,16 @@ selftest() {
   if [ "$(printf '%s' "$sample" | status_sha)" = "0123456789abcdef0123456789abcdef01234567" ] &&
     [ -z "$(printf '%s' '{"sha":"short"}' | status_sha)" ]; then
     echo "ok: status.json sha read, a short one refused"
+    # `head` in place of `sed` stops reading early, and the writer's failure would end the script.
+    local many
+    many="$(for _ in $(seq 1 20000); do printf '%s\n' "$sample"; done)"
+    if [ "$(printf '%s' "$many" | status_sha)" = "0123456789abcdef0123456789abcdef01234567" ] &&
+      printf '%s' "$many" | status_sha > /dev/null; then
+      echo "ok: status.json sha read from a very long answer"
+    else
+      echo "FAIL: a very long status.json answer is not read" >&2
+      fails=$((fails + 1))
+    fi
   else
     echo "FAIL: status.json sha parsing" >&2
     fails=$((fails + 1))

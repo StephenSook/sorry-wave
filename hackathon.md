@@ -41,10 +41,12 @@ The log below is history, newest first; an older entry can describe something th
 
 ## Log
 
-### 2026-12-19 - two checks that could fail a good release
+### 2026-12-19 - four checks that stopped reading too early
 
-- Both piped a long text into `grep -q` under `pipefail`. `grep` stops at the first match, the writer can then fail, and the shell reports "not found" for something that is there. One failed a local gate run at random; the other is the deploy step that looks for the new release in the live site's scripts.
-- Neither pipes now. With enough text after the match the old form was wrong 60 times out of 60, and the new form 0 times.
+- Each sent a long text through a pipe to a command that stops at the first match (`grep -q`, `head -1`) under `pipefail`. The writer can then fail, and the shell reports its failure instead of the match.
+- One failed a local gate run at random. One is the deploy step that looks for the new release in the live site's scripts: it could call a good deploy a failure. One reads the live site's `status.json`.
+- The fourth is a guard that could pass when it should fail: the check that `.env.production` holds only public names. A bad name above a very long list got through. The real file is 264 bytes and holds only public names. A review found this one; the first search had missed it.
+- None of them stops early now, and the two guards have a self-test case with a long text that failed first.
 
 ### 2026-12-19 - the Android app opens corners again
 

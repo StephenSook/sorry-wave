@@ -66,7 +66,10 @@ check_repo() {
   done
 
   if [ -f "$root/.env.production" ]; then
-    if grep -E '^[A-Za-z_][A-Za-z0-9_]*=' "$root/.env.production" | grep -v -q -E '^VITE_[A-Z0-9_]+='; then
+    # No -q: grep would stop at the first bad name, the grep before it could then fail to
+    # write, and pipefail would turn the find into a pass.
+    if grep -E '^[A-Za-z_][A-Za-z0-9_]*=' "$root/.env.production" |
+      grep -v -E '^VITE_[A-Z0-9_]+=' > /dev/null; then
       echo "FAIL: .env.production holds a variable that is not VITE_ (public build-time only)." >&2
       failures=$((failures + 1))
     fi
@@ -133,6 +136,11 @@ selftest() {
   expect 0 ".env.production with only VITE_ names passes"
   echo "CONVEX_DEPLOY_KEY=abc" >> "$tmp/.env.production"
   expect 1 ".env.production with a non-VITE name fails"
+  {
+    echo "INTERNAL_ONLY=1"
+    for i in $(seq 1 20000); do echo "VITE_N$i=$i"; done
+  } > "$tmp/.env.production"
+  expect 1 "a non-VITE name above a long list of VITE_ names fails"
   rm "$tmp/.env.production"
 
   rm "$tmp"/src/f*.ts
