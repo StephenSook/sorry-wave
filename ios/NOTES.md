@@ -12,6 +12,7 @@
 - A typed judge-room story with sharing off went through Review, the approach choice, consent and Save, then Take it back removed the story card. Sentry also received its test error from this build. Run: https://app.revyl.ai/sessions/report?sessionId=4280e36a-d8d6-48d6-bc30-fa2c337e0002 . Screenshots: ios-04 to ios-09.
 - Sentry: two test events (one per launch) reached project sorry-wave-ios (issue SORRY-WAVE-IOS-1, events 145f2032df7646eb8d1bf12a039f06fa and 029aa9e41aad485499c5a3282e879550), then the issue was resolved. The test call was removed before commit.
 - Unit tests: 23 passed on the iPhone 18 Pro simulator after the Sentry, Take it back, spoken-title and session-tracking changes.
+- 2026-12-18, build 4 (confirm step): on an iPhone 18 Pro simulator running iOS 27.2 against a local anonymous backend with seeded corners, **SorryWaveLocal** passed 25 unit tests, the local integration test and 2 UI tests (`xcodebuild ... test`, exit 0). The new UI test "Save stays off until a reading is tapped" failed on the build 2 app first with "Consent alone must not enable Save". The integration test reads the two Roosevelt sentences from `accounts.reading`, gets `READING_CHANGED` for a right turn, and saves the left turn.
 
 ## NOT VERIFIED
 
