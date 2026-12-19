@@ -52,7 +52,7 @@ What does not change:
   1. Read the crash rows in the 60 m server circle, with the same select, filter and order as the bake. This is one small request. The full circle is read because a late report can carry an old crash date. A pull stops after 10 pages of 5,000 rows, or when a page starts with the same row as the page before (a site that ignores `$offset`).
   2. Parse each row as the bake does (the port below). Keep the rows within 40 m and dated before the run. As the bake refuses an empty snapshot, a pull with no usable crash within 40 m is a failure, never a good check.
   3. Ask Convex which of these keys are on file at the corner (an internal query, one `by_source_key` lookup per key, with the keys sent in chunks).
-  4. For the new keys only, read their vehicle rows, in the bake's chunk size, and place each vehicle on a leg. The crash and vehicle tables update apart, so a new crash with no vehicle rows yet waits for a later run (the run logs it as `waiting`): a record is never changed once inserted. Every record of both bakes has vehicle rows (384 of 384 and 674 of 674).
+  4. For the new keys only, read their vehicle rows, in the bake's chunk size, and place each vehicle on a leg. The crash and vehicle tables update apart, so a new crash with no vehicle on it yet waits for a later run (the run logs it as `waiting`): a record is never changed once inserted. A pedestrian's row is not a vehicle, so a crash with only that one waits too. Every record of both bakes has a vehicle (384 of 384 and 674 of 674).
   5. Insert the new records with `seed:refreshRecords`, at most 500 a call. The mutation refuses a key already on file at the corner, a corner that is staging or pending, and a corner whose `snapshotSha256` changed after step 3. In the same transaction it adds to `refresh.added`, sets `refresh.changedAt`, moves `windowStart` and `windowEnd` out to the record dates (keeping `bakeWindow` the first time), and adds the records to the stored tally (`tallies.ts`, counts and, on the judge-door corner, its points).
   6. Set `checkedAt` in a last call, also when no record was new.
 - `seed.ts` stays the only module that writes records, and `tallies.ts` the only module that writes tallies. The guard tests that say so stay unchanged.
@@ -67,6 +67,7 @@ What does not change:
   - HTTP 5xx after one retry: "The city's data site did not answer."
   - HTTP 400 whose body says a column does not exist: "The city changed its data columns."
 - Any other error records `failure` with no reason.
+- A record the source lists that is on file but hidden (a later bake left it out, then the city listed it again) fails the corner's check, after the new records go in. The job only inserts, so it cannot show the record; a new bake does. Records a discarding re-seed hid on purpose do not count.
 - Throttling is reported, never retried around with a token, an account or a faster pace.
 
 ## Sentry
@@ -79,7 +80,7 @@ What does not change:
 
 The time a count is on file as of (`src/components/freshness.ts` `countAsOf`):
 
-- Live: the latest of the bake's `retrievedAt`, `refresh.checkedAt` and `refresh.changedAt`. A count holds until the next check, insert or seed, so the latest one dates it.
+- Live: the latest of the bake's `retrievedAt`, `refresh.checkedAt` and `refresh.changedAt`. An insert sets `changedAt`, and so does a re-seed that changes which records show. A count holds until the next check, insert or seed, so the latest one dates it.
 - A total across corners: the latest of its corners' days, for the same reason.
 - Docs and images: the bake's `retrieved_at` day in UTC, 2026-12-16 for all four corners (`asOf` in `docs/facts.json`).
 
@@ -104,7 +105,7 @@ Wording:
 - Each crash-count fact in `docs/facts.json` has `asOf`, the UTC day of the bake it was counted from (`scripts/facts.mjs`).
 - A count is a number followed within three words by "crash", "crashes", "record" or "records" with no other number between, or a number whose value only crash-count facts hold. "One for each crash record" is a rate, not a count: "each", "every" and "per" end the match.
 - A number inside a written day (2026-12-16, Dec 16, 2026) is never a count.
-- Each count's day is the first "as of <day>" after it and before the sentence's next count, or, for the sentence's first count only, an "as of <day>" before it. So one count's day never stands in for another's. The day must be the count's fact's `asOf`. A count with no day, another day, or no dated fact fails (`undatedCounts` in `scripts/check-facts.mjs`).
+- Each count's day is the first "as of <day>" after it and before the sentence's next count. A day that opens a clause ("As of <day>, ...", ", and as of <day> ...") dates the next count after it instead, and only that one. So one count's day never stands in for another's. The day must be the count's fact's `asOf`. A count with no day, another day, or no dated fact fails (`undatedCounts` in `scripts/check-facts.mjs`).
 - Surfaces checked: `README.md`, `hackathon.md` above "## Log", the rendered Proof page, and `docs/images/writeup/captions.json`. The check fails if it reads fewer counts than surfaces.
 - The e2e scan of the live Proof page (`e2e/proof.spec.mjs`) runs the same rule with `live`: a later check day passes, an earlier one or none fails.
 - Planted counts with no day, a wrong day and no dated fact prove the rule red in `data/facts.test.mjs`.
@@ -119,11 +120,11 @@ Wording:
 
 - The port: both cities equal the committed records.
 - `seed:refreshRecords`: inserts; refuses a key on file, a staging or pending corner and a changed snapshot; the stored tally stays current and equals a full recount; the judge-door points stay current.
-- The re-seed guard: `upsertCorner` and `finishRecords` refuse a corner with `refresh.added` above 0, before any write, and with `discardRefresh: true` the seed hides the job's records and clears `refresh`. The seed scripts send `discardRefresh` only with `--discard-refresh`.
+- The re-seed guard: `upsertCorner` and `finishRecords` refuse a corner with `refresh.added` above 0, before any write, and with `discardRefresh: true` the seed hides the job's records, sets `refresh.added` to 0 and dates the change in `changedAt`. The seed scripts send `discardRefresh` only with `--discard-refresh`.
 - The job, with fetch replaced: new rows are inserted once, a second run inserts none, a 429 records the throttling reason, and the check-ins go to `corner-records-refresh` with `ok` or `error`.
 - The wording: fresh, stale, and stale with a reason.
 - The facts check: no date fails, a wrong date fails, the right date passes, one count's day never dates another, and a day's digits are never a count.
-- The edges: a crash waits for its vehicle rows, then goes in with them; a count is dated by its insert even before the check is written; a pull with no usable crash fails and keeps the last good check; a repeated or endless page stops the pull; a late report moves `windowStart`; a discarding re-seed puts the bake's window back; the tally backfill works after inserts; an abandoned seed's hidden records are deleted, so the job adds them; a local backend reads nothing unless asked.
+- The edges: a crash waits for its vehicle rows, and while only a pedestrian's row is filed, then goes in with them; a listed record that is hidden on file fails the check; a discard dates the total; a count is dated by its insert even before the check is written; a pull with no usable crash fails and keeps the last good check; a repeated or endless page stops the pull; a late report moves `windowStart`; a discarding re-seed puts the bake's window back; the tally backfill works after inserts; an abandoned seed's hidden records are deleted, so the job adds them; a local backend reads nothing unless asked.
 
 ## Measured cost
 
@@ -154,4 +155,4 @@ Monthly projection against the Free plan (limits from `node_modules/convex/docs/
 
 ## Rollback
 
-- Remove the cron line to stop the job. A manual re-seed with `--discard-refresh` hides every record the job added and clears `refresh`.
+- Remove the cron line to stop the job. A manual re-seed with `--discard-refresh` hides every record the job added and sets `refresh.added` to 0.
