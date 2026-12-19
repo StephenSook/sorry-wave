@@ -25,6 +25,8 @@ export declare const RECORD_FIELDS: readonly string[];
 
 export declare const VEHICLE_FIELDS: readonly string[];
 
+export declare const LEG_ID: RegExp;
+
 export declare const UTC_SECOND: RegExp;
 
 export declare function occurredAtOf(date: unknown): number;

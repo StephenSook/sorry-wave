@@ -12,16 +12,6 @@ Known defects held back on purpose. Each says where it is, what happens, and why
   saves what they were asked about. No wrong reading is saved.
 - Found in the #122 review.
 
-## A corner leg id without a compass suffix throws on a text YES
-
-- Where: `src/kernel/place.ts:47` throws; `data/record-checks.mjs:244` checks that leg ids are
-  distinct and non-empty, but not that they end in a compass suffix.
-- What happens: a corner file with a leg id like `chastain-east` would make the text line's
-  YES re-read throw before the save's error handling runs, so the person gets no reply.
-- Why it waits: none of the four committed corner files has such a leg id, so nothing reaches
-  it today. The fix is one more record check.
-- Found in the #122 review.
-
 ## A failed retry of an older Deploy run for one commit hides behind a newer success
 
 - Where: `scripts/last-deploy.mjs:31` (`lastAttempt`) takes the newest attempt that ran the
