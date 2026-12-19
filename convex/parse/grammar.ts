@@ -10,11 +10,14 @@
 // vehicle classes, signal and time-of-day words back as evidence. Names,
 // plates, phone numbers and blame words are never evidence.
 import {
+  CYCLIST_WORDS,
   findStreets,
   findUnknownStreets,
   lowerSameLength,
   partOfAPlace,
+  SOMEONE_WORDS,
   VEHICLE_WORDS,
+  WALKER_WORDS,
   type CornerLexicon,
   type StreetHit,
   type Word,
@@ -144,13 +147,10 @@ const CORRECTION =
 const PARTY_NOUNS: [RegExp, PartyKind][] = [
   // Built from the lexicon's list, which also gives the words a reply says for each.
   [new RegExp(`\\b(?:${[...VEHICLE_WORDS.keys()].join("|")})\\b`, "g"), "vehicle"],
-  [/\b(?:cyclists?|bikers?|bicyclists?|someone\s+on\s+a\s+bike|scooter\s+riders?)\b/g, "cyclist"],
-  [
-    /\b(?:pedestrians?|peds|joggers?|runners?|kids?|woman|women|man|men|students?|person|people\s+walking)\b/g,
-    "walker",
-  ],
+  [new RegExp(`\\b(?:${CYCLIST_WORDS})\\b`, "g"), "cyclist"],
+  [new RegExp(`\\b(?:${WALKER_WORDS})\\b`, "g"), "walker"],
   // An unnamed person who turned or ran a light was driving more often than not.
-  [/\b(?:somebody|someone|guy|dude|lady)\b/g, "vehicle"],
+  [new RegExp(`\\b(?:${SOMEONE_WORDS})\\b`, "g"), "vehicle"],
 ];
 
 const SELF_SUBJECT = /\b(?:i|i'm|im|we|we're)\b|\bmy\s+(?:car|bike|bicycle|scooter)\b/g;

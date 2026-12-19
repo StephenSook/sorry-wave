@@ -13,9 +13,9 @@
   "falseHi": 0.17806552428419126,
   "confidence": 95,
   "sha256": "0519f1eca7113ba99afd780386fb4032906a01a75aa85e873667ed626d53ed4b",
-  "parseVersion": 4,
+  "parseVersion": 5,
   "labelStatus": "labelled blind by two AI models, Codex and Claude, which split on movement or none for 11 of 300 comments and picked a different turn for 1 more; a third Claude read settled those 12",
-  "grammarSha256": "2a568ecb8db827e4abbade8a51edbd8375d2bd128b0bb0b6894d9607e9a5b802",
+  "grammarSha256": "d2df2357eee98438b804fb8c9d19cac2f086c59f780d1a4aee30979c59af97a0",
   "date": "2026-12-19",
   "before": {
     "set": "B2",
@@ -104,6 +104,46 @@
       "reason": "Stop, line or stand makes a place only after a place word, then the, a or an, then at most one word; everything else reads as main. A reply names no kind for a vehicle word followed by any stop, line or stand. The dry run matched every number of the last scoring",
       "parseVersion": 4,
       "grammarSha256": "2a568ecb8db827e4abbade8a51edbd8375d2bd128b0bb0b6894d9607e9a5b802",
+      "right": 6,
+      "n": 22,
+      "falseDraws": 37,
+      "noneN": 278
+    },
+    {
+      "date": "2026-12-19",
+      "reason": "place-words: more place wordings read as places; every number matched the dry run",
+      "parseVersion": 5,
+      "grammarSha256": "2f37d139b0d75266c865893e984f9654a48550b3c998a2b953fc3c45e720a16b",
+      "right": 6,
+      "n": 22,
+      "falseDraws": 37,
+      "noneN": 278
+    },
+    {
+      "date": "2026-12-19",
+      "reason": "place-words review round 1: the wider frame now needs the clause's own verb after the place; every number matched the dry run",
+      "parseVersion": 5,
+      "grammarSha256": "2a13318e6ecd87046812643d64c0fbca200f04048325f7e9a42915c2e75809d7",
+      "right": 6,
+      "n": 22,
+      "falseDraws": 37,
+      "noneN": 278
+    },
+    {
+      "date": "2026-12-19",
+      "reason": "place-words review round 2: the wider frame needs a road user the parser knows right before the place; every number matched the dry run",
+      "parseVersion": 5,
+      "grammarSha256": "55ded562e6016acfab6eda59aa3c6877e44049f0cae16ea76e970f9e7c6b7178",
+      "right": 6,
+      "n": 22,
+      "falseDraws": 37,
+      "noneN": 278
+    },
+    {
+      "date": "2026-12-19",
+      "reason": "place-words review round 3: a person in or on a vehicle never starts the wider frame, and a determiner, and or or never describes the place; every number matched the dry run",
+      "parseVersion": 5,
+      "grammarSha256": "d2df2357eee98438b804fb8c9d19cac2f086c59f780d1a4aee30979c59af97a0",
       "right": 6,
       "n": 22,
       "falseDraws": 37,

@@ -217,7 +217,55 @@ describe("heardLine", () => {
     );
     expect(
       heard("A cyclist near one of the taxi stands turned right from Chastain onto Frey"),
-    ).toBe("A vehicle was turning right from the east on Chastain Rd.");
+    ).toBe("A cyclist was turning right from the east on Chastain Rd.");
+    // A car wash, a bus bay and a truck route are places: no car, bus or truck turned.
+    expect(heard("A cyclist near the car wash turned right from Chastain onto Frey")).toBe(
+      "A cyclist was turning right from the east on Chastain Rd.",
+    );
+    expect(heard("A cyclist in the bus bay turned right from Chastain onto Frey")).toBe(
+      "A cyclist was turning right from the east on Chastain Rd.",
+    );
+    expect(heard("Someone near the truck route turned right from Chastain onto Frey")).toBe(
+      "A vehicle was turning right from the east on Chastain Rd.",
+    );
+    expect(heard("A car near the car wash turned right from Chastain onto Frey")).toBe(
+      "A car was turning right from the east on Chastain Rd.",
+    );
+    // A place-like word that is what the vehicle did keeps the vehicle, never "Someone walking".
+    expect(heard("I saw a man in his truck spot me and turn left from Chastain onto Frey")).toBe(
+      "A truck was turning left from the east on Chastain Rd.",
+    );
+    expect(
+      heard("I saw a woman in a dark blue Ford pickup stop and turn left from Chastain onto Frey"),
+    ).toBe("A vehicle was turning left from the east on Chastain Rd.");
+    // The parser has no word for the BMW or the moped, so the reply never names the waiting bus.
+    expect(
+      heard(
+        "A bus was waiting and a BMW by the car dealership turned left from Chastain onto Frey",
+      ),
+    ).toBe("A vehicle was turning left from the east on Chastain Rd.");
+    expect(
+      heard("I was behind a bus and a car - rental plates - turned left from Chastain onto Frey"),
+    ).toBe("A vehicle was turning left from the east on Chastain Rd.");
+    // From the third review round: a person in or on the vehicle, a second "a" among the place's
+    // words, and two vehicles joined by "and" each keep main's reply.
+    expect(heard("A man in a Penske truck rental turned left from Chastain onto Frey")).toBe(
+      "A truck was turning left from the east on Chastain Rd.",
+    );
+    expect(heard("Some guy in a white van park turned left from Chastain onto Frey")).toBe(
+      "A van was turning left from the east on Chastain Rd.",
+    );
+    expect(heard("A man on his truck route turned left from Chastain onto Frey")).toBe(
+      "A truck was turning left from the east on Chastain Rd.",
+    );
+    expect(
+      heard(
+        "I was going straight on Frey in my car at the light a truck stop turned right, sorry, left from Chastain",
+      ),
+    ).toBe("A vehicle was turning left from the east on Chastain Rd.");
+    expect(
+      heard("Someone near the bus and taxi stand turned left from Chastain onto Frey in a BMW"),
+    ).toBe("A vehicle was turning left from the east on Chastain Rd.");
     // The parser keeps these trucks (convex/parse/grammar.test.ts), and the reply stays careful.
     expect(
       heard("I'm going straight on Frey and one of the trucks stops and turns left from Chastain"),
@@ -247,10 +295,10 @@ describe("heardLine", () => {
       "A vehicle was turning left from the east on Chastain Rd.",
     );
     expect(heard("A cyclist near another bus stop turned right from Chastain onto Frey")).toBe(
-      "A vehicle was turning right from the east on Chastain Rd.",
+      "A cyclist was turning right from the east on Chastain Rd.",
     );
     expect(heard("A cyclist near two taxi stands turned right from Chastain onto Frey")).toBe(
-      "A vehicle was turning right from the east on Chastain Rd.",
+      "A cyclist was turning right from the east on Chastain Rd.",
     );
   });
 
