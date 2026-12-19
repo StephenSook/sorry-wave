@@ -13,7 +13,7 @@ Status: design, written before any code. It covers what the refresh adds, where 
 1. Claims parity first, in the same PR: every surface says "on file as of <date>", and the facts check fails on a count with no date.
 2. The docs say the manifest sha256 fingerprints the bake, not the live table.
 3. Freshness wording. Fresh: "Crash records through <windowEnd>. Checked <date>." Stale: "Not updated since <date>." The reason is added only when the error says what it is.
-4. Inserts only, an index on (corner, source key), no full re-read.
+4. Inserts only, an indexed lookup per key (corner and source key), no full re-read.
 5. Each run reports to Sentry as check-ins on the monitor `corner-records-refresh`, in the clerk sweep's pattern.
 6. Georgia is monitor-only. No automated GDOT download of any kind.
 7. No Socrata app token and no account. If throttling stops a run, it is reported, not worked around.
@@ -22,7 +22,7 @@ Status: design, written before any code. It covers what the refresh adds, where 
 
 Records (`records` table):
 
-- A new index `by_corner_source_key` on `["cornerId", "sourceKey"]`. The job asks "is this key on file at this corner?" with one indexed lookup per key, never by reading the corner's records.
+- No new index. The job asks "is this key on file at this corner?" with one lookup per key on the existing index `by_source_key` (`["source", "sourceKey"]`), then checks the record's `cornerId`. That index already holds each key once per source (`seed:upsertRecords` reads it with `.unique()`), each source the job reads has exactly one corner, and a key found at another corner is refused. A second index on `["cornerId", "sourceKey"]` would answer the same question and add a write to every insert. The job never reads a corner's records in full.
 - A new optional field `addedAt` (ISO time) on each record the job inserts. Baked records do not have it.
 
 Corners (`corners` table), a new optional field `refresh`:
@@ -46,7 +46,7 @@ What does not change:
 - For each Socrata corner, in this order:
   1. Read the crash rows in the 60 m server circle, with the same select, filter and order as the bake. This is one small request. The full circle is read because a late report can carry an old crash date.
   2. Parse each row as the bake does (the port below). Keep the rows within 40 m and dated before the run.
-  3. Ask Convex which of these keys are on file at the corner (an internal query on the new index, with the keys sent in chunks).
+  3. Ask Convex which of these keys are on file at the corner (an internal query, one `by_source_key` lookup per key, with the keys sent in chunks).
   4. For the new keys only, read their vehicle rows, in the bake's chunk size, and place each vehicle on a leg.
   5. Insert the new records with `seed:refreshRecords`, at most 500 a call. The mutation refuses a key already on file at the corner, a corner that is staging or pending, and a corner whose `snapshotSha256` changed after step 3. In the same transaction it adds to `refresh.added`, moves `windowEnd` to the latest record date, and adds the records to the stored tally (`tallies.ts`, counts and, on the judge-door corner, its points).
   6. Set `checkedAt` in a last call, also when no record was new.
