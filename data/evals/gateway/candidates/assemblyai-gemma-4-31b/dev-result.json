@@ -1,0 +1,25 @@
+{
+  "set": "dev",
+  "model": "assemblyai-gemma-4-31b",
+  "promptSha256": "319d773d1a1ed5ff4e98ac2a74c61e0b61172b2aef6311288bd958a520883150",
+  "n": 228,
+  "grammarMovementRight": 228,
+  "modelMovementRight": 0,
+  "modelMovementWrong": 0,
+  "calls": 228,
+  "failedCalls": 0,
+  "reasons": {
+    "NONE": 228
+  },
+  "inputTokens": 78232,
+  "outputTokens": 6767,
+  "costMicroUsd": 34148,
+  "latency": {
+    "measured": 228,
+    "p50Ms": 398,
+    "p95Ms": 501,
+    "maxMs": 655,
+    "timeoutMs": 2000,
+    "overTimeout": 0
+  }
+}

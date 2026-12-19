@@ -41,6 +41,13 @@ The log below is history, newest first; an older entry can describe something th
 
 ## Log
 
+### 2026-12-19 - Gemma 4 31B tried for the street check, not switched
+
+- AssemblyAI announced Gemma 4 31B on its LLM Gateway on 2026-12-18. I ran it on the same 528 comments as the live model, with the same frozen prompt: the 228 dev takes and set B, once. The rule for a switch was committed before the first recorded call.
+- It fails four of the eight lines. With it, set B scores as the grammar alone does (18 of 31 right, against 19 with the live model), so the site keeps `gemini-2.5-flash-lite`.
+- It is faster: half of the dev calls came back within 398 ms, against 884 ms. But in 17 of 18 takes where the street is said, it found the right street and turn and then marked the answer "none".
+- The recorder now stops before the call that could pass its spending limit. The whole test cost $0.085 at list price. The table, and why the Dictation API stays off, are in `docs/DECISIONS.md`.
+
 ### 2026-12-19 - four checks that stopped reading too early
 
 - Each sent a long text through a pipe to a command that stops at the first match (`grep -q`, `head -1`) under `pipefail`. The writer can then fail, and the shell reports its failure instead of the match.
