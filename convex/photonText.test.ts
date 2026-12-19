@@ -183,11 +183,13 @@ describe("heardLine", () => {
     expect(heard("a driver on Chastain turned right onto Frey")).toMatch(/^A vehicle was /);
   });
 
-  it("never calls a pickup's crew cab a taxi", () => {
+  it("never calls a pickup's or a truck's cab a taxi", () => {
     for (const text of [
       "A crew cab turned right from Chastain onto Frey and nearly hit me",
       "An extended cab turned right from Chastain onto Frey",
       "A crew cab next to a parked van turned right from Chastain onto Frey and the lumber sticking out of its bed nearly hit me",
+      "A sleeper cab beside a parked van turned right from Chastain onto Frey and its trailer knocked me off my bike.",
+      "A day cab next to a parked van turned right from Chastain onto Frey and its trailer clipped me.",
     ]) {
       expect([text, heard(text)]).toEqual([
         text,

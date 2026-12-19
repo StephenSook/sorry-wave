@@ -313,9 +313,9 @@ export function approachLabel(slug: string, legId: string): string {
 
 /** Before the party's word: a parked vehicle did not move ("a parked truck", "a parked white van"). */
 const PARKED_BEFORE = /\bparked\s+(?:[a-z]+\s+)?$/;
-/** Before "cab": a pickup's cab ("a crew cab", "an extended cab"), which is no taxi. */
+/** Before "cab": a pickup's or a truck's cab ("a crew cab", "a sleeper cab"), which is no taxi. */
 const PICKUP_CAB_BEFORE =
-  /\b(?:crew|extended|ext|king|double|quad|super|regular|single|club|access|mega)[\s-]+$/;
+  /\b(?:crew|extended|ext|king|double|quad|super|regular|single|club|access|mega|sleeper|day)[\s-]+$/;
 
 /**
  * The lexicon's fixed words for the vehicle that moved ("A bus"), or "A vehicle" when the words
