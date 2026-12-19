@@ -195,6 +195,22 @@ describe("heardLine", () => {
     expect(heard("someone on Chastain turned right onto Frey in front of my car")).toMatch(
       /^A vehicle was /,
     );
+    // "Driver" names no kind, so it cannot confirm the truck parked beside it.
+    expect(heard("A driver next to a parked truck turned right from Chastain onto Frey")).toMatch(
+      /^A vehicle was /,
+    );
+  });
+
+  it("never names a vehicle from a place such as a bus stop", () => {
+    expect(heard("Someone near the bus stop turned right from Chastain onto Frey")).toBe(
+      "A vehicle was turning right from the east on Chastain Rd.",
+    );
+    expect(heard("A cyclist near the bus stop turned right from Chastain onto Frey")).not.toMatch(
+      /^A bus /,
+    );
+    expect(heard("a car near the bus station turned right from Chastain onto Frey")).toMatch(
+      /^A vehicle was /,
+    );
   });
 
   it("still says a car for a car, and never repeats the word said", () => {

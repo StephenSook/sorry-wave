@@ -7,7 +7,7 @@
 
 import { legSide, legStreet } from "../src/corner/arrow";
 import { CORNER_LEXICONS } from "./parse/corners";
-import { parseFinal, type Maneuver, type ParseResult } from "./parse/grammar";
+import { parseFinal, type Maneuver, type Movement, type ParseResult } from "./parse/grammar";
 import { keytermsFor } from "./parse/keyterms";
 import { lowerSameLength, VEHICLE_WORDS, type CornerLexicon } from "./parse/lexicon";
 import { scrubKept } from "./parse/scrub";
@@ -304,19 +304,25 @@ export function approachLabel(slug: string, legId: string): string {
   return `From the ${legSide(legId)} on ${lexicon ? legStreet(lexicon, legId) : legId}`;
 }
 
+/** After the party's word, words that make it a place: "the bus stop", "a bus station". */
+const PLACE_AFTER = /^\s+(?:stops?|stations?|depots?|lanes?|shelters?|racks?)\b/;
+
 /**
  * The lexicon's fixed words for the vehicle that moved ("A bus"), or "A vehicle" when the words
- * cannot tell: the party read names no kind of vehicle, or the words name another kind too
- * ("a car near the bus stop", "in front of my car"). Never the word as typed.
+ * cannot tell: the party's word names no kind of vehicle, it is part of a place ("the bus
+ * stop"), or the words hold any other vehicle word ("a car near a parked truck", "in front of
+ * my car", "a driver next to a truck"). Never the word as typed.
  */
-function vehicleSaid(label: string | undefined, words: string): string {
-  const said = VEHICLE_WORDS.get(label ?? "");
+function vehicleSaid(result: Movement, words: string): string {
+  const said = VEHICLE_WORDS.get(result.otherParty?.label ?? "");
   if (!said) return "A vehicle";
+  const lower = lowerSameLength(words);
+  const party = result.evidence.find((e) => e.role === "party");
+  if (!party || PLACE_AFTER.test(lower.slice(party.end))) return "A vehicle";
   // The same words the parser reads as a vehicle (convex/parse/grammar.ts builds it this way).
   const pattern = new RegExp(`\\b(?:${[...VEHICLE_WORDS.keys()].join("|")})\\b`, "g");
-  for (const m of lowerSameLength(words).matchAll(pattern)) {
-    const other = VEHICLE_WORDS.get(m[0]);
-    if (other && other !== said) return "A vehicle";
+  for (const m of lower.matchAll(pattern)) {
+    if (VEHICLE_WORDS.get(m[0]) !== said) return "A vehicle";
   }
   return said;
 }
@@ -341,7 +347,7 @@ export function heardLine(
         ? "A cyclist was"
         : result.otherParty?.kind === "walker"
           ? "Someone walking was"
-          : `${vehicleSaid(result.otherParty?.label, words)} was`;
+          : `${vehicleSaid(result, words)} was`;
   const from = approach
     ? approach.replace(/^From/, "from")
     : street(result.fromStreet) && `from ${street(result.fromStreet)}`;
