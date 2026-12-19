@@ -48,7 +48,7 @@ The log below is history, newest first; an older entry can describe something th
 - Every public crash count now says the day it was on file. `npm run check:facts` fails a count in the README, this file, the image captions or the rendered proof page that has no day or the wrong one.
 - The proof page says when each city was last checked. After 48 hours with no good check it says "Not updated since", with a reason only when the failure shows what went wrong. Each run also reports to Sentry.
 - The snapshot's sha256 still names the file the seed read. Records added later are not in that file, so the page labels it "Snapshot sha256".
-- Two reviews found that a crash filed before its vehicles would have gone in without them for good, and that one silent city could stop the whole run. Both are fixed and tested. The design and its limits are in `docs/RECORDS-REFRESH.md`.
+- Two reviews found that a crash filed before its vehicles would have gone in without them for good, and that one silent city could stop the whole run. Both are fixed and tested. A third review, by another model family, found nothing wrong in the job and two gaps in the check on dates. Those are closed too. The design and its limits are in `docs/RECORDS-REFRESH.md`.
 
 ### 2026-12-19 - Gemma 4 31B tried for the street check, not switched
 
