@@ -9,7 +9,13 @@ import { legSide, legStreet } from "../src/corner/arrow";
 import { CORNER_LEXICONS } from "./parse/corners";
 import { parseFinal, type Maneuver, type Movement, type ParseResult } from "./parse/grammar";
 import { keytermsFor } from "./parse/keyterms";
-import { lowerSameLength, partOfAPlace, VEHICLE_WORDS, type CornerLexicon } from "./parse/lexicon";
+import {
+  lowerSameLength,
+  maybeAPlace,
+  partOfAPlace,
+  VEHICLE_WORDS,
+  type CornerLexicon,
+} from "./parse/lexicon";
 import { scrubKept } from "./parse/scrub";
 
 /** Any E.164 phone number inside a string. Tests use it to prove none is stored. */
@@ -309,18 +315,19 @@ const PARKED_BEFORE = /\bparked\s+(?:[a-z]+\s+)?$/;
 
 /**
  * The lexicon's fixed words for the vehicle that moved ("A bus"), or "A vehicle" when the words
- * cannot tell: the party's word names no kind of vehicle, is parked, or the words hold any other
- * vehicle word outside a place ("a car near a parked truck", "in front of my car", "a driver
- * next to a truck"). The parser never reads a place ("the bus stop") as the party, and a place's
- * vehicle word is no second vehicle. Never the word as typed. This reads the parser's party, so
- * a story the parser misreads can still get the wrong vehicle.
+ * cannot tell: the party's word names no kind of vehicle, may be part of a place ("near the taxi
+ * stands"), is parked, or the words hold any other vehicle word outside a place ("a car near a
+ * parked truck", "in front of my car", "a driver next to a truck"). The parser never reads a
+ * place ("near the bus stop") as the party, and a place's vehicle word is no second vehicle.
+ * Never the word as typed. This reads the parser's party, so a story the parser misreads can
+ * still get the wrong vehicle.
  */
 function vehicleSaid(result: Movement, words: string): string {
   const said = VEHICLE_WORDS.get(result.otherParty?.label ?? "");
   if (!said) return "A vehicle";
   const lower = lowerSameLength(words);
   const party = result.evidence.find((e) => e.role === "party");
-  if (!party) return "A vehicle";
+  if (!party || maybeAPlace(lower, party.start, party.end)) return "A vehicle";
   if (PARKED_BEFORE.test(lower.slice(0, party.start))) return "A vehicle";
   // The same words the parser reads as a vehicle (convex/parse/grammar.ts builds it this way).
   const pattern = new RegExp(`\\b(?:${[...VEHICLE_WORDS.keys()].join("|")})\\b`, "g");

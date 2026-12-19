@@ -608,13 +608,22 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
     expect(party("A car lines up behind me and turns right from Chastain onto Frey")?.label).toBe(
       "car",
     );
-    // After "near the" or "in the school", a plural is a place too.
-    expect(party("A cyclist near the taxi stands turned right from Chastain onto Frey")?.kind).toBe(
-      "cyclist",
+    expect(
+      party("A cyclist just beyond the bus stop turned right from Chastain onto Frey")?.kind,
+    ).toBe("cyclist");
+    // Passing a bus stop is no bus going straight: the truck turned.
+    const passing = movement(
+      parseFinal(
+        "I was passing the bus stop going straight on Frey when a truck turned left from Chastain",
+        CHASTAIN_FREY,
+      ),
     );
-    expect(party("A car near the bus stops turned right from Chastain onto Frey")?.label).toBe(
-      "car",
-    );
+    expect([
+      passing.mover,
+      passing.movement,
+      passing.otherParty?.label,
+      passing.fromStreet,
+    ]).toEqual(["other", "LEFT", "truck", "chastain"]);
   });
 
   it("reads 'stop', 'line' and 'stand' after a road user as what it did, not a place", () => {
@@ -643,6 +652,35 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
       "LEFT",
       "cyclist",
     ]);
+    // "One of the trucks stops": a road user in a group, and "stops" is what it did.
+    for (const [text, label] of [
+      [
+        "I'm going straight on Frey and one of the trucks stops and turns left from Chastain",
+        "trucks",
+      ],
+      [
+        "I'm going straight on Frey and one of the cars lines up to turn left from Chastain",
+        "cars",
+      ],
+      ["I'm going straight on Frey and two of the cars stop and turn left from Chastain", "cars"],
+    ] as const) {
+      const m = movement(parseFinal(text, CHASTAIN_FREY));
+      expect([m.mover, m.movement, m.otherParty?.label, m.fromStreet]).toEqual([
+        "other",
+        "LEFT",
+        label,
+        "chastain",
+      ]);
+    }
+    // Plural stops, lines and stands stay what the road user did, even after "near the".
+    expect(
+      movement(
+        parseFinal(
+          "A cyclist near the taxi stands turned right from Chastain onto Frey",
+          CHASTAIN_FREY,
+        ),
+      ).otherParty?.label,
+    ).toBe("taxi");
   });
 
   it("ends the sentence at an abbreviation's period before 'suddenly'", () => {

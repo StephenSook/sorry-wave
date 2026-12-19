@@ -208,9 +208,16 @@ describe("heardLine", () => {
     expect(heard("A cyclist near the bus stop turned right from Chastain onto Frey")).toBe(
       "A cyclist was turning right from the east on Chastain Rd.",
     );
+    // The parser keeps the taxi of "the taxi stands", so the reply names no kind.
     expect(heard("A cyclist near the taxi stands turned right from Chastain onto Frey")).toBe(
+      "A vehicle was turning right from the east on Chastain Rd.",
+    );
+    expect(heard("A cyclist just beyond the bus stop turned right from Chastain onto Frey")).toBe(
       "A cyclist was turning right from the east on Chastain Rd.",
     );
+    expect(
+      heard("I'm going straight on Frey and one of the trucks stops and turns left from Chastain"),
+    ).toBe("A truck was turning left from the east on Chastain Rd.");
     // The bus of a place is no second kind of vehicle.
     expect(heard("A car near the bus stop turned right from Chastain onto Frey")).toBe(
       "A car was turning right from the east on Chastain Rd.",
