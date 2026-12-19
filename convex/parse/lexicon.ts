@@ -40,6 +40,57 @@ export interface StreetHit {
   variant: boolean;
 }
 
+/**
+ * The words the parser reads as a vehicle, each with the words a reply says for it. The
+ * parser's vehicle pattern is built from these keys, so the two cannot drift. A reply says
+ * only these fixed words, never what the person typed. null, and any word not listed here,
+ * names no kind of vehicle ("driver", a brand that makes cars and trucks), so a reply says
+ * "A vehicle".
+ */
+export const VEHICLE_WORDS: ReadonlyMap<string, string | null> = new Map([
+  ["car", "A car"],
+  ["cars", "A car"],
+  ["sedan", "A car"],
+  ["sedans", "A car"],
+  ["truck", "A truck"],
+  ["trucks", "A truck"],
+  ["semi", "A truck"],
+  ["semis", "A truck"],
+  ["pickup", "A pickup truck"],
+  ["pickups", "A pickup truck"],
+  ["bus", "A bus"],
+  ["buses", "A bus"],
+  ["taxi", "A taxi"],
+  ["taxis", "A taxi"],
+  ["cab", "A taxi"],
+  ["cabs", "A taxi"],
+  ["suv", "An SUV"],
+  ["suvs", "An SUV"],
+  ["van", "A van"],
+  ["vans", "A van"],
+  ["minivan", "A van"],
+  ["motorcycle", "A motorcycle"],
+  ["motorcycles", "A motorcycle"],
+  ["motorbike", "A motorcycle"],
+  ["motorbikes", "A motorcycle"],
+  ["ambulance", "An ambulance"],
+  ["driver", null],
+  ["drivers", null],
+  ["motorist", null],
+  ["motorists", null],
+  ["vehicle", null],
+  ["vehicles", null],
+  ["jeep", null],
+  ["jeeps", null],
+  ["uber", null],
+  ["lyft", null],
+  ["tesla", null],
+  ["honda", null],
+  ["toyota", null],
+  ["ford", null],
+  ["chevy", null],
+]);
+
 const SUFFIX =
   "(?:\\s+(?:road|rd|street|st|avenue|ave|av|boulevard|blvd|drive|dr|connector|parkway|pkwy|lane|ln|way))?";
 

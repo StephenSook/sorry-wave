@@ -2,12 +2,15 @@ import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { CORNER_LEXICONS } from "./parse/corners";
 import { parseFinal } from "./parse/grammar";
+import { VEHICLE_WORDS } from "./parse/lexicon";
 import {
+  approachLabel,
   cornerFromWords,
   decide,
   type Draft,
   E164_ANYWHERE,
   handleKey,
+  heardLine,
   intentOf,
   LINES,
   normalizeHandle,
@@ -153,6 +156,52 @@ describe("takeBackCode", () => {
     expect(codes.every((c) => /^[1-9]\d{3}$/.test(c))).toBe(true);
     expect(takeBackCode(ids[7]!)).toBe(codes[7]);
     expect(new Set(codes).size).toBeGreaterThan(1500);
+  });
+});
+
+describe("heardLine", () => {
+  // TEST DATA: made-up stories at the Georgia corner.
+  const GA = "ga-chastain-frey";
+  const heard = (text: string) => {
+    const result = parseFinal(text, CORNER_LEXICONS[GA]!);
+    if (result.kind === "refusal") throw new Error(`refused: ${result.reason}`);
+    return heardLine(result, GA, approachLabel(GA, "chastain-e"));
+  };
+
+  it("names the vehicle the person said", () => {
+    expect(heard("a bus on Chastain turned right onto Frey and almost hit me")).toBe(
+      "A bus was turning right from the east on Chastain Rd.",
+    );
+    expect(heard("a truck on Chastain turned right onto Frey")).toMatch(/^A truck was /);
+    expect(heard("an SUV on Chastain turned right onto Frey")).toMatch(/^An SUV was /);
+  });
+
+  it("says a vehicle when no kind of vehicle was said", () => {
+    expect(heard("someone on Chastain turned right onto Frey and almost hit me")).toBe(
+      "A vehicle was turning right from the east on Chastain Rd.",
+    );
+    expect(heard("a driver on Chastain turned right onto Frey")).toMatch(/^A vehicle was /);
+  });
+
+  it("still says a car for a car, and never repeats the word said", () => {
+    expect(heard("a car on Chastain turned right onto Frey and almost hit me")).toBe(
+      "A car was turning right from the east on Chastain Rd.",
+    );
+    // A brand makes cars and trucks, so it names no kind of vehicle.
+    const tesla = heard("a Tesla on Chastain turned right onto Frey");
+    expect(tesla).toMatch(/^A vehicle was /);
+    expect(tesla.toLowerCase()).not.toContain("tesla");
+  });
+
+  it("reads every word in the lexicon's vehicle list, and says only the list's own words", () => {
+    expect(VEHICLE_WORDS.size).toBeGreaterThan(30);
+    for (const [word, said] of VEHICLE_WORDS) {
+      expect(word).toMatch(/^[a-z]+$/);
+      const line = heard(`a ${word} on Chastain turned right onto Frey`);
+      expect(line, word).toBe(
+        `${said ?? "A vehicle"} was turning right from the east on Chastain Rd.`,
+      );
+    }
   });
 });
 

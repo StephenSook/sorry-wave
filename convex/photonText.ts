@@ -9,7 +9,7 @@ import { legSide, legStreet } from "../src/corner/arrow";
 import { CORNER_LEXICONS } from "./parse/corners";
 import { parseFinal, type Maneuver, type ParseResult } from "./parse/grammar";
 import { keytermsFor } from "./parse/keyterms";
-import type { CornerLexicon } from "./parse/lexicon";
+import { VEHICLE_WORDS, type CornerLexicon } from "./parse/lexicon";
 import { scrubKept } from "./parse/scrub";
 
 /** Any E.164 phone number inside a string. Tests use it to prove none is stored. */
@@ -323,7 +323,8 @@ export function heardLine(
         ? "A cyclist was"
         : result.otherParty?.kind === "walker"
           ? "Someone walking was"
-          : "A car was";
+          : // The lexicon's fixed words for the vehicle said, never the word itself.
+            `${VEHICLE_WORDS.get(result.otherParty?.label ?? "") ?? "A vehicle"} was`;
   const from = approach
     ? approach.replace(/^From/, "from")
     : street(result.fromStreet) && `from ${street(result.fromStreet)}`;

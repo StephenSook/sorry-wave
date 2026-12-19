@@ -13,6 +13,7 @@ import {
   findStreets,
   findUnknownStreets,
   lowerSameLength,
+  VEHICLE_WORDS,
   type CornerLexicon,
   type StreetHit,
   type Word,
@@ -140,10 +141,8 @@ const CORRECTION =
 
 /** Vehicle and party nouns, mapped to the kind of party they are. */
 const PARTY_NOUNS: [RegExp, PartyKind][] = [
-  [
-    /\b(?:car|cars|truck|trucks|bus|buses|taxi|taxis|cab|cabs|suv|suvs|pickup|pickups|van|vans|driver|drivers|motorist|motorists|motorcycles?|motorbikes?|jeeps?|sedans?|vehicles?|semis?|uber|lyft|ambulance|minivan|tesla|honda|toyota|ford|chevy)\b/g,
-    "vehicle",
-  ],
+  // Built from the lexicon's list, which also gives the words a reply says for each.
+  [new RegExp(`\\b(?:${[...VEHICLE_WORDS.keys()].join("|")})\\b`, "g"), "vehicle"],
   [/\b(?:cyclists?|bikers?|bicyclists?|someone\s+on\s+a\s+bike|scooter\s+riders?)\b/g, "cyclist"],
   [
     /\b(?:pedestrians?|peds|joggers?|runners?|kids?|woman|women|man|men|students?|person|people\s+walking)\b/g,
