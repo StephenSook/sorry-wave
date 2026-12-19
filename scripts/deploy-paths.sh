@@ -307,7 +307,9 @@ STUB
     fi
   done
   for p in "${ALWAYS_DEPLOYED[@]}"; do
-    if ! printf '%s\n' "$tracked" | grep -qxF "$p"; then
+    # Not `printf ... | grep -q`: grep stops reading at the match, printf can then die of
+    # SIGPIPE, and pipefail reports a tracked file as missing.
+    if ! grep -qxF "$p" <<<"$tracked"; then
       echo "FAIL: always-deployed path '$p' is not a tracked file" >&2
       fails=$((fails + 1))
     fi
