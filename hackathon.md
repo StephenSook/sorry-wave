@@ -41,6 +41,15 @@ The log below is history, newest first; an older entry can describe something th
 
 ## Log
 
+### 2026-12-19 - the road user beside a parked vehicle or a place is the one named
+
+- "A cyclist next to a parked truck turned right" was saved as a truck, and "A cyclist near another bus stop" as a bus. A new last step, `convex/parse/roadUsers.ts`, now names the cyclist. It runs after the parser has picked the turn, the correction and the streets, and it can change only the road user's name, so none of those can move. The rules and every story are in `docs/PARTY-IDENTITY.md`.
+- Two narrow fixes came first and are parked, #141 and #143. Both changed how the parser finds the subject, so each review round found stories that read worse than before. This time the design page came first. A review of its first version found eight problems before any code existed, and the design that was built is the smaller one that was left.
+- The step answers only when every word from the start of the clause to the move fits one fixed frame, and no later word takes it back ("Scratch that, the bus did"). Otherwise the parser's own name stays, also where it is wrong. The page lists those stories, and one must-fix for the later design: "A cyclist next to a parked truck turned right. He turned right, sorry, left." still names the truck.
+- Four sweeps against main, 911,216 generated stories: 0 read worse and 0 controls changed. 57,113 now name the right road user. In 62 more the name is right and the turn is wrong, as on main. All 23 stories that stopped #143 read exactly as on main, and so do the 1,126 readings (set B, set B2, the speech rows and the parser's test sentences).
+- The first version changed 2,794 controls, all of one kind ("A cyclist passing a broken-down bus next to a parked truck turned right"). The new name looked right to me, but a changed control counts as a regression here, so the frame now takes one standing vehicle at most.
+- Set B2's fingerprint now covers the new file too; the test that checks what the grammar imports caught that it had to. `PARSE_VERSION` is now 5, and B2's eighth scoring matches the seventh in every number.
+
 ### 2026-12-19 - four checks that stopped reading too early
 
 - Each sent a long text through a pipe to a command that stops at the first match (`grep -q`, `head -1`) under `pipefail`. The writer can then fail, and the shell reports its failure instead of the match.

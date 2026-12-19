@@ -3,8 +3,7 @@
 Which road user a story names as the one who moved. The story saves that road user's kind (vehicle,
 cyclist or walker), and the reply names it ("A cyclist was turning right").
 
-Status: design, after one outside review. No parser code has changed. Two narrow fixes were tried
-first and are parked: #141 (a parked vehicle beside the road user) and #143 (a place with a vehicle
+Status: built in `convex/parse/roadUsers.ts`. Two narrow fixes were tried first and are parked: #141 (a parked vehicle beside the road user) and #143 (a place with a vehicle
 word in its name). Each review round found new stories that they read worse than main, because both
 guessed from the words near the verb.
 
@@ -68,14 +67,16 @@ over means no answer.
 1. **Subject.** "A", "an", "the", "another" or "the first" (or second, third, other), then at most two
    listed describing words ("white", "delivery"), then a road user word: main's vehicle words, cyclist,
    bicyclist, pedestrian, jogger or runner.
-2. **Place phrases,** one or more. "Who was" or "that was" can come first. Each is a listed place word
+2. **Place phrases,** one or more, with one standing vehicle at most. "Who was", "that was" or a word such as "riding", "driving" or
+   "waiting" can come first. Each is a listed place word
    ("next to", "near", "behind", "leaving") and one of:
    - a marked vehicle: "a parked truck", "the stopped bus", "a broken-down van";
-   - a place name from a closed list: "bus stop", "taxi stand", "truck stop", "car wash", "car park", "car
-     lot", "car dealership", with "a", "an", "the" or "another" before it.
+   - a place name from a closed list, with "a", "an", "the" or "another" before it: bus stop, station,
+     depot, shelter, terminal, garage or lane; taxi stand or rank; cab stand; truck stop; car wash,
+     car park, car lot or car dealership.
 3. **Direction,** none or one: "coming the other way".
-4. **The verb.** A finished verb ("turned", "went", "ran"), or "was" or "were" right before an "-ing"
-   verb. "Just" and "suddenly" can come before it.
+4. **The verb.** A finished verb ("turned", "turns", "went", "ran"), or "was", "were", "is" or "are"
+   right before an "-ing" verb. "Just" and "suddenly" can come before it.
 
 Words that do not fit, and so keep main's name:
 
@@ -100,8 +101,9 @@ The new step keeps main's name when one of these is true:
 2. **A repair word is left over.** "No", "wait", "sorry", "actually", "I mean", "scratch that", "my
    mistake" or "oops" comes after the move and is not part of a turn correction. "No wait, the bus did"
    corrects the road user.
-3. **The set-aside vehicle's word comes again after the move,** outside a place name. "Scratch that, the
-   bus did" and "then the truck pulled out" can both change who turned.
+3. **The set-aside vehicle comes again after the move,** outside a place name: its word, a word for the
+   same kind ("trucks"), or a word for any vehicle ("the driver"). "Scratch that, the bus did" and "then
+   the truck pulled out" can both change who turned.
 
 Rules 2 and 3 also stop the step for harmless stories ("there was no light"). They then read as on main.
 
@@ -114,7 +116,7 @@ is main's.
 ## How each parked story reads
 
 Main's readings were run on 2026-12-19 at 2b97e48. "Same" means main's reading in every field and in
-the reply. The new readings are predictions until the code exists. Each one becomes a test.
+the reply. Each new reading is a test.
 
 | Story                                                                                                | Main         | New                | Why                                                               |
 | ---------------------------------------------------------------------------------------------------- | ------------ | ------------------ | ----------------------------------------------------------------- |
@@ -147,25 +149,26 @@ Each of these keeps main's name, and that name is wrong. The sweeps hold most of
 - "A cyclist passing a broken-down bus next to a parked truck turned right." Names the truck.
 - "A woman driving around a parked truck turned right." Names the truck. The kind is right.
 
-## How it will be checked
+## How it is checked
 
-1. **Story tests.** Each row of the table above, the 23 stories from #143's last round, the 8 review
-   tests that pass on main, and the stories from this page's own review. The three acceptance tests:
-   "who was" and round 2 as written, and "the first, second and other car" with main's LEFT as the
-   wanted reading.
+1. **Story tests** (`convex/parse/roadUsers.test.ts`, `convex/parse/reviewStories.test.ts`). The stories
+   above, the 23 stories from #143's last round with the readings of main that the round recorded, the
+   review tests of #141 that pass on main, and the three acceptance tests: "who was" and round 2 as
+   written, and "the first, second and other car" with main's LEFT as the wanted reading.
 2. **Four sweeps against main.** Corrections (55,616 stories), parked vehicles (253,692), places
-   (542,562), and a new one with a parked vehicle beside the first road user and each kind of second
-   mention. The bar is 0 stories worse than main and 0 controls changed.
-3. **Saved readings.** The 1,126 readings in the evals stay the same, or each change is listed with its
-   reason.
-4. **The promise.** On each sweep story, every field in the "never changes" column is the same as on
-   main.
-5. **Streaming.** For each prefix of the changed stories, the draft arrow (turn and streets) is the same
-   as on main. Only the name can change between words.
-6. **Planted faults.** Remove each rule and each part of the frame in turn. A test must fail.
+   (542,562), and a parked vehicle beside the first road user with each kind of second mention
+   (59,346). The bar is 0 stories worse than main and 0 controls changed.
+3. **Saved readings.** The 1,126 readings (set B, set B2, the speech rows and the parser's test
+   sentences) are the same as on main in every field.
+4. **The promise.** In the fourth sweep, every field in the "never changes" column is compared with main
+   on every story.
+5. **Streaming.** For each prefix of a story, the draft arrow with the parked truck is the same as the
+   draft arrow without it.
+6. **Planted faults.** Each rule and each part of the frame is removed in turn, and a test fails.
+7. **Set B2's fingerprint** covers `roadUsers.ts`, so a change there asks for a new scoring.
 
-If a sweep finds one story worse than main, remove the list entry or frame part that let it in. Its
-stories then read as on main. #141 had no part that could be removed alone.
+When a sweep or a review finds a story that reads worse than main, remove the list entry or the frame
+part that let it in. Its stories then read as on main. #141 had no part that could be removed alone.
 
 ## The later design: who caused it
 
@@ -173,13 +176,14 @@ Not part of this work. The product records the movement that caused the near mis
 first move that is not the speaker's, which is often the same movement, but not always. A later design
 must decide which movement caused it, and then which road user made it. Its named cases:
 
-| Story                                                                                                        | Main               | Wanted                                  |
-| ------------------------------------------------------------------------------------------------------------ | ------------------ | --------------------------------------- |
-| C: "A cyclist next to a parked car turned right. A car behind him turned right, sorry, left, and hit him."   | car, LEFT          | car, LEFT. Main is right by luck.       |
-| C without the parked car: "A cyclist turned right. A car behind him turned right, sorry, left, and hit him." | cyclist, RIGHT     | car, LEFT                               |
-| "I was walking past the car dealership and a BMW turned right"                                               | car, RIGHT         | a vehicle, RIGHT                        |
-| "I was walking and a BMW turned right"                                                                       | the speaker, RIGHT | a vehicle, RIGHT                        |
-| "The first car turned right. The second car turned right, sorry, left, and hit the first car."               | car, LEFT          | car, LEFT, as the second car's own turn |
+| Story                                                                                                        | Main                   | Wanted                                  |
+| ------------------------------------------------------------------------------------------------------------ | ---------------------- | --------------------------------------- |
+| C: "A cyclist next to a parked car turned right. A car behind him turned right, sorry, left, and hit him."   | car, LEFT              | car, LEFT. Main is right by luck.       |
+| C without the parked car: "A cyclist turned right. A car behind him turned right, sorry, left, and hit him." | cyclist, RIGHT         | car, LEFT                               |
+| "I was walking past the car dealership and a BMW turned right"                                               | car, RIGHT             | a vehicle, RIGHT                        |
+| **Must fix:** "A cyclist next to a parked truck turned right. He turned right, sorry, left."                 | the parked truck, LEFT | cyclist, LEFT                           |
+| "I was walking and a BMW turned right"                                                                       | the speaker, RIGHT     | a vehicle, RIGHT                        |
+| "The first car turned right. The second car turned right, sorry, left, and hit the first car."               | car, LEFT              | car, LEFT, as the second car's own turn |
 
 Stories that the review of this page's first version found. A design that links mentions must read
 each one as main does:
@@ -202,9 +206,8 @@ each one as main does:
   right"). A wider rule took "A taxi" from those real taxis, which is worse than main. The root
   fix should tell a pickup's cab from a taxi by the road user the parser saved, not by the words
   before "cab".
-- A place's vehicle word is still saved as the road user when a different road user is named
-  before the place: "A cyclist near another bus stop turned right" saves the bus, and some
-  replies name it. #143 tried a wider place frame (a road user's word, a place word, a
+- A place's vehicle word is still saved as the road user when the words before the move do not fit
+  the frame above: "A woman near another bus stop turned right" saves the bus. #143 tried a wider place frame (a road user's word, a place word, a
   determiner, then a noun such as stop, wash, lot or dealership) and is parked after four
   review rounds. Its last round found 23 stories that read worse than main, in four groups:
   - a truck rental after a vehicle the speaker sits in ("I was in my car behind a Penske truck

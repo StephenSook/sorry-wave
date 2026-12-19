@@ -56,7 +56,11 @@ export function readItems(bytes: Buffer, sha256: string, set = "B"): Item[] {
 }
 
 /** The files whose words decide what the grammar reads. */
-export const GRAMMAR_FILES = ["convex/parse/grammar.ts", "convex/parse/lexicon.ts"] as const;
+export const GRAMMAR_FILES = [
+  "convex/parse/grammar.ts",
+  "convex/parse/lexicon.ts",
+  "convex/parse/roadUsers.ts",
+] as const;
 
 /** sha256 over each grammar file's path and bytes, each prefixed with its length. */
 export function grammarSha256(read: (path: string) => Buffer = (path) => readFileSync(path)) {

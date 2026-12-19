@@ -16,6 +16,7 @@ import {
   VEHICLE_WORDS,
   type CornerLexicon,
 } from "./parse/lexicon";
+import { placePhrasesAfter } from "./parse/roadUsers";
 import { scrubKept } from "./parse/scrub";
 
 /** Any E.164 phone number inside a string. Tests use it to prove none is stored. */
@@ -351,7 +352,9 @@ function vehicleSaid(result: Movement, words: string): string {
   if (cab && PICKUP_CAB_BEFORE.test(lower.slice(0, party.start))) return "A vehicle";
   // The same words the parser reads as a vehicle (convex/parse/grammar.ts builds it this way).
   const pattern = new RegExp(`\\b(?:${[...VEHICLE_WORDS.keys()].join("|")})\\b`, "g");
+  const beside = placePhrasesAfter(lower, party.end);
   for (const m of lower.matchAll(pattern)) {
+    if (m.index >= beside.start && m.index < beside.end) continue;
     if (partOfAPlace(lower, m.index, m.index + m[0].length)) continue;
     if (VEHICLE_WORDS.get(m[0]) !== said) return "A vehicle";
   }
