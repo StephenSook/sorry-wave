@@ -663,6 +663,15 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
         "cars",
       ],
       ["I'm going straight on Frey and two of the cars stop and turn left from Chastain", "cars"],
+      // "Approaching" and "passing" here say which road user, not where it was.
+      [
+        "I was going straight on Frey when I saw the approaching truck stop and turn left from Chastain",
+        "truck",
+      ],
+      [
+        "I was going straight on Frey when I saw a passing car stop and turn left from Chastain",
+        "car",
+      ],
     ] as const) {
       const m = movement(parseFinal(text, CHASTAIN_FREY));
       expect([m.mover, m.movement, m.otherParty?.label, m.fromStreet]).toEqual([
