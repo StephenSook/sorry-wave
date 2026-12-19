@@ -231,6 +231,13 @@ describe("heardLine", () => {
     expect(heard("A car near the car wash turned right from Chastain onto Frey")).toBe(
       "A car was turning right from the east on Chastain Rd.",
     );
+    // A place-like word that is what the vehicle did keeps the vehicle, never "Someone walking".
+    expect(heard("I saw a man in his truck spot me and turn left from Chastain onto Frey")).toBe(
+      "A truck was turning left from the east on Chastain Rd.",
+    );
+    expect(
+      heard("I saw a woman in a dark blue Ford pickup stop and turn left from Chastain onto Frey"),
+    ).toBe("A vehicle was turning left from the east on Chastain Rd.");
     // The parser keeps these trucks (convex/parse/grammar.test.ts), and the reply stays careful.
     expect(
       heard("I'm going straight on Frey and one of the trucks stops and turns left from Chastain"),

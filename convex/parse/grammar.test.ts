@@ -725,6 +725,8 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
       "near the pedestrian crosswalk",
       "in the bus yard",
       "near the car rental",
+      "near those car lots",
+      "near two pedestrian bridges",
       "in the bus drop-off zone",
       "by the student parking lot",
     ]) {
@@ -736,6 +738,24 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
     // The road user named before the place stays the road user.
     expect(
       party("A truck in front of the bus stop turned right from Chastain onto Frey")?.label,
+    ).toBe("truck");
+    // The verb right after the place may be "was" or follow "suddenly".
+    expect(
+      party("A cyclist on the truck route was turning right from Chastain onto Frey")?.label,
+    ).toBe("cyclist");
+    expect(
+      party("A cyclist near the car wash suddenly turned right from Chastain onto Frey")?.label,
+    ).toBe("cyclist");
+    // Many vehicles never make the wider frame's place, so this reads as main reads it.
+    expect(
+      party("A cyclist next to two trucks park turned right from Chastain onto Frey")?.label,
+    ).toBe("trucks");
+    // A person's word can name a place too, so the truck that turned is the road user.
+    expect(party("A truck on the cyclist route turned right from Chastain onto Frey")?.label).toBe(
+      "truck",
+    );
+    expect(
+      party("A truck near the pedestrian zone turned right from Chastain onto Frey")?.label,
     ).toBe("truck");
     expect(party("A car near the car wash turned right from Chastain onto Frey")?.label).toBe(
       "car",
@@ -790,6 +810,44 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
     ] as const) {
       const m = movement(parseFinal(text, CHASTAIN_FREY));
       expect([m.mover, m.otherParty?.label], text).toEqual(["other", label]);
+    }
+  });
+
+  it("keeps a road user whose place-like word is what it did, as main reads it", () => {
+    // From a second-model review, round one, of the wider place frame: each story
+    // read worse than main before the frame needed the clause's own verb right after the place.
+    for (const [text, reading] of [
+      [
+        "I was going straight on Frey and at one of the lights someone stops and turns right, sorry, left from Chastain",
+        ["other", "LEFT", true, "someone"],
+      ],
+      [
+        "I was going straight on Frey and right behind that truck stop and turn left from Chastain",
+        ["other", "LEFT", false, "truck"],
+      ],
+      [
+        "I saw a man in his truck spot me and turn left from Chastain onto Frey",
+        ["other", "LEFT", false, "truck"],
+      ],
+      [
+        "I saw a woman in a dark blue Ford pickup stop and turn left from Chastain onto Frey",
+        ["other", "LEFT", false, "pickup"],
+      ],
+      [
+        "I saw a truck - only a few feet away - turn left from Chastain onto Frey",
+        ["other", "LEFT", false, "truck"],
+      ],
+      [
+        "I saw a truck bridge the gap and turn left from Chastain onto Frey",
+        ["other", "LEFT", false, "truck"],
+      ],
+      [
+        "I saw a truck lots bigger than mine turn left from Chastain onto Frey",
+        ["other", "LEFT", false, "truck"],
+      ],
+    ] as const) {
+      const m = movement(parseFinal(text, CHASTAIN_FREY));
+      expect([m.mover, m.movement, m.corrected, m.otherParty?.label], text).toEqual(reading);
     }
   });
 
