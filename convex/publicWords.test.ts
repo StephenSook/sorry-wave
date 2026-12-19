@@ -53,6 +53,9 @@ const MIN_PUBLIC_FUNCTIONS = 25;
 const REVIEWED_STRINGS: Readonly<Record<string, readonly string[]>> = {
   "accounts:add": ["fromLeg"],
   "accounts:matches": ["[].monthBucket"],
+  // Each line is fixed text around a turn and a lexicon street name (photonText.heardLine),
+  // never the words sent; the code is the parser's refusal.
+  "accounts:reading": ["choices[].fromLeg", "choices[].line", "code"],
   "accounts:removeMine": [],
   "clerk:demoRefusal": [
     "revoked.body.error",

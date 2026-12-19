@@ -5,6 +5,7 @@
 // or email. Nothing in this file stores a handle; sanitizeMessage builds the copy that may be
 // stored, from an allowlist, with every handle and every word left out.
 
+import { legSide, legStreet } from "../src/corner/arrow";
 import { CORNER_LEXICONS } from "./parse/corners";
 import { parseFinal, type Maneuver, type ParseResult } from "./parse/grammar";
 import { keytermsFor } from "./parse/keyterms";
@@ -293,6 +294,15 @@ const TURN_WORDS: Record<string, string> = {
   RIGHT: "turning right",
   U_TURN: "making a U-turn",
 };
+
+/**
+ * A leg in the words of the pick list: "From the east on Chastain Rd". A text reply and the
+ * apps' confirm step (accounts.reading) both say an approach this way.
+ */
+export function approachLabel(slug: string, legId: string): string {
+  const lexicon = CORNER_LEXICONS[slug];
+  return `From the ${legSide(legId)} on ${lexicon ? legStreet(lexicon, legId) : legId}`;
+}
 
 /**
  * The facts read from the words, never the words themselves: the outbox keeps every reply.
