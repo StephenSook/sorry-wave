@@ -41,7 +41,17 @@ The log below is history, newest first; an older entry can describe something th
 
 ## Log
 
-### 2026-12-18 - a corner leg id must end in a compass suffix
+### 2026-12-19 - more wordings of a place are places, never the road user
+
+- After #138, "A cyclist near another bus stop", "near one of the taxi stands", "near the car wash", "in the bus bay" and "at the pedestrian bridge" still saved the place's vehicle as the other party, and some replies named it ("A car was turning right"). `partOfAPlace` in `convex/parse/lexicon.ts` now also reads:
+  - nouns that are never what a road user did: lot, dealership, rank, bay, garage, yard, rental, bridge, crosswalk, parking lot, and "only lane";
+  - a wider frame for one vehicle: a place word or "in front of", then "the", "another", "his", "two" or "one of the", at most two describing words and one vehicle word, then stop, line, stand, park, spot, wash, route or zone ("near a busy school bus stop", "near the busy school bus pickup zone", "on the truck route").
+- With an -s, those nouns make a place only after a word for many ("near two taxi stands", "near those bus stops"). A first version read "the" plus a plural noun as a place, and a run-on probe found "I was going straight on Frey and right behind the truck stops and turns left from Chastain" read as the speaker going straight. "Near the taxi stands" keeps its taxi, as #138 pinned.
+- Left out on purpose: "pedestrian crossing" (crossing is a verb). Follow-ups: "in the bus-only lane" is refused on main (SAY_WHICH_STREET), and "exiting the car wash" has no frame.
+- A sweep of 441,464 generated stories compared this change with main: 0 read worse and 0 controls changed in a grammatical sentence. 10,706 controls changed, all ungrammatical ("the truck stop and turns"). Two tests pin the dialect form "the truck stop and turn left" as the truck. 36,576 stories still read wrong the same way as main, all "the", "a" or "that" plus a vehicle plus stops, stands or lines.
+- 1,126 readings (set B, B2, the speech rows and the parser test sentences): none differs from main. Set B and B2 match their last scorings in every number; B2 run 8 recorded the new grammar hash. `PARSE_VERSION` is now 5.
+- 32 mutants of the rule (each noun, the pickup chain, each determiner group, the describer list, the vehicle slot, the plural gate) each fail the suite.
+
 
 - `streetOfLeg` in `src/kernel/place.ts` reads a leg's street by its compass suffix ("chastain-e") and throws on an id without one, which would stop the text line's YES before it replies. A new record check, `legId compass` in `data/record-checks.mjs`, refuses such a corner before anything is sent: the seed scripts and `seed:upsertCorner` run the same table. A leg id is now a lower-case street, then -n, -ne, -e, -se, -s, -sw, -w or -nw.
 - Proved on a planted copy of `ga-chastain-frey.json` with "chastain-east": the seed dry run on main accepted it; with this check it refuses with the reason, and the shipped-corner test fails the same way. All four committed corners pass. This was a BACKLOG item from the #122 review.
