@@ -35,20 +35,23 @@ function gdotRowsPublic(): boolean {
 /**
  * The corner as the page sees it: its live fields only. `pending` is a snapshot the seed has
  * staged but not finished, `staging` marks a corner's unfinished first seed, and `rowCount`
- * with `keysSha256` is the key list the seed binds a snapshot to (convex/seed.ts). All of them
- * are seed bookkeeping, so they stay on the server.
+ * with `keysSha256` is the key list the seed binds a snapshot to (convex/seed.ts). `bakeWindow`
+ * is the refresh's copy of the bake's window. All of them are bookkeeping, so they stay on the
+ * server.
  */
 const {
   pending: stagedSnapshot,
   staging: firstSeed,
   rowCount: boundCount,
   keysSha256: boundKeys,
+  bakeWindow: refreshBookkeeping,
   ...shownCornerFields
 } = cornerFields;
 void stagedSnapshot;
 void firstSeed;
 void boundCount;
 void boundKeys;
+void refreshBookkeeping;
 const cornerView = v.object({
   _id: v.id("corners"),
   _creationTime: v.number(),
@@ -56,11 +59,12 @@ const cornerView = v.object({
 });
 
 function shownCorner(corner: Doc<"corners">): Infer<typeof cornerView> {
-  const { pending, staging, rowCount, keysSha256, ...shown } = corner;
+  const { pending, staging, rowCount, keysSha256, bakeWindow, ...shown } = corner;
   void pending;
   void staging;
   void rowCount;
   void keysSha256;
+  void bakeWindow;
   return shown;
 }
 

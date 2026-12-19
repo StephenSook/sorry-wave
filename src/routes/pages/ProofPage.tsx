@@ -100,7 +100,11 @@ function Speed({ timings }: { timings: Timings }) {
 }
 
 /** ", on file as of 2026-12-16" for a corner's count, or nothing when no day is known. */
-function onFileDay(c: { retrievedAt: string | null; checkedAt: string | null }): string {
+function onFileDay(c: {
+  retrievedAt: string | null;
+  checkedAt: string | null;
+  changedAt: string | null;
+}): string {
   const asOf = countAsOf(c);
   return asOf === undefined ? "" : `, on file as of ${isoDay(asOf)}`;
 }

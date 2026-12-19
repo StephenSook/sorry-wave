@@ -9,10 +9,10 @@ import { internal } from "./_generated/api";
 import schema from "./schema";
 import { modules } from "./test.setup";
 import { loadCorner, batches, parseSeedArgs, seedCorner } from "../scripts/seed-core.mjs";
-import { REASONS, RECORDS_REFRESH_MONITOR } from "./recordsRefresh";
+import { isLocalDeployment, MAX_PAGES, REASONS, RECORDS_REFRESH_MONITOR } from "./recordsRefresh";
 import { cornerTally, scanShown, tallyOf } from "./tallies";
 import { refreshedSlug } from "./seed";
-import { SOURCES } from "../data/record-checks.mjs";
+import { keyListSha256, SOURCES } from "../data/record-checks.mjs";
 
 type Row = Record<string, unknown>;
 type Slug = "chi-halsted-roosevelt" | "nyc-atlantic-flatbush";
@@ -485,5 +485,201 @@ describe("the seed scripts' --discard-refresh", () => {
     expect(plain.every(([, args]) => !("discardRefresh" in args))).toBe(true);
     const discard = calls(["--discard-refresh"]);
     expect(discard.map(([, args]) => args.discardRefresh)).toEqual([true, true]);
+  });
+});
+
+describe("the refresh's edges", () => {
+  const CHI: Slug = "chi-halsted-roosevelt";
+  const NYC: Slug = "nyc-atlantic-flatbush";
+  const records = (t: Test) => t.run(async (ctx) => await ctx.db.query("records").collect());
+
+  it("waits for a new crash's vehicle rows, then inserts it with them", async () => {
+    const t = await seeded();
+    const rows = newRows(CHI, 1);
+    fakeFetch({ [CHI]: { crashes: rows.crashes, vehicles: [] } });
+    const first = await t.action(internal.recordsRefresh.run, { paceMs: 0 });
+    expect(first.find((r) => r.slug === CHI)).toMatchObject({ ok: true, inserted: 0, waiting: 1 });
+    vi.unstubAllGlobals();
+    fakeFetch({ [CHI]: rows });
+    const second = await t.action(internal.recordsRefresh.run, { paceMs: 0 });
+    expect(second.find((r) => r.slug === CHI)).toMatchObject({ inserted: 1, waiting: 0 });
+    const added = (await records(t)).filter((r) => r.addedAt !== undefined);
+    expect(added).toHaveLength(1);
+    expect(added[0].vehicles.length).toBeGreaterThan(0);
+    await expectTallyCurrent(t, CHI);
+  });
+
+  it("dates a count by its insert, in the insert's own transaction", async () => {
+    const t = await seeded();
+    const built = newRows(NYC, 1);
+    fakeFetch({ [NYC]: built });
+    await t.action(internal.recordsRefresh.run, { paceMs: 0 });
+    const nyc = await corner(t, NYC);
+    // A good run writes both, at the same time.
+    expect(nyc?.refresh?.changedAt).toBe(nyc?.refresh?.checkedAt);
+    // refreshRecords alone (a run that stopped before refreshChecked) still dates the count.
+    const t2 = await seeded();
+    const row = { ...loadCorner(NYC, { dataDir: "data" }).records[0], sourceKey: "999777" };
+    await t2.mutation(internal.seed.refreshRecords, {
+      slug: NYC,
+      snapshotSha256: (await corner(t2, NYC))!.snapshotSha256,
+      at: RUN_AT,
+      records: [row],
+    });
+    expect((await corner(t2, NYC))?.refresh).toEqual({ added: 1, changedAt: RUN_AT });
+    // A later good check keeps it.
+    await t2.mutation(internal.seed.refreshChecked, { slug: NYC, at: RUN_AT, ok: true });
+    expect((await corner(t2, NYC))?.refresh).toEqual({
+      added: 1,
+      changedAt: RUN_AT,
+      checkedAt: RUN_AT,
+    });
+  });
+
+  it("fails, and keeps the last good check, when the pull holds no usable crash within 40 m", async () => {
+    const t = await seeded();
+    const far = raw(CHI, "crashes").map((r) => ({ ...r, latitude: "41.0", longitude: "-87.0" }));
+    fakeFetch({}, { [CHI]: () => Response.json(far) });
+    await expect(t.action(internal.recordsRefresh.run, { paceMs: 0 })).rejects.toThrow(
+      /chi-halsted-roosevelt failed/,
+    );
+    const chi = await corner(t, CHI);
+    expect(chi?.refresh?.checkedAt).toBeUndefined();
+    expect(chi?.refresh?.failure).toEqual({ at: expect.any(String) });
+  });
+
+  it("stops a pull whose site repeats a page, or never ends", async () => {
+    const t = await seeded();
+    const page = () => Array.from({ length: 5000 }, (_, i) => ({ n: i }));
+    let fake = fakeFetch({}, { [CHI]: () => Response.json(page()) });
+    await expect(t.action(internal.recordsRefresh.run, { paceMs: 0 })).rejects.toThrow();
+    expect(fake.cityCalls().filter((c) => c.url.host === "data.cityofchicago.org")).toHaveLength(2);
+    vi.unstubAllGlobals();
+    let next = 0;
+    const endless = () => Array.from({ length: 5000 }, () => ({ n: next++ }));
+    fake = fakeFetch({}, { [CHI]: () => Response.json(endless()) });
+    await expect(t.action(internal.recordsRefresh.run, { paceMs: 0 })).rejects.toThrow();
+    expect(fake.cityCalls().filter((c) => c.url.host === "data.cityofchicago.org")).toHaveLength(
+      MAX_PAGES,
+    );
+  });
+
+  it("moves windowStart for a late report of an older crash, and keeps the bake's window", async () => {
+    const t = await seeded();
+    const bake = loadCorner(NYC, { dataDir: "data" }).cornerArgs;
+    fakeFetch({ [NYC]: newRows(NYC, 1, "2010-05-04") });
+    await t.action(internal.recordsRefresh.run, { paceMs: 0 });
+    const nyc = await corner(t, NYC);
+    expect(nyc?.windowStart).toBe("2010-05-04");
+    expect(nyc?.windowEnd).toBe(bake.windowEnd);
+    expect(nyc?.bakeWindow).toEqual({ windowStart: bake.windowStart, windowEnd: bake.windowEnd });
+  });
+
+  it("puts the bake's window back when a same-snapshot re-seed discards a record added mid-seed", async () => {
+    const t = await seeded();
+    const c = loadCorner(NYC, { dataDir: "data" });
+    // The re-seed's upsertCorner finds the corner unchanged, then the refresh widens the window.
+    expect((await t.mutation(internal.seed.upsertCorner, c.cornerArgs)).change).toBe("unchanged");
+    fakeFetch({ [NYC]: newRows(NYC, 1) });
+    await t.action(internal.recordsRefresh.run, { paceMs: 0 });
+    expect((await corner(t, NYC))?.windowEnd).toBe("2026-12-17");
+    await t.mutation(internal.seed.finishRecords, {
+      slug: NYC,
+      snapshotSha256: c.manifest.sha256,
+      sourceKeys: c.records.map((r: { sourceKey: string }) => r.sourceKey),
+      discardRefresh: true,
+    });
+    const nyc = await corner(t, NYC);
+    expect(nyc?.windowStart).toBe(c.cornerArgs.windowStart);
+    expect(nyc?.windowEnd).toBe(c.cornerArgs.windowEnd);
+    expect(nyc?.bakeWindow).toBeUndefined();
+    expect(nyc?.refresh).toBeUndefined();
+    await expectTallyCurrent(t, NYC);
+  });
+
+  it("rebuilds a dropped tally after the refresh added records", async () => {
+    const t = await seeded();
+    fakeFetch({ [CHI]: newRows(CHI, 2) });
+    await t.action(internal.recordsRefresh.run, { paceMs: 0 });
+    await t.run(async (ctx) => {
+      for (const table of ["cornerTallies", "cornerPoints"] as const)
+        for (const doc of await ctx.db.query(table).collect()) await ctx.db.delete(table, doc._id);
+    });
+    expect(await t.action(internal.seed.backfillTallies, {})).toEqual({
+      written: 2,
+      current: 0,
+      unusable: 0,
+    });
+    for (const slug of SLUGS) await expectTallyCurrent(t, slug);
+  });
+
+  it("deletes the hidden records of an abandoned seed, so the refresh can add them", async () => {
+    const t = await seeded();
+    const c = loadCorner(CHI, { dataDir: "data" });
+    const added = newRows(CHI, 1);
+    const key = added.crashes[0][KEY[CHI]] as string;
+    // A new bake that holds one more crash is staged, and its seed stops before finishRecords.
+    const next = [...c.records, { ...c.records[0], sourceKey: key }];
+    const NEXT = "a".repeat(64);
+    await t.mutation(internal.seed.upsertCorner, {
+      ...c.cornerArgs,
+      snapshotSha256: NEXT,
+      rowCount: next.length,
+      keysSha256: await keyListSha256(next.map((r: { sourceKey: string }) => r.sourceKey)),
+    });
+    await t.mutation(internal.seed.upsertRecords, {
+      slug: CHI,
+      snapshotSha256: NEXT,
+      fileSha256: NEXT,
+      records: next.slice(-1),
+    });
+    expect((await records(t)).filter((r) => r.sourceKey === key)).toHaveLength(1);
+    // The old bake is seeded again: the staged snapshot and its never-shown record go.
+    expect((await t.mutation(internal.seed.upsertCorner, c.cornerArgs)).change).toBe("staged");
+    expect((await records(t)).filter((r) => r.sourceKey === key)).toHaveLength(0);
+    fakeFetch({ [CHI]: added });
+    const run = await t.action(internal.recordsRefresh.run, { paceMs: 0 });
+    expect(run.find((r) => r.slug === CHI)?.inserted).toBe(1);
+  });
+
+  it("deletes a never-shown record when a seed finishes without it", async () => {
+    const t = await seeded();
+    const c = loadCorner(CHI, { dataDir: "data" });
+    const orphan = { ...c.records[1], sourceKey: "f-orphan" };
+    const chi = (await corner(t, CHI))!;
+    await t.run(async (ctx) => {
+      const { sourceKey, date, ...values } = orphan;
+      void values;
+      await ctx.db.insert("records", {
+        cornerId: chi._id,
+        source: "chicago",
+        sourceKey,
+        occurredAt: Date.parse(date),
+        x: 0,
+        y: 0,
+        collisionType: null,
+        vehicles: [],
+        pedBike: false,
+        removed: true,
+        unpublished: true,
+      });
+    });
+    await seed(t, CHI);
+    expect((await records(t)).filter((r) => r.sourceKey === "f-orphan")).toHaveLength(0);
+  });
+
+  it("reads nothing on a local backend unless run with local: true", async () => {
+    expect(isLocalDeployment("http://127.0.0.1:3210")).toBe(true);
+    expect(isLocalDeployment("http://localhost:3210/")).toBe(true);
+    expect(isLocalDeployment("https://moonlit-salmon-276.convex.cloud")).toBe(false);
+    expect(isLocalDeployment("https://127.0.0.1.example.com")).toBe(false);
+    expect(isLocalDeployment(undefined)).toBe(false);
+    const t = await seeded();
+    vi.stubEnv("CONVEX_CLOUD_URL", "http://127.0.0.1:3210");
+    const fake = fakeFetch({});
+    expect(await t.action(internal.recordsRefresh.run, { paceMs: 0 })).toEqual([]);
+    expect(fake.calls).toHaveLength(0);
+    const run = await t.action(internal.recordsRefresh.run, { paceMs: 0, local: true });
+    expect(run.map((r) => r.ok)).toEqual([true, true]);
   });
 });

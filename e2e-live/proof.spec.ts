@@ -17,6 +17,7 @@ const ga = JSON.parse(
   window_start: string;
   window_end: string;
   sha256: string;
+  retrieved_at: string;
 };
 
 // The one /proof load per deploy, so it also checks the page is clean (console.spec.ts loads
@@ -38,6 +39,8 @@ test("the deployed proof and counts agree with the seeded Georgia manifest", asy
     window_start: ga.window_start,
     window_end: ga.window_end,
     snapshot_sha256: ga.sha256,
+    // Georgia is never refreshed, so its count is on file as of the bake's retrieval.
+    as_of: ga.retrieved_at,
   });
   await page.goto("/proof");
   await expect(page.getByRole("heading", { level: 1, name: "Proof" })).toBeVisible();

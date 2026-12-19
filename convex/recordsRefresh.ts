@@ -57,6 +57,12 @@ export class SourceError extends Error {
 
 /** The bake's page size (snapshot_lib.soda_get_all). */
 const PAGE = 5000;
+/**
+ * Most pages one pull may take (50,000 rows). A 60 m circle holds under 1,000 crash rows today,
+ * so a pull that reaches this is a site that ignores $offset; the run stops instead of asking
+ * again and again.
+ */
+export const MAX_PAGES = 10;
 const USER_AGENT = "sorry-wave-records-refresh/1.0 (public open data)";
 
 const CENTERS: Readonly<Record<Adapter["slug"], { lat: number; lon: number }>> = {
@@ -121,11 +127,20 @@ function sourceClient(paceMs: number) {
   }
   async function getAll(base: string, params: Record<string, string>): Promise<Row[]> {
     const rows: Row[] = [];
-    for (let offset = 0; ; offset += PAGE) {
+    let previous: string | undefined;
+    for (let page = 0; page < MAX_PAGES; page++) {
+      const offset = page * PAGE;
       const batch = await get(base, { ...params, $limit: String(PAGE), $offset: String(offset) });
+      // A full page that starts with the same row as the one before: $offset was ignored.
+      const first = batch.length > 0 ? JSON.stringify(batch[0]) : undefined;
+      if (first !== undefined && first === previous) {
+        throw new SourceError(`${base} answered offset ${offset} with the page before it`);
+      }
+      previous = first;
       rows.push(...batch);
       if (batch.length < PAGE) return rows;
     }
+    throw new SourceError(`${base} still had rows after ${MAX_PAGES} pages`);
   }
   return { getAll, requests: () => requests };
 }
@@ -147,6 +162,8 @@ type CornerResult = {
   /** Crash keys within 40 m that the run looked up. */
   looked: number;
   inserted: number;
+  /** New crashes with no vehicle rows yet: not inserted, asked for again on the next run. */
+  waiting: number;
   requests: number;
   usage: Usage;
   reason?: string;
@@ -159,9 +176,11 @@ async function refreshOne(
   at: string,
   atMs: number,
   paceMs: number,
+  progress: { inserted: number; requests: () => number },
 ): Promise<CornerResult & { snapshotSha256: string }> {
   const usage = zero();
   const client = sourceClient(paceMs);
+  progress.requests = client.requests;
   const start = await ctx.runQuery(internal.seed.refreshOnFile, { slug: ad.slug, sourceKeys: [] });
   addUsage(usage, start.usage);
   const corner = { center: CENTERS[ad.slug], legs: start.legs };
@@ -202,9 +221,16 @@ async function refreshOne(
   // Every crash row goes through the bake's build, so its checks (a key twice, a vehicle id
   // twice) cover the whole pull; only the records of new keys are sent.
   const { records } = buildRecords(ad, corner, crashes, vehicles, atMs);
-  const toInsert = records.filter((r) => fresh.has(r.sourceKey));
+  // As the bake refuses an empty snapshot (arrow_bake.py), a pull with no usable crash within
+  // 40 m (no coordinates, all outside, all dated later) is a failure, never a good check.
+  if (records.length === 0) throw new SourceError(`${ad.slug}: no usable crash within 40 m`);
+  // The crash and vehicle tables update apart, so a new crash can come before its vehicles.
+  // A record is never changed once inserted, so a new crash with no vehicle rows waits for a
+  // later run. Every record of both bakes has vehicle rows.
+  const withUnits = new Set(vehicles.map((row) => row[ad.key]));
+  const newRecords = records.filter((r) => fresh.has(r.sourceKey));
+  const toInsert = newRecords.filter((r) => withUnits.has(r.sourceKey));
 
-  let inserted = 0;
   for (const batch of chunks(toInsert, MAX_RECORDS_PER_CALL)) {
     const r = await ctx.runMutation(internal.seed.refreshRecords, {
       slug: ad.slug,
@@ -213,13 +239,14 @@ async function refreshOne(
       records: batch,
     });
     addUsage(usage, r.usage);
-    inserted += r.inserted;
+    progress.inserted += r.inserted;
   }
   return {
     slug: ad.slug,
     ok: true,
     looked: keys.length,
-    inserted,
+    inserted: progress.inserted,
+    waiting: newRecords.length - toInsert.length,
     requests: client.requests(),
     usage,
     snapshotSha256: start.snapshotSha256,
@@ -237,6 +264,7 @@ const resultValidator = v.object({
   ok: v.boolean(),
   looked: v.number(),
   inserted: v.number(),
+  waiting: v.number(),
   requests: v.number(),
   usage: usageValidator,
   reason: v.optional(v.string()),
@@ -248,8 +276,10 @@ async function refreshAll(ctx: ActionCtx, paceMs: number): Promise<CornerResult[
   const at = isoUtc(atMs);
   const results: CornerResult[] = [];
   for (const ad of Object.values(ADAPTERS)) {
+    // What a failed corner did before it failed: earlier batches stay inserted.
+    const progress = { inserted: 0, requests: () => 0 };
     try {
-      const { snapshotSha256, ...result } = await refreshOne(ctx, ad, at, atMs, paceMs);
+      const { snapshotSha256, ...result } = await refreshOne(ctx, ad, at, atMs, paceMs, progress);
       await ctx.runMutation(internal.seed.refreshChecked, {
         slug: ad.slug,
         snapshotSha256,
@@ -271,8 +301,9 @@ async function refreshAll(ctx: ActionCtx, paceMs: number): Promise<CornerResult[
         slug: ad.slug,
         ok: false,
         looked: 0,
-        inserted: 0,
-        requests: 0,
+        inserted: progress.inserted,
+        waiting: 0,
+        requests: progress.requests(),
         usage: zero(),
         ...(reason === undefined ? {} : { reason }),
       });
@@ -285,14 +316,31 @@ async function refreshAll(ctx: ActionCtx, paceMs: number): Promise<CornerResult[
 }
 
 /**
+ * True on a local backend (`npm run dev:backend`, the e2e and CI runs), which runs the crons too.
+ * Convex sets CONVEX_CLOUD_URL on every deployment.
+ */
+export function isLocalDeployment(url = process.env.CONVEX_CLOUD_URL): boolean {
+  return /^https?:\/\/(?:127\.0\.0\.1|localhost|0\.0\.0\.0|\[::1\])(?::\d+)?(?:\/|$)/.test(
+    url ?? "",
+  );
+}
+
+/**
  * The cron's entry point, watched by the corner-records-refresh monitor: ok when every corner
- * checked, error (and this action fails) when any corner failed. `paceMs` is for tests only.
+ * checked, error (and this action fails) when any corner failed. On a local backend the cron
+ * reads nothing, so e2e and CI runs never ask the city sites and their counts stay the bake's;
+ * `local: true` runs it there by hand (how docs/RECORDS-REFRESH.md measured it). `paceMs` is for
+ * tests only.
  */
 export const run = internalAction({
-  args: { paceMs: v.optional(v.number()) },
+  args: { paceMs: v.optional(v.number()), local: v.optional(v.boolean()) },
   returns: v.array(resultValidator),
-  handler: async (ctx, args): Promise<CornerResult[]> =>
-    withCheckIns(
+  handler: async (ctx, args): Promise<CornerResult[]> => {
+    if (isLocalDeployment() && args.local !== true) {
+      console.log("recordsRefresh: a local backend; nothing read (run with local: true to read)");
+      return [];
+    }
+    return await withCheckIns(
       checkInUrl(process.env.SENTRY_DSN, RECORDS_REFRESH_MONITOR),
       async () => {
         const results = await refreshAll(ctx, args.paceMs ?? GOV_PACE_MS);
@@ -303,5 +351,6 @@ export const run = internalAction({
         return results;
       },
       RECORDS_REFRESH_MONITOR_CONFIG,
-    ),
+    );
+  },
 });

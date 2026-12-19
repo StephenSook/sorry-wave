@@ -41,7 +41,7 @@ import {
   SOURCES,
 } from "../data/record-checks.mjs";
 import { leg, vehicle } from "./schema";
-import { addToStoredTally, cornerTally, tallyOf, writeTally } from "./tallies";
+import { addToStoredTally, cornerTally, shownCount, tallyOf, writeTally } from "./tallies";
 
 /** 500 upserts write at most 500 documents, far under Convex's 16,000 writes per mutation. */
 export const MAX_RECORDS_PER_CALL = 500;
@@ -333,11 +333,14 @@ export const upsertCorner = internalMutation({
         );
       }
     }
-    // `staging` and `refresh` are bookkeeping, not part of the snapshot: finishRecords clears
-    // `staging`, and clears `refresh` when it discards the refresh's records.
-    const { pending, staging, refresh, ...current } = fieldsOf(existing);
+    // `staging`, `refresh` and `bakeWindow` are bookkeeping, not part of the snapshot:
+    // finishRecords clears `staging`, and clears the other two when it discards the refresh's
+    // records. A window the refresh widened differs from the bake's, so it stages the snapshot
+    // again, and finishing that puts the bake's window back.
+    const { pending, staging, refresh, bakeWindow, ...current } = fieldsOf(existing);
     void staging;
     void refresh;
+    void bakeWindow;
     const staged = same(current, next) ? undefined : snapshot;
     if (same(pending, staged)) {
       return { cornerId: existing._id, change: "unchanged" as const };
@@ -345,13 +348,16 @@ export const upsertCorner = internalMutation({
     await ctx.db.patch("corners", existing._id, { pending: staged });
     // Every record staged so far was checked against the snapshot this replaces, even one with
     // the same sha256 (its legs may differ). Drop them all, so a later finishRecords counts only
-    // records staged for the new snapshot.
+    // records staged for the new snapshot. A record that snapshot inserted and that never showed
+    // is deleted: left hidden, its key would read as on file and the refresh would never add it.
     const records = await ctx.db
       .query("records")
       .withIndex("by_corner_date", (q) => q.eq("cornerId", existing._id))
       .collect();
     for (const record of records) {
-      if (record.staged !== undefined) {
+      if (record.unpublished === true) {
+        await ctx.db.delete("records", record._id);
+      } else if (record.staged !== undefined) {
         await ctx.db.patch("records", record._id, { staged: undefined });
       }
     }
@@ -457,6 +463,7 @@ export const upsertRecords = internalMutation({
           ...values,
           removed: true,
           staged,
+          unpublished: true,
         });
         inserted++;
         continue;
@@ -585,6 +592,9 @@ export const finishRecords = internalMutation({
         // Already shows this snapshot's values: no write.
         active++;
         shown.push(record);
+      } else if (record.unpublished === true) {
+        // Inserted by another snapshot's seed and never shown: deleted, as in upsertCorner.
+        await ctx.db.delete("records", record._id);
       } else if (!record.removed || staged !== undefined) {
         if (!record.removed) removed++;
         await ctx.db.patch("records", record._id, { removed: true, staged: undefined });
@@ -607,9 +617,14 @@ export const finishRecords = internalMutation({
       change = "updated";
     }
     // A corner that stays on its snapshot keeps its fields, so the refresh's count is cleared
-    // here: the records it added are hidden above. (A replaced corner has no `refresh`.)
+    // here, and the bake's window put back: the records it added are hidden above. (A replaced
+    // corner has neither `refresh` nor `bakeWindow`.)
     if (corner.pending === undefined && (corner.refresh?.added ?? 0) > 0) {
-      await ctx.db.patch("corners", corner._id, { refresh: undefined });
+      await ctx.db.patch("corners", corner._id, {
+        refresh: undefined,
+        bakeWindow: undefined,
+        ...(corner.bakeWindow ?? {}),
+      });
       change = "updated";
     }
     // The counts the pages read, from the same records, in the same transaction.
@@ -652,10 +667,10 @@ export const backfillCornerTally = internalMutation({
     // A tally counted from the records passes every other check the readers make
     // (convex/tallies.ts); only the record count bound to the snapshot can refuse it. Decided
     // from the one scan above, never a second, so a corner with a long history of removed
-    // records is read once per deploy. An unusable tally is not written.
-    if (corner.rowCount === undefined || counted.recordsTotal !== corner.rowCount) {
-      return "unusable";
-    }
+    // records is read once per deploy. An unusable tally is not written. The count includes the
+    // records the daily refresh inserted, as the readers' own check does.
+    const expected = shownCount(corner);
+    if (expected === undefined || counted.recordsTotal !== expected) return "unusable";
     await writeTally(ctx, corner._id, counted);
     return "written";
   },
@@ -784,7 +799,7 @@ export const refreshOnFile = internalQuery({
 
 /**
  * Inserts records the refresh found that are not on file, shown at once, in one transaction
- * with the corner's refresh count, its windowEnd and its stored tally. Refuses the whole batch
+ * with the corner's refresh count and changedAt, its window and its stored tally. Refuses the whole batch
  * when any key is already on file (inserts only), when the corner is being seeded or moved to
  * another snapshot, or when a row fails the seed's own checks.
  */
@@ -818,7 +833,7 @@ export const refreshRecords = internalMutation({
       );
     }
     const inserted: Doc<"records">[] = [];
-    let windowEnd = corner.windowEnd;
+    let { windowStart, windowEnd } = corner;
     for (const r of args.records) {
       const existing = await ctx.db
         .query("records")
@@ -845,11 +860,27 @@ export const refreshRecords = internalMutation({
       const doc = await ctx.db.get("records", id);
       if (doc === null) throw new ConvexError(`record ${r.sourceKey} vanished while inserting`);
       inserted.push(doc);
+      // The window is the bake's first and last record day (local date), so a late report of
+      // an old crash can move its start as a new crash moves its end.
       const day = r.date.slice(0, 10);
+      if (day < windowStart) windowStart = day;
       if (day > windowEnd) windowEnd = day;
     }
-    const refresh = { ...corner.refresh, added: (corner.refresh?.added ?? 0) + inserted.length };
-    await ctx.db.patch("corners", corner._id, { refresh, windowEnd });
+    const refresh = {
+      ...corner.refresh,
+      added: (corner.refresh?.added ?? 0) + inserted.length,
+      ...(inserted.length > 0 ? { changedAt: args.at } : {}),
+    };
+    const widened = windowStart !== corner.windowStart || windowEnd !== corner.windowEnd;
+    await ctx.db.patch("corners", corner._id, {
+      refresh,
+      windowStart,
+      windowEnd,
+      // Kept once, before the first change, so a discarding seed can put it back.
+      ...(widened && corner.bakeWindow === undefined
+        ? { bakeWindow: { windowStart: corner.windowStart, windowEnd: corner.windowEnd } }
+        : {}),
+    });
     const after = await ctx.db.get("corners", corner._id);
     if (after === null) throw new ConvexError(`corner "${args.slug}" vanished while refreshing`);
     const tally = await addToStoredTally(ctx, corner, after, inserted);
@@ -882,8 +913,10 @@ export const refreshChecked = internalMutation({
       return "skipped" as const;
     }
     const before = corner.refresh ?? { added: 0 };
+    const { failure, ...kept } = before;
+    void failure;
     const refresh = args.ok
-      ? { added: before.added, checkedAt: args.at }
+      ? { ...kept, checkedAt: args.at }
       : {
           ...before,
           failure: { at: args.at, ...(args.reason === undefined ? {} : { reason: args.reason }) },

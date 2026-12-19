@@ -74,8 +74,9 @@ const REVIEWED_STRINGS: Readonly<Record<string, readonly string[]>> = {
     "corner.eraNotes",
     "corner.legs[].legId",
     "corner.legs[].name",
-    // The daily refresh's state (convex/recordsRefresh.ts): two ISO times and a reason that
+    // The daily refresh's state (convex/recordsRefresh.ts): three ISO times and a reason that
     // is one of the job's own fixed sentences (REASONS). Never a person's words.
+    "corner.refresh.changedAt",
     "corner.refresh.checkedAt",
     "corner.refresh.failure.at",
     "corner.refresh.failure.reason",
@@ -103,8 +104,9 @@ const REVIEWED_STRINGS: Readonly<Record<string, readonly string[]>> = {
   "proof:kernelParity": ["kernelHash", "keys[]", "slug"],
   "proof:summary": [
     "corners[].attribution[]",
-    // The daily refresh's last good check time and, when the source said, why one failed:
+    // The daily refresh's last good check and last insert times and, when the source said, why one failed:
     // one of three fixed sentences in convex/recordsRefresh.ts REASONS.
+    "corners[].changedAt",
     "corners[].checkedAt",
     "corners[].city",
     "corners[].failureReason",

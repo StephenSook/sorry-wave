@@ -83,6 +83,7 @@ export default function HomeCorner({ corner }: { corner: CornerSlug }) {
     ? countAsOf({
         retrievedAt: pile.corner.retrievedAt,
         checkedAt: pile.corner.refresh?.checkedAt,
+        changedAt: pile.corner.refresh?.changedAt,
       })
     : undefined;
   const captionId = useId();

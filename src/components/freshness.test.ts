@@ -13,6 +13,10 @@ describe("countAsOf", () => {
     expect(countAsOf({ retrievedAt: CHECK, checkedAt: BAKE })).toBe(CHECK);
     expect(countAsOf({ retrievedAt: BAKE, checkedAt: null })).toBe(BAKE);
     expect(countAsOf({ retrievedAt: null })).toBeUndefined();
+    // An insert after the last good check (a run that stopped before its check was written).
+    const INSERT = "2026-12-18T10:37:09Z";
+    expect(countAsOf({ retrievedAt: BAKE, checkedAt: CHECK, changedAt: INSERT })).toBe(INSERT);
+    expect(countAsOf({ retrievedAt: BAKE, checkedAt: INSERT, changedAt: CHECK })).toBe(INSERT);
     expect(countAsOf({ retrievedAt: "not a time", checkedAt: undefined })).toBeUndefined();
   });
 });

@@ -36,6 +36,7 @@ const summary: FunctionReturnType<typeof api.proof.summary> = {
       retrievedAt: manifest.retrieved_at,
       refreshed: true,
       checkedAt: null,
+      changedAt: null,
       failureReason: null,
       attribution: ["Test credit"],
     },

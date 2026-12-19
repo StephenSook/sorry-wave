@@ -1,6 +1,7 @@
 import { httpRouter } from "convex/server";
 import { httpAction } from "./_generated/server";
 import { api, internal } from "./_generated/api";
+import { countAsOf } from "../src/components/freshness";
 import { rateLimiter } from "./limits";
 import { serveModel } from "./models";
 import { webhook as photonWebhook } from "./photonWebhook";
@@ -32,11 +33,20 @@ const publicApi = httpAction(async (ctx, request): Promise<Response> => {
 
   const proof = await ctx.runQuery(api.proof.summary, {});
   if (path === "/proof") return Response.json(proof);
-  if (path === "/stats")
+  // Each count with the time it was on file as of (src/components/freshness.ts countAsOf), and
+  // the total with the latest of them: the refresh adds Chicago and New York records daily.
+  if (path === "/stats") {
+    const days = proof.corners.map((c) => countAsOf(c));
+    const known = days.filter((d): d is string => d !== undefined);
     return Response.json({
       corners: proof.corners.length,
       records: proof.corners.reduce((sum, c) => sum + c.recordsTotal, 0),
+      as_of:
+        known.length === days.length && known.length > 0
+          ? known.reduce((a, b) => (Date.parse(b) > Date.parse(a) ? b : a))
+          : null,
     });
+  }
 
   const corner = proof.corners.find((c) => c.slug === match?.[1]);
   if (!corner) return missing();
@@ -46,7 +56,13 @@ const publicApi = httpAction(async (ctx, request): Promise<Response> => {
     window_end: corner.windowEnd,
     snapshot_sha256: corner.snapshotSha256,
   };
-  if (match?.[2]) return Response.json({ ...snapshot, records: corner.recordsTotal });
+  if (match?.[2]) {
+    return Response.json({
+      ...snapshot,
+      records: corner.recordsTotal,
+      as_of: countAsOf(corner) ?? null,
+    });
+  }
   return Response.json({
     slug: corner.slug,
     title: corner.title,

@@ -1,12 +1,20 @@
 // The day a corner's crash count was on file, and the Proof page's line on how fresh it is.
 // Pure functions; the components only lay them out. docs/RECORDS-REFRESH.md has the rules.
 
-/** A corner's dates as the client gets them: its bake, and the daily refresh's last good check. */
+/**
+ * A corner's dates as the client gets them: its bake, the daily refresh's last good check, and
+ * the refresh's last insert.
+ */
 export interface AsOfInput {
   /** The bake's retrieval time, ISO 8601; null or absent when unknown. */
   retrievedAt?: string | null;
   /** The daily refresh's last good check, ISO 8601; null or absent before the first. */
   checkedAt?: string | null;
+  /**
+   * The daily refresh's last insert, ISO 8601, written with the records it inserted: it dates a
+   * count that changed in a run that stopped before its check was written.
+   */
+  changedAt?: string | null;
 }
 
 /** A check this recent is fresh. Only Chicago and New York are checked. */
@@ -15,11 +23,12 @@ export const FRESH_MS = 48 * 60 * 60 * 1000;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /**
- * The time the count was on file: the later of the bake and the last good check. Each count holds
- * until the next check or seed, so the later one dates it. Undefined when neither is known.
+ * The time the count was on file: the latest of the bake, the last good check and the last
+ * insert. Each count holds until the next check, insert or seed, so the latest one dates it.
+ * Undefined when none is known.
  */
-export function countAsOf({ retrievedAt, checkedAt }: AsOfInput): string | undefined {
-  const times = [retrievedAt, checkedAt].filter(
+export function countAsOf({ retrievedAt, checkedAt, changedAt }: AsOfInput): string | undefined {
+  const times = [retrievedAt, checkedAt, changedAt].filter(
     (t): t is string => typeof t === "string" && !Number.isNaN(Date.parse(t)),
   );
   if (!times.length) return undefined;

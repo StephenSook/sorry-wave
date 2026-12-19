@@ -100,6 +100,8 @@ const proofCorner = v.object({
   refreshed: v.boolean(),
   /** The last good daily check, or null before the first one. */
   checkedAt: v.union(v.string(), v.null()),
+  /** The last daily run that inserted records, or null; it dates a count changed since checkedAt. */
+  changedAt: v.union(v.string(), v.null()),
   /** The last failed check's reason, only when the source said what went wrong. */
   failureReason: v.union(v.string(), v.null()),
   attribution: v.array(v.string()),
@@ -150,6 +152,7 @@ export const summary = query({
         retrievedAt: retrievedAt(c),
         refreshed: refreshedSlug(c.slug),
         checkedAt: c.refresh?.checkedAt ?? null,
+        changedAt: c.refresh?.changedAt ?? null,
         failureReason: c.refresh?.failure?.reason ?? null,
         attribution: c.attribution,
         recordsTotal: tally.recordsTotal,

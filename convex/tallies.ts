@@ -143,11 +143,19 @@ type StoredCounts = Pick<Doc<"cornerTallies">, "version" | "snapshotSha256" | "r
  * other than writeTally. Only seed.ts writes crash records and only this file writes the tally
  * tables (convex/corners.test.ts checks both), so that takes a direct edit of the database.
  */
+/**
+ * How many records the corner shows: the bake's bound count plus the records the daily refresh
+ * inserted since (schema.ts). Undefined for a corner with no bound count. The readers' check
+ * below and seed:backfillCornerTally both use it.
+ */
+export function shownCount(corner: Doc<"corners">): number | undefined {
+  return corner.rowCount === undefined ? undefined : corner.rowCount + (corner.refresh?.added ?? 0);
+}
+
 function countsCurrent(counts: StoredCounts | null, corner: Doc<"corners">) {
   if (counts === null || !stampedFor(counts, corner)) return false;
-  // The bake's bound count plus the records the daily refresh inserted since (schema.ts).
-  if (corner.rowCount === undefined) return false;
-  if (counts.recordsTotal !== corner.rowCount + (corner.refresh?.added ?? 0)) return false;
+  const expected = shownCount(corner);
+  if (expected === undefined || counts.recordsTotal !== expected) return false;
   const values = Object.values(counts.byMovement);
   if (!values.every((n) => Number.isInteger(n) && n >= 0)) return false;
   if (SOURCES[corner.slug as keyof typeof SOURCES] === "gdot" && values.some((n) => n > 0)) {
