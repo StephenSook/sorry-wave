@@ -15,7 +15,7 @@
   "sha256": "0519f1eca7113ba99afd780386fb4032906a01a75aa85e873667ed626d53ed4b",
   "parseVersion": 5,
   "labelStatus": "labelled blind by two AI models, Codex and Claude, which split on movement or none for 11 of 300 comments and picked a different turn for 1 more; a third Claude read settled those 12",
-  "grammarSha256": "bc18df976f736350136fb45df8ac4e9b167b62aee383ce1040259ccb703c6928",
+  "grammarSha256": "1eeae6ff9d2ec9dd74bee6b7045860208c3af0a65b174ff340dfcf46f108cca2",
   "date": "2026-12-19",
   "before": {
     "set": "B2",
@@ -144,6 +144,16 @@
       "reason": "Third review fix: only a or another brings in a second car, a biker is a guessed kind, and a sleeper or day cab is no taxi. The dry run matched every number of the last scoring",
       "parseVersion": 5,
       "grammarSha256": "bc18df976f736350136fb45df8ac4e9b167b62aee383ce1040259ccb703c6928",
+      "right": 6,
+      "n": 22,
+      "falseDraws": 37,
+      "noneN": 278
+    },
+    {
+      "date": "2026-12-19",
+      "reason": "Fourth review fix: who owns a spoken correction is read without the parked-vehicle rule, the first, second and other car are separate cars, one mention that makes two moves is one road user, and neither rule applies to a car beside the speaker. The dry run matched every number of the last scoring",
+      "parseVersion": 5,
+      "grammarSha256": "1eeae6ff9d2ec9dd74bee6b7045860208c3af0a65b174ff340dfcf46f108cca2",
       "right": 6,
       "n": 22,
       "falseDraws": 37,
