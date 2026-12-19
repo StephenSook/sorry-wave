@@ -33,6 +33,7 @@ import {
 import {
   cornerProblem,
   keyListSha256,
+  LEG_ID,
   occurredAtOf,
   recordsProblem,
   SOURCE_KINDS,
@@ -497,6 +498,13 @@ export const finishRecords = internalMutation({
     }
     if ((await keyListSha256(args.sourceKeys)) !== bound.keysSha256) {
       throw new ConvexError(`sourceKeys are not the key list of ${snapshot}; nothing was written`);
+    }
+    // A snapshot staged before the legId compass check must not go live with a leg id that
+    // streetOfLeg cannot read: the text line's YES would throw on it.
+    if (!bound.legs.every((l) => LEG_ID.test(l.legId))) {
+      throw new ConvexError(
+        `${snapshot} has a leg id without a compass suffix: run seed:upsertCorner again; nothing was written`,
+      );
     }
 
     const records = await ctx.db

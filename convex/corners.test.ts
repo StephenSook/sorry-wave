@@ -1040,6 +1040,66 @@ describe("seed.finishRecords", () => {
     expect(shorter.finish).toEqual({ removed: 1, revealed: 0, active: 2, corner: "updated" });
   });
 
+  it("refuses to finish a snapshot staged with a leg id that has no compass suffix", async () => {
+    const slug = "chi-halsted-roosevelt";
+    const NEXT = "a".repeat(64);
+    // Writes a bad leg id (SYNTHETIC) straight to the table, as a seed staged before the legId
+    // compass check could have left it: in `pending`, or on a corner not yet revealed.
+    const plantLeg = (t: T, where: "pending" | "corner") =>
+      t.run(async (ctx) => {
+        const corner = await ctx.db
+          .query("corners")
+          .withIndex("by_slug", (q) => q.eq("slug", slug))
+          .unique();
+        if (corner === null) throw new Error("no corner");
+        const bad = (legs: typeof corner.legs) =>
+          legs.map((l, i) => (i === 0 ? { ...l, legId: "roosevelt-east" } : l));
+        if (where === "corner") {
+          await ctx.db.patch("corners", corner._id, { legs: bad(corner.legs) });
+          return;
+        }
+        if (corner.pending === undefined) throw new Error("nothing pending");
+        const pending = { ...corner.pending, legs: bad(corner.pending.legs) };
+        await ctx.db.patch("corners", corner._id, { pending });
+      });
+    const stage = async (t: T, sha: string) => {
+      await t.mutation(internal.seed.upsertCorner, cornerArgs(slug, sha));
+      await t.mutation(internal.seed.upsertRecords, {
+        slug,
+        snapshotSha256: sha,
+        fileSha256: sha,
+        records: CHI_ROWS,
+      });
+    };
+    const finish = (t: T, sha: string) =>
+      t.mutation(internal.seed.finishRecords, {
+        slug,
+        snapshotSha256: sha,
+        sourceKeys: CHI_ROWS.map((r) => r.sourceKey),
+      });
+
+    // A new snapshot staged on a corner that already shows one: the shown one stays.
+    const t = newTest();
+    await seed(t, slug);
+    await stage(t, NEXT);
+    await plantLeg(t, "pending");
+    const before = await allDocs(t);
+    await expect(finish(t, NEXT)).rejects.toThrow(
+      `snapshot ${NEXT} of "${slug}" has a leg id without a compass suffix`,
+    );
+    expect(await allDocs(t)).toEqual(before);
+    expect((await cornerRow(t, slug))?.snapshotSha256).toBe(SHA[slug]);
+
+    // A first seed: the corner stays hidden.
+    const first = newTest();
+    await stage(first, SHA[slug]);
+    await plantLeg(first, "corner");
+    const hidden = await allDocs(first);
+    await expect(finish(first, SHA[slug])).rejects.toThrow("has a leg id without a compass suffix");
+    expect(await allDocs(first)).toEqual(hidden);
+    expect((await cornerRow(first, slug))?.staging).toBe(true);
+  });
+
   it("binds a legacy corner once, after which an identical run writes no document", async () => {
     const limits = { documentsWritten: 16_000 };
     const t = convexTest({ schema, modules, transactionLimits: limits });
