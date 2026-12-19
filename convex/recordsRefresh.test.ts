@@ -2,6 +2,11 @@
 // seeded from the committed files by the seed's own loader. A fake fetch serves the committed
 // raw pull, plus new crash rows made for these tests only (copies of real rows under new keys,
 // dated after the bake), and records every Sentry check-in.
+//
+// Each test seeds the first BAKED records of a corner, not all of them: convex-test answers an
+// index lookup by walking the whole table, so seeding 1,058 records and looking each one up cost
+// 0.5 to 1.5 s a test here and passed the 5 s limit on CI. One test a city runs the full bake.
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,7 +17,7 @@ import { loadCorner, batches, parseSeedArgs, seedCorner } from "../scripts/seed-
 import { isLocalDeployment, MAX_PAGES, REASONS, RECORDS_REFRESH_MONITOR } from "./recordsRefresh";
 import { cornerTally, scanShown, tallyOf } from "./tallies";
 import { refreshedSlug } from "./seed";
-import { keyListSha256, SOURCES } from "../data/record-checks.mjs";
+import { keyListSha256, keyListText, SOURCES } from "../data/record-checks.mjs";
 
 type Row = Record<string, unknown>;
 type Slug = "chi-halsted-roosevelt" | "nyc-atlantic-flatbush";
@@ -35,6 +40,38 @@ const RUN_AT = "2026-12-18T10:37:00Z";
 
 const raw = (slug: Slug, file: string) =>
   JSON.parse(readFileSync(`data/raw/${slug}/${file}.json`, "utf8")) as Row[];
+
+/** How many of a corner's baked records a test seeds, unless it asks for the full bake. */
+const BAKED = 40;
+
+/**
+ * A corner as the seed's own loader reads it, cut to its first BAKED records with the key list
+ * bound to those, unless `full`. A cut corner keeps the bake's snapshot id and window.
+ */
+function bake(slug: Slug, full = false) {
+  const c = loadCorner(slug, { dataDir: "data", privateDir: undefined });
+  if (full) return c;
+  const records = c.records.slice(0, BAKED) as { sourceKey: string }[];
+  const keysSha256 = createHash("sha256")
+    .update(keyListText(records.map((r) => r.sourceKey)))
+    .digest("hex");
+  return { ...c, records, cornerArgs: { ...c.cornerArgs, rowCount: records.length, keysSha256 } };
+}
+
+/**
+ * The committed raw crash pull for what `bake` seeds: every raw crash the bake left out (too far,
+ * no place), and those of the seeded records. The rows of records cut by `bake` are cut too, or
+ * the refresh would read them as new.
+ */
+function pulledCrashes(slug: Slug, full: boolean) {
+  const keysOf = (records: { sourceKey: string }[]) => new Set(records.map((r) => r.sourceKey));
+  const onFile = keysOf(bake(slug, true).records);
+  const kept = keysOf(bake(slug, full).records);
+  return raw(slug, "crashes").filter((r) => {
+    const key = r[KEY[slug]] as string;
+    return kept.has(key) || !onFile.has(key);
+  });
+}
 
 /**
  * `count` new crash rows for a corner: copies of the first raw crash that is on file, under new
@@ -70,10 +107,14 @@ function newRows(slug: Slug, count: number, day = "2026-12-17") {
 
 type Call = { url: URL; body: unknown };
 
-/** A fake fetch: each city's crash and vehicle tables, and Sentry. `fail` answers for a city. */
+/**
+ * A fake fetch: each city's crash and vehicle tables, and Sentry. `fail` answers for a city;
+ * `full` names the city seeded with its full bake.
+ */
 function fakeFetch(
   extra: Partial<Record<Slug, { crashes: Row[]; vehicles: Row[] }>>,
   fail: Partial<Record<Slug, () => Response>> = {},
+  full?: Slug,
 ) {
   const calls: Call[] = [];
   const fn = vi.fn(async (input: string | URL, init?: RequestInit) => {
@@ -87,7 +128,7 @@ function fakeFetch(
     if (Number(url.searchParams.get("$offset")) > 0) return Response.json([]);
     const more = extra[slug] ?? { crashes: [], vehicles: [] };
     if (url.pathname.endsWith("85ca-t3if.json") || url.pathname.endsWith("h9gi-nx95.json")) {
-      return Response.json([...raw(slug, "crashes"), ...more.crashes]);
+      return Response.json([...pulledCrashes(slug, slug === full), ...more.crashes]);
     }
     const where = url.searchParams.get("$where") ?? "";
     const keys = new Set([...where.matchAll(/'([^']*)'/g)].map((m) => m[1]));
@@ -101,8 +142,8 @@ function fakeFetch(
 const makeTest = () => convexTest(schema, modules);
 type Test = ReturnType<typeof makeTest>;
 
-async function seed(t: Test, slug: Slug, extra: Record<string, unknown> = {}) {
-  const c = loadCorner(slug, { dataDir: "data", privateDir: undefined });
+async function seed(t: Test, slug: Slug, extra: Record<string, unknown> = {}, full = false) {
+  const c = bake(slug, full);
   await t.mutation(internal.seed.upsertCorner, { ...c.cornerArgs, ...extra });
   for (const batch of batches(c.records)) {
     await t.mutation(internal.seed.upsertRecords, {
@@ -120,9 +161,9 @@ async function seed(t: Test, slug: Slug, extra: Record<string, unknown> = {}) {
   });
 }
 
-async function seeded() {
+async function seeded(full?: Slug) {
   const t = makeTest();
-  for (const slug of SLUGS) await seed(t, slug);
+  for (const slug of SLUGS) await seed(t, slug, {}, slug === full);
   return t;
 }
 
@@ -160,6 +201,26 @@ afterEach(() => {
 });
 
 describe("the daily refresh", () => {
+  it.each<[Slug, number]>([
+    ["chi-halsted-roosevelt", 384],
+    ["nyc-atlantic-flatbush", 674],
+  ])("finds every record of the full %s bake on file, and adds none", async (slug, rows) => {
+    const t = await seeded(slug);
+    const fake = fakeFetch({}, {}, slug);
+    const run = await t.action(internal.recordsRefresh.run, { paceMs: 0 });
+    expect(run.find((r) => r.slug === slug)).toMatchObject({
+      ok: true,
+      looked: rows,
+      inserted: 0,
+      waiting: 0,
+      requests: 1,
+    });
+    // The whole committed pull was served: no row was cut for this city.
+    expect(pulledCrashes(slug, true)).toEqual(raw(slug, "crashes"));
+    expect(fake.cityCalls()).toHaveLength(2);
+    await expectTallyCurrent(t, slug);
+  });
+
   it("inserts each new record once, and keeps the stored tally current", async () => {
     const t = await seeded();
     const fake = fakeFetch({
@@ -246,7 +307,6 @@ describe("the daily refresh", () => {
     expect(statuses).toEqual(["in_progress", "error"]);
   });
 
-  // One test a case: each seeds both corners, and four seeds in one test passed 5 s under load.
   it.each<[string, () => Response, string | undefined, number]>([
     ["a 5xx, after one retry", () => new Response("oops", { status: 503 }), REASONS.down, 2],
     [
@@ -322,7 +382,7 @@ describe("seed:refreshRecords refuses", () => {
 
   it("a key already on file", async () => {
     const t = await seeded();
-    const onFile = loadCorner("nyc-atlantic-flatbush", { dataDir: "data" }).records[0];
+    const onFile = bake("nyc-atlantic-flatbush").records[0];
     await expect(
       t.mutation(internal.seed.refreshRecords, {
         slug: "nyc-atlantic-flatbush",
@@ -347,7 +407,7 @@ describe("seed:refreshRecords refuses", () => {
 
   it("a corner being seeded", async () => {
     const t = await seeded();
-    const c = loadCorner("nyc-atlantic-flatbush", { dataDir: "data" });
+    const c = bake("nyc-atlantic-flatbush");
     // Stage another snapshot: the corner now waits for its finishRecords.
     await t.mutation(internal.seed.upsertCorner, { ...c.cornerArgs, windowEnd: "2026-12-05" });
     await expect(
@@ -394,7 +454,7 @@ describe("a re-seed after the refresh added records", () => {
 
   it("is refused at finishRecords too, if the refresh added records after upsertCorner", async () => {
     const t = await seeded();
-    const c = loadCorner("nyc-atlantic-flatbush", { dataDir: "data" });
+    const c = bake("nyc-atlantic-flatbush");
     await t.mutation(internal.seed.upsertCorner, c.cornerArgs);
     fakeFetch({ "nyc-atlantic-flatbush": newRows("nyc-atlantic-flatbush", 1) });
     await t.action(internal.recordsRefresh.run, { paceMs: 0 });
@@ -415,7 +475,7 @@ describe("a re-seed after the refresh added records", () => {
     fakeFetch({ "nyc-atlantic-flatbush": newRows("nyc-atlantic-flatbush", 2, "2021-06-01") });
     await t.action(internal.recordsRefresh.run, { paceMs: 0 });
     vi.unstubAllGlobals();
-    const windowEnd = loadCorner("nyc-atlantic-flatbush", { dataDir: "data" }).cornerArgs.windowEnd;
+    const windowEnd = bake("nyc-atlantic-flatbush").cornerArgs.windowEnd;
     expect((await corner(t, "nyc-atlantic-flatbush"))?.windowEnd).toBe(windowEnd);
     const finish = await seed(t, "nyc-atlantic-flatbush", { discardRefresh: true });
     expect(finish.removed).toBe(2);
@@ -430,7 +490,7 @@ describe("a re-seed after the refresh added records", () => {
     vi.unstubAllGlobals();
     const before = await corner(t, "nyc-atlantic-flatbush");
     expect(before?.refresh).toEqual({ added: 0, checkedAt: expect.any(String) });
-    const c = loadCorner("nyc-atlantic-flatbush", { dataDir: "data" });
+    const c = bake("nyc-atlantic-flatbush");
     const up = await t.mutation(internal.seed.upsertCorner, c.cornerArgs);
     expect(up.change).toBe("unchanged");
     await seed(t, "nyc-atlantic-flatbush");
@@ -443,9 +503,7 @@ describe("a re-seed after the refresh added records", () => {
     expect(finish.removed).toBe(2);
     const nyc = await corner(t, "nyc-atlantic-flatbush");
     expect(nyc?.refresh).toBeUndefined();
-    expect(nyc?.windowEnd).toBe(
-      loadCorner("nyc-atlantic-flatbush", { dataDir: "data" }).cornerArgs.windowEnd,
-    );
+    expect(nyc?.windowEnd).toBe(bake("nyc-atlantic-flatbush").cornerArgs.windowEnd);
     await expectTallyCurrent(t, "nyc-atlantic-flatbush");
     const shown = await t.run(async (ctx) =>
       (await ctx.db.query("records").collect()).filter(
@@ -519,7 +577,7 @@ describe("the refresh's edges", () => {
     expect(nyc?.refresh?.changedAt).toBe(nyc?.refresh?.checkedAt);
     // refreshRecords alone (a run that stopped before refreshChecked) still dates the count.
     const t2 = await seeded();
-    const row = { ...loadCorner(NYC, { dataDir: "data" }).records[0], sourceKey: "999777" };
+    const row = { ...bake(NYC).records[0], sourceKey: "999777" };
     await t2.mutation(internal.seed.refreshRecords, {
       slug: NYC,
       snapshotSha256: (await corner(t2, NYC))!.snapshotSha256,
@@ -566,18 +624,18 @@ describe("the refresh's edges", () => {
 
   it("moves windowStart for a late report of an older crash, and keeps the bake's window", async () => {
     const t = await seeded();
-    const bake = loadCorner(NYC, { dataDir: "data" }).cornerArgs;
+    const { windowStart, windowEnd } = bake(NYC).cornerArgs;
     fakeFetch({ [NYC]: newRows(NYC, 1, "2010-05-04") });
     await t.action(internal.recordsRefresh.run, { paceMs: 0 });
     const nyc = await corner(t, NYC);
     expect(nyc?.windowStart).toBe("2010-05-04");
-    expect(nyc?.windowEnd).toBe(bake.windowEnd);
-    expect(nyc?.bakeWindow).toEqual({ windowStart: bake.windowStart, windowEnd: bake.windowEnd });
+    expect(nyc?.windowEnd).toBe(windowEnd);
+    expect(nyc?.bakeWindow).toEqual({ windowStart, windowEnd });
   });
 
   it("puts the bake's window back when a same-snapshot re-seed discards a record added mid-seed", async () => {
     const t = await seeded();
-    const c = loadCorner(NYC, { dataDir: "data" });
+    const c = bake(NYC);
     // The re-seed's upsertCorner finds the corner unchanged, then the refresh widens the window.
     expect((await t.mutation(internal.seed.upsertCorner, c.cornerArgs)).change).toBe("unchanged");
     fakeFetch({ [NYC]: newRows(NYC, 1) });
@@ -615,7 +673,7 @@ describe("the refresh's edges", () => {
 
   it("deletes the hidden records of an abandoned seed, so the refresh can add them", async () => {
     const t = await seeded();
-    const c = loadCorner(CHI, { dataDir: "data" });
+    const c = bake(CHI);
     const added = newRows(CHI, 1);
     const key = added.crashes[0][KEY[CHI]] as string;
     // A new bake that holds one more crash is staged, and its seed stops before finishRecords.
@@ -644,7 +702,7 @@ describe("the refresh's edges", () => {
 
   it("deletes a never-shown record when a seed finishes without it", async () => {
     const t = await seeded();
-    const c = loadCorner(CHI, { dataDir: "data" });
+    const c = bake(CHI);
     const orphan = { ...c.records[1], sourceKey: "f-orphan" };
     const chi = (await corner(t, CHI))!;
     await t.run(async (ctx) => {
