@@ -9,7 +9,7 @@ import beforeTuning from "../../../data/evals/setB/before-tuning.json";
 import score from "../../../data/evals/setB/result.json";
 import heldOut from "../../../data/evals/setB2/result.json";
 import { CornerTitle } from "../../components/CornerName";
-import { countAsOf, freshnessLine, isoDay } from "../../components/freshness";
+import { countAsOf, freshnessLine, isoDay, totalAsOf } from "../../components/freshness";
 import { Page } from "../../components/Page";
 import { PageHeading } from "../../components/PageHeading";
 import type { TimingName } from "../../telemetry";
@@ -109,10 +109,10 @@ function onFileDay(c: {
   return asOf === undefined ? "" : `, on file as of ${isoDay(asOf)}`;
 }
 
-function Digest({ hash }: { hash: string }) {
+function Digest({ hash, label = "sha256" }: { hash: string; label?: string }) {
   return (
     <p className="mt-2 text-sm text-ink-dim">
-      sha256 <code className="break-all select-all">{hash}</code>
+      {label} <code className="break-all select-all">{hash}</code>
     </p>
   );
 }
@@ -164,12 +164,8 @@ function Scorecard({
 }) {
   const { corners, kernelParity } = summary;
   const total = corners.reduce((sum, c) => sum + c.recordsTotal, 0);
-  // Each count holds until its next check, so the total is on file as of the latest day.
-  const days = corners.flatMap((c) => {
-    const asOf = countAsOf(c);
-    return asOf === undefined ? [] : [isoDay(asOf)];
-  });
-  const asOf = days.length === corners.length ? days.sort().at(-1) : undefined;
+  // The oldest corner's day. The link goes to each corner's own date.
+  const asOf = totalAsOf(corners);
   const save = timings?.find((t) => t.name === "convex.save_account");
   const saved = save && save.p50 !== null ? { ...save, p50: save.p50 } : null;
   return (
@@ -185,7 +181,7 @@ function Scorecard({
           <span>
             {corners.length
               ? `crash records at ${corners.length} ${corners.length === 1 ? "corner" : "corners"}${
-                  asOf === undefined ? "" : ` as of ${asOf}`
+                  asOf === undefined ? "" : ` as of ${isoDay(asOf)}`
                 }`
               : "No snapshots yet"}
           </span>
@@ -406,7 +402,8 @@ export function ProofPage({
               <p className="text-sm text-ink-dim" data-testid={`fresh-${c.slug}`}>
                 {freshnessLine(c, now)}
               </p>
-              <Digest hash={c.snapshotSha256} />
+              {/* The seeded file's hash: records the daily refresh adds are not in that file. */}
+              <Digest hash={c.snapshotSha256} label="Snapshot sha256" />
             </li>
           ))}
         </ul>

@@ -122,7 +122,7 @@ it("recounts every visible snapshot, including private files when seeded, and ru
     records: total,
     as_of: visible
       .map((s) => s.manifest.retrieved_at)
-      .reduce((a, b) => (Date.parse(b) > Date.parse(a) ? b : a)),
+      .reduce((a, b) => (Date.parse(b) < Date.parse(a) ? b : a)),
   });
   expect(await (await t.fetch("/proof")).json()).toEqual(result);
 }, 20000);

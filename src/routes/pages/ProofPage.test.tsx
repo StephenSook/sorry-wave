@@ -213,6 +213,17 @@ describe("each corner's count says when it was on file and how fresh it is", () 
     );
   });
 
+  it("the total carries the oldest corner's day, never a fresher corner's", () => {
+    const [base] = summary.corners;
+    const georgia = { ...base, slug: "ga-chastain-frey" as const, refreshed: false };
+    const checked = { ...base, checkedAt: "2026-12-18T10:37:05Z" };
+    render(<ProofPage summary={{ ...summary, corners: [checked, georgia] }} />);
+    const glance = screen.getByRole("list", { name: "At a glance" });
+    expect(glance).toHaveTextContent("crash records at 2 corners as of 2026-12-16");
+    expect(glance).not.toHaveTextContent("2026-12-18");
+    expect(card()).toHaveTextContent("on file as of 2026-12-18");
+  });
+
   it("older: not updated since the later of the bake and the check, with the source's reason", () => {
     const reason = "The city's data site asked us to slow down.";
     show({ checkedAt: CHECK, failureReason: reason }, "2026-12-18T11:00:00Z");

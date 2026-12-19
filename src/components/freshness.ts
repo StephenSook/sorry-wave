@@ -23,9 +23,9 @@ export const FRESH_MS = 48 * 60 * 60 * 1000;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /**
- * The time the count was on file: the latest of the bake, the last good check and the last
- * change to the shown records (an insert or a re-seed). Each count holds until the next check, insert or seed, so the latest one dates it.
- * Undefined when none is known.
+ * The time one corner's count was on file: the latest of the bake, the last good check and the
+ * last change to the shown records (an insert or a re-seed). The count holds until the next
+ * check, insert or seed, so the latest one dates it. Undefined when none is known.
  */
 export function countAsOf({ retrievedAt, checkedAt, changedAt }: AsOfInput): string | undefined {
   const times = [retrievedAt, checkedAt, changedAt].filter(
@@ -33,6 +33,18 @@ export function countAsOf({ retrievedAt, checkedAt, changedAt }: AsOfInput): str
   );
   if (!times.length) return undefined;
   return times.reduce((a, b) => (Date.parse(b) > Date.parse(a) ? b : a));
+}
+
+/**
+ * The time a total across corners was on file: the oldest of its corners' times, so no corner in
+ * it is older than the date beside it. A later one would date Georgia's records, updated by
+ * hand, or a city whose check is failing, by another city's check. Undefined when there are no
+ * corners, or when any corner's time is unknown.
+ */
+export function totalAsOf(corners: readonly AsOfInput[]): string | undefined {
+  const times = corners.map(countAsOf);
+  if (!times.length || !times.every((t) => t !== undefined)) return undefined;
+  return times.reduce((a, b) => (Date.parse(b) < Date.parse(a) ? b : a));
 }
 
 /** The UTC calendar day of an ISO time or day, as 2026-12-16. */

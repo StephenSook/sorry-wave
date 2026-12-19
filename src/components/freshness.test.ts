@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { countAsOf, dayLabel, FRESH_MS, freshnessLine, isoDay, onFile } from "./freshness";
+import {
+  countAsOf,
+  dayLabel,
+  FRESH_MS,
+  freshnessLine,
+  isoDay,
+  onFile,
+  totalAsOf,
+} from "./freshness";
 
 // Fixture times, not clock readings: a bake and two checks.
 const BAKE = "2026-12-16T04:39:52Z";
@@ -18,6 +26,24 @@ describe("countAsOf", () => {
     expect(countAsOf({ retrievedAt: BAKE, checkedAt: CHECK, changedAt: INSERT })).toBe(INSERT);
     expect(countAsOf({ retrievedAt: BAKE, checkedAt: INSERT, changedAt: CHECK })).toBe(INSERT);
     expect(countAsOf({ retrievedAt: "not a time", checkedAt: undefined })).toBeUndefined();
+  });
+});
+
+describe("totalAsOf", () => {
+  // Fixture times: Georgia's bake, a city checked last, and a city whose checks stopped before it.
+  const georgia = { retrievedAt: "2026-12-16T04:39:52Z" };
+  const fresh = { ...georgia, checkedAt: "2026-12-18T10:37:05Z" };
+  const failing = { ...georgia, checkedAt: "2026-12-17T10:37:05Z" };
+
+  it("never dates a stale source by a fresher one: the oldest corner dates the total", () => {
+    expect(totalAsOf([fresh, failing])).toBe(failing.checkedAt);
+    expect(totalAsOf([fresh, georgia, failing])).toBe(georgia.retrievedAt);
+    expect(totalAsOf([georgia, fresh])).toBe(georgia.retrievedAt);
+  });
+
+  it("gives no date when there is no corner, or when one corner has none", () => {
+    expect(totalAsOf([])).toBeUndefined();
+    expect(totalAsOf([fresh, {}])).toBeUndefined();
   });
 });
 
