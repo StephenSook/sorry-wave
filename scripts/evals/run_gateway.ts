@@ -4,6 +4,11 @@
 //   npm run evals:gateway -- --check         replay, and fail on a stale recording or result
 //   npm run evals:gateway -- --record dev    call the Gateway for the dev set (paid)
 //   npm run evals:gateway -- --record setB   call it for set B, once (paid)
+//   npm run evals:gateway -- --record dev --model assemblyai-gemma-4-31b --max-usd 1
+//                                            the same for a candidate model, with a spend stop
+// A candidate gets the live model's frozen prompt, and its files sit in candidates/<model>/. The
+// site never calls it. compare.json holds the rule for a switch, written before its first call.
+//
 // Recording needs ASSEMBLYAI_API_KEY in the environment. Replaying needs no key and no network.
 //
 // The dev set is our own generated-speech fixtures, never set B. The prompt was written and
@@ -23,9 +28,10 @@ import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { CORNER_LEXICONS } from "../../convex/parse/corners";
 import {
-  callMicroUsd,
+  GATEWAY_MAX_OUTPUT_TOKENS,
   GATEWAY_MODEL,
   GATEWAY_URL,
+  GATEWAY_USD_PER_MILLION,
   gatewayRequest,
   readProposal,
   validateProposal,
@@ -48,6 +54,23 @@ import {
 const DIR = "data/evals/gateway/";
 const PACE_MS = 2500; // The Gateway allows 30 requests a minute per model.
 const TIMEOUT_MS = 20_000;
+const ATTEMPTS = 3;
+
+/** One model's recordings, and its list price in US dollars per million tokens. */
+export interface Run {
+  model: string;
+  dir: string;
+  usd: { input: number; output: number };
+}
+const LIVE: Run = { model: GATEWAY_MODEL, dir: DIR, usd: GATEWAY_USD_PER_MILLION };
+/** Prices from the Gateway's own GET /v1/models, read 2026-12-19. */
+const CANDIDATES: Run[] = [
+  {
+    model: "assemblyai-gemma-4-31b",
+    dir: `${DIR}candidates/assemblyai-gemma-4-31b/`,
+    usd: { input: 0.35, output: 1 },
+  },
+];
 
 export interface Recorded {
   id: string;
@@ -70,12 +93,14 @@ interface Case {
 
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 
-export function requestSha256(text: string, corner: CornerLexicon): string {
-  return sha256(JSON.stringify(gatewayRequest(text, corner)));
+export function requestSha256(text: string, corner: CornerLexicon, model = GATEWAY_MODEL): string {
+  return sha256(JSON.stringify(gatewayRequest(text, corner, model)));
 }
 
 /** Everything in a request except the comment and the streets: the frozen prompt. */
-export const PROMPT_SHA256 = requestSha256("", { slug: "", streets: [], landmarks: [] });
+const promptSha256 = (model: string) =>
+  requestSha256("", { slug: "", streets: [], landmarks: [] }, model);
+export const PROMPT_SHA256 = promptSha256(GATEWAY_MODEL);
 
 function devCases(): (Case & { expect: Maneuver })[] {
   const out: (Case & { expect: Maneuver })[] = [];
@@ -114,14 +139,19 @@ export function readRecording(path: string): Map<string, Recorded> {
 }
 
 /** The recorded row for every case, each made from the request this code sends today. */
-export function matchRecording(cases: Case[], recorded: Map<string, Recorded>, set: string) {
+export function matchRecording(
+  cases: Case[],
+  recorded: Map<string, Recorded>,
+  set: string,
+  model = GATEWAY_MODEL,
+) {
   if (recorded.size !== cases.length) {
     throw Error(`${set}: ${recorded.size} recorded answers for ${cases.length} comments`);
   }
   for (const c of cases) {
     const row = recorded.get(c.id);
     if (!row) throw Error(`${set}: no recorded answer for ${c.id}`);
-    if (row.requestSha256 !== requestSha256(c.text, c.corner)) {
+    if (row.requestSha256 !== requestSha256(c.text, c.corner, model)) {
       throw Error(
         `${set}: the request for ${c.id} has changed since it was recorded. A changed prompt ` +
           `spends the set B run: record again with a reason (see the header of this file).`,
@@ -135,7 +165,11 @@ export function checkOf(row: Recorded | undefined, c: Case): Check | null {
   return validateProposal(readProposal(row.content), c.text, c.corner);
 }
 
-function tally(cases: Case[], recorded: Map<string, Recorded>) {
+/** What a model's tokens cost at its list price, in micro-dollars. */
+const costOf = (run: Run, input: number, output: number) =>
+  input * run.usd.input + output * run.usd.output;
+
+function tally(cases: Case[], recorded: Map<string, Recorded>, run: Run) {
   const reasons: Record<string, number> = {};
   let inputTokens = 0,
     outputTokens = 0,
@@ -149,7 +183,7 @@ function tally(cases: Case[], recorded: Map<string, Recorded>) {
     const key = check === null ? "CALL_FAILED" : check.ok ? "ACCEPTED" : check.reason;
     reasons[key] = (reasons[key] ?? 0) + 1;
   }
-  const costMicroUsd = Math.round(callMicroUsd(inputTokens, outputTokens));
+  const costMicroUsd = Math.round(costOf(run, inputTokens, outputTokens));
   return {
     calls: cases.length,
     failedCalls,
@@ -219,30 +253,85 @@ export function disagreement(items: Item[], withModel: Reader) {
   return t;
 }
 
-export function setBResult(items: Item[], recorded: Map<string, Recorded>, runs: unknown[]) {
+/** The grammar's arrow after one model's recorded check. */
+function modelReader(items: Item[], recorded: Map<string, Recorded>): Reader {
   const cases = new Map(setBCases(items).map((c) => [c.id, c]));
-  const withModel: Reader = (item, corner) => {
+  return (item, corner) => {
     const check = checkOf(recorded.get(item.id), cases.get(item.id)!);
     const drawn = withModelCheck(parseFinal(item.text, corner), check);
     return drawn.drawn
       ? { drawn: true, fromStreet: drawn.fromStreet, movement: drawn.movement }
       : { drawn: false };
   };
+}
+
+export function setBResult(
+  items: Item[],
+  recorded: Map<string, Recorded>,
+  runs: unknown[],
+  run: Run = LIVE,
+) {
+  const withModel = modelReader(items, recorded);
   return {
     set: "B",
-    model: GATEWAY_MODEL,
-    promptSha256: PROMPT_SHA256,
+    model: run.model,
+    promptSha256: promptSha256(run.model),
     runs: runs.length,
     grammar: score(items),
     withModel: score(items, withModel),
     disagreement: disagreement(items, withModel),
-    ...tally([...cases.values()], recorded),
+    ...tally(setBCases(items), recorded, run),
   };
 }
 
-function devResult(recorded: Map<string, Recorded>) {
+/**
+ * The rule for a switch, written on 2026-12-19 before the candidate's first call. All must hold:
+ * on set B, no fewer right, no more wrong and no more false draws than the live model; no item
+ * that the live model has right (or leaves clear) that the candidate loses; on the dev set, no
+ * fewer movements right and none wrong; every call answered; and no call over the site's timeout.
+ */
+export function compareModels(
+  items: Item[],
+  live: Map<string, Recorded>,
+  candidate: Map<string, Recorded>,
+  dev: { live: ReturnType<typeof devResult>; candidate: ReturnType<typeof devResult> },
+  run: Run,
+) {
+  const readers = [modelReader(items, live), modelReader(items, candidate)];
+  const [a, b] = readers.map((r) => score(items, r));
+  const better: string[] = [];
+  const worse: string[] = [];
+  for (const item of items) {
+    const good = item.gold.kind === "none" ? "clear" : "right";
+    const [was, now] = readers.map((r) => outcome(item, r) === good);
+    if (now && !was) better.push(item.id);
+    if (was && !now) worse.push(item.id);
+  }
+  const times = latencyOf([...candidate.values()]);
+  const rule = {
+    noFewerRight: b.right >= a.right,
+    noMoreWrong: b.wrong <= a.wrong,
+    noMoreFalseDraws: b.falseDraws <= a.falseDraws,
+    noItemWorse: worse.length === 0,
+    devNoFewerRight: dev.candidate.modelMovementRight >= dev.live.modelMovementRight,
+    devNoneWrong: dev.candidate.modelMovementWrong === 0,
+    everyCallAnswered: [...candidate.values()].every((r) => r.status === 200),
+    noCallOverTimeout:
+      times !== null && times.overTimeout === 0 && dev.candidate.latency?.overTimeout === 0,
+  };
+  return {
+    live: GATEWAY_MODEL,
+    candidate: run.model,
+    rule,
+    switch: Object.values(rule).every(Boolean),
+    better,
+    worse,
+  };
+}
+
+function devResult(recorded: Map<string, Recorded>, run: Run = LIVE) {
   const cases = devCases();
-  matchRecording(cases, recorded, "dev");
+  matchRecording(cases, recorded, "dev", run.model);
   let grammarRight = 0,
     modelRight = 0,
     modelWrong = 0;
@@ -257,20 +346,20 @@ function devResult(recorded: Map<string, Recorded>) {
   }
   return {
     set: "dev",
-    model: GATEWAY_MODEL,
-    promptSha256: PROMPT_SHA256,
+    model: run.model,
+    promptSha256: promptSha256(run.model),
     n: cases.length,
     grammarMovementRight: grammarRight,
     modelMovementRight: modelRight,
     modelMovementWrong: modelWrong,
-    ...tally(cases, recorded),
+    ...tally(cases, recorded, run),
   };
 }
 
-async function callGateway(key: string, c: Case): Promise<Recorded> {
-  const body = gatewayRequest(c.text, c.corner);
-  const base = { id: c.id, model: GATEWAY_MODEL, requestSha256: requestSha256(c.text, c.corner) };
-  for (let attempt = 0; attempt < 3; attempt++) {
+async function callGateway(key: string, c: Case, model = GATEWAY_MODEL): Promise<Recorded> {
+  const body = gatewayRequest(c.text, c.corner, model);
+  const base = { id: c.id, model, requestSha256: requestSha256(c.text, c.corner, model) };
+  for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), TIMEOUT_MS);
     const started = performance.now();
@@ -309,11 +398,26 @@ async function callGateway(key: string, c: Case): Promise<Recorded> {
   return { ...base, status: 0, content: "", inputTokens: 0, outputTokens: 0 };
 }
 
-async function record(set: string, reason: string | undefined) {
+/** The most one attempt can bill, in micro-dollars: a token per byte sent, and the output cap. */
+function worstCase(run: Run, c: Case): number {
+  const bytes = new TextEncoder().encode(
+    JSON.stringify(gatewayRequest(c.text, c.corner, run.model)),
+  ).length;
+  return costOf(run, bytes, GATEWAY_MAX_OUTPUT_TOKENS);
+}
+
+/** A row's bill, with each attempt that gave no answer counted at its worst case. */
+export function billOf(run: Run, row: Recorded, worst: number): number {
+  const answered = row.status === 200;
+  const lost = answered ? (row.attempts ?? 1) - 1 : ATTEMPTS;
+  return costOf(run, row.inputTokens, row.outputTokens) + lost * worst;
+}
+
+async function record(set: string, reason: string | undefined, run: Run, maxUsd: number) {
   const key = process.env.ASSEMBLYAI_API_KEY;
   if (!key) throw Error("ASSEMBLYAI_API_KEY is not set");
-  const path = `${DIR}${set}.jsonl`;
-  const runsPath = `${DIR}setB-runs.json`;
+  const path = `${run.dir}${set}.jsonl`;
+  const runsPath = `${run.dir}setB-runs.json`;
   const runs: unknown[] = existsSync(runsPath) ? JSON.parse(readFileSync(runsPath, "utf8")) : [];
   if (set === "setB" && runs.length > 0 && !reason) {
     throw Error(
@@ -322,42 +426,69 @@ async function record(set: string, reason: string | undefined) {
   }
   const cases = set === "dev" ? devCases() : setBCases(setBItems());
   // Everything that can fail on disk fails here, before the first paid call.
-  mkdirSync(DIR, { recursive: true });
+  mkdirSync(run.dir, { recursive: true });
   const partial = `${path}.partial`;
   writeFileSync(partial, "");
   if (set === "setB") {
     // Counted before the first call, so a run that stops partway still counts as a run.
     const date = new Date().toISOString().slice(0, 10);
-    runs.push({ date, model: GATEWAY_MODEL, promptSha256: PROMPT_SHA256, reason: reason ?? "" });
+    runs.push({
+      date,
+      model: run.model,
+      promptSha256: promptSha256(run.model),
+      reason: reason ?? "",
+    });
     writeFileSync(runsPath, JSON.stringify(runs, null, 2) + "\n");
   }
   const rows: Recorded[] = [];
+  let spent = 0;
   for (const [i, c] of cases.entries()) {
-    const row = await callGateway(key, c);
+    const worst = worstCase(run, c);
+    // Stop before the call that could pass the limit, not after it.
+    if (spent + ATTEMPTS * worst > maxUsd * 1e6) {
+      throw Error(`${set}: stopped after ${i} calls, $${(spent / 1e6).toFixed(4)} spent at most.`);
+    }
+    const row = await callGateway(key, c, run.model);
+    spent += billOf(run, row, worst);
     rows.push(row);
     // Each answer lands on disk as it arrives, so a stopped run loses nothing it paid for.
     appendFileSync(partial, JSON.stringify(row) + "\n");
-    if ((i + 1) % 25 === 0) console.error(`${set}: ${i + 1} of ${cases.length}`);
+    if ((i + 1) % 25 === 0) {
+      console.error(
+        `${set}: ${i + 1} of ${cases.length}, at most $${(spent / 1e6).toFixed(4)} spent`,
+      );
+    }
     await new Promise((r) => setTimeout(r, PACE_MS));
   }
   // The recording is replaced only once every call is in.
   renameSync(partial, path);
   console.error(
-    `${set}: recorded ${rows.length} answers, ${rows.filter((r) => r.status !== 200).length} failed`,
+    `${set}: recorded ${rows.length} answers, ${rows.filter((r) => r.status !== 200).length} failed, at most $${(spent / 1e6).toFixed(4)} spent`,
   );
 }
 
 function replay(check: boolean) {
   const outputs: [string, unknown][] = [];
-  if (existsSync(`${DIR}dev.jsonl`)) {
-    outputs.push([`${DIR}dev-result.json`, devResult(readRecording(`${DIR}dev.jsonl`))]);
-  }
-  if (existsSync(`${DIR}setB.jsonl`)) {
-    const items = setBItems();
-    const recorded = readRecording(`${DIR}setB.jsonl`);
-    matchRecording(setBCases(items), recorded, "set B");
-    const runs = JSON.parse(readFileSync(`${DIR}setB-runs.json`, "utf8")) as unknown[];
-    outputs.push([`${DIR}setB-result.json`, setBResult(items, recorded, runs)]);
+  const items = setBItems();
+  for (const run of [LIVE, ...CANDIDATES]) {
+    const { dir, model } = run;
+    if (existsSync(`${dir}dev.jsonl`)) {
+      outputs.push([`${dir}dev-result.json`, devResult(readRecording(`${dir}dev.jsonl`), run)]);
+    }
+    if (existsSync(`${dir}setB.jsonl`)) {
+      const recorded = readRecording(`${dir}setB.jsonl`);
+      matchRecording(setBCases(items), recorded, "set B", model);
+      const runs = JSON.parse(readFileSync(`${dir}setB-runs.json`, "utf8")) as unknown[];
+      outputs.push([`${dir}setB-result.json`, setBResult(items, recorded, runs, run)]);
+      if (run !== LIVE && existsSync(`${dir}dev.jsonl`)) {
+        const dev = {
+          live: devResult(readRecording(`${DIR}dev.jsonl`)),
+          candidate: devResult(readRecording(`${dir}dev.jsonl`), run),
+        };
+        const live = readRecording(`${DIR}setB.jsonl`);
+        outputs.push([`${dir}compare.json`, compareModels(items, live, recorded, dev, run)]);
+      }
+    }
   }
   if (!outputs.length) throw Error(`No recordings in ${DIR}`);
   for (const [path, result] of outputs) {
@@ -374,13 +505,20 @@ function replay(check: boolean) {
 }
 
 async function main(argv: string[]) {
+  const value = (flag: string) => {
+    const i = argv.indexOf(flag);
+    return i >= 0 ? argv[i + 1] : undefined;
+  };
+  const model = value("--model") ?? GATEWAY_MODEL;
+  const run = [LIVE, ...CANDIDATES].find((r) => r.model === model);
+  if (!run) throw Error(`Unknown model ${model}`);
   const smoke = argv.indexOf("--smoke");
   if (smoke >= 0) {
     // A few paid dev calls, printed and not written, to check the request shape.
     const key = process.env.ASSEMBLYAI_API_KEY;
     if (!key) throw Error("ASSEMBLYAI_API_KEY is not set");
     for (const c of devCases().slice(0, Number(argv[smoke + 1]) || 2)) {
-      const row = await callGateway(key, c);
+      const row = await callGateway(key, c, run.model);
       console.error(c.id, row.status, row.inputTokens, row.outputTokens, row.content);
       console.error("  check:", JSON.stringify(checkOf(row, c)));
       await new Promise((r) => setTimeout(r, PACE_MS));
@@ -391,8 +529,9 @@ async function main(argv: string[]) {
   if (at >= 0) {
     const set = argv[at + 1];
     if (set !== "dev" && set !== "setB") throw Error("--record takes dev or setB");
-    const r = argv.indexOf("--reason");
-    await record(set, r >= 0 ? argv[r + 1] : undefined);
+    const maxUsd = Number(value("--max-usd") ?? (run === LIVE ? Infinity : NaN));
+    if (!(maxUsd > 0)) throw Error("A candidate needs --max-usd, the most this run may spend.");
+    await record(set, value("--reason"), run, maxUsd);
     return;
   }
   replay(argv.includes("--check"));

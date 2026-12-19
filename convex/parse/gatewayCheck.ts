@@ -104,14 +104,14 @@ const SCHEMA = {
   additionalProperties: false,
 } as const;
 
-/** The chat completions body for one comment. */
-export function gatewayRequest(text: string, corner: CornerLexicon) {
+/** The chat completions body for one comment. Only the eval names another model. */
+export function gatewayRequest(text: string, corner: CornerLexicon, model: string = GATEWAY_MODEL) {
   const user = {
     streets: corner.streets.map(({ id, name }) => ({ id, name })),
     comment: text.slice(0, GATEWAY_MAX_TEXT),
   };
   return {
-    model: GATEWAY_MODEL,
+    model,
     temperature: 0,
     max_tokens: GATEWAY_MAX_OUTPUT_TOKENS,
     messages: [
