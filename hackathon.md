@@ -13,7 +13,7 @@
 - **Auth:** none
 - **AI models:** assemblyai-stt-3-7-realtime, assemblyai-stt-3-7, gemini-2.5-flash-lite
 - **Started:** 2026-12-16T04:07:51Z
-- **Last updated:** 2026-12-20T15:31:55Z
+- **Last updated:** 2026-12-20T20:38:47Z
 
 ## Partner evidence
 
@@ -627,6 +627,54 @@ Read the first daily crash-record run, found why Sentry reported sweep timeouts 
 - The test still fails when a story that landed cannot be taken back. I checked it with a story that was already gone, and with the device key lost.
 - A second live test asks the deployed server to read "A cyclist next to a parked truck turned left from Roosevelt onto Halsted and almost hit me.", and the same sentence with a car. It must answer "A cyclist" and "A car". It saves nothing. With the road-user rule switched off on a local backend, both answers said "A vehicle", and the test failed. No test checked the kind in a saved row either, so a local one now saves both sentences and reads it back.
 
+### 2026-12-20 - b3fbd66
+
+Fixed a false "First here" on real crash records, sent visitors' stories to a corner where they count, and wrote a privacy page that the build checks against the code. Both phone apps now run one save at a time, and support takes email (`src/kernel/movements.ts`, `convex/tallies.ts`, `src/routes/pages/HomePage.tsx`, `src/routes/pages/PrivacyPage.tsx`, `ios/SorryWave/TellSheet.swift`, `android/app/src/main/java/com/stephensookra/sorrywave/Saves.kt`). Convex features: queries, mutations, indexes, static hosting component.
+
+#### "First here" was wrong at two movements, and 21 counts were too low
+
+- A crash record lists every vehicle in it. I counted each crash under one movement only: the first vehicle that could be placed on a street. So a near miss could read "First here" while the other vehicle in a real crash had made that same move. Turning left from the south-east leg of Flatbush at Atlantic said "First here", with three such crashes on file.
+- A crash now counts once under each way one of its vehicles moved. One rule does it (`movementFieldsOf` in `src/kernel/movements.ts`). The saved match, the stored counts, the marks on the map and the Proof check all read that rule.
+- Of the 27 movements with crashes at Chicago and New York, 21 went up. The largest change is straight from the west on Roosevelt: 88 to 100. Totals per corner did not change, and no Georgia number did: that file has no turn data.
+- The tests recount both files with none of the shared code, and an outside review recounted them by itself. All three agree. The live site's old counts matched the "before" numbers exactly.
+- That review also found that the count would have broken at a corner with more than 5,461 movements, because the kernel takes that many at once. Ours hold 427 and 717. It now counts in as many loads as it needs.
+- The crash report still groups each crash under one movement, because its test needs each crash in one group. It now says why the site's number can be higher.
+
+#### "Tell yours" opened the judge room
+
+- The main button on the home page opened the Chicago judge room, where a saved story adds 0 to the public count. It had done so since I added the button on 2026-12-18, so a visitor who used it told a story that could not count. It now opens Chastain Rd and Frey Rd, beside campus. Judges have their own small link under it.
+- In a judge room, the save box said "Show it on the public corner", which was not true there. It now says "Share it in the judge room, outside the public count". The consent wording changed, so new consents are stored as version 2.
+
+#### A privacy page that the build checks
+
+- `/privacy` says what leaves the device, who gets it, what is kept and for how long, and `/support` says how to get help (`src/routes/pages/PrivacyPage.tsx`, `src/routes/pages/SupportPage.tsx`).
+- Each sentence on the page has an entry that names the code behind it (`scripts/privacy-evidence.json`). `npm run check:claims` fails when a sentence has no entry, or when the named code is gone.
+- Some facts live in a vendor's dashboard, not in code. The page gives the date I read them. AssemblyAI deletes audio and text after 1 day, as set on 2026-12-20; what it got before that can stay for up to 30 days.
+- Security reports now go to GitHub's private form. They used to go to a public issue.
+
+#### The README and the judge steps say what the site does
+
+- Match counts crashes in Chicago and New York, and near-miss reports in Georgia. The README said crashes for all four.
+- The README said a corner only shows where people went and the month. The public data also gives each story's id, how the person was moving, who else was involved and how they told it.
+- The judge steps now name four more things to try with no account: say it aloud, the big screen, texting, and the copied link.
+- Proof shows the day Chicago and New York were last checked for new records, next to the day of the first download.
+
+#### One save at a time in the phone apps
+
+- The Convex client keeps a save it could not deliver and sends it again after a reconnect, and the server stores each request as its own story. Both phone apps gave up waiting and turned Save on again, so a second tap while offline could store one story twice, and the first copy had no "Take it back". On an iPhone simulator with a local backend that I froze, the old build stored 2 stories from two taps.
+- Each app now holds one open save for the whole app. No sheet can start another until it gets a reply or an error, also after the first sheet is closed (`ios/SorryWave/TellSheet.swift`, `android/app/src/main/java/com/stephensookra/sorrywave/Saves.kt`, `android/app/src/main/java/com/stephensookra/sorrywave/Tell.kt`).
+- A story that lands late always shows on its corner with its own "Take it back". A late error says "Save failed. Try again." and turns Save on again.
+- Every story saved since the app opened stays on its corner page until it is taken back or the app closes. Before, a second story replaced the first.
+- The iOS tests are in `ios/Tests/TellTests.swift`, the Android tests in `SavesTest.kt` and `ReviewSheetTest.kt`. I broke each guard in turn, 8 times on iOS and 11 times on Android, and a test failed every time. Not checked: a real phone with its network off.
+- The iPhone app is also ready for its first App Store submission: iPhone only, a privacy manifest that matches what Sentry error reports carry, and links to /privacy and /support from the corner list (`ios/SorryWave/PrivacyInfo.xcprivacy`, `docs/APP-STORE.md`).
+- The Android change reaches phones only with a new release.
+
+#### Support by email
+
+- /support now gives an email address as well as GitHub issues, so a person needs no account to ask for help or to take back a story (`src/routes/pages/SupportPage.tsx`).
+- /privacy says that this mail arrives in a Gmail inbox, so Google holds it too, with no set end date. Like every sentence there, it has an entry in `scripts/privacy-evidence.json`.
+- At 320 px wide with a 20 px browser font, the address made the page 322 px wide, and the header test failed. The address may now break anywhere, as the long links on About and Proof do.
+
 #### How things stand on 2026-12-20
 
 The entries above are history, oldest first; an older entry can describe something that has changed since. This is how things stand now:
@@ -635,6 +683,7 @@ The entries above are history, oldest first; an older entry can describe somethi
 - The street check through AssemblyAI's LLM Gateway is on in production. It reserves its cost against the same daily cap as speech.
 - `npm run seed:prod -- --deployment moonlit-salmon-276` loads the corner snapshots into production.
 - A saved story can be taken back from the page right after it saves. A story saved by text is taken back by replying TAKE BACK with the number its Saved message gives.
+- In both phone apps only one save runs at a time, and a story that saves late still shows on its corner with "Take it back".
 - Each corner's Stories tab lists its published public stories, newest first, with the month and the arrow but never the words.
 - In production the corner clerk runs as a WorkOS Agent Auth agent (`SW_CLERK_MODE=agent`) in the WorkOS staging (test) environment, since 2026-12-17. `SW_CLERK_MODE=workos` falls back to the organization API key.
 - The partner counts in `docs/FACTS.md` come from `npm run facts`, which reads the shipped code: imports, and calls to each partner's hosts.
