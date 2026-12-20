@@ -32,7 +32,7 @@ import { lidarLayer } from "./lidarLayer";
 import type { VolumeMesh } from "./volumeLayer";
 import { TURN, type SorryKernel } from "../kernel/api";
 import { ARC_LANE_OFFSET_M, ARC_POINTS } from "../kernel/place";
-import { HEIGHT, type Glyph, type Axis } from "./glyphs";
+import { HEIGHT, matchesKey, type Glyph, type Axis } from "./glyphs";
 import { TILT } from "./camera";
 import glyphVertex from "./shaders/glyph.vert.glsl?raw";
 import glyphFragment from "./shaders/glyph.frag.glsl?raw";
@@ -173,7 +173,10 @@ export function buildScene(slug: string, rows: Glyph[], axis: Axis) {
   floor.position.z = -0.3;
   group.add(floor);
 
-  const keys = [...new Set(rows.flatMap((r) => (r.key ? [r.key] : [])))];
+  const keys = [...new Set(rows.flatMap((r) => (r.key ? [r.key, ...(r.others ?? [])] : [])))];
+  /** A glyph's key while `selected` is lit: that one when its crash matches, else its own. */
+  const keyId = (g: Glyph, selected?: string) =>
+    keys.indexOf((matchesKey(g, selected) ? selected : g.key) ?? "");
   // Group before splitting into draw calls so a dot and an arrow can share a spot. Spots use
   // the 2D drawing's rule and merge distance, so a stack's count matches the 2D spot count.
   const spotOf = spotMembers(rows, STACK_MERGE_M);
@@ -181,7 +184,7 @@ export function buildScene(slug: string, rows: Glyph[], axis: Axis) {
     // Like RecordLayer, filter before grouping. Dim records cannot anchor a lit spot.
     const members = key
       ? spotMembers(
-          rows.filter((g) => g.key === key),
+          rows.filter((g) => matchesKey(g, key)),
           STACK_MERGE_M,
         )
       : spotOf;
@@ -200,6 +203,8 @@ export function buildScene(slug: string, rows: Glyph[], axis: Axis) {
     uFocus: { value: -1 },
   };
   const batches: InstancedMesh[] = [];
+  /** The glyph each instance of a batch draws, in order. */
+  const drawn = new Map<InstancedMesh, Glyph[]>();
   const year = new Date(axis.start).getUTCFullYear();
   for (const kind of ["dot", "arrow"] as const) {
     const items = rows.map((g, i) => ({ g, i })).filter(({ g }) => g.kind === kind);
@@ -215,7 +220,7 @@ export function buildScene(slug: string, rows: Glyph[], axis: Axis) {
     );
     attribute(
       "aKey",
-      items.map(({ g }) => (g.key ? keys.indexOf(g.key) : -2)),
+      items.map(({ g }) => (g.key ? keyId(g) : -2)),
     );
     const opacity = items.map(({ g }) => (spotOf.get(g)!.length > STACK_LIMIT ? 0.2 : 0.74));
     attribute("aOpacity", opacity);
@@ -249,6 +254,10 @@ export function buildScene(slug: string, rows: Glyph[], axis: Axis) {
       ),
     );
     batches.push(mesh);
+    drawn.set(
+      mesh,
+      items.map(({ g }) => g),
+    );
     group.add(mesh);
   }
 
@@ -257,7 +266,7 @@ export function buildScene(slug: string, rows: Glyph[], axis: Axis) {
     const id = key ? keys.indexOf(key) : -1;
     const next = key && id < 0 ? -3 : id;
     if (next === u.uLitKey.value) return false;
-    for (const { geometry } of batches) {
+    for (const [{ geometry }, glyphs] of drawn) {
       const lit = geometry.getAttribute("aLit"),
         opacity = geometry.getAttribute("aOpacity"),
         keyIds = geometry.getAttribute("aKey");
@@ -265,8 +274,11 @@ export function buildScene(slug: string, rows: Glyph[], axis: Axis) {
         const to =
           u.uLitKey.value === -1 ? opacity.getX(i) : keyIds.getX(i) === u.uLitKey.value ? 1 : 0.08;
         lit.setX(i, lit.getX(i) + (to - lit.getX(i)) * u.uBlend.value);
+        // After the opacity above is read with the old key: a glyph holds one key at a time.
+        if (glyphs[i]!.key) keyIds.setX(i, keyId(glyphs[i]!, key));
       }
       lit.needsUpdate = true;
+      keyIds.needsUpdate = true;
     }
     u.uLitKey.value = next;
     u.uBlend.value = 0;

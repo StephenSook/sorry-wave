@@ -33,6 +33,7 @@ import { movementKeyOf } from "./seed";
 import { modules } from "./test.setup";
 import { keyListSha256 } from "../data/record-checks.mjs";
 import { loadCorner } from "../scripts/seed-core.mjs";
+import { movementFieldsOf } from "../src/kernel/movements";
 
 const CHI = "chi-halsted-roosevelt";
 const GA = "ga-chastain-frey";
@@ -58,9 +59,13 @@ type Row = {
 };
 
 const chiRows = JSON.parse(readFileSync(`data/snapshots/${CHI}/records.json`, "utf8")) as Row[];
-/** The first Chicago crash drawn under a movement, and the first drawn under none. */
+/**
+ * The first Chicago crash drawn under a movement, the first whose vehicles moved two ways, and
+ * the first drawn under none.
+ */
 const CHI_ROWS = [
   chiRows.find((r) => movementKeyOf(r.vehicles) !== undefined)!,
+  chiRows.find((r) => movementFieldsOf(r.vehicles).otherMovements !== undefined)!,
   chiRows.find((r) => movementKeyOf(r.vehicles) === undefined)!,
 ];
 const GA_ROWS: Row[] = [

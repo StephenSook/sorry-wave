@@ -88,6 +88,7 @@ const REVIEWED_STRINGS: Readonly<Record<string, readonly string[]>> = {
     "corner.windowStart",
     "records[].date",
     "records[].movementKey",
+    "records[].otherMovements[]",
   ],
   "gateway:check": ["fromStreet"],
   "gateway:status": [],

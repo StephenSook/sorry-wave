@@ -1567,6 +1567,18 @@ describe("CornerPage: movement links", () => {
     expect(screen.getByText("Same way as 1 on file")).toBeVisible();
   });
 
+  it("counts and lights a crash whose second vehicle moved the same way", async () => {
+    const pile = queries["corners:pile"] as { records: typeof RECORDS };
+    const second = { ...RECORDS[0]!, _id: "r3", x: 4, otherMovements: ["halsted-n:STRAIGHT"] };
+    queries["corners:pile"] = { ...pile, records: [...RECORDS, second] };
+    history.replaceState(null, "", path + "?nointro&move=halsted-n:STRAIGHT");
+    render(<ConnectedApp />);
+    expect(await screen.findByText("Same way as 2 on file")).toBeVisible();
+    await waitFor(() =>
+      expect(screen.getByTestId("record-layer")).toHaveAttribute("data-lit", "2"),
+    );
+  });
+
   it("waits for this corner's records and keeps the movement when leaving judge mode", async () => {
     const pile = queries["corners:pile"];
     queries["corners:pile"] = undefined;

@@ -91,6 +91,19 @@ beforeEach(() => {
 });
 
 describe("HomeCorner", () => {
+  it("lights a crash whose second vehicle moved the newest story's way", async () => {
+    setQueries({ neighboursPublic: 1, latestMovement: "halsted-n:STRAIGHT" });
+    const pile = queries["corners:pile"] as { records: object[] };
+    pile.records = [
+      ...RECORDS,
+      { ...RECORDS[0], _id: "r3", otherMovements: ["halsted-n:STRAIGHT"] },
+    ];
+    render(<HomeCorner corner="chi-halsted-roosevelt" />);
+    await waitFor(() =>
+      expect(screen.getByTestId("record-layer")).toHaveAttribute("data-lit", "2"),
+    );
+  });
+
   it("draws the corner's crashes and the newest public story's arrow, lighting its way", async () => {
     setQueries({ neighboursPublic: 2, latestMovement: "roosevelt-w:LEFT" });
     render(<HomeCorner corner="chi-halsted-roosevelt" />);

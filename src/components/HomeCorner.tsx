@@ -8,7 +8,7 @@ import { moveFor } from "../corner/arrow";
 import { roadPaths, type Pt } from "../corner/geometry";
 import { useGeometry } from "../corner/useGeometry";
 import { TURN } from "../kernel/api";
-import { splitMovementKey } from "../kernel/movements";
+import { movedThatWay, splitMovementKey } from "../kernel/movements";
 import { useKernel } from "../kernel/useKernel";
 import { playPileLight } from "../motion/timeline";
 import { motionMode } from "../prefs/motion";
@@ -64,7 +64,7 @@ export default function HomeCorner({ corner }: { corner: CornerSlug }) {
   const matching = useMemo(() => {
     if (move === null || latest === null || pile?.corner.sourceKind !== "arrows" || !records)
       return null;
-    return records.map((r) => "movementKey" in r && r.movementKey === latest);
+    return records.map((r) => movedThatWay(r, latest));
   }, [move, latest, pile, records]);
 
   const painter = useRef<RecordLayerHandle>(null);
