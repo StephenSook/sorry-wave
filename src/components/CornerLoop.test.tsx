@@ -14,6 +14,8 @@ import { CORNER_LEXICONS } from "../../convex/parse/corners";
 import { parseFinal } from "../../convex/parse/grammar";
 import * as cornerFiles from "../corner/cornerFiles";
 import { SorryKernel } from "../kernel/api";
+import { markLand, PILE_LIT_MARK } from "../motion/probe";
+import { playPileLight } from "../motion/timeline";
 import { PUSH_EVERY_MS } from "../room/pusher";
 import * as replay from "../speech/replay";
 import type { StartSpeech } from "../speech/stream";
@@ -56,6 +58,11 @@ async function testKernel() {
   const { instance } = await WebAssembly.instantiate(bytes, {});
   return { kernel: new SorryKernel(instance), kernelHash: KERNEL_SHA256 };
 }
+// The real pile light, counted, so a test can tell whether a save lit the pile a second time.
+vi.mock("../motion/timeline", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../motion/timeline")>();
+  return { ...actual, playPileLight: vi.fn(actual.playPileLight) };
+});
 vi.mock("../kernel/load", () => ({ loadKernel: vi.fn(testKernel) }));
 vi.mock("../../convex/kernel", () => ({ getKernel: testKernel }));
 // The years view's 3D code needs WebGL; here a stand-in shows what it was given.
@@ -202,6 +209,14 @@ async function sheetWords() {
   return screen.findByRole("group", { name: "Kept" });
 }
 
+/** Waits for the saved story to land. Its match line shows before Save too, so it is no sign. */
+async function landed() {
+  await waitFor(() =>
+    expect(screen.getByTestId("voice-arrow")).toHaveAttribute("data-look", "landed"),
+  );
+  return screen.getByText("Same way as 2 on file");
+}
+
 async function save(publicCorner: boolean) {
   const sheet = await screen.findByRole("region", { name: "Check your words" });
   await sheetWords();
@@ -262,7 +277,7 @@ describe("CornerLoop: typed", () => {
     expect(screen.queryByRole("button", { name: "Remove almost" })).toBeNull();
     expect(screen.getByRole("checkbox")).toBeChecked();
     await save(false);
-    await screen.findByText("Same way as 2 on file");
+    await landed();
     const calls = handlers["accounts:add"].mock.calls;
     expect(calls).toHaveLength(2);
     expect(calls[1][0]).toEqual(calls[0][0]);
@@ -366,7 +381,7 @@ describe("CornerLoop: typed", () => {
     await typeIt(SENTENCE);
     fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
     await save(true);
-    await screen.findByText("Same way as 2 on file");
+    await landed();
     expect(screen.getByTestId("loop")).toHaveAttribute("data-account", "acc1");
 
     fireEvent.click(screen.getByRole("button", { name: "Take it back" }));
@@ -396,7 +411,7 @@ describe("CornerLoop: typed", () => {
     await typeIt(SENTENCE);
     fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
     await save(false);
-    await screen.findByText("Same way as 2 on file");
+    await landed();
     fireEvent.click(screen.getByRole("button", { name: "Take it back" }));
     // The take-back resets the telling controls, which rebuilds the Big screen button.
     screen.getByRole("button", { name: "Big screen" }).focus();
@@ -414,7 +429,7 @@ describe("CornerLoop: typed", () => {
     await typeIt(SENTENCE);
     fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
     await save(false);
-    await screen.findByText("Same way as 2 on file");
+    await landed();
     fireEvent.click(screen.getByRole("button", { name: "Take it back" }));
     fireEvent.click(screen.getByRole("button", { name: "Tap it" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -441,7 +456,7 @@ describe("CornerLoop: typed", () => {
     await typeIt(SENTENCE);
     fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
     await save(false);
-    await screen.findByText("Same way as 2 on file");
+    await landed();
     const takenBack: unknown[] = [];
     const onTakenBack = (e: Event) => takenBack.push((e as CustomEvent).detail);
     window.addEventListener("bb:arrow-taken-back", onTakenBack);
@@ -477,7 +492,7 @@ describe("CornerLoop: typed", () => {
     await typeIt(SENTENCE);
     fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
     await save(false);
-    await screen.findByText("Same way as 2 on file");
+    await landed();
 
     fireEvent.click(screen.getByRole("button", { name: "Take it back" }));
     expect(screen.getByRole("button", { name: "Take it back" })).toBeDisabled();
@@ -504,7 +519,7 @@ describe("CornerLoop: typed", () => {
     await typeIt(SENTENCE);
     fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
     await save(false);
-    await screen.findByText("Same way as 2 on file");
+    await landed();
 
     const takenBack: unknown[] = [];
     const onTakenBack = (e: Event) => takenBack.push((e as CustomEvent).detail);
@@ -551,7 +566,7 @@ describe("CornerLoop: typed", () => {
     await typeIt(SENTENCE);
     fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
     await save(false);
-    await screen.findByText("Same way as 2 on file");
+    await landed();
     fireEvent.click(screen.getByRole("button", { name: "Take it back" }));
     expect(screen.getByRole("textbox", { name: "Type what happened" })).toBeDisabled();
     await act(async () => finish({ removed: true }));
@@ -566,7 +581,7 @@ describe("CornerLoop: typed", () => {
     await typeIt(SENTENCE);
     fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
     await save(false);
-    await screen.findByText("Same way as 2 on file");
+    await landed();
     fireEvent.click(screen.getByRole("button", { name: "Take it back" }));
     await screen.findByText("Taken back. It no longer counts, and its words are deleted.");
     fireEvent.click(await screen.findByRole("button", { name: "Type it" }));
@@ -588,7 +603,7 @@ describe("CornerLoop: typed", () => {
     await typeIt(SENTENCE);
     fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
     await save(false);
-    await screen.findByText("Same way as 2 on file");
+    await landed();
     fireEvent.click(screen.getByRole("button", { name: "Take it back" }));
     await screen.findByRole("alert");
 
@@ -607,7 +622,7 @@ describe("CornerLoop: typed", () => {
     await typeIt(SENTENCE);
     fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
     await save(false);
-    await screen.findByText("Same way as 2 on file");
+    await landed();
     fireEvent.click(screen.getByRole("button", { name: "Take it back" }));
     await screen.findByText("Taken back. It no longer counts, and its words are deleted.");
 
@@ -630,7 +645,7 @@ describe("CornerLoop: typed", () => {
     await typeIt(SENTENCE);
     fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
     await save(false);
-    await screen.findByText("Same way as 2 on file");
+    await landed();
 
     fireEvent.click(screen.getByRole("button", { name: "Take it back" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -693,10 +708,101 @@ describe("CornerLoop: typed", () => {
     fireEvent.submit(box.closest("form")!);
     expect(screen.getByRole("region", { name: "Check your words" })).toBeVisible();
     await act(async () => finish());
-    await screen.findByText("Same way as 2 on file");
+    await landed();
     expect(screen.queryByText(/^Clerk:/)).toBeNull();
     expect(box).toBeEnabled();
     expect(handlers["accounts:add"]).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the match the moment the arrow lands, above Check your words, and Save only counts it", async () => {
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    await typeIt(SENTENCE);
+    fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
+    const sheet = await screen.findByRole("region", { name: "Check your words" });
+
+    // Before Save: the records that went the same way light, and the line says how many.
+    const line = await screen.findByText("Same way as 2 on file");
+    expect(line).toBeVisible();
+    expect(within(line.closest("[data-testid=waiting-match]")!).getByText("Match")).toBeVisible();
+    // Focus goes to the card, so the card carries the line: read once, with the card.
+    expect(sheet).toHaveAccessibleDescription("Match Same way as 2 on file");
+    expect(line.closest("[role=status]")).toBeNull();
+    expect(line.compareDocumentPosition(sheet) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await waitFor(() =>
+      expect(screen.getByTestId("record-layer")).toHaveAttribute("data-lit", "2"),
+    );
+    // Nothing is saved, no land is signaled and the link names no movement yet.
+    expect(handlers["accounts:add"]).not.toHaveBeenCalled();
+    expect(lands).toEqual([]);
+    expect(window.location.search).not.toContain("move=");
+
+    // Don't save takes it all away again.
+    fireEvent.click(within(sheet).getByRole("button", { name: "Don't save" }));
+    expect(screen.queryByText("Same way as 2 on file")).toBeNull();
+    await waitFor(() => expect(screen.getByTestId("record-layer")).not.toHaveAttribute("data-lit"));
+    expect(window.location.search).not.toContain("move=");
+
+    // Save counts it: the same line stays, now for the saved story, once.
+    fireEvent.click(screen.getByRole("button", { name: "Draw it" }));
+    fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
+    await save(false);
+    await waitFor(() => expect(handlers["accounts:add"]).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(screen.getByTestId("voice-arrow")).toHaveAttribute("data-look", "landed"),
+    );
+    expect(screen.getAllByText("Same way as 2 on file")).toHaveLength(1);
+    expect(lands).toHaveLength(1);
+  });
+
+  it("keeps the records lit through Save without lighting them twice, and marks the land lit", async () => {
+    const runs = () => vi.mocked(playPileLight).mock.calls.length;
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    await typeIt(SENTENCE);
+    fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("record-layer")).toHaveAttribute("data-lit", "2"),
+    );
+    const lit = runs();
+    expect(lit).toBeGreaterThan(0);
+    await save(false);
+    await landed();
+    // The land gets its lit mark (markLand cleared the one before), for the probe and the cue.
+    // Waiting for it also gives a second light the frames it would need to start.
+    await waitFor(() =>
+      expect(performance.getEntriesByName(PILE_LIT_MARK, "mark")).toHaveLength(1),
+    );
+    // The same records stay lit: no second light, so no flash of the dimmed marks.
+    expect(screen.getByTestId("record-layer")).toHaveAttribute("data-lit", "2");
+    expect(runs()).toBe(lit);
+  });
+
+  it("never marks an earlier land lit with the arrow waiting for Save", async () => {
+    // A land that lit nothing, as at a corner whose records carry no movement.
+    markLand();
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    await typeIt(SENTENCE);
+    fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("record-layer")).toHaveAttribute("data-lit", "2"),
+    );
+    await act(() => new Promise((resolve) => setTimeout(resolve, 500)));
+    expect(performance.getEntriesByName(PILE_LIT_MARK, "mark")).toHaveLength(0);
+  });
+
+  it("shows no match before Save at a corner with no turn data", async () => {
+    setQueries();
+    (queries["corners:pile"] as { corner: { sourceKind: string } }).corner.sourceKind = "dots";
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    await typeIt(SENTENCE);
+    fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
+    await screen.findByRole("region", { name: "Check your words" });
+    await sheetWords();
+    expect(screen.queryByText(/Same way as/)).toBeNull();
+    expect(screen.queryByText("First here")).toBeNull();
   });
 
   it("asks which approach, saves only after the confirm, then lands and lights the pile", async () => {
@@ -1148,7 +1254,7 @@ describe("CornerLoop: the second screen", () => {
     await typeIt(SENTENCE);
     fireEvent.click(screen.getByRole("button", { name: "From the west on Roosevelt Rd" }));
     await save(false);
-    await screen.findByText("Same way as 2 on file");
+    await landed();
     expect(handlers["accounts:add"].mock.calls.map(([args]) => args.roomId)).toEqual([
       "expired",
       "room1",
@@ -1837,7 +1943,7 @@ describe("CornerLoop: the years view", () => {
     await typeIt(SENTENCE);
     fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
     await save(false);
-    return screen.findByText("Same way as 2 on file");
+    return landed();
   }
 
   it("swaps the drawing for the years view in the same frame, and Now brings the same drawing back", async () => {

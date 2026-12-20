@@ -24,6 +24,13 @@ export interface ConsentSheetProps {
   onConfirm: (kept: string, consent: Consent) => void;
   /** The person chose not to save. */
   onCancel?: () => void;
+  /**
+   * Brings the card on screen when it opens and when new words arrive. By default its top goes
+   * to the top of the screen. Keep it stable (useCallback): a new one scrolls again.
+   */
+  reveal?: (card: HTMLElement) => void;
+  /** The id of a line the card is read with, such as the match shown before Save. */
+  describedBy?: string;
 }
 
 interface Draft {
@@ -42,6 +49,10 @@ const SHARE_LABEL = {
   public: "Show it on the public corner",
   judge: "Share it in the judge room, outside the public count",
 } as const;
+
+function revealTop(card: HTMLElement) {
+  card.scrollIntoView?.({ block: "start" });
+}
 
 function fresh(heard: string, attempt: number): Draft {
   return { heard, attempt, gone: [], publicCorner: false, saved: false };
@@ -71,6 +82,8 @@ export function ConsentSheet({
   attempt = 0,
   onConfirm,
   onCancel,
+  reveal = revealTop,
+  describedBy,
 }: ConsentSheetProps) {
   const [draft, setDraft] = useState(() => fresh(heard, attempt));
   // The draft already confirmed, so a second press before the re-render cannot save twice.
@@ -80,15 +93,16 @@ export function ConsentSheet({
   const card = useRef<HTMLElement>(null);
   const titleId = useId();
 
-  // Bring the card's top into view when it opens and when new words arrive, so Save and
-  // Don't save sit above a phone browser's bottom bar instead of under it. Focus goes to the
-  // card too, since it is the next step (WCAG 2.4.3): from the street or turn button that
-  // opened it, which is gone, or from the mic button when spoken words open it. Focus stays in
-  // a shown field the person is typing or choosing in; the card still scrolls into view.
+  // Bring the card into view when it opens and when new words arrive: by default its top, so
+  // Save and Don't save sit above a phone browser's bottom bar (`reveal` may choose another
+  // place, such as the drawing above the card). Focus goes to the card too, since it is the
+  // next step (WCAG 2.4.3): from the street or turn button that opened it, which is gone, or
+  // from the mic button when spoken words open it. Focus stays in a shown field the person is
+  // typing or choosing in; the card still scrolls into view.
   useEffect(() => {
-    card.current?.scrollIntoView?.({ block: "start" });
+    if (card.current) reveal(card.current);
     if (!typing()) card.current?.focus({ preventScroll: true });
-  }, [heard]);
+  }, [heard, reveal]);
 
   // New words to check: start over, with nothing removed and nothing saved.
   if (draft.heard !== heard) setDraft(fresh(heard, attempt));
@@ -101,6 +115,11 @@ export function ConsentSheet({
   // removal, not on every render.
   const scrubResult = useSlicedScrub(heard, corner);
   const checking = scrubResult === null;
+  // Checked, the card has its full height: a `reveal` that measures the card runs again on the
+  // finished one. The default only puts the top in place, which the first run did.
+  useEffect(() => {
+    if (!checking && card.current && reveal !== revealTop) reveal(card.current);
+  }, [checking, reveal]);
   const scrubbed = scrubResult?.kept ?? "";
   const removed = scrubResult?.removed ?? NOTHING_REMOVED;
   const tokens = scrubbed === "" ? [] : scrubbed.split(" ");
@@ -148,6 +167,7 @@ export function ConsentSheet({
       ref={card}
       tabIndex={-1}
       aria-labelledby={titleId}
+      aria-describedby={describedBy}
       className="flex scroll-mt-4 flex-col gap-3 border border-line bg-panel p-4"
     >
       <h2 id={titleId} className="font-display text-title text-ink">
