@@ -11,6 +11,7 @@ import { SorryKernel } from "../src/kernel/api";
 import {
   ARC_LANE_OFFSET_M,
   ARC_POINTS,
+  HEADING_FIT_DEG,
   placeMovement,
   streetOfLeg,
   type PlaceLeg,
@@ -174,5 +175,77 @@ describe("placement edge cases", () => {
 
   it("refuses a leg id without a compass suffix", () => {
     expect(() => streetOfLeg("frey")).toThrow(/compass suffix/);
+  });
+});
+
+describe("a heading in the words", () => {
+  // Bearings from data/corners: roosevelt-w 268.8 and roosevelt-e 89.1, atlantic-se 117.0 and
+  // atlantic-nw 296.8. A car heading east came from the west, so from roosevelt-w.
+  const leftOffRoosevelt = {
+    movement: "LEFT",
+    fromStreet: "roosevelt",
+    toStreet: "halsted",
+  } as const;
+
+  it("keeps only the approach the heading came from", async () => {
+    const kernel = await freshKernel();
+    const chi = legs("chi-halsted-roosevelt");
+    expect(pairs(placeMovement(kernel, chi, { ...leftOffRoosevelt, heading: 90 }))).toEqual([
+      "roosevelt-w>halsted-n",
+    ]);
+    expect(pairs(placeMovement(kernel, chi, { ...leftOffRoosevelt, heading: 270 }))).toEqual([
+      "roosevelt-e>halsted-s",
+    ]);
+    const nyc = placeMovement(kernel, legs("nyc-atlantic-flatbush"), {
+      movement: "RIGHT",
+      fromStreet: "atlantic",
+      toStreet: "flatbush",
+      heading: 90,
+    });
+    expect(nyc.status).toBe("placed");
+    expect(pairs(nyc)).toEqual(["atlantic-nw>flatbush-se"]);
+  });
+
+  it("ignores a heading that fits no approach leg, as if none were said", async () => {
+    const kernel = await freshKernel();
+    const chi = legs("chi-halsted-roosevelt");
+    const unsaid = placeMovement(kernel, chi, leftOffRoosevelt);
+    expect(unsaid.status).toBe("ambiguous");
+    // Heading north or south along an east-west street points at neither of its legs.
+    for (const heading of [0, 180]) {
+      const p = placeMovement(kernel, chi, { ...leftOffRoosevelt, heading });
+      expect(p.status).toBe("ambiguous");
+      expect(pairs(p)).toEqual(pairs(unsaid));
+    }
+    // Atlantic runs about 117 to 297 degrees: north is 63 degrees off atlantic-se's reverse.
+    const atlantic = { movement: "LEFT", fromStreet: "atlantic", toStreet: "flatbush" } as const;
+    const nyc = legs("nyc-atlantic-flatbush");
+    expect(pairs(placeMovement(kernel, nyc, { ...atlantic, heading: 0 }))).toEqual(
+      pairs(placeMovement(kernel, nyc, atlantic)),
+    );
+  });
+
+  it("fits a leg within 60 degrees of where the mover came from, and not past it", async () => {
+    expect(HEADING_FIT_DEG).toBe(60);
+    const kernel = await freshKernel();
+    const chi = legs("chi-halsted-roosevelt");
+    // Heading 148.5 came from 328.5, 59.7 degrees from roosevelt-w (268.8).
+    expect(pairs(placeMovement(kernel, chi, { ...leftOffRoosevelt, heading: 148.5 }))).toEqual([
+      "roosevelt-w>halsted-n",
+    ]);
+    // Heading 150 came from 330, 61.2 degrees from roosevelt-w and 119.1 from roosevelt-e.
+    expect(placeMovement(kernel, chi, { ...leftOffRoosevelt, heading: 150 }).status).toBe(
+      "ambiguous",
+    );
+  });
+
+  it("never changes a turn that already has one approach", async () => {
+    const kernel = await freshKernel();
+    const cf = legs("ga-chastain-frey");
+    const facts = { movement: "LEFT", fromStreet: "chastain", toStreet: "frey" } as const;
+    const unsaid = placeMovement(kernel, cf, facts);
+    expect(pairs(unsaid)).toEqual(["chastain-sw>frey-nw"]);
+    // Heading west came from the east: chastain-e, which has no left onto Frey.
+    expect(pairs(placeMovement(kernel, cf, { ...facts, heading: 270 }))).toEqual(pairs(unsaid));
   });
 });

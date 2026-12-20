@@ -1167,6 +1167,70 @@ describe("parseFinal: travel words, crossings, signs and lanes", () => {
   });
 });
 
+describe("parseFinal: the mover's heading", () => {
+  const CHI = HALSTED_ROOSEVELT;
+  const heading = (text: string, corner = CHI) => movement(parseFinal(text, corner)).heading;
+
+  it.each([
+    ["A car heading east on Roosevelt turning left onto Halsted almost hit me.", 90],
+    ["An eastbound car on Roosevelt turned left onto Halsted.", 90],
+    ["A car on Roosevelt heading west turned left onto Halsted.", 270],
+    ["A car that was heading west on Roosevelt turned left onto Halsted.", 270],
+    ["A southbound bus on Halsted turned left onto Roosevelt.", 180],
+    ["I was driving westbound on Roosevelt and made a left onto Halsted.", 270],
+    ["A car heading east on Roosevelt turned left onto Halsted. Sorry for the long story.", 90],
+    ["Actually a car heading east on Roosevelt turned left onto Halsted.", 90],
+  ])("reads %j as heading %i along its from-street", (text, deg) => {
+    expect(heading(text)).toBe(deg);
+  });
+
+  it("reads a diagonal heading at a diagonal corner", () => {
+    const m = movement(
+      parseFinal("A car heading SE on Frey turned right onto Chastain", CHASTAIN_FREY),
+    );
+    expect([m.fromStreet, m.heading]).toEqual(["frey", 135]);
+  });
+
+  it.each([
+    // A place, not a heading.
+    "A car on Roosevelt going east of Halsted turned left.",
+    "A car on Roosevelt east of Halsted turned left onto Halsted.",
+    // The speaker's heading, while someone else turned.
+    "I was walking east on Roosevelt when a car turned left onto Halsted.",
+    // Another heading anywhere in the words, for anyone.
+    "A car heading west on Roosevelt turned left onto Halsted while I was driving east on Roosevelt.",
+    "A car heading east on Roosevelt turned left onto Halsted and nearly hit a cyclist heading west.",
+    "A car heading east or west on Roosevelt turned left onto Halsted.",
+    // Words that take something back after it.
+    "A car heading east on Roosevelt, sorry, west on Roosevelt, turned left onto Halsted.",
+    "A car heading east on Roosevelt, I mean west, turned left onto Halsted.",
+    "A car heading east on Roosevelt? No, west. It turned left onto Halsted.",
+    "A car heading east on Roosevelt turned left onto Halsted. Wait, it was heading west.",
+    // Doubt with no heading named: only the take-back words catch these.
+    "A car heading east on Roosevelt turned left onto Halsted, wait, or was it the other way.",
+    "A car heading east on Roosevelt turned left onto Halsted, no, the other way.",
+    // A heading after the turn is the way out, not the way in.
+    "A car on Roosevelt turned left onto Halsted heading north.",
+    // About another street than the one the turn came from.
+    "A car heading east on Roosevelt made a left from Halsted.",
+  ])("reads no heading from %j", (text) => {
+    expect(heading(text)).toBeUndefined();
+  });
+
+  it("leaves the from-street as it was without the heading", () => {
+    const withHeading = movement(
+      parseFinal("A car heading east on Roosevelt turning left onto Halsted", CHI),
+    );
+    const without = movement(parseFinal("A car on Roosevelt turning left onto Halsted", CHI));
+    expect([withHeading.fromStreet, withHeading.toStreet, withHeading.movement]).toEqual([
+      without.fromStreet,
+      without.toStreet,
+      without.movement,
+    ]);
+    expect(without.heading).toBeUndefined();
+  });
+});
+
 describe("parsePartial", () => {
   function words(text: string, finalCount: number): Word[] {
     return text.split(" ").map((w, i) => ({
