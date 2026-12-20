@@ -4,7 +4,7 @@ These images go with the README write-up. Each one is a real capture of the depl
 
 No image shows anyone's words. The only sentence in a capture is the site's own judge sample from `src/corner/samples.ts`, typed in the judge room and never saved.
 
-Last built: 2026-12-18 18:18 EST. [captions.json](captions.json) holds every caption by file name without its extension. Each caption is 140 characters or fewer.
+Last built: 2026-12-20 03:21 EST. [captions.json](captions.json) holds every caption by file name without its extension. Each caption is 140 characters or fewer.
 
 ## Files
 
@@ -15,79 +15,79 @@ Last built: 2026-12-18 18:18 EST. [captions.json](captions.json) holds every cap
 - Kind: Rendered in Blender from this repo's data files (crash records and USGS lidar). Not a screen capture. No generated imagery.
 - Caption: Halsted St and Roosevelt Rd, Chicago: 384 crash records on file as of 2026-12-16, each raised to the height of its date over a lidar scan.
 - Source: `docs/images/render-chi-halsted-roosevelt.png` (`blender/scene.py`, see `blender/README.md`), converted to WebP. Credits: USGS 3DEP lidar, public domain. City of Chicago crash data, Chicago Police Department. © OpenStreetMap contributors, ODbL.
-- Made: render committed in 98d846c, converted 2026-12-18 18:18 EST
+- Made: render committed in 98d846c, converted 2026-12-20 03:21 EST
 
 ### screens.webp
 
-- Pixels: 2400x902
-- Bytes: 102,758
+- Pixels: 2400x930
+- Bytes: 109,208
 - Kind: Real captures of the deployed site at 2x, three panels side by side
 - Caption: The live site: Chastain Rd and Frey Rd with its crash marks, the judge room asking which street, and the top of Proof.
 - Source: https://moonlit-salmon-276.convex.site/c/ga-chastain-frey, https://moonlit-salmon-276.convex.site/c/chi-halsted-roosevelt?judge (stopped before Save), https://moonlit-salmon-276.convex.site/proof
-- Made: 2026-12-18 18:18 EST
+- Made: 2026-12-20 03:21 EST
 
 ### loop.webp
 
 - Pixels: 2400x840
-- Bytes: 42,234
+- Bytes: 44,152
 - Kind: Diagram drawn with Mermaid 11.17.2 by `tools/writeup/build.py`. Not a screen capture
 - Caption: Tell what happened, see the arrow drawn on the real corner, check it, and it lands beside the crashes on file.
 - Source: `docs/diagrams/loop.mmd`. Each product word in a box is found in shipped code (list below).
-- Made: 2026-12-18 18:18 EST
+- Made: 2026-12-20 03:21 EST
 
 ### years.webp
 
 - Pixels: 2400x1960
-- Bytes: 156,510
+- Bytes: 130,350
 - Kind: Real capture of the deployed site at 2x
 - Caption: The Years view at Halsted St and Roosevelt Rd: all 384 crashes on file as of 2026-12-16, each at the height of its date. Higher is later.
 - Source: https://moonlit-salmon-276.convex.site/c/chi-halsted-roosevelt, Years, Full width. The legend row below the slider is cropped out.
-- Made: 2026-12-18 18:18 EST
+- Made: 2026-12-20 03:21 EST
 
 ### architecture.webp
 
 - Pixels: 2400x1160
-- Bytes: 42,916
+- Bytes: 51,732
 - Kind: Diagram drawn with Mermaid 11.17.2 by `tools/writeup/build.py`. Not a screen capture
 - Caption: Convex runs the app. AssemblyAI hears speech, Photon carries texts, a WorkOS agent clerks, Mastra runs scorers daily, Sentry catches errors.
 - Source: `docs/diagrams/architecture.mmd`. Each box label is found in shipped code (list below).
-- Made: 2026-12-18 18:18 EST
+- Made: 2026-12-20 03:21 EST
 
 ### numbers.webp
 
 - Pixels: 2400x1000
-- Bytes: 39,624
+- Bytes: 40,044
 - Kind: Numbers read from `docs/facts.json`, drawn by `tools/writeup/build.py`. Not a screen capture
 - Caption: 4 corners, 1,382 crash records on file as of 2026-12-16. Chastain Rd and Frey Rd has 226 of them as of 2026-12-16. From docs/facts.json.
 - Source: `docs/facts.json` keys: `Snapshot corners` (checked against `Routed corners`), `Crash records at all corners` (checked against the sum of each corner's `crash records`), `ga-chastain-frey crash records`, `ga-chastain-frey first date`, `ga-chastain-frey last date`, and each corner's `radius (m)` (all four must match)
-- Made: 2026-12-18 18:18 EST
+- Made: 2026-12-20 03:21 EST
 
 ### screen-corner.webp
 
 - Pixels: 1936x1238
-- Bytes: 92,450
+- Bytes: 92,966
 - Kind: Real capture of the deployed site at 2x, full size, the same pixels as its panel in screens.webp
 - Caption: Chastain Rd and Frey Rd on the live site: 226 crashes on file as of 2026-12-16 within 40 m. Each mark shows how many crashes it groups.
 - Source: https://moonlit-salmon-276.convex.site/c/ga-chastain-frey, clip at x 39, y 274, 968x619 page pixels
-- Made: 2026-12-18 18:18 EST
+- Made: 2026-12-20 03:21 EST
 
 ### screen-judge.webp
 
 - Pixels: 1936x1238
-- Bytes: 105,164
+- Bytes: 109,024
 - Kind: Real capture of the deployed site at 2x, full size, the same pixels as its panel in screens.webp
 - Caption: The judge room after Type it, the site's own sample sentence and Draw it: two arrows, and Which way were they coming?
 - Source: https://moonlit-salmon-276.convex.site/c/chi-halsted-roosevelt?judge (stopped before Save), clip at x 39, y 274, 968x619 page pixels
-- Made: 2026-12-18 18:18 EST
+- Made: 2026-12-20 03:21 EST
 
 ### screen-proof.webp
 
-- Pixels: 2030x1058
-- Bytes: 52,916
+- Pixels: 2030x1256
+- Bytes: 69,476
 - Kind: Real capture of the deployed site at 2x, full size, the same pixels as its panel in screens.webp
 - Caption: The top of Proof: Nobody's words are ever public, and 1,382 crash records at 4 corners as of 2026-12-16.
-- Source: https://moonlit-salmon-276.convex.site/proof, clip at x 39, y 88, 1015x529 page pixels
-- Made: 2026-12-18 18:18 EST
+- Source: https://moonlit-salmon-276.convex.site/proof, clip at x 39, y 88, 1015x628 page pixels
+- Made: 2026-12-20 03:21 EST
 
 ## Where the diagram boxes come from
 
@@ -99,26 +99,26 @@ Last built: 2026-12-18 18:18 EST. [captions.json](captions.json) holds every cap
 - `Tap a street: src/components/LoopPanel.tsx:165`
 - `Check your words: src/components/ConsentSheet.tsx:145`
 - `Save: src/components/ConsentSheet.tsx:226`
-- `Reply YES: convex/photonText.ts:391`
+- `Reply YES: convex/photonText.ts:446`
 - `Match: src/components/TalkControl.tsx:87`
 - `React: src/main.tsx:26`
 - `Convex: convex/convex.config.ts:11`
 - `static hosting: convex/convex.config.ts:14`
-- `Queries: convex/corners.ts:157`
+- `Queries: convex/corners.ts:165`
 - `mutations: convex/accounts.ts:181`
 - `actions: convex/speech.ts:140`
-- `crons: convex/crons.ts:5`
+- `crons: convex/crons.ts:6`
 - `components: convex/convex.config.ts:21`
 - `AssemblyAI: src/speech/stream.ts:153`
 - `Speech to text: convex/speech.ts:14`
 - `Photon: convex/convex.config.ts:17`
 - `The text line: convex/photonSeats.ts:124`
 - `WorkOS Agent Auth: convex/clerk.ts:102`
-- `staging (test): src/routes/pages/ProofPage.tsx:533`
+- `staging (test): src/routes/pages/ProofPage.tsx:565`
 - `Mastra: convex/mastraEvalRun.ts:144`
-- `scorers, daily: convex/crons.ts:24`
+- `scorers, daily: convex/crons.ts:25`
 - `Sentry: src/sentry.ts:25`
-- `cron check-ins: convex/sentryCron.ts:84`
+- `cron check-ins: convex/sentryCron.ts:100`
 
 The WorkOS staging (test) environment is what the site's own Proof page says (`WorkOS clerk (staging)`). The build does not read the deployment's keys.
 
@@ -127,7 +127,7 @@ The WorkOS staging (test) environment is what the site's own Proof page says (`W
 - Chromium at 1440x900 with a device scale factor of 2, so every capture has twice the pixels of the page. The site's motion setting is left at its default, full. Each capture runs in a fresh browser context.
 - The judge room capture opens `/c/chi-halsted-roosevelt?judge`, taps Type it, Use the sample and Draw it, and stops while the site asks which way they were coming. It never taps Save, so nothing is stored or published.
 - The Years capture leaves out the legend row under the slider. That row holds an optional layer switch, which stays off.
-- Before a capture is kept, the build reads the page text inside the clip. The corner, Proof and Years clips must show their counts from `docs/facts.json`. The judge clip must show the site's sample sentence and the street question, and no Save button. Every clip is refused if it shows a word from `src/kernel/ratingWords.ts`, except the score words, because Proof says its speech tests are scored daily. The build also counts lit pixels, so a panel that painted blank fails.
+- Before a capture is kept, the build reads the page text inside the clip. The corner, Proof and Years clips must show the counts that the site's public API (`/api/stats`, `/api/corners/<slug>/counts`) gives at that moment, and the corner and Proof clips the day of each count too. A daily job adds new Chicago and New York records, so a later build can show more than `docs/facts.json`. The build stops if the site shows less, or if a Georgia count or its day differs. The judge clip must show the site's sample sentence and the street question, and no Save button. Every clip is refused if it shows a word from `src/kernel/ratingWords.ts`, except the score words, because Proof says its speech tests are scored daily. The build also counts lit pixels, so a panel that painted blank fails.
 
 ## Rebuild
 

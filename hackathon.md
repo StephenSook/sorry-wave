@@ -41,6 +41,12 @@ The log below is history, newest first; an older entry can describe something th
 
 ## Log
 
+### 2026-12-20 - the write-up pictures show the dated counts
+
+- The pictures from the live site were one release behind: they said "226 crashes on file within 40 m", and the site now says "226 crashes on file as of Dec 16, 2026, within 40 m". All of them are built again from the deployed site.
+- `tools/writeup/capture.py` now asks the site's public API for each count and its day, and the page must show both. It stops if the site shows fewer records than `docs/facts.json`, or if a Georgia count changed, since nothing adds to those two corners.
+- The numbers picture was titled "What the site holds today." With a daily job that title goes stale, so it is now "What is on file.", and each count says its day.
+
 ### 2026-12-19 - the phone apps say which day a count is from
 
 - The iOS and Android corner screens now read "384 crashes on file as of Dec 16, 2026, within 40 m, Aug 2015 to Nov 2026." Under it is the site's own line about how fresh that is: the last daily check for Chicago and New York, or Georgia's "Updated by hand."
