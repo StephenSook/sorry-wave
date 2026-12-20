@@ -241,6 +241,21 @@ export function TalkControl({
             Type it
           </button>
         )}
+        {sample && state.typed === "closed" && (
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => {
+              setDismissed(stamp);
+              setText(sample);
+              onTyping?.();
+              store.trySample(sample);
+            }}
+            className="inline-flex min-h-11 cursor-pointer items-center border border-accent px-4 font-display text-button text-accent uppercase hover:bg-accent hover:text-on-accent disabled:cursor-not-allowed disabled:border-line disabled:text-ink-dim"
+          >
+            Try the sample
+          </button>
+        )}
         {actions}
       </div>
       {!state.voiceOff && !listening && (

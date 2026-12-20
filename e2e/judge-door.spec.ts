@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { CHI, save, TEXT, typeAndDraw, WEST_ON_ROOSEVELT } from "./loop-page";
+import { CHI, save, TEXT, WEST_ON_ROOSEVELT } from "./loop-page";
 import { CONVEX_SITE_URL } from "./urls";
 
 test("the About itinerary leads to a typed judge save and its evidence", async ({ page }) => {
@@ -13,9 +13,11 @@ test("the About itinerary leads to a typed judge save and its evidence", async (
   await expect(room.getByText("Judge room. Saving here adds 0 to the public count.")).toBeVisible();
   await expect(room.getByTestId("loop")).toHaveAttribute("data-ready", "true", { timeout: 15_000 });
 
-  // Use the test sentence shown on About and check it against the loop fixture.
+  // Step 2: Try the sample types the sentence shown on About and draws it.
+  await expect(steps.nth(1)).toContainText("Try the sample");
   const sample = await steps.nth(1).getByText(TEXT, { exact: true }).innerText();
-  await typeAndDraw(room, sample);
+  await room.getByRole("button", { name: "Try the sample" }).click();
+  await expect(room.getByRole("textbox", { name: "Type what happened" })).toHaveValue(sample);
   const arrow = room.getByTestId("voice-arrow");
   await expect(arrow).toHaveAttribute("data-look", "draft");
   await expect(arrow.getByTestId("arrow-path")).toHaveCount(2);

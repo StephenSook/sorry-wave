@@ -23,8 +23,22 @@ test("in the judge room, the sample fills the typed box in one press and draws t
   await expect(page.getByRole("button", { name: WEST_ON_ROOSEVELT })).toBeVisible();
 });
 
+test("in the judge room, Try the sample fills the box and draws in one tap", async ({ page }) => {
+  await openCorner(page, "&judge");
+  await page.getByRole("button", { name: "Try the sample" }).click();
+  await expect(page.getByRole("textbox", { name: "Type what happened" })).toHaveValue(TEXT);
+  await expect(page.getByTestId("voice-arrow")).toHaveAttribute("data-look", "draft");
+  // The step it opens takes focus: the street to choose, not the box.
+  await expect(page.getByTestId("leg-picker").locator("button:focus")).toHaveCount(1);
+  await page.getByRole("button", { name: WEST_ON_ROOSEVELT }).click();
+  const card = page.getByRole("region", { name: "Check your words" });
+  await expect(card).toBeVisible();
+  await card.getByRole("button", { name: "Don't save" }).click();
+});
+
 test("the public corner offers no sample", async ({ page }) => {
   await openCorner(page);
+  await expect(page.getByRole("button", { name: "Try the sample" })).toHaveCount(0);
   await page.getByRole("button", { name: "Type it" }).click();
   await expect(page.getByRole("textbox", { name: "Type what happened" })).toBeVisible();
   await expect(page.getByRole("button", { name: /Use the sample/ })).toHaveCount(0);

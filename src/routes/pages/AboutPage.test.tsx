@@ -86,10 +86,14 @@ it("numbers the six judge steps in order with working destinations", () => {
   const [open, draw, save, voice, proof, api] = steps;
   expect(open).toHaveTextContent("Chicago");
   expect(within(open).getByRole("link")).toHaveAttribute("href", corner);
-  expect(draw).toHaveTextContent(/Type it.*Draw it/);
+  expect(draw).toHaveTextContent(
+    "Tap Try the sample. It types this sentence for you and draws it.",
+  );
   expect(within(draw).getByRole("button", { name: "Copy sample" })).toBeVisible();
-  expect(draw).toHaveTextContent("It asks which way they were coming.");
-  expect(save).toHaveTextContent(/From the west on Roosevelt Rd.*check your words.*Save/);
+  // True whether or not the sample names the way they were coming.
+  expect(save).toHaveTextContent(
+    /If it asks which way they were coming, tap From the west on Roosevelt Rd\. Check your words and tap Save\./,
+  );
   expect(save).toHaveTextContent("It shows Match and how many crashes on file went the same way.");
   expect(within(save).queryByRole("link")).toBeNull();
   expect(voice).toHaveTextContent(/Optional.*Tell what happened.*microphone/);

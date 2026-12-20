@@ -249,6 +249,28 @@ describe("CornerLoop: typed", () => {
     },
   );
 
+  it("in the judge room, Try the sample fills the box, draws, and asks the street", async () => {
+    const sample =
+      "A car on Roosevelt turning left onto Halsted almost hit me while I was walking.";
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="judge" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    fireEvent.click(screen.getByRole("button", { name: "Try the sample" }));
+    expect(screen.getByRole("textbox", { name: "Type what happened" })).toHaveValue(sample);
+    const west = await screen.findByRole("button", { name: "From the west on Roosevelt Rd" });
+    await waitFor(() =>
+      expect(west.closest('[data-testid="leg-picker"]')).toContainElement(
+        document.activeElement as HTMLElement,
+      ),
+    );
+    expect(handlers["accounts:add"]).not.toHaveBeenCalled();
+  });
+
+  it("offers Try the sample only in the judge room", async () => {
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    expect(screen.queryByRole("button", { name: "Try the sample" })).toBeNull();
+  });
+
   it("keeps removed words and public consent across a refused save", async () => {
     handlers["accounts:add"].mockRejectedValueOnce(new ConvexError({ code: "SLOW_DOWN" }));
     render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);

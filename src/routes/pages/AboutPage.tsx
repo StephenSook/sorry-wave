@@ -145,12 +145,12 @@ export function AboutPage({ connected }: { connected: boolean }) {
             <p>Saving here leaves the public count unchanged.</p>
           </li>
           <li>
-            Tap <strong>Type it</strong>, paste the sample and tap <strong>Draw it</strong>.
+            Tap <strong>Try the sample</strong>. It types this sentence for you and draws it.
             <Sample />
-            <p>It asks which way they were coming.</p>
           </li>
           <li>
-            Tap <strong>From the west on Roosevelt Rd</strong>, check your words and tap{" "}
+            If it asks which way they were coming, tap{" "}
+            <strong>From the west on Roosevelt Rd</strong>. Check your words and tap{" "}
             <strong>Save</strong>.
             <p>It shows Match and how many crashes on file went the same way.</p>
           </li>
