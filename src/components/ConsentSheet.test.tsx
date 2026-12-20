@@ -66,6 +66,25 @@ describe("ConsentSheet scroll", () => {
       Element.prototype.scrollIntoView = original;
     }
   });
+
+  it("runs a given reveal when it opens and again once the words are checked, not on a removal", async () => {
+    const reveal = vi.fn();
+    render(
+      <ConsentSheet
+        heard={HEARD}
+        kind="public"
+        matchesArrow={(reading: { movement: string }) => reading.movement === "RIGHT"}
+        corner={ATLANTIC_FLATBUSH}
+        onConfirm={vi.fn()}
+        reveal={reveal}
+      />,
+    );
+    const card = screen.getByRole("region", { name: "Check your words" });
+    await words();
+    expect(reveal.mock.calls).toEqual([[card], [card]]);
+    fireEvent.click(within(keptRegion()).getAllByRole("button")[1]);
+    expect(reveal).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe("ConsentSheet", () => {

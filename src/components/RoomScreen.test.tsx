@@ -5,6 +5,7 @@ import { getFunctionName } from "convex/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import chicagoFile from "../../data/corners/chi-halsted-roosevelt.json";
 import { SorryKernel } from "../kernel/api";
+import { PILE_LIT_MARK } from "../motion/probe";
 import { RoomScreen } from "./RoomScreen";
 
 // TEST DATA: the records, counts and words below are made up for this test.
@@ -209,6 +210,26 @@ describe("RoomScreen", () => {
     expect(lands.map((e) => e.detail)).toEqual([
       { slug: "chi-halsted-roosevelt", movementKey: "roosevelt-w:LEFT", id: "acc1" },
     ]);
+  });
+
+  it("lights the pile again for each land, even of the same movement", async () => {
+    const live = (accountId: string) => ({
+      fromLeg: "roosevelt-w",
+      movement: "LEFT",
+      progress: 1,
+      engine: "typed",
+      landed: { accountId, matchCount: 1, stamp: "MATCH", basis: "records", held: false },
+    });
+    const litMarks = () => performance.getEntriesByName(PILE_LIT_MARK, "mark").length;
+    setLive(live("acc1"));
+    const view = render(<RoomScreen corner="chi-halsted-roosevelt" room="room1" />);
+    await waitFor(() => expect(litMarks()).toBe(1));
+    setLive(live("acc2"));
+    view.rerender(<RoomScreen corner="chi-halsted-roosevelt" room="room1" />);
+    // The second land is marked, then marked lit by its own light.
+    expect(lands.map((e) => e.detail.id)).toEqual(["acc1", "acc2"]);
+    await waitFor(() => expect(litMarks()).toBe(1));
+    expect(screen.getByTestId("record-layer")).toHaveAttribute("data-lit", "1");
   });
 
   it("says so when the room is gone", () => {

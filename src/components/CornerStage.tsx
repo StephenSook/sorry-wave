@@ -5,8 +5,15 @@ import { OSM_CREDIT } from "../../data/attribution";
 import { useGeometry } from "../corner/useGeometry";
 import { legLabels, roadPaths, type Pt } from "../corner/geometry";
 import { movedThatWay } from "../kernel/movements";
-import { markCoreReady, resetProbe } from "../motion/probe";
-import { playCornerDraw, playPileLight, playRecordsDrop, type Running } from "../motion/timeline";
+import { clearLand, markCoreReady, resetProbe } from "../motion/probe";
+import {
+  lightAt,
+  pileLightMs,
+  playCornerDraw,
+  playPileLight,
+  playRecordsDrop,
+  type Running,
+} from "../motion/timeline";
 import { motionMode, onMotionChange } from "../prefs/motion";
 import { cornerStreets, type CornerSlug } from "../routes/corners";
 import { countLine, HIDDEN_ROWS_LINE, MARK_LEGEND, stageLabel } from "./count";
@@ -18,10 +25,15 @@ import { RoadLabels, RoadLayer } from "./RoadLayer";
 export type CornerPile = FunctionReturnType<typeof api.corners.pile>;
 export type CornerLive = FunctionReturnType<typeof api.corners.live>;
 
-/** A landed arrow, for the pile to light: a new `id` lights again. */
+/**
+ * An arrow for the pile to light: landed, shared in a link, or waiting for Save. A new `id`
+ * lights again, except when the arrow that waited for Save lands on the same records.
+ */
 export interface StageLight {
   id: string;
   movementKey: string;
+  /** Not saved yet: its light never marks a land lit (the probe and the match cue). */
+  waiting?: boolean;
 }
 
 type Intro = "none" | "reduce" | "full";
@@ -184,13 +196,41 @@ export function CornerStage({
   }, [roads, points, matching]);
 
   // M5 pile.light, in the same commit as the land, so its first frame follows within a tick.
+  // A new id lights again, except when the arrow that waited for Save lands on the same
+  // records: the match already showed, and the save keeps it lit rather than flash the dimmed
+  // marks back. Its end frame is painted again on the next frame, after the land is marked, so
+  // the land still gets its lit mark. A waiting arrow's own light never marks a land lit.
   const lightId = light?.id ?? null;
+  const waitingLight = light?.waiting === true;
+  const shown = useRef<{ matching: boolean[]; run: Running; waiting: boolean } | null>(null);
   useLayoutEffect(() => {
-    if (lightId === null || matching === null || painter.current === null) return;
+    const now = shown.current;
+    if (lightId === null || matching === null || painter.current === null) {
+      now?.run.kill();
+      shown.current = null;
+      return;
+    }
+    if (now !== null && now.waiting && !waitingLight && now.matching === matching) {
+      shown.current = { ...now, waiting: false };
+      const frame = requestAnimationFrame(() => {
+        now.run.finish();
+        painter.current?.light(lightAt(pileLightMs(motionMode()), motionMode()));
+      });
+      return () => cancelAnimationFrame(frame);
+    }
+    now?.run.kill();
+    if (waitingLight) clearLand();
     if (dropping.current !== null) dropping.current.finish();
     const run = playPileLight(motionMode(), (frame) => painter.current?.light(frame));
-    return () => run.kill();
-  }, [lightId, matching]);
+    shown.current = { matching, run, waiting: waitingLight };
+  }, [lightId, matching, waitingLight]);
+  useLayoutEffect(
+    () => () => {
+      shown.current?.run.kill();
+      shown.current = null;
+    },
+    [],
+  );
   // Lit, then no longer: the marks go back to how they settled.
   const wasLit = useRef(false);
   useLayoutEffect(() => {
