@@ -2,7 +2,9 @@
 
 **Generated speech, not human.** No row here is an account from a real person.
 
-Each file holds sentences we wrote about near misses at the four corners. A
+Each file holds sentences we wrote about near misses at three of the four corners:
+Chastain and Frey (114 rows), Halsted and Roosevelt (57) and Atlantic and Flatbush (57).
+No row is at Frey and Skip Spann. The 228 rows are 12 sentences in 19 voices. A
 text-to-speech voice spoke each sentence, and AssemblyAI Universal Streaming v3
 transcribed the audio. `heard` is that transcript, word for word, including its
 mistakes (for example "Allstate" for Halsted).

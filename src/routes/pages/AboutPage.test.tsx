@@ -91,6 +91,7 @@ it("numbers the six judge steps in order with working destinations", () => {
   expect(save).toHaveTextContent("It shows Match and how many crashes on file went the same way.");
   expect(within(save).queryByRole("link")).toBeNull();
   expect(voice).toHaveTextContent(/Optional.*Tell what happened.*microphone/);
+  expect(voice).toHaveTextContent(/Big screen.*Copy link/);
   expect(within(voice).getByRole("link")).toHaveAttribute("href", corner);
   expect(within(proof).getByRole("link", { name: /Proof/ })).toHaveAttribute("href", "/proof");
   expect(proof).toHaveTextContent("See crash counts, file hashes and kernel parity.");
@@ -138,6 +139,20 @@ it("leaves the sample available for manual copying if clipboard access fails", a
   expect(await screen.findByText(/select.*copy/i)).toBeVisible();
   expect(screen.getByText(sample)).toBeVisible();
   expect(screen.queryByText("Copied")).toBeNull();
+});
+
+it("offers judges the text line only while texting is on", () => {
+  for (const [status, shown] of [
+    [{ on: true }, true],
+    [{ on: false }, false],
+    [undefined, false],
+  ] as const) {
+    queries["photon:status"] = status;
+    const view = render(<AboutPage connected />);
+    const judges = screen.getByRole("region", { name: "For judges" });
+    expect(/Text it instead.*iMessage.*all are taken/.test(judges.textContent)).toBe(shown);
+    view.unmount();
+  }
 });
 
 it("says where texted words go only while texting is on", () => {

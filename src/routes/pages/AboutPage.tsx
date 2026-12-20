@@ -98,6 +98,17 @@ function WordsWithSwitch() {
   return <Words model={status?.on === true} texting={texting?.on === true} />;
 }
 
+/** The judge step for texting, while this deployment has it on. */
+function TextStep() {
+  if (useQuery(api.photon.status)?.on !== true) return null;
+  return (
+    <p>
+      <strong>Text it instead</strong>: send it from iMessage. Judges share a few lines. If all are
+      taken, it says so.
+    </p>
+  );
+}
+
 /** `connected` is false when the build has no Convex backend; then no API commands are shown. */
 export function AboutPage({ connected }: { connected: boolean }) {
   const room = judgeRoomPath();
@@ -144,12 +155,23 @@ export function AboutPage({ connected }: { connected: boolean }) {
             <p>It shows Match and how many crashes on file went the same way.</p>
           </li>
           <li>
-            Optional. In the{" "}
+            Optional. More to try in the{" "}
             <Link to={room} target="_blank" rel="noopener" className={link}>
               judge room
             </Link>
-            , tap <strong>Tell what happened</strong> to say it aloud.
-            <p>This uses your microphone.</p>
+            :
+            <p>
+              <strong>Tell what happened</strong>: say it aloud. This uses your microphone.
+            </p>
+            <p>
+              <strong>Big screen</strong>: open it before you speak. Your words and arrow show there
+              too.
+            </p>
+            {connected && <TextStep />}
+            <p>
+              <strong>Copy link</strong>: tap it after you save. The link lights the same crashes
+              and holds none of your words.
+            </p>
           </li>
           <li>
             <Link to={paths.proof()} className={link}>
