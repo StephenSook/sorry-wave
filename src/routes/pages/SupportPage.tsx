@@ -10,8 +10,8 @@ const ISSUES = "https://github.com/StephenSook/sorry-wave/issues";
 /** GitHub's private form. scripts/check-claims.mjs holds this page and SECURITY.md to it. */
 const PRIVATE_REPORT = "https://github.com/StephenSook/sorry-wave/security/advisories/new";
 
-/** A public support address, when there is one. Null shows nothing about email. */
-const SUPPORT_EMAIL: string | null = null;
+/** The public support address. Null shows nothing about email. */
+const SUPPORT_EMAIL: string | null = "stephensookra@gmail.com";
 
 export function SupportPage({ email = SUPPORT_EMAIL }: { email?: string | null }) {
   // This page loads after the move that opened it: finish the move's anchor and heading focus.
