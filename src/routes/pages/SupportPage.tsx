@@ -7,6 +7,8 @@ import { Link } from "../Link";
 import { paths } from "../match";
 
 const ISSUES = "https://github.com/StephenSook/sorry-wave/issues";
+/** GitHub's private form. scripts/check-claims.mjs holds this page and SECURITY.md to it. */
+const PRIVATE_REPORT = "https://github.com/StephenSook/sorry-wave/security/advisories/new";
 
 /** A public support address, when there is one. Null shows nothing about email. */
 const SUPPORT_EMAIL: string | null = null;
@@ -43,8 +45,11 @@ export function SupportPage({ email = SUPPORT_EMAIL }: { email?: string | null }
           not be able to find yours.
         </li>
         <li>
-          For a security problem, open an issue that says only &quot;security report&quot;. Leave
-          out the details. We answer there.
+          Found a security problem? Do not open an issue.{" "}
+          <a href={PRIVATE_REPORT} className={TEXT_LINK}>
+            Report it privately on GitHub
+          </a>
+          .
         </li>
       </ul>
       <Link to={paths.privacy()} className={`self-start ${TEXT_LINK}`}>

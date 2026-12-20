@@ -68,6 +68,14 @@ describe("the support page", () => {
     expect(container).not.toHaveTextContent(/give the|which street|the month/i);
   });
 
+  it("sends a security problem to the private form, not to an issue", () => {
+    render(<SupportPage />);
+    expect(screen.getByRole("link", { name: "Report it privately on GitHub" })).toHaveAttribute(
+      "href",
+      "https://github.com/StephenSook/sorry-wave/security/advisories/new",
+    );
+  });
+
   it("says nothing about email until there is an address", () => {
     const { container, rerender } = render(<SupportPage />);
     expect(container).not.toHaveTextContent(/write to|e-?mail|@/i);

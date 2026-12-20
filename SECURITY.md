@@ -2,8 +2,8 @@
 
 ## Reporting
 
-Please open a GitHub issue that says only "security report", with no details and no contact
-details: issues are public. I will reply there and move the conversation somewhere private.
+Please use [GitHub's private report form](https://github.com/StephenSook/sorry-wave/security/advisories/new).
+It needs a free GitHub account. Please do not open an issue: issues are public.
 
 ## Threats and how each is handled
 

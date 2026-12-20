@@ -21,6 +21,9 @@
 //    once one does.
 // 6. Every sentence on the privacy page must have a proof in scripts/privacy-evidence.json that
 //    still holds in the code (scripts/privacy-claims.mjs).
+// 7. SECURITY.md and the support page must both send a security problem to GitHub's private
+//    form, never to an issue that asks for one. Whether the form is open is a repository
+//    setting this cannot read (checked by hand: on since 2026-12-20).
 // Usage: node scripts/check-claims.mjs [--selftest] [--about-file <path>]
 import { runCheck } from "./check-cli.mjs";
 import {
@@ -813,6 +816,11 @@ function check() {
     bad++;
   }
 
+  for (const p of reportProblems(REPORT_PAGES.map((f) => [f, readFileSync(f, "utf8")]))) {
+    console.error(`FAIL: ${p}`);
+    bad++;
+  }
+
   if (bad > 0) {
     console.error(`check-claims: ${bad} problem(s).`);
     return 1;
@@ -823,6 +831,20 @@ function check() {
       ` ${privacy.lines} privacy sentences with their evidence.`,
   );
   return 0;
+}
+
+const REPORT_FORM = "https://github.com/StephenSook/sorry-wave/security/advisories/new";
+const REPORT_PAGES = ["SECURITY.md", "src/routes/pages/SupportPage.tsx"];
+
+/** `pages` are [file, text] pairs: the places that say how to report a security problem. */
+function reportProblems(pages) {
+  const problems = [];
+  for (const [file, text] of pages) {
+    if (!text.includes(REPORT_FORM)) problems.push(`${file} does not link ${REPORT_FORM}`);
+    if (/open an? (?:\S+ )?issue that says only\s+["&]\S*security/i.test(text))
+      problems.push(`${file} asks for a security problem in a public issue`);
+  }
+  return problems;
 }
 
 function selftest() {
@@ -847,6 +869,19 @@ function selftest() {
     "a Convex app's env binding is a read",
     jsEnvReads("app.use(c, { env: { K: app.env.FIRECRAWL_API_KEY } }); myapp.env.NOT_IT"),
     ["FIRECRAWL_API_KEY"],
+  );
+  expect(
+    "a page with the private report form passes",
+    reportProblems([["a.md", `Use ${REPORT_FORM}. Do not open an issue.`]]),
+    [],
+  );
+  expect(
+    "a page without the form, or asking for a public security issue, fails",
+    reportProblems([
+      ["a.md", 'Please open a GitHub issue that says only "security report".'],
+      ["b.tsx", `${REPORT_FORM} open an issue that says only &quot;security report&quot;`],
+    ]).map((p) => p.split(" ").slice(0, 3).join(" ")),
+    ["a.md does not", "a.md asks for", "b.tsx asks for"],
   );
   expect(
     "the Firecrawl Convex component counts",
