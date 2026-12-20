@@ -79,9 +79,10 @@ private fun StoryCard(
         scope.launch {
             try {
                 withTimeout(12000) {
-                    repo.takeBack(saved, withContext(Dispatchers.IO) { deviceHash(context) })
+                    repo.saves.takeBack(saved, Place(corner.slug, kind)) {
+                        repo.takeBack(saved, withContext(Dispatchers.IO) { deviceHash(context) })
+                    }
                 }
-                repo.saves.takenBack(saved, Place(corner.slug, kind))
             } catch (e: Exception) {
                 ensureActive()
                 failed = true
@@ -266,6 +267,7 @@ internal fun ReviewSheet(
                                 }
                                 else -> error = message(failure.code)
                             }
+                            saves.clearNews(place) // This sheet says it now.
                         } finally {
                             sent = false
                         }

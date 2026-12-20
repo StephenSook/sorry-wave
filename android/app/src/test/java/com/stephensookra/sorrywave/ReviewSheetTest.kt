@@ -73,4 +73,24 @@ class ReviewSheetTest {
         }
         compose.runOnIdle { assertEquals(listOf("a"), landed) }
     }
+
+    /** The server's reading wins, also when its refusal comes late: the old tap is never sent again. */
+    @Test fun aLateRefusalAsksForANewTap() {
+        val answer = CompletableDeferred<Saved>()
+        val saves = Saves(wait = 0)
+        compose.setContent {
+            ReviewSheet(review, reading, saves, { _, _, _, _ -> answer.await() },
+                reread = { reading }, onEdit = {}) { error("nothing was saved") }
+        }
+        compose.onNodeWithText(east).performClick()
+        compose.onNodeWithText("Save these words").performClick()
+        compose.runOnIdle {
+            answer.completeExceptionally(dev.convex.android.ConvexError("no", data = """{"code":"READING_CHANGED"}"""))
+        }
+        compose.onNodeWithText("Tap what happened again.").assertIsDisplayed()
+        compose.onNodeWithText(Saves.FAILED).assertDoesNotExist()
+        compose.onNodeWithText("Save these words").assertIsNotEnabled()
+        compose.onNodeWithText(west).performClick()
+        compose.onNodeWithText("Save these words").assertIsEnabled()
+    }
 }

@@ -14,7 +14,7 @@ data class Place(val slug: String, val kind: String)
 
 data class SavedStory(val saved: Saved, val published: Boolean)
 
-/** What the sheet that tapped Save has to do. Quiet: nothing, the note says it. */
+/** What the sheet that tapped Save has to do. Quiet: nothing was sent, another save is open. */
 internal sealed interface SaveOutcome {
     data class Landed(val saved: Saved) : SaveOutcome
     data class Failed(val error: Exception) : SaveOutcome
@@ -46,9 +46,15 @@ class Saves(private val scope: CoroutineScope = MainScope(), private val wait: L
      * What to say at a corner about a save that outlived its wait. An open save turns Save off
      * everywhere, so every corner says why. How it ended is news for its own corner only.
      */
-    fun note(place: Place): String? = if (phase == Phase.LATE) STILL_WAITING else news[place]
+    fun note(place: Place): String? =
+        listOfNotNull(STILL_WAITING.takeIf { phase == Phase.LATE }, news[place])
+            .joinToString("\n").ifEmpty { null }
 
-    /** Sends a story unless another save is still open. It goes on when the caller is cancelled. */
+    /**
+     * Sends a story unless another save is still open. It goes on when the caller is cancelled.
+     * An error stays as a line at its corner until the sheet has shown it and calls `clearNews`,
+     * so a sheet that closes at any moment in between loses nothing.
+     */
     internal suspend fun save(place: Place, published: Boolean, send: suspend () -> Saved): SaveOutcome {
         if (phase != Phase.IDLE) return SaveOutcome.Quiet
         phase = Phase.WAITING
@@ -64,23 +70,32 @@ class Saves(private val scope: CoroutineScope = MainScope(), private val wait: L
                 if (phase == Phase.LATE) news[place] = SAVED_LATE
                 SaveOutcome.Landed(saved)
             } catch (e: Exception) {
-                // The sheet takes this line away below when it is still there to show the error.
-                news[place] = FAILED_LATE
-                if (phase == Phase.LATE) SaveOutcome.Quiet else SaveOutcome.Failed(e)
+                news[place] = FAILED
+                SaveOutcome.Failed(e)
             } finally {
                 giveUp.cancel()
                 phase = Phase.IDLE
             }
         }
-        val outcome = sending.await()
-        if (outcome is SaveOutcome.Failed) news.remove(place)
-        return outcome
+        return sending.await()
     }
 
-    /** Clears the one story that was taken back. */
-    fun takenBack(saved: Saved, place: Place) {
-        stories[place] = at(place).filter { it.saved.accountId != saved.accountId }
-        if (news[place] == SAVED_LATE) news.remove(place)
+    /**
+     * Takes one story back. The removal and the update of the list go on when the caller stops
+     * waiting or is cancelled, so a story that is gone on the server never stays on the corner.
+     */
+    internal suspend fun takeBack(saved: Saved, place: Place, remove: suspend () -> Unit) {
+        val removing = scope.async {
+            try {
+                remove()
+                stories[place] = at(place).filter { it.saved.accountId != saved.accountId }
+                if (news[place] == SAVED_LATE) news.remove(place)
+                null
+            } catch (e: Exception) {
+                e
+            }
+        }
+        removing.await()?.let { throw it }
     }
 
     /** How a save ended is old news once the person goes on. An open save keeps its line. */
@@ -91,7 +106,7 @@ class Saves(private val scope: CoroutineScope = MainScope(), private val wait: L
     companion object {
         const val STILL_WAITING =
             "Still waiting for the server. Keep the app open, and it sends your story when you're back online."
-        const val FAILED_LATE = "Save failed. Try again."
+        const val FAILED = "Save failed. Try again."
         const val SAVED_LATE = "Your last story saved."
     }
 }
