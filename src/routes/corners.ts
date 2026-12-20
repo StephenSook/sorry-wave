@@ -10,6 +10,9 @@ export type CornerSlug = keyof typeof CORNERS;
 
 export const CORNER_SLUGS = Object.keys(CORNERS) as CornerSlug[];
 
+/** The corner beside Kennesaw State's campus, which home's Tell yours opens. */
+export const CAMPUS_CORNER: CornerSlug = "ga-chastain-frey";
+
 export function isCornerSlug(value: string): value is CornerSlug {
   return Object.hasOwn(CORNERS, value);
 }
