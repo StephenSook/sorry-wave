@@ -29,7 +29,7 @@ class ShortcutTypingTest {
             windowEnd = "2026-11-17", attribution = emptyList(), judgeDoor = false)
         val repo = ConvexRepository { throw AssertionError("Unexpected room or voice call") }
         compose.setContent {
-            Column { Tell(repo, corner, "judge", null, route.typing) {} }
+            Column { Tell(repo, corner, "judge", route.typing) }
         }
         compose.onNode(hasSetTextAction()).assertIsEnabled().assertIsFocused()
         compose.onNodeWithText("Talk").assertIsEnabled()
