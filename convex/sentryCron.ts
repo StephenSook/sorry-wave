@@ -35,9 +35,8 @@ export type MonitorConfig = {
 export type CheckInStatus = "in_progress" | "ok" | "error";
 
 /**
- * The HTTP check-in URL for a monitor, built from a DSN of the form
- * https://<public key>@<ingest host>/<project id>, or null when the DSN is missing
- * or not of that form.
+ * The HTTP check-in URL for a monitor, or null when the DSN is missing or not of the form
+ * https://<public key>@<ingest host>/<project id>.
  */
 export function checkInUrl(dsn: string | undefined, slug: string): string | null {
   const raw = (dsn ?? "").trim();
@@ -54,8 +53,8 @@ export function checkInUrl(dsn: string | undefined, slug: string): string | null
 }
 
 /**
- * Sends one check-in; the first of a run carries the monitor's config. Returns whether Sentry
- * accepted it; never throws.
+ * Sends one check-in and returns whether Sentry accepted it; never throws. A run's first carries
+ * the monitor's config and logs its random id, to match the run to the check-in Sentry stored.
  */
 export async function sendCheckIn(
   url: string,
@@ -76,6 +75,7 @@ export async function sendCheckIn(
       signal: abort.signal,
     });
     if (!response.ok) console.error(`sentryCron: ${status} check-in got HTTP ${response.status}`);
+    else if (status === "in_progress") console.log(`sentryCron: check-in ${checkInId}`);
     return response.ok;
   } catch (error) {
     const kind = error instanceof Error ? error.name : "unknown";
@@ -98,8 +98,6 @@ export async function withCheckIns<T>(
   if (url === null) return run();
   const checkInId = crypto.randomUUID();
   await sendCheckIn(url, checkInId, "in_progress", config);
-  // A random id, logged so a run here can be matched to the check-in Sentry stored.
-  console.log(`sentryCron: check-in ${checkInId}`);
   let result: T;
   try {
     result = await run();

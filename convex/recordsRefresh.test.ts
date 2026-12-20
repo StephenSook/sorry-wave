@@ -110,6 +110,32 @@ function newRows(slug: Slug, count: number, day = "2026-12-17") {
 
 type Call = { url: URL; body: unknown };
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+/**
+ * Each run's closing check-in status, after checking that the run sent Sentry exactly two
+ * check-ins, in_progress and that one, under one id of its own. Read from the body alone: Sentry
+ * ignores the query of a JSON request (sentryCron.test.ts).
+ */
+function runsSent(calls: Call[]): string[] {
+  const bodies = calls
+    .filter((c) => c.url.host.endsWith("sentry.io"))
+    .map((c) => c.body as { check_in_id?: string; status: string });
+  expect(bodies.length % 2).toBe(0);
+  const ids = new Set<string>();
+  const closed: string[] = [];
+  for (let i = 0; i < bodies.length; i += 2) {
+    const [opening, closing] = [bodies[i], bodies[i + 1]];
+    expect(opening.status).toBe("in_progress");
+    expect(opening.check_in_id).toMatch(UUID);
+    expect(closing.check_in_id).toBe(opening.check_in_id);
+    ids.add(opening.check_in_id!);
+    closed.push(closing.status);
+  }
+  expect(ids.size, "one id a run").toBe(closed.length);
+  return closed;
+}
+
 /**
  * A fake fetch: each city's crash and vehicle tables, and Sentry. `fail` answers for a city;
  * `full` names the city seeded with its full bake.
@@ -271,18 +297,12 @@ describe("the daily refresh", () => {
 
     // Sentry: in_progress with the monitor's crontab, then ok, once a run.
     const sentry = fake.calls.filter((c) => c.url.host.endsWith("sentry.io"));
-    const bodies = sentry.map((c) => c.body as { check_in_id: string; status: string });
-    expect(bodies.map((b) => b.status)).toEqual(["in_progress", "ok", "in_progress", "ok"]);
-    // One id a run, in the body: Sentry ignores the query of a JSON request (sentryCron.test.ts).
-    const ids = bodies.map((b) => b.check_in_id);
-    expect(ids[0]).toMatch(/^[0-9a-f-]{36}$/);
-    expect(ids).toEqual([ids[0], ids[0], ids[2], ids[2]]);
-    expect(ids[2]).not.toBe(ids[0]);
+    expect(runsSent(fake.calls)).toEqual(["ok", "ok"]);
     expect(sentry.every((c) => c.url.pathname.includes(`/cron/${RECORDS_REFRESH_MONITOR}/`))).toBe(
       true,
     );
     expect(sentry[0].body).toEqual({
-      check_in_id: ids[0],
+      check_in_id: expect.stringMatching(UUID),
       status: "in_progress",
       monitor_config: {
         schedule: { type: "crontab", value: "37 10 * * *" },
@@ -310,10 +330,7 @@ describe("the daily refresh", () => {
     expect((await corner(t, "chi-halsted-roosevelt"))?.refresh?.added).toBe(1);
     // A 429 is not retried, and no faster pace or token is tried.
     expect(fake.cityCalls().filter((c) => c.url.host === "data.cityofnewyork.us")).toHaveLength(1);
-    const statuses = fake.calls
-      .filter((c) => c.url.host.endsWith("sentry.io"))
-      .map((c) => (c.body as { status: string }).status);
-    expect(statuses).toEqual(["in_progress", "error"]);
+    expect(runsSent(fake.calls)).toEqual(["error"]);
   });
 
   it.each<[string, () => Response, string | undefined, number]>([
@@ -675,8 +692,7 @@ describe("the refresh's edges", () => {
       added: 1,
       checkedAt: expect.any(String),
     });
-    const sent = calls.filter((c) => c.url.host.endsWith("sentry.io"));
-    expect((sent.at(-1)?.body as { status: string }).status).toBe("error");
+    expect(runsSent(calls)).toEqual(["error"]);
   });
 
   it("fails a pull that lists under half of the records on file, and keeps the last check", async () => {

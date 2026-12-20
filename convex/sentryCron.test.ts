@@ -117,6 +117,26 @@ describe("withCheckIns", () => {
     ]);
   });
 
+  it("logs no id that Sentry refused", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    stubSentry(500);
+    await withCheckIns(URL_, async () => 1);
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  it("still runs the job once, and closes the run, when the log line fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "log").mockImplementation(() => {
+      throw new Error("no log");
+    });
+    const calls = stubSentry();
+    const run = vi.fn(async () => 5);
+    expect(await withCheckIns(URL_, run)).toBe(5);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(calls.map((c) => read(c).status)).toEqual(["in_progress", "ok"]);
+  });
+
   it("runs the job and sends nothing with no URL", async () => {
     const calls = stubSentry();
     expect(await withCheckIns(null, async () => 3)).toBe(3);
