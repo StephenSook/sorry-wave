@@ -8,6 +8,7 @@ import kotlinx.coroutines.withTimeout
 
 class ConvexRepository(createClient: () -> ConvexClient = { ConvexClient(BuildConfig.CONVEX_URL) }) {
     private val client by lazy(createClient)
+    val saves by lazy { Saves() }
 
     fun list() = client.subscribe<List<CornerSummary>>("corners:list")
 

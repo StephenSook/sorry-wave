@@ -139,14 +139,13 @@ fun <T> Subscription(source: () -> Flow<Result<T>>, show: @Composable (T) -> Uni
 
 @Composable
 private fun CornerScreen(repo: ConvexRepository, pile: Pile, kind: String, typing: Boolean) {
-    var saved by remember { mutableStateOf<Saved?>(null) }
     val corner = pile.corner
     val context = LocalContext.current
     LaunchedEffect(corner.slug) { context.saveLastCorner(corner.slug) }
     Text(corner.title, style = type.titleLarge,
         modifier = Modifier.semantics { contentDescription = spokenCornerTitle(corner.title) })
     // Keep the editor above the map as it loads when entering through Tell.
-    if (typing) Tell(repo, corner, kind, saved, typing = true) { saved = it }
+    if (typing) Tell(repo, corner, kind, typing = true)
     Subscription({ repo.live(corner.slug) }) { live ->
         if (live == null) Text("Corner unavailable.") else {
             Text(corner.countLine(live.recordsTotal.toInt()))
@@ -167,11 +166,11 @@ private fun CornerScreen(repo: ConvexRepository, pile: Pile, kind: String, typin
         }
     }
     val streets = map?.getOrNull()
-    if (streets != null) CornerMap(streets, pile, saved)
+    if (streets != null) CornerMap(streets, pile, repo.saves.at(Place(corner.slug, kind)).firstOrNull()?.saved)
     else if (map != null) Text("Road map unavailable.")
     Text(if (pile.rowsHidden) "Counted, not drawn on this map."
         else "Tap a mark for its crash count.", style = type.bodySmall, color = Muted)
-    if (!typing) Tell(repo, corner, kind, saved) { saved = it }
+    if (!typing) Tell(repo, corner, kind)
     for (line in (corner.attribution + "© OpenStreetMap contributors, ODbL").distinct()) {
         Text(line, style = type.bodySmall, color = Muted)
     }

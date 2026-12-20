@@ -48,11 +48,52 @@ internal fun othersLine(others: List<Story>): String? {
     return "${others.size} $noun told this way, latest in $month."
 }
 
+/** One saved story with its Take it back. `onAnother` is null while the editor is open. */
 @Composable
-fun Tell(
-    repo: ConvexRepository, corner: Corner, kind: String, saved: Saved?,
-    typing: Boolean = false, onSaved: (Saved?) -> Unit,
+private fun StoryCard(
+    repo: ConvexRepository, corner: Corner, kind: String, story: SavedStory, onAnother: (() -> Unit)?,
 ) {
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current.applicationContext
+    var busy by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    val saved = story.saved
+    Text(when {
+        failed -> "Could not take it back. Try again."
+        saved.held -> "Saved. Not counted yet."
+        !story.published -> "Saved without sharing."
+        kind == "judge" -> "Saved in the judge room."
+        else -> "Shared on this corner."
+    }, color = Gold)
+    val n = saved.matchCount.toInt()
+    val noun = if (saved.basis == "records") {
+        if (n == 1) "crash" else "crashes"
+    } else if (n == 1) "earlier neighbor" else "earlier neighbors"
+    Text("${saved.movement.name.replace('_', ' ')} · $n matching $noun")
+    Subscription({ repo.matches(corner.slug, saved, kind) }) { stories ->
+        othersLine(stories.orEmpty().filter { it.accountId != saved.accountId })?.let { Text(it) }
+    }
+    SavedActions(busy, onAnother, onTakeBack = {
+        busy = true
+        failed = false
+        scope.launch {
+            try {
+                withTimeout(12000) {
+                    repo.takeBack(saved, withContext(Dispatchers.IO) { deviceHash(context) })
+                }
+                repo.saves.takenBack(saved, Place(corner.slug, kind))
+            } catch (e: Exception) {
+                ensureActive()
+                failed = true
+            } finally {
+                busy = false
+            }
+        }
+    })
+}
+
+@Composable
+fun Tell(repo: ConvexRepository, corner: Corner, kind: String, typing: Boolean = false) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current.applicationContext
     val focus = LocalFocusManager.current
@@ -61,37 +102,20 @@ fun Tell(
     var reading by remember { mutableStateOf<Reading?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    // The story this screen saved. The editor waits for "Tell another story" after it. A story
+    // that lands late never hides the editor: the person may be typing or speaking new words.
+    var justSaved by remember { mutableStateOf<String?>(null) }
+    val place = Place(corner.slug, kind)
+    val stories = repo.saves.at(place)
+    val done = stories.any { it.saved.accountId == justSaved }
     val judge = kind == "judge"
     if (judge) Text("Judge room. Saving here adds 0 to the public count.", style = MaterialTheme.typography.bodyMedium)
-    if (saved != null) {
-        Text(notice.orEmpty(), color = Gold)
-        val n = saved.matchCount.toInt()
-        val noun = if (saved.basis == "records") {
-            if (n == 1) "crash" else "crashes"
-        } else if (n == 1) "earlier neighbor" else "earlier neighbors"
-        Text("${saved.movement.name.replace('_', ' ')} · $n matching $noun")
-        Subscription({ repo.matches(corner.slug, saved, kind) }) { stories ->
-            othersLine(stories.orEmpty().filter { it.accountId != saved.accountId })?.let { Text(it) }
-        }
-        SavedActions(busy, onAnother = { notice = null; onSaved(null) }, onTakeBack = {
-            busy = true
-            scope.launch {
-                try {
-                    withTimeout(12000) {
-                        repo.takeBack(saved, withContext(Dispatchers.IO) { deviceHash(context) })
-                    }
-                    notice = null
-                    onSaved(null)
-                } catch (e: Exception) {
-                    ensureActive()
-                    notice = "Could not take it back. Try again."
-                } finally {
-                    busy = false
-                }
-            }
-        })
-        return
+    repo.saves.note(place)?.let { Text(it, color = Gold) }
+    for (story in stories) key(story.saved.accountId) {
+        StoryCard(repo, corner, kind, story,
+            onAnother = if (story.saved.accountId == justSaved) ({ justSaved = null }) else null)
     }
+    if (done) return
 
     var recording by remember { mutableStateOf(false) }
     var voiceRoom by remember { mutableStateOf<Room?>(null) }
@@ -122,6 +146,7 @@ fun Tell(
         focus.clearFocus()
         busy = true
         notice = null
+        repo.saves.clearNews(place)
         val text = draft
         val source = voiceRoom
         voiceRoom = null
@@ -150,17 +175,12 @@ fun Tell(
     val review = preview
     val read = reading
     if (review != null && read != null) {
-        ReviewSheet(review, read, repo::add, reread = { repo.reading(corner.slug, review.original) },
-            onEdit = { preview = null }) { result, published ->
-            notice = when {
-                result.held -> "Saved. Not counted yet."
-                !published -> "Saved without sharing."
-                judge -> "Saved in the judge room."
-                else -> "Shared on this corner."
-            }
+        ReviewSheet(review, read, repo.saves, repo::add, reread = { repo.reading(corner.slug, review.original) },
+            onEdit = { preview = null }) { saved ->
+            notice = null
             draft = ""
             preview = null
-            onSaved(result)
+            justSaved = saved.accountId
         }
     }
 }
@@ -168,19 +188,22 @@ fun Tell(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ReviewSheet(
-    review: Preview, firstReading: Reading,
+    review: Preview, firstReading: Reading, saves: Saves,
     save: suspend (Preview, Boolean, String, Turn) -> Saved,
     reread: suspend () -> Reading,
-    onEdit: () -> Unit, onSave: (Saved, Boolean) -> Unit,
+    onEdit: () -> Unit, onSave: (Saved) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     var publish by remember { mutableStateOf(false) }
-    var saving by remember { mutableStateOf(false) }
+    var sent by remember { mutableStateOf(false) }
+    var uncertain by remember { mutableStateOf(false) }
+    val place = Place(review.room.slug, review.room.kind)
+    // A save that outlived its wait frees the sheet. Save itself stays off until it is answered.
+    val saving = sent && saves.phase != Saves.Phase.LATE
     var error by remember { mutableStateOf<String?>(null) }
     // What the server read, and the reading the person tapped. Save waits for a tap.
     var reading by remember { mutableStateOf<Reading?>(firstReading) }
     var chosen by remember { mutableStateOf<Choice?>(null) }
-    var uncertain by remember { mutableStateOf(false) }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true,
         confirmValueChange = { !saving || it != SheetValue.Hidden })
     ModalBottomSheet(onDismissRequest = { if (!saving) onEdit() }, sheetState = sheet) {
@@ -206,41 +229,45 @@ internal fun ReviewSheet(
                     else "Show it on the public corner")
             }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            saves.note(place)?.let { Text(it, color = Gold) }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 TextButton(onClick = onEdit, enabled = !saving) { Text("Edit") }
-                Button(enabled = !saving && !uncertain && chosen != null && reading?.movement != null, onClick = {
+                Button(enabled = !sent && !uncertain && saves.phase == Saves.Phase.IDLE &&
+                    chosen != null && reading?.movement != null, onClick = {
                     // Read the tap and the reading when Save is pressed, not when it was drawn.
                     val shown = reading
                     val pick = chosen?.takeIf { shown?.choices.orEmpty().contains(it) }
                     val movement = shown?.movement
-                    if (saving || pick == null || movement == null) return@Button
-                    saving = true
+                    if (sent || pick == null || movement == null) return@Button
+                    sent = true
                     error = null
+                    val share = publish
                     scope.launch {
                         try {
-                            val result = withTimeout(15000) { save(review, publish, pick.fromLeg, movement) }
-                            onSave(result, publish)
-                        } catch (e: Exception) {
-                            ensureActive()
-                            val failure = refusal(e)
-                            when {
+                            val outcome = saves.save(place, share) {
+                                save(review, share, pick.fromLeg, movement)
+                            }
+                            if (outcome is SaveOutcome.Landed) onSave(outcome.saved)
+                            if (outcome !is SaveOutcome.Failed) return@launch
+                            val failure = refusal(outcome.error)
+                            when (failure?.code) {
                                 // The server read the words again and its reading wins:
                                 // show it and wait for a new tap.
-                                failure?.code == "READING_CHANGED" || failure?.code == "PICK_A_LEG" -> {
+                                "READING_CHANGED", "PICK_A_LEG" -> {
                                     chosen = null
                                     val again = runCatching { withTimeout(12000) { reread() } }.getOrNull()
                                     ensureActive()
                                     reading = again?.takeIf { it.usable }
-                                    error = message(if (reading != null) failure?.code else "NO_MOVEMENT")
+                                    error = message(if (reading != null) failure.code else "NO_MOVEMENT")
                                 }
-                                failure != null -> error = message(failure.code)
-                                else -> {
+                                null -> {
                                     uncertain = true
                                     error = "Save unconfirmed. Check the corner before saving again."
                                 }
+                                else -> error = message(failure.code)
                             }
                         } finally {
-                            saving = false
+                            sent = false
                         }
                     }
                 }) { Text(if (saving) "Saving..." else "Save these words") }
@@ -249,10 +276,9 @@ internal fun ReviewSheet(
     }
 }
 
-// The receipt is the only way to retry a removal: starting another story while a removal is
-// pending would drop it, so both buttons wait for the removal to finish.
+// Both buttons wait while a removal is open. Without `onAnother` the editor is already there.
 @Composable
-internal fun SavedActions(busy: Boolean, onAnother: () -> Unit, onTakeBack: () -> Unit) {
-    OutlinedButton(enabled = !busy, onClick = onAnother) { Text("Tell another story") }
+internal fun SavedActions(busy: Boolean, onAnother: (() -> Unit)?, onTakeBack: () -> Unit) {
+    if (onAnother != null) OutlinedButton(enabled = !busy, onClick = onAnother) { Text("Tell another story") }
     OutlinedButton(enabled = !busy, onClick = onTakeBack) { Text("Take it back") }
 }
