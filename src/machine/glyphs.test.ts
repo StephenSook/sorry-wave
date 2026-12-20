@@ -65,8 +65,11 @@ it("matches the arrow's own movement and the crash's others, and never a dot", (
     false,
   ]);
   expect(matchesKey(g, undefined)).toBe(false);
-  const [dot] = glyphs({ corner, records: [{ ...record, movementKey: undefined }] }, axis);
-  expect(matchesKey(dot, undefined)).toBe(false);
+  // A corner of dots stays dots, even for a row that carries movements.
+  const [dot] = glyphs({ corner: { ...corner, sourceKind: "dots" }, records: [two] }, axis);
+  expect(dot.kind).toBe("dot");
+  for (const key of ["west:RIGHT", "west:LEFT", undefined])
+    expect(matchesKey(dot, key)).toBe(false);
 });
 
 it.each([

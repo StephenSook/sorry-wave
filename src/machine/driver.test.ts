@@ -992,6 +992,7 @@ it("lights a crash whose other vehicle moved the selected way, then gives it its
     { ...at, id: "own", x: 0, key: "halsted-s:LEFT" },
     { ...at, id: "other", x: 9, key: "halsted-s:STRAIGHT", others: ["halsted-s:LEFT"] },
     { ...at, id: "neither", x: 18, key: "halsted-s:STRAIGHT" },
+    { ...at, id: "far", x: 27, key: "halsted-s:RIGHT" },
   ];
   const { api, frame, scene } = setup(rows);
   try {
@@ -1004,12 +1005,21 @@ it("lights a crash whose other vehicle moved the selected way, then gives it its
       const keys = arrows.geometry.getAttribute("aKey");
       return rows.map((_, i) => keys.getX(i) === uLitKey.value);
     };
+    const keysHeld = () => {
+      const keys = arrows.geometry.getAttribute("aKey");
+      return rows.map((_, i) => keys.getX(i));
+    };
+    const own = keysHeld();
     api.select("halsted-s:LEFT");
-    expect(lit()).toEqual([true, true, false]);
-    api.select("halsted-s:STRAIGHT");
-    expect(lit()).toEqual([false, true, true]);
+    expect(lit()).toEqual([true, true, false, false]);
+    // Straight to a third movement: the other vehicle's key does not stay behind.
+    api.select("halsted-s:RIGHT");
+    expect(lit()).toEqual([false, false, false, true]);
+    expect(keysHeld()).toEqual(own);
+    api.select("halsted-s:LEFT");
     api.select();
-    expect(lit()).toEqual([false, false, false]);
+    expect(lit()).toEqual([false, false, false, false]);
+    expect(keysHeld()).toEqual(own);
   } finally {
     api.dispose();
   }
