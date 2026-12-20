@@ -6,7 +6,7 @@ import { CHI, TEXT, WEST_ON_ROOSEVELT, save, typeAndDraw } from "../e2e/loop-pag
 
 // The typed path on the deployed site, end to end: a typed sentence is drawn, saved and
 // lands on the crash records on file, with no request from the browser to AssemblyAI. It
-// saves in the judge room with "Show it on the public corner" unticked, so the account never
+// saves in the judge room with the share box unticked, so the account never
 // counts on a public corner, then removes it with the page's own device key: the account is
 // marked removed and its words deleted (removeMine). TEXT is TEST DATA.
 //

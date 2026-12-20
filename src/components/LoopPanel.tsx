@@ -1014,6 +1014,7 @@ export default function LoopPanel({
             heard={step.told.heard}
             corner={lexicon}
             matchesArrow={matchesArrow}
+            kind={kind}
             onConfirm={(kept, consent) => void onConfirm(kept, consent)}
             onCancel={() => {
               client.stop("CANCELLED");

@@ -42,12 +42,22 @@ export async function typeAndDraw(page: Page, text: string): Promise<void> {
   await page.getByRole("button", { name: "Draw it" }).click();
 }
 
-/** Saves from the consent step, on the public corner or not. */
-export async function save(page: Page, publicCorner: boolean): Promise<void> {
+/** The share box's words: a judge room's box says the story stays out of the public count. */
+export const SHARE_BOX = {
+  public: "Show it on the public corner",
+  judge: "Share it in the judge room, outside the public count",
+};
+
+/** Saves from the consent step, shared or not, and checks the box names the room it is in. */
+export async function save(page: Page, share: boolean): Promise<void> {
   const sheet = page.getByRole("region", { name: "Check your words" });
   await expect(sheet).toBeVisible();
-  const box = sheet.getByRole("checkbox", { name: "Show it on the public corner" });
-  if (publicCorner) await box.check();
+  const judge = new URL(page.url()).searchParams.has("judge");
+  const box = sheet.getByRole("checkbox", {
+    name: judge ? SHARE_BOX.judge : SHARE_BOX.public,
+    exact: true,
+  });
+  if (share) await box.check();
   else await box.uncheck();
   await sheet.getByRole("button", { name: "Save", exact: true }).click();
 }

@@ -203,20 +203,33 @@ describe("HomePage", () => {
   const LINE =
     "Nearly got hit crossing? Say what happened. Watch it land on the real corner, next to every crash on file.";
 
-  it("says what happens in one line and opens the judge room from Tell yours", () => {
+  it("says what happens in one line and opens the public campus corner from Tell yours", () => {
     setQueries({ neighboursPublic: 0 });
     render(<HomePage health={{ kind: "ok" }} />);
     expect(screen.getByText(LINE)).toBeVisible();
     expect(screen.getByRole("link", { name: "Tell yours" })).toHaveAttribute(
       "href",
-      "/c/chi-halsted-roosevelt?judge",
+      "/c/ga-chastain-frey",
     );
+  });
+
+  it("sends a plain visitor to the judge room from one link only, which says so", () => {
+    setQueries({ neighboursPublic: 0 });
+    render(<HomePage health={{ kind: "ok" }} />);
+    const judge = screen
+      .getAllByRole("link")
+      .filter((link) => link.getAttribute("href")?.includes("?judge"));
+    expect(judge).toHaveLength(1);
+    expect(judge[0]).toHaveAccessibleName("Open the Chicago judge room");
+    expect(judge[0]).toHaveAttribute("href", "/c/chi-halsted-roosevelt?judge");
+    expect(judge[0]!.closest("p")).toHaveTextContent("Saving there adds 0 to the public count.");
   });
 
   it("offers no Tell yours without a backend, where the corner page cannot take a story", () => {
     render(<HomePage health={{ kind: "not-configured" }} />);
     expect(screen.getByText(LINE)).toBeVisible();
     expect(screen.queryByRole("link", { name: "Tell yours" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Open the Chicago judge room" })).toBeNull();
   });
 
   it("shows the crash data's full notice on the page, once, with the live corner", async () => {
