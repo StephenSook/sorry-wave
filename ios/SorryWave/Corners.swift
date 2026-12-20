@@ -137,6 +137,16 @@ struct CornerList: View {
                     } else {
                         Loading(failed: failed || corners != nil) { attempt += 1 }.id(attempt)
                     }
+                    // Shown even when the corners cannot load, so privacy and support are always one tap away.
+                    HStack(spacing: 20) {
+                        if let privacy = VoiceNotice.sitePage("privacy", deployment: Deployment.url) {
+                            Link("Privacy", destination: privacy)
+                        }
+                        if let support = VoiceNotice.sitePage("support", deployment: Deployment.url) {
+                            Link("Support", destination: support)
+                        }
+                    }
+                    .font(.footnote)
                 }
                 .frame(maxWidth: 580, alignment: .leading)
                 .padding(20)

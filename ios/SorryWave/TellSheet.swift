@@ -26,6 +26,8 @@ struct TellSheet: View {
     @State private var reading: Reading?
     @State private var chosen: Reading.Choice?
     @State private var busy = false
+    /// Counts each Review and Save. A reply that arrives after its attempt gave up is ignored.
+    @State private var attempt = 0
     @State private var message: String?
     @FocusState private var editing: Bool
 
@@ -33,7 +35,8 @@ struct TellSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    Text(corner.title).font(.display(24)).accessibilityLabel(corner.title.spokenCornerTitle)
+                    Text(corner.title.replacingOccurrences(of: " x ", with: " & "))
+                        .font(.display(24)).accessibilityLabel(corner.title.spokenCornerTitle)
                     if kind == .judge {
                         Text("Judge room. Saving here adds 0 to the public count.")
                             .font(.subheadline).foregroundStyle(Color.wave)
@@ -138,13 +141,32 @@ struct TellSheet: View {
         }.buttonStyle(.borderedProminent).foregroundStyle(Color.night)
     }
 
+    /// How long Review or Save waits for the server before it hands the screen back.
+    static let serverWait: Duration = .seconds(20)
+
+    /// Starts a new attempt and gives it up after `serverWait`, so no spinner outlives a lost
+    /// connection. Returns the attempt's number.
+    private func beginAttempt(onGiveUp: String) -> Int {
+        attempt += 1
+        let mine = attempt
+        busy = true
+        Task {
+            try? await Task.sleep(for: Self.serverWait)
+            guard busy, attempt == mine else { return }
+            attempt += 1
+            busy = false
+            message = onGiveUp
+        }
+        return mine
+    }
+
     private func review() {
         guard !busy else { return }
-        busy = true
         editing = false
         message = nil
+        let mine = beginAttempt(onGiveUp: "No answer from the server. Check your connection and try again.")
         Task {
-            defer { busy = false }
+            defer { if attempt == mine { busy = false } }
             do {
                 let room: Room
                 if session.engine == .voice, let opened = voice.takeRoom() {
@@ -154,6 +176,7 @@ struct TellSheet: View {
                 }
                 let reviewed = try await store.review(text, in: room, engine: session.engine)
                 let read = try await store.reading(slug: corner.slug, text: text)
+                guard attempt == mine else { return }
                 guard read.kind == "read", read.movement != nil, !(read.choices ?? []).isEmpty else {
                     message = Refusal(code: read.code ?? "NO_MOVEMENT").message
                     return
@@ -162,6 +185,7 @@ struct TellSheet: View {
                 chosen = nil
                 draft = reviewed
             } catch {
+                guard attempt == mine else { return }
                 message = Refusal.read(error)?.message ?? "Could not load a preview. Try again."
             }
         }
@@ -179,14 +203,16 @@ struct TellSheet: View {
 
     private func save(_ draft: Draft) {
         guard consent, !busy, let choice = chosen, let movement = reading?.movement else { return }
-        busy = true
         message = nil
+        let mine = beginAttempt(onGiveUp: "Save not confirmed. Check your connection and the corner before retrying.")
         Task {
-            defer { busy = false }
+            defer { if attempt == mine { busy = false } }
             do {
                 let receipt = try await store.add(draft, fromLeg: choice.fromLeg, movement: movement, publish: publish)
+                guard attempt == mine else { return }
                 finish(SavedStory(receipt: receipt, words: draft.kept, publish: publish))
             } catch {
+                guard attempt == mine else { return }
                 let refusal = Refusal.read(error)
                 guard let code = refusal?.code, code == "READING_CHANGED" || code == "PICK_A_LEG" else {
                     message = refusal?.message ?? "Save not confirmed. Check the corner before retrying."
