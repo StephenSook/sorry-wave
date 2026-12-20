@@ -209,8 +209,15 @@ struct TellSheet: View {
             defer { if attempt == mine { busy = false } }
             do {
                 let receipt = try await store.add(draft, fromLeg: choice.fromLeg, movement: movement, publish: publish)
-                guard attempt == mine else { return }
-                finish(SavedStory(receipt: receipt, words: draft.kept, publish: publish))
+                if attempt == mine || !busy {
+                    // A saved story is never dropped, even when its attempt already gave up: showing
+                    // it keeps Take it back within reach.
+                    finish(SavedStory(receipt: receipt, words: draft.kept, publish: publish))
+                } else {
+                    // The person already moved on to a newer Review or Save of their words, so this
+                    // late copy is not the one they mean to keep: take it back.
+                    _ = try? await store.takeBack(receipt)
+                }
             } catch {
                 guard attempt == mine else { return }
                 let refusal = Refusal.read(error)
