@@ -149,9 +149,7 @@ export function AboutPage({ connected }: { connected: boolean }) {
             <Sample />
           </li>
           <li>
-            If it asks which way they were coming, tap{" "}
-            <strong>From the west on Roosevelt Rd</strong>. Check your words and tap{" "}
-            <strong>Save</strong>.
+            Check your words and tap <strong>Save</strong>.
             <p>It shows Match and how many crashes on file went the same way.</p>
           </li>
           <li>

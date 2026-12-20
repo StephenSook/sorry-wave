@@ -24,7 +24,7 @@ beforeAll(async () => {
 
 describe("JUDGE_SAMPLES", () => {
   it.each(CORNER_SLUGS)(
-    "the %s sample is a left turn between two of its corner's streets, and the drawing can place it",
+    "the %s sample is a left turn between two of its corner's streets, and the drawing places it without asking",
     async (slug) => {
       const sample = JUDGE_SAMPLES[slug];
       const lexicon = CORNER_LEXICONS[slug]!;
@@ -36,10 +36,10 @@ describe("JUDGE_SAMPLES", () => {
       expect(streets).toContain(parsed.fromStreet);
       expect(streets).toContain(parsed.toStreet);
       expect(parsed.fromStreet).not.toBe(parsed.toStreet);
-      // Placed, or a choice of approach the person then taps: never "no way out".
+      // Placed outright: a sample that asks which way the car came costs the judge a tap.
       const kernel = new SorryKernel(await WebAssembly.instantiate(module, {}));
       const placement = placeWords(kernel, legsBySlug.get(slug) ?? [], parsed);
-      expect(["placed", "ambiguous"], sample).toContain(placement.status);
+      expect(placement.status, sample).toBe("placed");
     },
   );
 });

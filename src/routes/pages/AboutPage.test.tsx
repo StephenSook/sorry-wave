@@ -9,7 +9,8 @@ vi.mock("convex/react", () => ({
 }));
 
 // Test data for the Chicago walk-through.
-const sample = "A car on Roosevelt turning left onto Halsted almost hit me while I was walking.";
+const sample =
+  "A car heading east on Roosevelt turning left onto Halsted almost hit me while I was walking.";
 const corner = "/c/chi-halsted-roosevelt?judge";
 
 afterEach(() => {
@@ -90,10 +91,7 @@ it("numbers the six judge steps in order with working destinations", () => {
     "Tap Try the sample. It types this sentence for you and draws it.",
   );
   expect(within(draw).getByRole("button", { name: "Copy sample" })).toBeVisible();
-  // True whether or not the sample names the way they were coming.
-  expect(save).toHaveTextContent(
-    /If it asks which way they were coming, tap From the west on Roosevelt Rd\. Check your words and tap Save\./,
-  );
+  expect(save).toHaveTextContent(/^Check your words and tap Save\./);
   expect(save).toHaveTextContent("It shows Match and how many crashes on file went the same way.");
   expect(within(save).queryByRole("link")).toBeNull();
   expect(voice).toHaveTextContent(/Optional.*Tell what happened.*microphone/);

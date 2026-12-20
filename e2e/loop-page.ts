@@ -12,6 +12,9 @@ export const CHI = "chi-halsted-roosevelt";
 export const TEXT =
   "A car on Roosevelt turning left onto Halsted almost hit me while I was walking.";
 export const WEST_ON_ROOSEVELT = "From the west on Roosevelt Rd";
+/** The judge room's Chicago sample. Its "heading east" places it from the west, unasked. */
+export const SAMPLE =
+  "A car heading east on Roosevelt turning left onto Halsted almost hit me while I was walking.";
 
 /** The report count in the count line ("7 near-miss reports from people." or "0 ... yet."). */
 export async function neighbors(page: Page): Promise<number> {

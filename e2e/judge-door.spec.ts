@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { CHI, save, TEXT, WEST_ON_ROOSEVELT } from "./loop-page";
+import { CHI, SAMPLE, save } from "./loop-page";
 import { CONVEX_SITE_URL } from "./urls";
 
 test("the About itinerary leads to a typed judge save and its evidence", async ({ page }) => {
@@ -13,21 +13,20 @@ test("the About itinerary leads to a typed judge save and its evidence", async (
   await expect(room.getByText("Judge room. Saving here adds 0 to the public count.")).toBeVisible();
   await expect(room.getByTestId("loop")).toHaveAttribute("data-ready", "true", { timeout: 15_000 });
 
-  // Step 2: Try the sample types the sentence shown on About and draws it.
+  // Step 2: Try the sample types the sentence shown on About and draws it, from the west.
   await expect(steps.nth(1)).toContainText("Try the sample");
-  const sample = await steps.nth(1).getByText(TEXT, { exact: true }).innerText();
+  const sample = await steps.nth(1).getByText(SAMPLE, { exact: true }).innerText();
   await room.getByRole("button", { name: "Try the sample" }).click();
-  await expect(room.getByRole("textbox", { name: "Type what happened" })).toHaveValue(sample);
+  const card = room.getByRole("region", { name: "Check your words" });
+  await expect(card).toBeVisible();
+  await expect(card.getByRole("group", { name: "Kept" })).toHaveText(sample);
   const arrow = room.getByTestId("voice-arrow");
-  await expect(arrow).toHaveAttribute("data-look", "draft");
-  await expect(arrow.getByTestId("arrow-path")).toHaveCount(2);
-  await expect(arrow.getByTestId("arrow-path").first()).toBeVisible();
-  await expect(room.getByText("Which way were they coming? Tap a street.")).toBeVisible();
-  // Step 3 names the same button the judge room shows.
-  await expect(steps.nth(2)).toContainText(WEST_ON_ROOSEVELT);
-  await room.getByRole("button", { name: WEST_ON_ROOSEVELT }).click();
   await expect(arrow).toHaveAttribute("data-look", "solid");
-  await expect(room.getByRole("region", { name: "Check your words" })).toBeVisible();
+  await expect(arrow).toHaveAttribute("data-from-leg", "roosevelt-w");
+  await expect(arrow.getByTestId("arrow-path").first()).toBeVisible();
+  // Step 3: check the words and save. Nothing asked which way the car came.
+  await expect(steps.nth(2)).toContainText("Check your words and tap Save.");
+  await expect(room.getByTestId("leg-picker")).toHaveCount(0);
   await save(room, false);
   await expect(arrow).toHaveAttribute("data-look", "landed");
   await expect(room.getByText("Match", { exact: true })).toBeVisible();

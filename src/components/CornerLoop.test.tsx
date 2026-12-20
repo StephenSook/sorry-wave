@@ -26,6 +26,9 @@ import type { CornerPile } from "./CornerStage";
 
 // TEST DATA: the records and counts below are made up for this test. They are not real crashes.
 
+/** The judge room's Chicago sample, as samples.ts has it. */
+const JUDGE_SAMPLE =
+  "A car heading east on Roosevelt turning left onto Halsted almost hit me while I was walking.";
 const handlers: Record<string, ReturnType<typeof vi.fn>> = {};
 const queries: Record<string, unknown> = {};
 
@@ -258,25 +261,22 @@ describe("CornerLoop: typed", () => {
       fireEvent.click(screen.getByRole("button", { name: "Type it" }));
       expect(
         screen.queryAllByRole("button", {
-          name: "Use the sample: A car on Roosevelt turning left onto Halsted almost hit me while I was walking.",
+          name: `Use the sample: ${JUDGE_SAMPLE}`,
         }),
       ).toHaveLength(chips);
     },
   );
 
-  it("in the judge room, Try the sample fills the box, draws, and asks the street", async () => {
-    const sample =
-      "A car on Roosevelt turning left onto Halsted almost hit me while I was walking.";
+  it("in the judge room, Try the sample draws the sample from the west and opens Check your words", async () => {
     render(<CornerLoop corner="chi-halsted-roosevelt" kind="judge" />);
     await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
     fireEvent.click(screen.getByRole("button", { name: "Try the sample" }));
-    expect(screen.getByRole("textbox", { name: "Type what happened" })).toHaveValue(sample);
-    const west = await screen.findByRole("button", { name: "From the west on Roosevelt Rd" });
-    await waitFor(() =>
-      expect(west.closest('[data-testid="leg-picker"]')).toContainElement(
-        document.activeElement as HTMLElement,
-      ),
-    );
+    // "Heading east" says which way the car came: no street question, one tap to the card.
+    const card = await screen.findByRole("region", { name: "Check your words" });
+    expect(within(card).getByRole("group", { name: "Kept" })).toHaveTextContent(JUDGE_SAMPLE);
+    expect(screen.queryByTestId("leg-picker")).toBeNull();
+    expect(screen.getByTestId("voice-arrow")).toHaveAttribute("data-from-leg", "roosevelt-w");
+    await waitFor(() => expect(document.activeElement).toBe(card));
     expect(handlers["accounts:add"]).not.toHaveBeenCalled();
   });
 
