@@ -265,6 +265,14 @@ describe("CornerLoop: typed", () => {
     expect(handlers["accounts:add"]).not.toHaveBeenCalled();
   });
 
+  it("holds Try the sample until the corner has loaded, since its drawing needs the corner", async () => {
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="judge" />);
+    expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "false");
+    expect(screen.getByRole("button", { name: "Try the sample" })).toBeDisabled();
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    expect(screen.getByRole("button", { name: "Try the sample" })).toBeEnabled();
+  });
+
   it("offers Try the sample only in the judge room", async () => {
     render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
     await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));

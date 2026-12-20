@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { openCorner, TEXT, WEST_ON_ROOSEVELT } from "./loop-page";
+import { canvas, stubHistory } from "./machine-page";
 
 const CHIP = `Use the sample: ${TEXT}`;
 
@@ -34,6 +35,20 @@ test("in the judge room, Try the sample fills the box and draws in one tap", asy
   const card = page.getByRole("region", { name: "Check your words" });
   await expect(card).toBeVisible();
   await card.getByRole("button", { name: "Don't save" }).click();
+});
+
+test("from the years view, Try the sample brings the drawing back with focus on a street", async ({
+  page,
+}) => {
+  await stubHistory(page);
+  await openCorner(page, "&judge");
+  await page.getByTestId("stage").getByRole("radio", { name: "Years" }).check();
+  await expect(canvas(page)).toBeVisible();
+  await page.getByRole("button", { name: "Try the sample" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("radio", { name: "Now" })).toBeChecked();
+  // The street buttons opened while the drawing was hidden; focus still reaches them.
+  await expect(page.getByTestId("leg-picker").locator("button:focus")).toHaveCount(1);
 });
 
 test("the public corner offers no sample", async ({ page }) => {
