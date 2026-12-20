@@ -29,6 +29,7 @@ import type * as parse_gatewayCheck from "../parse/gatewayCheck.js";
 import type * as parse_grammar from "../parse/grammar.js";
 import type * as parse_keyterms from "../parse/keyterms.js";
 import type * as parse_lexicon from "../parse/lexicon.js";
+import type * as parse_roadUsers from "../parse/roadUsers.js";
 import type * as parse_scrub from "../parse/scrub.js";
 import type * as parse_wilson from "../parse/wilson.js";
 import type * as photon from "../photon.js";
@@ -81,6 +82,7 @@ declare const fullApi: ApiFromModules<{
   "parse/grammar": typeof parse_grammar;
   "parse/keyterms": typeof parse_keyterms;
   "parse/lexicon": typeof parse_lexicon;
+  "parse/roadUsers": typeof parse_roadUsers;
   "parse/scrub": typeof parse_scrub;
   "parse/wilson": typeof parse_wilson;
   photon: typeof photon;
