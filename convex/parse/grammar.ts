@@ -19,6 +19,7 @@ import {
   type StreetHit,
   type Word,
 } from "./lexicon";
+import { moverBesideAPlace } from "./roadUsers";
 
 export type Maneuver = "STRAIGHT" | "LEFT" | "RIGHT" | "U_TURN";
 
@@ -359,11 +360,11 @@ function namedSubjectOf(lower: string, hit: Hit): Subject | undefined {
   return undefined;
 }
 
-/** The text of hit's own clause before it. */
-function clauseBefore(lower: string, hit: Hit): string {
+/** Where hit's own clause starts. */
+function clauseStartOf(lower: string, hit: Hit): number {
   const breaks = allMatches(lower.slice(0, hit.start), CLAUSE_BREAK);
   const last = breaks[breaks.length - 1];
-  return lower.slice(last ? last.index + last[0].length : 0, hit.start);
+  return last ? last.index + last[0].length : 0;
 }
 
 /** The same road user: the speaker both times, or the same named party. */
@@ -506,7 +507,7 @@ function crossingAlong(lower: string, streets: StreetHit[]): Crossing | undefine
     const crosser = namedSubjectOf(lower, hit);
     // The crosser's own words, after its subject: "pedestrians trying to cross" is not undone
     // by "the signal isn't visible to" before it.
-    const clauseStart = verbStart - clauseBefore(lower, hit).length;
+    const clauseStart = clauseStartOf(lower, hit);
     const own = lower.slice(Math.max(clauseStart, crosser?.end ?? 0), verbStart);
     if (NOT_CROSSED.test(own)) continue;
     const along = streets
@@ -626,9 +627,17 @@ export function parseFinal(text: string, corner: CornerLexicon): ParseResult {
 
   let otherParty: Movement["otherParty"];
   if (chosen.party) {
-    const label = text.slice(chosen.party.start, chosen.party.end);
+    // Only the name below can differ from chosen.party: the streets still read from that.
+    const spanOf = (c: RegExpExecArray) => ({ start: c.index, end: c.index + c[0].length });
+    const named =
+      moverBesideAPlace(lower, clauseStartOf(lower, chosen.hit), chosen.hit, chosen.party, {
+        corrections: correctionsIn(lower).map(spanOf),
+        applied: lastCorrection && spanOf(lastCorrection),
+        streets: findStreets(text, corner),
+      }) ?? chosen.party;
+    const label = text.slice(named.start, named.end);
     otherParty = { kind: partyKind(lowerSameLength(label)), label: label.toLowerCase() };
-    evidence.push(evidenceOf(text, "party", chosen.party));
+    evidence.push(evidenceOf(text, "party", named));
   }
 
   let seat: Seat = "walker";

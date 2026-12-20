@@ -246,12 +246,25 @@ describe("heardLine", () => {
     expect(heard("i go straight on frey and a truck stops before turning left from chastain")).toBe(
       "A vehicle was turning left from the east on Chastain Rd.",
     );
-    expect(heard("A cyclist near another bus stop turned right from Chastain onto Frey")).toBe(
-      "A vehicle was turning right from the east on Chastain Rd.",
-    );
     expect(heard("A cyclist near two taxi stands turned right from Chastain onto Frey")).toBe(
       "A vehicle was turning right from the east on Chastain Rd.",
     );
+  });
+
+  it("names the road user beside a parked vehicle or a place, not what stands there", () => {
+    // The parser finds who moved (convex/parse/roadUsers.ts).
+    for (const [text, who] of [
+      ["A cyclist near another bus stop turned right from Chastain onto Frey", "A cyclist"],
+      ["A cyclist next to a parked truck turned right from Chastain onto Frey", "A cyclist"],
+      ["A car next to a parked truck turned right from Chastain onto Frey", "A car"],
+      // Another truck, outside the place phrase, can still be meant: no kind is named.
+      [
+        "A car next to a parked truck turned right from Chastain onto Frey and a van stopped",
+        "A vehicle",
+      ],
+    ]) {
+      expect(heard(text)).toBe(`${who} was turning right from the east on Chastain Rd.`);
+    }
   });
 
   it("still says a car for a car, and never repeats the word said", () => {
