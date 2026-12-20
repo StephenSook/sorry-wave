@@ -1,11 +1,14 @@
-"""Board copy and layout for the README write-up images. Every number comes from docs/facts.json."""
+"""Board copy and layout for the README write-up images.
+
+Every number comes from docs/facts.json, or for a capture from the live site (capture.live_counts).
+"""
 
 import json
 import re
 from dataclasses import dataclass
 from html import escape
 
-from capture import NEVER, SITE, require
+from capture import NEVER, SITE, TOTAL, require
 
 BAD = re.compile(r"[;–—‘’“”]")
 HOST = SITE.removeprefix("https://")
@@ -42,7 +45,7 @@ ARCH_WORDS = [
     ("Mastra", "convex/mastraEvalRun.ts", "const workflow = createWorkflow({"),
     ("scorers, daily", "convex/crons.ts", 'crons.daily("mastra scoring"'),
     ("Sentry", "src/sentry.ts", "Sentry.init({"),
-    ("cron check-ins", "convex/sentryCron.ts", 'sendCheckIn(url, checkInId, "in_progress")'),
+    ("cron check-ins", "convex/sentryCron.ts", 'sendCheckIn(url, checkInId, "in_progress", config)'),
 ]
 
 
@@ -119,13 +122,18 @@ def strip(shots, labels):
     return f'<div class="row">{cells}</div>', height
 
 
+def unbroken(text):
+    """Escaped text whose dates never break over two lines."""
+    return re.sub(r"\d{4}-\d{2}-\d{2}", r'<span style="white-space:nowrap">\g<0></span>', escape(text))
+
+
 def check_words(name, *texts):
     for text in texts:
         bad = BAD.search(text) or NEVER.search(text)
         require(not bad, f"{name}: forbidden text {bad and bad.group(0)!r}")
 
 
-def boards(root, shots):
+def boards(root, shots, live):
     facts = facts_of(root)
     corners = facts["Snapshot corners"]
     require(corners == facts["Routed corners"], "Snapshot and routed corners differ")
@@ -139,10 +147,10 @@ def boards(root, shots):
     ga = facts["ga-chastain-frey crash records"]
     first = facts["ga-chastain-frey first date"][:4]
     last = facts["ga-chastain-frey last date"][:4]
-    chi = facts["chi-halsted-roosevelt crash records"]
+    chi = live["chi-halsted-roosevelt crash records"]
     total_day = facts["Crash records at all corners as of"]
     ga_day = facts["ga-chastain-frey crash records as of"]
-    chi_day = facts["chi-halsted-roosevelt crash records as of"]
+    chi_day = live["chi-halsted-roosevelt crash records as of"]
 
     body, height = strip(
         shots,
@@ -182,7 +190,7 @@ def boards(root, shots):
     yield Board(
         "years",
         "Crashes rise by date.",
-        f"Halsted St x Roosevelt Rd, Chicago: {chi} of {chi} records as of {chi_day}. Higher is later. Arrow: approach. Dot: location only.",
+        f"Halsted St x Roosevelt Rd: {chi} of {chi} records as of {chi_day}. Higher is later. Arrow: approach. Dot: location only.",
         '<img src="years.png" alt="years">',
         CHI_CREDIT,
         f"The Years view at Halsted St and Roosevelt Rd: all {chi} crashes on file as of {chi_day}, each at the height of its date. Higher is later.",
@@ -214,10 +222,10 @@ def boards(root, shots):
     ]
     yield Board(
         "numbers",
-        "What the site holds today.",
+        "What is on file.",
         "Every number here is read from docs/facts.json when this image is built.",
         '<div class="cards">'
-        + "".join(f'<div><div class="big">{n}</div><p>{escape(t)}</p></div>' for n, t in cards)
+        + "".join(f'<div><div class="big">{n}</div><p>{unbroken(t)}</p></div>' for n, t in cards)
         + "</div>",
         "docs/facts.json",
         f"{corners} corners, {total:,} crash records on file as of {total_day}. Chastain Rd and Frey Rd has {ga} of them as of {ga_day}. From docs/facts.json.",
@@ -231,16 +239,16 @@ def boards(root, shots):
     )
 
 
-def extras(facts, sample):
+def extras(facts, live, sample):
     """Captions for the hero and the full-size captures that sit beside the boards."""
     chi = facts["chi-halsted-roosevelt crash records"]
-    ga = facts["ga-chastain-frey crash records"]
+    ga = live["ga-chastain-frey crash records"]
     radius = facts["ga-chastain-frey radius (m)"]
-    total = facts["Crash records at all corners"]
+    total = live[TOTAL]
     corners = facts["Snapshot corners"]
     chi_day = facts["chi-halsted-roosevelt crash records as of"]
-    ga_day = facts["ga-chastain-frey crash records as of"]
-    total_day = facts["Crash records at all corners as of"]
+    ga_day = live["ga-chastain-frey crash records as of"]
+    total_day = live[TOTAL + " as of"]
     require(sample.startswith("A car on Roosevelt"), "Sample changed")
     return {
         "hero": f"Halsted St and Roosevelt Rd, Chicago: {chi} crash records on file as of {chi_day}, each raised to the height of its date over a lidar scan.",

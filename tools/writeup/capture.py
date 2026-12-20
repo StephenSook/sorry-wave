@@ -79,6 +79,45 @@ BOX = """el => { const r = el.getBoundingClientRect()
   return {x: r.left + scrollX, y: r.top + scrollY, width: r.width, height: r.height} }"""
 
 
+TOTAL = "Crash records at all corners"
+MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+def live_counts(browser, facts):
+    """Each captured count and its day as the site's public API gives them now, by facts.json name.
+
+    A daily job adds new Chicago and New York records (docs/RECORDS-REFRESH.md), so the site can
+    hold more than docs/facts.json, never less. The Georgia file is updated by hand: the same.
+    """
+    context = browser.new_context()
+    live = {}
+    for name, path in (
+        ("ga-chastain-frey crash records", "/api/corners/ga-chastain-frey/counts"),
+        ("chi-halsted-roosevelt crash records", "/api/corners/chi-halsted-roosevelt/counts"),
+        (TOTAL, "/api/stats"),
+    ):
+        response = context.request.get(SITE + path)
+        require(response.ok, f"{path} answered {response.status}")
+        got = response.json()
+        count, day = got["records"], (got["as_of"] or "")[:10]
+        require(re.fullmatch(r"\d{4}-\d{2}-\d{2}", day), f"{path} gives no day")
+        least, since = facts[name], facts[name + " as of"]
+        require(count >= least and day >= since, f"{path}: {count} as of {day}, below docs/facts.json")
+        if name.startswith("ga-"):
+            require((count, day) == (least, since), f"{path}: {count} as of {day}, not docs/facts.json")
+        live[name], live[name + " as of"] = count, day
+    context.close()
+    return live
+
+
+def count_line(slug, facts, live):
+    """The start of a corner's count line: "384 crashes on file as of Dec 16, 2026, within 40 m"."""
+    year, month, day = live[slug + " crash records as of"].split("-")
+    shown = f"{MONTHS[int(month) - 1]} {int(day)}, {year}"
+    count, radius = live[slug + " crash records"], facts[slug + " radius (m)"]
+    return f"{count} crashes on file as of {shown}, within {radius} m"
+
+
 class Session:
     """One browser context: its own storage, so a judge room never leaks into another capture."""
 
@@ -167,11 +206,11 @@ def corner_clip(session, count_line):
     }
 
 
-def corner(browser, work, facts):
+def corner(browser, work, facts, live):
     """(a) Chastain Rd x Frey Rd, the public corner, with its crash marks and their numbers."""
     session = Session(browser)
     session.open("/c/ga-chastain-frey")
-    line = f"{facts['ga-chastain-frey crash records']} crashes on file within {facts['ga-chastain-frey radius (m)']} m"
+    line = count_line("ga-chastain-frey", facts, live)
     session.page.get_by_text(line).wait_for()
     session.page.wait_for_timeout(4000)
     require(not session.visible("Judge room"), "Public corner shows a judge room")
@@ -182,7 +221,7 @@ def corner(browser, work, facts):
     return out
 
 
-def judge(browser, work, sample):
+def judge(browser, work, facts, live, sample):
     """(b) The Chicago judge room after Type it, the sample and Draw it, before any Save."""
     session = Session(browser)
     session.open("/c/chi-halsted-roosevelt?judge")
@@ -199,18 +238,18 @@ def judge(browser, work, sample):
     for street in ("From the east on Roosevelt Rd", "From the west on Roosevelt Rd"):
         require(session.page.get_by_role("button", name=street).count() == 1, street)
     require(session.page.get_by_role("button", name=re.compile(r"^save$", re.I)).count() == 0, "Save is showing")
-    clip = corner_clip(session, "crashes on file within")
+    clip = corner_clip(session, count_line("chi-halsted-roosevelt", facts, live))
     out = session.shot(clip, "judge", work)
     require(ask in out["text"] and sample in out["text"], "Judge clip text")
     session.close()
     return out
 
 
-def proof(browser, work, facts):
+def proof(browser, work, live):
     """(c) The top of /proof: the promise about words and the headline cards."""
     session = Session(browser)
     session.open("/proof")
-    total = f"{facts['Crash records at all corners']:,}"
+    total = f"{live[TOTAL]:,}"
     session.page.get_by_text(total, exact=True).first.wait_for()
     session.page.wait_for_timeout(1500)
     title = session.box("() => document.querySelector('h1')")
@@ -228,19 +267,22 @@ def proof(browser, work, facts):
     }
     out = session.shot(clip, "proof", work)
     require("Nobody's words are ever public." in out["text"] and total in out["text"], "Proof clip text")
+    require(f"as of {live[TOTAL + ' as of']}" in out["text"], "The day of the total is missing from the clip")
     session.close()
     return out
 
 
-def years(browser, work, facts):
+def years(browser, work, facts, live):
     """The Years view at Halsted St x Roosevelt Rd, full width, legend row left out."""
     session = Session(browser)
     session.open("/c/chi-halsted-roosevelt")
+    # The Years view shows no day of its own, so the page's count line must show the caption's.
+    session.page.get_by_text(count_line("chi-halsted-roosevelt", facts, live)).first.wait_for()
     session.page.wait_for_timeout(1500)
     session.press("radio", "Years")
     session.page.wait_for_timeout(1500)
     session.press("button", "Full width")
-    n = facts["chi-halsted-roosevelt crash records"]
+    n = live["chi-halsted-roosevelt crash records"]
     session.page.get_by_text(f"{n} OF {n}").wait_for()
     session.page.wait_for_timeout(8000)
     row = session.box("() => document.querySelector('[role=radiogroup][aria-label=View]').parentElement")
@@ -259,12 +301,12 @@ def years(browser, work, facts):
     return out
 
 
-def capture(browser, work, facts, sample):
+def capture(browser, work, facts, live, sample):
     shots = {
-        "corner": corner(browser, work, facts),
-        "judge": judge(browser, work, sample),
-        "proof": proof(browser, work, facts),
-        "years": years(browser, work, facts),
+        "corner": corner(browser, work, facts, live),
+        "judge": judge(browser, work, facts, live, sample),
+        "proof": proof(browser, work, live),
+        "years": years(browser, work, facts, live),
     }
     # Floors sit well under the first verified captures (corner 55,885, judge 68,757,
     # proof 7,502): a panel that painted blank falls far below them.
