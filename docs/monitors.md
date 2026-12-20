@@ -8,7 +8,7 @@ make.
 
 | Monitor                | Cadence                        | What it proves                                                                                                                                                                                                                                                                                                                                                             | Where                                         |
 | ---------------------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
-| Live suite, per deploy | every deploy                   | The deployed site passes the live suite without its timed, repeat and weekly checks: every kind of page renders (never the 404 page), a judge room's screen renders and its page writes nothing, the typed path lands, `/api/health` answers, `/status.json` answers                                                                                                       | `scripts/deploy.sh`                           |
+| Live suite, per deploy | every deploy                   | The deployed site passes the live suite without its timed, repeat and weekly checks: every kind of page renders (never the 404 page), a judge room's screen renders and its page writes nothing, the typed path lands, the server names a cyclist and a car beside a parked truck, `/api/health` answers, `/status.json` answers                                           | `scripts/deploy.sh`                           |
 | Live suite, daily      | 13:17 UTC                      | The whole suite but the weekly check, on the site as a visitor finds it, from the commit the site serves (its `/status.json`), so a merge that has not deployed raises no alarm; a commit that is not on main fails the run and never runs. It also fails when `/proof` no longer says Chicago and New York were checked in the last 48 hours (`e2e-live/refresh.spec.ts`) | `.github/workflows/live.yml`                  |
 | Funding check, weekly  | Mondays 14:29 UTC              | One paid model check through the site's own route returns a checked street and moves the day's spend counter, so the AssemblyAI account behind voice is still funded. No key is in CI.                                                                                                                                                                                     | `e2e-live/funding.spec.ts` (`@weekly`)        |
 | Sentry uptime          | every 5 minutes                | `/api/health` answers                                                                                                                                                                                                                                                                                                                                                      | Sentry monitor "Sorry Wave live health"       |
@@ -17,10 +17,11 @@ make.
 
 The typed path saves one account a run, in the judge room with "Show it on the public corner"
 unticked, so it never counts on a public corner. It first checks the page talks to the
-deployment under test, then removes the account with the page's own device key, even when an
-assertion fails: the account is marked removed and its words deleted, and the room and the
-removed row stay. A plain `npm run e2e:live` leaves the paid weekly check out; it runs only with
-`SW_WEEKLY=1`.
+deployment under test. A hook then removes the account with the page's own device key, also when an
+assertion fails or the test times out: the account is marked removed and its words deleted, and the
+room and the removed row stay. A stopped job or a crashed browser can still leave the story. It is
+private, so no public page shows it or counts it. A plain `npm run e2e:live` leaves the paid weekly
+check out; it runs only with `SW_WEEKLY=1`.
 
 **Proven red.** `gh workflow run live.yml -f live_url=https://no-such-deployment-123.convex.site`
 must fail. Run locally against that URL, the typed, funding and smoke specs failed 12 of 12, and
