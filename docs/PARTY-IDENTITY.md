@@ -225,10 +225,17 @@ Each of these keeps main's name, and that name is wrong. The sweeps hold most of
 When a sweep or a review finds a story that reads worse than main, remove the phrase or the frame
 part that let it in. Its stories then read as on main. #141 had no part that could be removed alone.
 
-On production, the name itself is NOT VERIFIED. The site never shows it: only a saved story and the
-text line's reply carry it, and a hand check on the live site saves nothing. What covers it is the
-local tests, and the served page code, which contains the rule (read on 2026-12-20, when the site
-served `6ef1394`). An unsaved story in the live judge room drew its right turns.
+On production, the rule works (read on 2026-12-20 at 15:23 UTC). Asked about "A cyclist next to a
+parked truck turned left from Roosevelt onto Halsted and almost hit me.", the live site answered "A
+cyclist was turning left". The same sentence with "A car" gave "A car was turning left". Without the
+rule, both answers say "A vehicle". `e2e-live/reading.spec.ts` asks both on each deploy and each day,
+through `accounts.reading`, the public query whose lines the phone apps show before a save. It saves
+nothing.
+
+This page first said that only a saved story and the text line's reply carry the name. That was wrong:
+this query does too. The kind in a saved row on production is still NOT VERIFIED. The save takes it
+from the same parser (`addAccount` in `convex/accounts.ts`), and a local test saves both sentences and
+reads the kinds back (`convex/accounts.test.ts`).
 
 ## The later design: who caused it
 
