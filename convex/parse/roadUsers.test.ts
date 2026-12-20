@@ -29,6 +29,147 @@ const brief = (text: string) => {
   return [text, r.who, r.turn, r.reply];
 };
 
+/** What the reviews and we made up to say that someone else turned, or that it is not clear who. */
+const TAKEN_BACK = [
+  ". Hang on, it was the truck.",
+  ". Hmm, no, the truck.",
+  ". Correction, the truck.",
+  ". I misspoke.",
+  ". That's wrong.",
+  ". That isn't right.",
+  ". Strike that.",
+  ". Rewind.",
+  ". Start over.",
+  ". He was a driver.",
+  ". He was in a car.",
+  ". He was driving.",
+  ". She was in the truck.",
+  ". They were in a van.",
+  ". The cyclist was in a car.",
+  ". The cyclist was going straight.",
+  ". The cyclist was turning left.",
+  ". The cyclist was parked.",
+  ". The cyclist stopped.",
+  ". The cyclist was stopped.",
+  ". The cyclist was waiting.",
+  ". The cyclist fell.",
+  ". The cyclist got hit.",
+  ". The cyclist had stopped.",
+  ". The cyclist didn't go.",
+  ". The cyclist didn't move.",
+  ". The cyclist didn't stop, the truck did.",
+  ". He didn't.",
+  ". He never did.",
+  ". He never turned.",
+  ". He never moved.",
+  ". He went straight.",
+  ". He went left.",
+  ". He kept straight.",
+  ". He stayed.",
+  ". She stayed there.",
+  ". They stayed on Chastain.",
+  ". I think.",
+  ". I think it was him.",
+  ". I think he was driving.",
+  ". I guess.",
+  ". Maybe.",
+  ". Possibly.",
+  ". Not him.",
+  ". Not the cyclist.",
+  ". Not a cyclist.",
+  ". No cyclist.",
+  ". No.",
+  ". Nope, car.",
+  ". I was the cyclist.",
+  ". I was the one.",
+  ". That was me.",
+  ". Me.",
+  ". It was me.",
+  ". We did.",
+  ". I turned.",
+  ". I turned right.",
+  ". I was turning right.",
+  ". I was on the bike.",
+  ". I was in the truck.",
+  ". I was driving the truck.",
+  ". I was behind the truck.",
+  ". The truck hit me.",
+  ". The driver hit me.",
+  ". The driver never looked.",
+  ". The bus hit me.",
+  ". A bus did.",
+  ". A second truck did.",
+  ". Another one did.",
+  ". Another cyclist was in the truck.",
+  ". The other cyclist did.",
+  ". Another cyclist did.",
+  ". A second cyclist did.",
+  ". The second cyclist, not the first.",
+  ". Both did.",
+  ". Both of them.",
+  ". Neither did.",
+  ". One of them.",
+  " and so did a car",
+  ", or so I thought",
+  ", or the truck did",
+  ", or a car did",
+  ", or maybe a bus",
+  ", I mean a car",
+  ", I mean the truck",
+  ", sorry, a car",
+  ", sorry, the truck",
+  ", actually a car",
+  ", wait, a car",
+  ", no, a car",
+  ", no the truck",
+  ", not him",
+  ", or was it the truck",
+  ", as did the truck",
+  ", then the truck turned right",
+  ", then he got in the truck",
+  ", and then the truck hit me",
+  ", and the truck too",
+  " when the truck pulled out",
+  ", while the truck was turning",
+  ", behind the truck",
+  ", behind a car",
+  ", in a car",
+  ", in the truck",
+  ", in his truck",
+  ", in front of the truck",
+  ", into the truck",
+  ", right after the car",
+  ". At the light, a car.",
+  ". In the crosswalk, a car.",
+  ". On the corner, the truck.",
+  ". From Frey, a car.",
+  ". And then a car.",
+  ". So the car.",
+  ". But the car.",
+  ". But a car.",
+  ". Because the truck.",
+  ". Before that, a car.",
+  ". Cut. The truck turned.",
+  ". Forget it.",
+  ". Skip that.",
+  ". Ignore me.",
+  ". Never mind me.",
+  ". Nevermind.",
+  ". Delete that.",
+  ". Undo.",
+  ". Redo.",
+  ". Hmm, the jogger, I should say.",
+  ". The jogger I mean.",
+  ". Not him. A car.",
+  ". I got that mixed up.",
+  ". My friend says it was a car.",
+  ". Never mind that.",
+  ". They were both cars.",
+  ". Ope, a car.",
+  ". The one next to me.",
+  ", or so",
+];
+
 describe("the road user beside a parked vehicle or a place is the one who moved", () => {
   it.each([
     [`A cyclist next to a parked truck turned right ${ON}.`, "cyclist:cyclist", "A cyclist"],
@@ -168,9 +309,14 @@ describe("later words can take the name back", () => {
     expect([r.who, r.turn]).toEqual([who, turn]);
   });
 
-  it("a repair that only comes before a correction, with other words between, still counts", () => {
-    const text = `A cyclist near another bus stop turned right ${ON}, no wait, that was the other one, sorry, left.`;
-    expect([read(text).who, read(text).turn]).toEqual(["vehicle:bus", "LEFT corrected"]);
+  it("a repair word counts unless it leads straight into the turn's correction", () => {
+    const at = (later: string) => {
+      const r = read(`A cyclist near another bus stop turned right ${ON}${later}`);
+      return [r.who, r.turn];
+    };
+    expect(at(", no wait, sorry, left.")).toEqual(["cyclist:cyclist", "LEFT corrected"]);
+    expect(at(", sorry, left. No, wait.")).toEqual(["vehicle:bus", "LEFT corrected"]);
+    expect(at(". Sorry.")).toEqual(["vehicle:bus", "RIGHT"]);
   });
 
   it("answers only when the grammar's word is inside the place phrase", () => {
@@ -271,6 +417,142 @@ describe("later words can take the name back", () => {
     ". Both of them turned.",
   ])("a cyclist next to a parked truck turned right%s", (later) => {
     expect(read(`${NEXT_TO}${later}`).who).toBe("vehicle:truck");
+  });
+
+  // Found by the second review, and then by asking what else no list of take-back words would hold.
+  // Where the person meant a car, main's "A vehicle" is right and "A cyclist" is worse. So a name
+  // needs every later word to be known and harmless: an unknown word keeps main's name.
+  it.each([
+    ", but never mind.",
+    ", but nevermind.",
+    ", but not the cyclist, the guy behind him.",
+    ", and not the cyclist, the guy behind him.",
+    ". It was another car.",
+    ". It was someone else.",
+    ". That was somebody else.",
+    ". It was one of the cars.",
+    ". Another car did.",
+    ". A jogger did.",
+    ". A car, that is.",
+    ". Or was it a car?",
+    ". Um, a car.",
+    ". Car, I should say.",
+    ". Some kid, I should say.",
+    ". I should have said a car.",
+    ". What I saw was a car.",
+    ". These were two cars.",
+    ". The guy behind him did that.",
+    ". Well, a jogger.",
+    ". Whoops, a jogger turned.",
+    ". My fault, a jogger did.",
+    ". Apologies, a car did.",
+    ". Pardon, the car.",
+    ". Forget what I said.",
+    ". Let me rephrase, a car turned.",
+    ". Let me start from the top.",
+    // Harmless words put together in a way that says someone else turned.
+    ". The cyclist went straight.",
+    ". The cyclist kept going straight.",
+    ". The cyclist almost turned.",
+    ". The cyclist never turned.",
+    ". He did not.",
+    ". I did.",
+    ". They did.",
+  ])("an unknown word keeps main's name: ...turned right%s", (later) => {
+    expect(read(`${NEXT_TO}${later}`).who).toBe("vehicle:truck");
+  });
+
+  it("no other way of saying that someone else turned gets past the list", () => {
+    const changed = TAKEN_BACK.filter(
+      (later) => read(`${NEXT_TO}${later}`).who !== "vehicle:truck",
+    );
+    expect(changed).toEqual([]);
+  });
+
+  it.each([
+    " and hit me",
+    " and cut me off",
+    " right in front of me",
+    " and nearly clipped my bike",
+    " without signaling",
+    " without even looking",
+    " while I was crossing",
+    " when I was in the crosswalk",
+    " into my lane",
+    " on red",
+    " at the light this morning",
+    " yesterday around 5pm",
+    " at 8:30 am",
+    ". I almost got hit.",
+    ". He was going to hit me.",
+    " and knocked me over",
+    ". He wasn't looking.",
+    " and didn\u2019t look",
+    " and honked at me",
+    ". It was a close call.",
+    ". I yelled.",
+    " and ran the red light",
+    " and just missed me",
+    " and sped off",
+    ". He didn't look.",
+    ". She didn't even see me.",
+    ". The cyclist never stopped.",
+    ". I had the walk signal.",
+    ". I had to jump back.",
+    ". I slammed on my brakes.",
+    ". I was on my bike, going straight.",
+    ". It was really close.",
+    ". I was scared.",
+    ". They were going too fast.",
+    ", sorry, left, and almost hit me",
+  ])("an ordinary ending leaves the cyclist named: ...turned right%s", (later) => {
+    expect(read(`${NEXT_TO}${later}`).who).toBe("cyclist:cyclist");
+  });
+
+  it("a correction after other words may not be the turn's, even when those words are harmless", () => {
+    // "Left" can be the side of the hit.
+    const r = read(`${NEXT_TO}. He hit me, sorry, left.`);
+    expect([r.who, r.turn]).toEqual(["vehicle:truck", "LEFT corrected"]);
+    // "No, wait" takes something back here: the correction belongs to the second car.
+    const car = `A car next to a parked truck turned right ${ON}`;
+    const other = "A second car turned right, sorry, left.";
+    expect(read(`${car}. ${other}`).who).toBe("vehicle:car");
+    expect(read(`${car}. No, wait. ${other}`).who).toBe("vehicle:truck");
+  });
+
+  it("another of the same kind has the same name, so it takes nothing back", () => {
+    const car = `A car next to a parked truck turned right ${ON}`;
+    for (const later of [
+      ". A second car coming the other way turned left.",
+      ". Another car went straight.",
+      ". The other car was turning left and hit the first one.",
+    ]) {
+      const r = read(`${car}${later}`);
+      expect([later, r.who, r.turn]).toEqual([later, "vehicle:car", "RIGHT"]);
+    }
+    expect(read(`${car}. A second truck went straight.`).who).toBe("vehicle:truck");
+  });
+
+  it("a clause after a bare 'but' that leaves one out keeps main's name", () => {
+    for (const before of [
+      "Everyone else but",
+      "Everybody in line but",
+      "All the cars but",
+      "Nobody at the light but",
+      "None of them but",
+      "The whole line but",
+      "I saw everyone but",
+      "We waited for all of them but",
+    ]) {
+      expect([before, read(`${before} ${NEXT_TO}`).who]).toEqual([before, "vehicle:truck"]);
+    }
+    for (const before of [
+      "Everyone waited, but",
+      "I had the light but",
+      "Yesterday, we waited but",
+    ]) {
+      expect([before, read(`${before} ${NEXT_TO}`).who]).toEqual([before, "cyclist:cyclist"]);
+    }
   });
 
   it("words that take nothing back leave the cyclist named", () => {
@@ -382,6 +664,8 @@ describe("words that do not fit the frame keep main's name", () => {
       "RIGHT",
     ],
     [`A taxi cab next to a parked van turned right ${ON}`, "vehicle:van", "RIGHT"],
+    [`The cab next to a parked van turned right ${ON}`, "vehicle:van", "RIGHT"],
+    [`A cyclist who was driving past a parked car turned right ${ON}`, "vehicle:car", "RIGHT"],
   ])("%s", (text, who, turn) => {
     const r = read(text);
     expect([r.who, r.turn]).toEqual([who, turn]);

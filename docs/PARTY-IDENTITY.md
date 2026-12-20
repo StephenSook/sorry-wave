@@ -36,9 +36,9 @@ flowchart TD
   B -- no --> M[Keep main's name]
   B -- yes --> C{Do all words from the start of the clause to the move fit the frame?}
   C -- no --> M
-  C -- yes --> D{Do later words take it back, or name the set-aside vehicle again?}
-  D -- yes --> M
-  D -- no --> E[Name the clause's subject]
+  C -- yes --> D{Is every word after the move on the list of harmless phrases?}
+  D -- no --> M
+  D -- yes --> E[Name the clause's subject]
 ```
 
 ## The data model
@@ -92,37 +92,51 @@ Words that do not fit, and so keep main's name:
 | "Next to a parked truck on Frey"                         | It does not say who was on Frey.                                  |
 | "Behind her car stop"                                    | It can be "her car stopped". "Car stop" is not on the place list. |
 | "A cyclist next to a truck turned right"                 | The truck has no mark, so speech can mean either one.             |
-| "The car in the same lane as a cyclist next to a ..."    | After "as", or "everyone but", the words can be half a clause.    |
+| "The car in the same lane as a cyclist next to a ..."    | After "as", the words can be half a clause.                       |
+| "Everyone else but a cyclist next to a parked truck"     | Here "but" leaves one out. See below.                             |
 | "The cab next to a parked van"                           | A cab can be a taxi or the front of a truck.                      |
 | "The cyclist who was driving past a parked car"          | That person is in a car, not on a bike.                           |
 
-### 2. When later words take it back
+"But" starts a clause for this step only after a comma or another stop ("I waited, but a cyclist
+..."), or after words that start with "I" or "we" ("I had the light but a cyclist ...").
 
-The new step keeps main's name when one of these is true:
+### 2. Every later word must be harmless
 
-1. **Other words stand between the turn and the correction that main used.** Only street names, words
-   such as "from" and "onto", and repair words may. Otherwise the turn that main saved can be a later
-   road user's, so the first clause's subject must not be named with it. This is #141's false "cyclist,
-   LEFT", and it holds for a move the parser cannot read ("then the truck went right, sorry, left").
-2. **A repair word is left over.** "No", "wait", "sorry", "actually", "I mean", "scratch that", "my
-   mistake" or "oops" comes after the move and is not part of a turn correction. "No wait, the bus did"
-   corrects the road user.
-3. **The set-aside vehicle comes again after the move,** outside a place name: its word, a word for the
-   same kind ("trucks"), or a word for any vehicle ("the driver"). "Scratch that, the bus did" and "then
-   the truck pulled out" can both change who turned.
+A person can take the name back in any words: "it was another car", "my fault, a jogger did", "let me
+rephrase". The first version had a list of such words. Two reviews each found more of them, and 19 of 26
+new phrasings that we then made up also read worse than main. So the step now holds the opposite list: what is
+safe to hear after the move. One word that is not on it keeps main's name.
 
-4. **Other words may take it back.** "I take that back", "hold on", "never mind", "maybe", "the one in
-   front", "it was the mailman", "or the guy behind", a "not" or "never" with its own subject ("the
-   cyclist didn't turn"), or the road user stayed put. "And didn't signal" has no subject of its own, so
-   it takes nothing back.
+After the move, the step takes out the street names and the turn's own corrections, with the repair
+words that lead to them ("no, wait, left"). All words that remain must be one of these whole phrases:
 
-Rules 2 to 4 also stop the step for harmless stories ("there was no light", "it was a close call").
-They then read as on main.
+| Phrases                              | Examples                                                          |
+| ------------------------------------ | ----------------------------------------------------------------- |
+| What it did to the speaker or others | "almost hit me", "cut me off", "could have killed me"             |
+| What the road user did not do        | "didn't signal", "never looked", "without stopping"               |
+| How it went                          | "kept going", "sped off", "ran the red light", "it was too close" |
+| Where and when                       | "in front of me", "in the crosswalk", "this morning", "at 8:30"   |
+| What the speaker did                 | "I was crossing", "I had the light", "I had to stop short"        |
+| Another road user with the same word | "A second car coming the other way turned left"                   |
+| Small words                          | "from", "onto", "and", "then", "when", "I", "he", "they"          |
 
-No list holds every way to take something back, so a new one can still get past ("the guy ahead of them
-turned"). Main's name is the parked vehicle, so it is wrong in those stories too, unless that vehicle is
-the one that moved. A story that says so names it again ("the truck did", "the driver", "the one in
-front"), and rules 3 and 4 look for that.
+- A phrase is listed as a whole. "The cyclist went straight", "he did not" and "I did" are made of
+  ordinary words, and each one takes the move back, so none of them can be put together from the list.
+- "The cyclist" counts as "he" when the cyclist is the one this step would name.
+- A second road user with the same word has the same name, so it changes nothing that this step can
+  change. With another word ("another car did", after a cyclist), main's name stays.
+- A word that names any other road user is never on the list. That covers the set-aside vehicle when it
+  comes again ("the truck did"), and words such as "the driver" and "the one in front".
+
+One more rule is about the correction that main used. Only street names, words such as "from" and "onto",
+and repair words can stand between the turn and that correction. Otherwise the turn that main saved can
+be a later road user's, so the first clause's subject must not be named with it. This is #141's false
+"cyclist, LEFT", and it holds for a move the parser cannot read ("then the truck went right, sorry,
+left").
+
+The price is that many harmless stories read as on main, because they hold a word that the list does
+not ("there was no light", "my coffee went everywhere"). Main's name there is wrong, but not worse than
+before. To widen the list, add a whole phrase and run the sweeps.
 
 ### 3. The reply
 
@@ -154,11 +168,12 @@ the reply. Each new reading is a test.
 | #143's target: "A cyclist near another bus stop turned right"                                        | bus, RIGHT   | **cyclist, RIGHT** | "Another bus stop" is a place.                                    |
 | Unnamed mover: "I was walking past the car dealership and a BMW turned right"                        | car, RIGHT   | Same               | The clause does not fit.                                          |
 | Unnamed mover: "A BMW coming out of the car lot turned right"                                        | car, RIGHT   | Same               | "BMW" is not a listed road user.                                  |
-| Review: "A cyclist who was behind a stopped bus turned right. Scratch that, the bus did."            | bus, RIGHT   | Same               | "Scratch that", and "bus" comes again.                            |
+| Review: "A cyclist who was behind a stopped bus turned right. Scratch that, the bus did."            | bus, RIGHT   | Same               | "Scratch that" and "the bus did" are not on the list.             |
 | Review: "A cyclist was waiting at the light. A BMW cut her off as it turned right"                   | none, RIGHT  | Same               | "It" is not a listed road user.                                   |
 | Review: "... turned right ... then the truck went right sorry left and hit him"                      | pickup, LEFT | Same               | Other words stand between the turn and the correction.            |
 | Review: "The car in the same lane as a cyclist next to a parked car turned right"                    | car, RIGHT   | Same               | The clause starts after "as".                                     |
-| Review: "... I take that back the one in front turned the cyclist stayed put"                        | bus, RIGHT   | Same               | Three ways to take it back.                                       |
+| Review: "... I take that back the one in front turned the cyclist stayed put"                        | bus, RIGHT   | Same               | "I take that back" is not on the list.                            |
+| Review: "A cyclist next to a parked truck turned right. It was someone else."                        | truck, RIGHT | Same               | "Someone else" is not on the list.                                |
 | Review: "The cab next to a parked van turned right ... and the rest of the tractor trailer followed" | van, RIGHT   | Same               | "Cab" can be a truck's.                                           |
 | Review: "The cyclist who was driving past a parked car turned right ... with his bike on the roof"   | car, RIGHT   | Same               | A cyclist is not "driving" in the frame.                          |
 
@@ -174,12 +189,17 @@ Each of these keeps main's name, and that name is wrong. The sweeps hold most of
 - "I was crossing as a cyclist next to a parked truck turned right." Names the truck, because "as" can
   also compare. "When" and "while" name the cyclist.
 - "A taxi cab next to a parked van turned right." Names the van.
+- "A cyclist next to a parked truck turned right. There was no light." Names the truck, as for any
+  ending with a word that the list does not hold.
+- "The light was red but a cyclist next to a parked truck turned right." Names the truck, because "but"
+  has no comma before it and the words do not start with "I".
 
 ## How it is checked
 
 1. **Story tests** (`convex/parse/roadUsers.test.ts`, `convex/parse/reviewStories.test.ts`). The stories
    above, the 23 stories from #143's last round with the readings of main that the round recorded, the
-   review tests of #141 that pass on main, and the three acceptance tests: "who was" and round 2 as
+   review tests of #141 that pass on main, every phrasing that the reviews and we made up to take a name
+   back, and the three acceptance tests: "who was" and round 2 as
    written, and "the first, second and other car" with main's LEFT as the wanted reading.
 2. **Four sweeps against main.** Corrections (55,616 stories), parked vehicles (253,692), places
    (542,562), and a parked vehicle beside the first road user with each kind of second mention
@@ -193,7 +213,7 @@ Each of these keeps main's name, and that name is wrong. The sweeps hold most of
 6. **Planted faults.** Each rule and each part of the frame is removed in turn, and a test fails.
 7. **Set B2's fingerprint** covers `roadUsers.ts`, so a change there asks for a new scoring.
 
-When a sweep or a review finds a story that reads worse than main, remove the list entry or the frame
+When a sweep or a review finds a story that reads worse than main, remove the phrase or the frame
 part that let it in. Its stories then read as on main. #141 had no part that could be removed alone.
 
 ## The later design: who caused it

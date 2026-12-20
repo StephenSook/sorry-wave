@@ -4,9 +4,9 @@
 // only where that word stands, so it cannot change the turn, the correction or the streets.
 //
 // It answers only when every word from the start of the clause to the move fits one fixed frame,
-// and no later word takes it back. Otherwise the grammar's own name stays. The rules, the reason for
-// each, and the stories behind them are in docs/PARTY-IDENTITY.md.
-import { partOfAPlace, VEHICLE_WORDS } from "./lexicon";
+// and every word after the move is one it knows to be harmless. Otherwise the grammar's own name
+// stays. The rules, the reason for each, and the stories behind them are in docs/PARTY-IDENTITY.md.
+import { VEHICLE_WORDS } from "./lexicon";
 
 interface Span {
   start: number;
@@ -67,11 +67,20 @@ const FRAMES = ROAD_USERS.map(
     ),
 );
 /**
- * A clause that starts after these words may not be one: "the car in the same lane as a cyclist",
- * "a van as well as a cyclist", "everyone but a cyclist".
+ * Whether the words before a clause leave it whole. After "as" it can be half of one: "the car in
+ * the same lane as a cyclist", "a van as well as a cyclist". After "but" it can be the one left out:
+ * "everyone else but a cyclist". So "but" needs a stop before it, or the speaker's own clause ("I had
+ * the light but a cyclist ...") with no word in it that "but" can take one out of.
  */
-const HALF_A_CLAUSE =
-  /\b(?:as|(?:all|any|every|no)(?:one|body|thing)?\s+but|none\s+but|no\s+one\s+but)$/;
+function startsAClause(before: string): boolean {
+  if (/\bas$/.test(before)) return false;
+  const but = /(?:^|[.,;!?])([^.,;!?]*)\bbut$/.exec(before);
+  if (!but) return true;
+  const own = but[1].trim();
+  return own === "" || (/^(?:i|we)\b/.test(own) && !TAKES_ONE_OUT.test(own));
+}
+const TAKES_ONE_OUT =
+  /\b(?:(?:all|any|every|no)(?:one|body|thing|where)?|each|none|nothing|both|most|who|what)\b/;
 /** A finished verb needs no "was". An "-ing" verb needs one: without it, either can be moving. */
 const FINISHED =
   /^(?:turn(?:ed|s)|ma(?:de|kes)|took|takes|h[au]ngs?|sw[iu]ngs?|hook(?:ed|s)|whip(?:ped|s)|went|goes|came|comes|dr(?:ove|ives)|head(?:ed|s)|fl(?:ew|ies)|sped|speeds|barrel(?:l?ed|s)|zoom(?:ed|s)|rac(?:ed|es)|cruis(?:ed|es)|ran|runs|shot|roll(?:ed|s)|blast(?:ed|s)|blew|blows|cross(?:ed|es)|did|pull(?:ed|s))\b/;
@@ -79,40 +88,81 @@ const GOING = /^[a-z]+ing\b/;
 /** The grammar's U-turn starts at its "u", after its verb: "made a U-turn". */
 const MAKES_A = /\b(?:made|makes|making|did|doing|took|taking|pulled|pulling)\s+an?\s+$/;
 
-/** Words that take something back. One that is not part of a turn's correction may take the name. */
+/** Words that take something back. They are harmless only where they lead to a turn's correction. */
 const REPAIR =
   "(?:sorry|no|nope|wait|actually|correction|i\\s+mean|i\\s+meant|scratch\\s+that|my\\s+mistake|my\\s+bad|oops)\\b";
 /** Repair words in a row: "no, wait". */
 const REPAIRS = new RegExp(`\\b${REPAIR}(?:[\\s,]*\\b${REPAIR})*`, "g");
+
+const words = (...list: string[]) => list.map((w) => w.replaceAll(" ", "\\s+"));
+const VERY = "(?:(?:so|way|too|really|very|pretty|super)\\s+){0,2}";
+const NEARLY = "(?:(?:almost|nearly|just|barely|narrowly)\\s+)?";
+const WHOM =
+  "(?:me|us|him|her|them|my (?:bike|leg|foot|arm|wheel|dog|stroller)|the (?:first|other) one)";
+const HURT =
+  "(?:hit|hitting|clipped|clipping|struck|bumped|missed|missing|killed|hurt|ran over|ran into|scared)";
+const AROUND =
+  "(?:crosswalk|intersection|corner|light|red light|green light|stop sign|bike lane|lane|street|road|sidewalk|curb)";
+const NOT_DONE =
+  "(?:signal(?:l?ed)?|look(?:ed)?|stop(?:ped)?|slow(?:ed)?(?: down)?|yield(?:ed)?|braked?|(?:see|saw|noticed?) (?:me|us|him|her|them)(?: coming)?)";
 /**
- * Other words that may say someone else made the move: "I take that back", "the one in front did",
- * "it was the mailman", and a "not" or "never" with its own subject. "And didn't signal" has none,
- * so it is still about the road user who moved.
+ * Everything a person can say after the move that leaves it with the road user who made it: where,
+ * when and how it went, what it did to me, and what I did. Each entry is a whole phrase, so that no
+ * two of them add up to "the cyclist went straight" or "he did not". "He" also stands for the road
+ * user's own word, and "another" for a second one of the same kind (`onlyHarmless`).
+ *
+ * It is a list of what is safe, on purpose. A list of ways to take the name back was tried first. Two
+ * reviews each found more of them, and the next one is always a word that nobody thought of.
  */
-const UNSAID = new RegExp(
+const HARMLESS = new RegExp(
   "\\b(?:" +
-    [
-      "(?:take|taking|took)\\s+(?:all\\s+)?(?:it|that|this)\\s+(?:all\\s+)?back",
-      "(?:strike|forget)\\s+(?:it|that)",
-      "(?:hold|hang)\\s+on",
-      "excuse\\s+me",
-      "(?:ignore|cancel|delete|disregard)",
-      "(?:start|try)\\s+(?:over|again)",
-      "make\\s+(?:that|it)",
-      "(?:rather|instead|misspoke|mistaken|wrong|incorrect|mixed|backwards?|both)",
-      "(?:maybe|perhaps|probably|might)",
-      "could\\s+have\\s+been\\s+(?:an?|the|some)",
-      "i\\s+(?:think|guess|believe)\\s+(?:so|it|that|an?|the|some)",
-      "or\\s+(?:an?|the|some)",
-      "(?:the|that|this|other)\\s+one",
-      "(?:it|that)\\s+(?:was|were|is)\\s+(?:an?|the|my|his|her|their|him|them|me|us)",
-      "(?<!\\b(?:and|but)\\s+)(?:not|never(?:mind)?|[a-z]+n['\u2019]t|(?:did|do|does|was|were|is|had|could|would)nt)",
-    ].join("|") +
+    words(
+      // What it did to me.
+      `${NEARLY}(?:got )?${HURT} ${WHOM}`,
+      "(?:almost|nearly) (?:got )?(?:hit|clipped|killed|run over)",
+      `could have (?:hit|killed|hurt) ${WHOM}`,
+      "(?:was|were) going to hit (?:me|us)",
+      `${NEARLY}cut (?:me|us|him|her|them) off`,
+      "knocked (?:me|us|him|her|them) (?:down|over|off)",
+      // What the road user did not do. "Never" and "didn't" alone can take the move back.
+      `(?:didn['\u2019]?t|did not|never) (?:even )?${NOT_DONE}`,
+      "(?:wasn['\u2019]?t|was not) (?:even )?(?:looking|signal(?:l)?ing|paying attention)",
+      "without (?:even )?(?:signal(?:l)?ing|looking|stopping|slowing(?: down)?|yielding|braking|checking|warning|a signal|a turn signal|a blinker)",
+      // How it went.
+      "(?:just )?kept (?:on )?going",
+      "(?:sped|drove|rode|took|raced|ran) (?:off|away)",
+      "ran (?:the|a) (?:red light|red|light|stop sign)",
+      "honked(?: at (?:me|us))?",
+      `(?:(?:was|were) )?(?:going )?${VERY}(?:fast|close|quickly)`,
+      `it was ${VERY}(?:close|fast|scary)`,
+      "it was a (?:very |really )?(?:close call|near miss)",
+      // Where and when.
+      "(?:right |directly |straight )?(?:in front of|next to|into|at|past|toward|towards|by|behind|beside|near|around) (?:me|us|my (?:lane|path|way|bike))",
+      `(?:in|into|through|across|at|on|by|near) (?:the|a|my) ${AROUND}`,
+      "on (?:a )?red(?: light)?",
+      `(?:${BESIDE}|at) ${PLACE}`,
+      "(?:this|yesterday|in the) (?:morning|afternoon|evening)",
+      "yesterday|today|tonight|last (?:night|week|month)|this week",
+      "(?:at|around|about) [0-9]{1,2}(?::[0-9]{2})?(?:\\s*[ap]m)?",
+      // What I was doing, and what I did about it.
+      "(?:i|we) (?:was|were) (?:on my bike[\\s,]+)?going straight",
+      `(?:i|we) (?:was|were) (?:just |still |already )?(?:walking|crossing|riding|biking|driving|running|jogging|standing|waiting|scared|terrified|on my bike|on foot|(?:in|on|at) (?:the|my) ${AROUND})`,
+      "(?:i|we) had (?:the|a) (?:light|green light|green|walk signal|walk sign|walk|right of way)",
+      "(?:i|we) had to (?:stop|brake|jump|swerve|step|move|run)(?: (?:short|back|hard|fast|aside|away|out of the way))?",
+      "(?:i|we) (?:jumped|stepped|swerved|braked|stopped|fell|yelled|screamed)(?: (?:short|back|hard|aside|off|out of the way|off my bike))?",
+      "(?:i|we) (?:had to )?slam(?:med)? (?:on )?(?:my|the) brakes",
+      "(?:i )?(?:think|thought) (?:he|she|they) (?:saw|would hit|was going to hit|were going to hit) (?:me|us)",
+      // Another road user with the same word has the same name, whatever it did.
+      "another(?: coming the (?:other|opposite) way)? (?:turned|went|was turning|was going)(?: (?:right|left|straight))?",
+      // Last, or "at" would come out of "at the light". Streets are already out, so the small words
+      // around them stand alone.
+      "from|off|of|on|onto|to|into|toward|towards|at|the",
+      "and|then|but|so|while|when|as|because|before|after|until",
+      "i|we|he|she|they",
+    ).join("|") +
     ")\\b",
+  "g",
 );
-/** The road user stayed where they were: "the cyclist stayed put", "he was just standing there". */
-const STAYED =
-  "\\s+(?:(?:was|were|is|had)\\s+)?(?:(?:just|only|still)\\s+)?(?:stay|stood|stand|stopp|still|wait|sat\\b|sitting|park|remain|kept)";
 /** All that may stand between a turn and its correction, besides street names and repair words. */
 const ROUTE_WORDS = /\b(?:from|off|of|on|onto|to|into|toward|towards|at|the)\b/g;
 
@@ -140,7 +190,7 @@ export function moverBesideAPlace(
   named: Span,
   found: Found,
 ): Span | undefined {
-  if (HALF_A_CLAUSE.test(lower.slice(Math.max(0, clauseStart - 24), clauseStart))) return undefined;
+  if (!startsAClause(lower.slice(0, clauseStart).trimEnd())) return undefined;
   const makes = MAKES_A.exec(lower.slice(clauseStart, move.start));
   const verbAt = makes ? clauseStart + makes.index : move.start;
   const clause = lower.slice(clauseStart, verbAt);
@@ -154,54 +204,45 @@ export function moverBesideAPlace(
   if (named.start < aside.start || named.end > aside.end) return undefined;
   // The saved turn is the corrected one, so the correction must be this road user's own.
   if (found.applied && !onlyTheRoute(lower, move.end, found.applied.start, found)) return undefined;
-  if (takenBack(lower, move.end, word, beside, found.corrections)) return undefined;
+  if (!onlyHarmless(lower, move.end, word, found)) return undefined;
   return { start, end };
+}
+
+/** The words from `from` to `to` that stand in none of the spans. */
+function outside(lower: string, from: number, to: number, spans: readonly Span[]): string {
+  let rest = "";
+  let at = from;
+  for (const s of [...spans].sort((a, b) => a.start - b.start)) {
+    if (s.end <= at || s.start >= to) continue;
+    if (s.start > at) rest += `${lower.slice(at, s.start)} `;
+    at = s.end;
+  }
+  return at < to ? rest + lower.slice(at, to) : rest;
 }
 
 /** Whether a turn and its correction have only streets, route words and repair words between them. */
 function onlyTheRoute(lower: string, from: number, to: number, found: Found): boolean {
-  let rest = "";
-  let at = from;
-  for (const s of [...found.streets, ...found.corrections].sort((a, b) => a.start - b.start)) {
-    if (s.start < at || s.end > to) continue;
-    rest += `${lower.slice(at, s.start)} `;
-    at = s.end;
-  }
-  rest += lower.slice(at, to);
+  const rest = outside(lower, from, to, [...found.streets, ...found.corrections]);
   return !/[^\s,.;]/.test(rest.replace(REPAIRS, " ").replace(ROUTE_WORDS, " "));
 }
 
-/** Whether words after the move may say that another road user made it. */
-function takenBack(
-  lower: string,
-  from: number,
-  mover: string,
-  aside: string,
-  corrections: readonly Span[],
-): boolean {
-  const later = lower.slice(from);
-  for (const m of later.matchAll(REPAIRS)) {
-    // "No, wait, left": the words that lead to a turn's correction are part of it.
-    const start = from + m.index;
-    const end = start + m[0].length;
-    if (!corrections.some((c) => c.start >= start && c.start < end)) return true;
-  }
-  if (UNSAID.test(later)) return true;
-  if (new RegExp(`\\b(?:${mover}|he|she|they)${STAYED}`).test(later)) return true;
-  // The vehicle that was set aside, again, or a word for any vehicle ("the driver").
-  const kinds = new Set(vehiclesIn(aside).map((v) => VEHICLE_WORDS.get(v.word)));
-  return vehiclesIn(lower, from).some((v) => {
-    const said = VEHICLE_WORDS.get(v.word);
-    if (partOfAPlace(lower, v.start, v.start + v.word.length)) return false;
-    return kinds.has(said) || (said === null && v.word !== mover);
-  });
-}
-
-function vehiclesIn(lower: string, from = 0): { word: string; start: number }[] {
-  return [...lower.slice(from).matchAll(new RegExp(`\\b${VEHICLE}\\b`, "g"))].map((m) => ({
-    word: m[0],
-    start: from + m.index,
-  }));
+/** Whether every word after the move is a street, part of a turn's correction, or harmless. */
+function onlyHarmless(lower: string, from: number, mover: string, found: Found): boolean {
+  // "No, wait, left": the repair words that lead to a turn's correction are part of it.
+  const leads = [...lower.slice(from).matchAll(REPAIRS)]
+    .map((m) => ({ start: from + m.index, end: from + m.index + m[0].length }))
+    .filter((r) => found.corrections.some((c) => c.start >= r.start && c.start < r.end));
+  const rest = outside(lower, from, lower.length, [
+    ...found.streets,
+    ...found.corrections,
+    ...leads,
+  ])
+    .replace(
+      new RegExp(`\\b(?:another|(?:a|the)\\s+(?:second|third|other))\\s+${mover}\\b`, "g"),
+      "another",
+    )
+    .replace(new RegExp(`\\bthe\\s+${mover}\\b`, "g"), "he");
+  return !/[^\s,.;:!?-]/.test(rest.replace(HARMLESS, " "));
 }
 
 /**
