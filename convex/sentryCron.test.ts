@@ -46,6 +46,14 @@ function read(call: Call) {
   return call.body;
 }
 
+/** The one real id that every one of these check-ins carries. */
+function oneId(calls: Call[]): string {
+  const ids = calls.map((c) => read(c).check_in_id);
+  expect(ids[0]).toMatch(UUID);
+  expect(new Set(ids).size, "one id for both check-ins").toBe(1);
+  return ids[0]!;
+}
+
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
@@ -135,6 +143,7 @@ describe("withCheckIns", () => {
     expect(await withCheckIns(URL_, run)).toBe(5);
     expect(run).toHaveBeenCalledTimes(1);
     expect(calls.map((c) => read(c).status)).toEqual(["in_progress", "ok"]);
+    oneId(calls);
   });
 
   it("runs the job and sends nothing with no URL", async () => {
@@ -144,9 +153,11 @@ describe("withCheckIns", () => {
   });
 
   it("still runs the job when Sentry refuses or is unreachable", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    stubSentry(500);
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const calls = stubSentry(500);
     expect(await withCheckIns(URL_, async () => 1)).toBe(1);
+    expect(calls).toHaveLength(2);
+    oneId(calls);
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => {
@@ -154,58 +165,69 @@ describe("withCheckIns", () => {
       }),
     );
     expect(await withCheckIns(URL_, async () => 2)).toBe(2);
+    // The log says what failed, never the address (it holds the DSN's key) or the error's text.
+    const lines = error.mock.calls.flat().join("\n");
+    expect(lines).toContain("in_progress check-in got HTTP 500");
+    expect(lines).toContain("ok check-in did not complete (TypeError)");
+    expect(lines).not.toMatch(/abc123publickey|ingest|network down/);
   });
 });
 
 describe("sendCheckIn", () => {
+  const ID = "00000000-0000-4000-8000-000000000000";
   const fails = () => {
     throw new Error("failed inside");
   };
-  it.each<[string, () => void]>([
-    [
-      "the request rejects",
-      () =>
-        vi.stubGlobal(
-          "fetch",
-          vi.fn(async () => fails()),
-        ),
-    ],
-    ["fetch itself throws", () => vi.stubGlobal("fetch", vi.fn(fails))],
-    [
-      "there is no answer to read",
-      () =>
-        vi.stubGlobal(
-          "fetch",
-          vi.fn(async () => undefined),
-        ),
-    ],
-    ["the body cannot be written", () => vi.spyOn(JSON, "stringify").mockImplementation(fails)],
-    ["the id's log line throws", () => vi.spyOn(console, "log").mockImplementation(fails)],
+  const stubFetch = (answer: () => unknown) => {
+    const fetch = vi.fn(answer);
+    vi.stubGlobal("fetch", fetch);
+    return fetch;
+  };
+  const errorLineFails = () => vi.spyOn(console, "error").mockImplementation(fails);
+
+  // Each breaks one step and returns its mock, with how often the step must have been reached.
+  it.each<[string, number, () => { mock: { calls: unknown[][] } }]>([
+    ["the request rejects", 1, () => stubFetch(async () => fails())],
+    ["fetch itself throws", 1, () => stubFetch(fails)],
+    ["there is no answer to read", 1, () => stubFetch(async () => undefined)],
+    ["the body cannot be written", 1, () => vi.spyOn(JSON, "stringify").mockImplementation(fails)],
+    ["the id's log line throws", 1, () => vi.spyOn(console, "log").mockImplementation(fails)],
     [
       "Sentry refuses and the error line throws",
+      2,
       () => {
         stubSentry(500);
-        vi.spyOn(console, "error").mockImplementation(fails);
+        return errorLineFails();
       },
     ],
     [
       "the request rejects and the error line throws",
+      1,
       () => {
-        vi.stubGlobal(
-          "fetch",
-          vi.fn(async () => fails()),
-        );
-        vi.spyOn(console, "error").mockImplementation(fails);
+        stubFetch(async () => fails());
+        return errorLineFails();
       },
     ],
-  ])("returns false and never throws when %s", async (_, breakIt) => {
+  ])("returns false and never throws when %s", async (_, times, breakStep) => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     stubSentry();
-    breakIt();
-    const id = "00000000-0000-4000-8000-000000000000";
-    const sent = await sendCheckIn(URL_, id, "in_progress").catch((e: unknown) => e);
+    const step = breakStep();
+    const sent = await sendCheckIn(URL_, ID, "in_progress").catch((e: unknown) => e);
+    const reached = step.mock.calls.length;
     vi.restoreAllMocks();
     expect(sent).toBe(false);
+    expect(reached, "the broken step was reached").toBeGreaterThanOrEqual(times);
+  });
+
+  it("leaves no timer behind, sent or not", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    stubSentry();
+    expect(await sendCheckIn(URL_, ID, "ok")).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+    stubFetch(async () => fails());
+    expect(await sendCheckIn(URL_, ID, "ok")).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("gives up after the timeout instead of holding the sweep", async () => {
@@ -222,7 +244,7 @@ describe("sendCheckIn", () => {
           }),
       ),
     );
-    const sent = sendCheckIn(URL_, "00000000-0000-4000-8000-000000000000", "ok");
+    const sent = sendCheckIn(URL_, ID, "ok");
     await vi.advanceTimersByTimeAsync(CHECK_IN_TIMEOUT_MS);
     expect(await sent).toBe(false);
   });
@@ -239,6 +261,10 @@ describe("sentryCron.clerkSweep", () => {
       `${URL_} in_progress`,
       `${URL_} ok`,
     ]);
+    const first = oneId(calls);
+    expect(await t.action(internal.sentryCron.clerkSweep, {})).toBe(0);
+    expect(calls).toHaveLength(4);
+    expect(oneId(calls.slice(2)), "each sweep has its own id").not.toBe(first);
   });
 
   it("runs the sweep and sends nothing without SENTRY_DSN", async () => {
