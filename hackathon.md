@@ -9,7 +9,7 @@
 - **Convex deployment:** production moonlit-salmon-276, development whimsical-owl-605 (project sorry-wave)
 - **Components:** @convex-dev/static-hosting, @convex-dev/rate-limiter, @photon-ai/convex, @convex-dev/geospatial, @convex-dev/presence
 - **Partner stack:** convex, sentry, assemblyai, workos, entire, photon, mastra
-- **Convex features:** schema, indexes, queries, mutations, actions, HTTP actions, a cron (the clerk sweep), scheduled functions, realtime queries, five registered components, a second cron (the Photon sweep), a third cron (the voice-note sweep), a fourth (the daily Mastra scoring run), a fifth (the daily presence sweep)
+- **Convex features:** schema, indexes, queries, mutations, actions, HTTP actions, a cron (the clerk sweep), scheduled functions, realtime queries, five registered components, a second cron (the Photon sweep), a third cron (the voice-note sweep), a fourth (the daily Mastra scoring run), a fifth (the daily presence sweep), a sixth (the daily crash-record refresh)
 - **Auth:** none for visitors; the corner clerk is a WorkOS Agent Auth agent in the WorkOS staging (test) environment: each run mints its own agent token, WorkOS checks its permission, and an organization API key is the fallback mode
 - **AI models:** AssemblyAI streaming speech-to-text, `assemblyai-stt-3-7-realtime`; AssemblyAI pre-recorded speech-to-text for voice notes texted to the line, `assemblyai-stt-3-7`; `gemini-2.5-flash-lite` through AssemblyAI's LLM Gateway to suggest the street a voice telling came along, on the live site since 2026-12-16 (`SW_GATEWAY=1`)
 - **Started:** 2026-12-15T19:27:23Z
@@ -40,6 +40,12 @@ The log below is history, newest first; an older entry can describe something th
 - "See the years" has an optional crash-density haze, off until someone ticks "Where crash reports pile up". It shows where records cluster and rates nothing; older entries that say "no heatmap" predate it.
 
 ## Log
+
+### 2026-12-20 - the first daily crash-record run passed, and Sentry was not watching it
+
+- The daily refresh ran on production for the first time at 10:37 UTC. Chicago and New York both passed with nothing new: 384 and 674 crash records on file as of 2026-12-20. The two Georgia corners did not change, as designed. The numbers are in `docs/RECORDS-REFRESH.md`.
+- I went to read the run in Sentry and found nothing there. The monitor for this job is disabled: Sentry's plans include one cron monitor, and the clerk sweep has it. My own notes from 2026-12-16 said it was disabled, and I built on it anyway. So the README, `docs/monitors.md` and `docs/RECORDS-REFRESH.md` claimed a watch that did not exist. They are corrected.
+- The daily live suite now watches the job, at no cost. `e2e-live/refresh.spec.ts` reads the line a judge reads on the Proof page, and fails 48 hours after a city's last good check. With the browser's clock one second past that, both corners failed.
 
 ### 2026-12-20 - the road user beside a parked vehicle or a place is the one named
 
