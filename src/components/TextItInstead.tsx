@@ -93,12 +93,18 @@ function Panel({ kind }: { kind: RoomKind }) {
             Text what happened to{" "}
             <a href={`sms:${state.line}`} className="text-accent underline underline-offset-4">
               {state.line}
-            </a>
-            .{/* A thread keeps the room of its first text (convex/photonData.ts). */}
+            </a>{" "}
+            from iMessage.{/* A thread keeps the room of its first text (convex/photonData.ts). */}
             {kind === "judge" && " Judge room, unless this number texted the public line first."}
           </p>
         ) : (
           <form onSubmit={submit} className="mt-2 flex flex-col gap-2">
+            {/* Photon's shared-line guide says to send as iMessage, not SMS, and lists a green
+                SMS bubble under "If your message doesn't arrive"
+                (https://photon.codes/docs/beta/get-started/imessage). */}
+            <p className="text-body text-ink-body">
+              It works only from iMessage, so not from an Android phone.
+            </p>
             <label htmlFor={fieldId} className="text-body text-ink-body">
               Your number or iMessage email. We keep a coded copy, never the number.
             </label>

@@ -63,6 +63,26 @@ describe("TextItInstead", () => {
     ).toBeVisible();
   });
 
+  // Photon's shared-line guide says to send as iMessage, not SMS, and lists a green SMS bubble
+  // under "If your message doesn't arrive" (https://photon.codes/docs/beta/get-started/imessage).
+  // An Android phone has no iMessage.
+  it("says it works only from iMessage, before it asks for a number and with the line", async () => {
+    render(<TextItInstead kind="public" />);
+    fireEvent.click(screen.getByRole("button", { name: "Text it instead" }));
+    expect(
+      screen.getByText("It works only from iMessage, so not from an Android phone."),
+    ).toBeVisible();
+    optIn.mockResolvedValue({ ok: true, line: LINE });
+    fireEvent.change(screen.getByLabelText(/Your number or iMessage email/), {
+      target: { value: NUMBER },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Get the line" }));
+    const link = await screen.findByRole("link", { name: LINE });
+    expect(link.parentElement?.textContent).toContain(
+      `Text what happened to ${LINE} from iMessage.`,
+    );
+  });
+
   it("names no room on the public panel", async () => {
     optIn.mockResolvedValue({ ok: true, line: LINE });
     ask();
