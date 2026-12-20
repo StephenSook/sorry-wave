@@ -79,7 +79,14 @@ describe("the support page", () => {
   it("says nothing about email until there is an address", () => {
     const { container, rerender } = render(<SupportPage />);
     expect(container).not.toHaveTextContent(/write to|e-?mail|@/i);
+    expect(container).toHaveTextContent("Something wrong, or a question? Open an issue on GitHub.");
     rerender(<SupportPage email="help@example.test" />);
+    expect(container).toHaveTextContent(
+      "Something wrong, or a question? Write to help@example.test. You need no account for that. Or open an issue on GitHub. You need a free GitHub account.",
+    );
+    expect(container).toHaveTextContent(
+      'write to us, or open an issue that says only "take back request"',
+    );
     expect(screen.getByRole("link", { name: "help@example.test" })).toHaveAttribute(
       "href",
       "mailto:help@example.test",

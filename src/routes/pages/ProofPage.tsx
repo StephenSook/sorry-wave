@@ -522,6 +522,12 @@ export function ProofPage({
               {c.retrievedAt ? (
                 <>
                   Retrieved <time dateTime={c.retrievedAt}>{c.retrievedAt.slice(0, 10)}</time>
+                  {c.checkedAt && (
+                    <>
+                      , last checked for new records{" "}
+                      <time dateTime={c.checkedAt}>{c.checkedAt.slice(0, 10)}</time>
+                    </>
+                  )}
                 </>
               ) : (
                 "Retrieval date unavailable"

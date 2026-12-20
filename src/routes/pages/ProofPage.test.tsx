@@ -246,6 +246,19 @@ describe("each corner's count says when it was on file and how fresh it is", () 
   });
 });
 
+it("dates each source by its download and, where the city is checked daily, its last check", () => {
+  const day = manifest.retrieved_at.slice(0, 10);
+  const source = () =>
+    within(screen.getByRole("heading", { name: "Sources" }).closest("section")!).getByText(
+      /^Retrieved/,
+    );
+  const { rerender } = render(<ProofPage summary={summary} />);
+  expect(source().textContent).toBe(`Retrieved ${day}`);
+  const corners = [{ ...summary.corners[0]!, checkedAt: "2026-12-20T10:37:38Z" }];
+  rerender(<ProofPage summary={{ ...summary, corners }} />);
+  expect(source().textContent).toBe(`Retrieved ${day}, last checked for new records 2026-12-20`);
+});
+
 it("links the crash records to the R crash report", () => {
   render(<ProofPage summary={summary} />);
   const link = screen.getByRole("link", { name: "The crash report" });

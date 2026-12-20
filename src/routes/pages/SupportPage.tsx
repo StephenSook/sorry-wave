@@ -20,7 +20,19 @@ export function SupportPage({ email = SUPPORT_EMAIL }: { email?: string | null }
     <Page className="text-body text-ink-body">
       <PageHeading>Support</PageHeading>
       <p className="max-w-2xl">
-        Something wrong, or a question? Open an issue on GitHub. You need a free GitHub account.
+        Something wrong, or a question?{" "}
+        {email === null ? (
+          "Open"
+        ) : (
+          <>
+            Write to{" "}
+            <a href={`mailto:${email}`} className={TEXT_LINK}>
+              {email}
+            </a>
+            . You need no account for that. Or open
+          </>
+        )}{" "}
+        an issue on GitHub. You need a free GitHub account.
       </p>
       <a
         href={ISSUES}
@@ -28,21 +40,12 @@ export function SupportPage({ email = SUPPORT_EMAIL }: { email?: string | null }
       >
         Open an issue
       </a>
-      {email !== null && (
-        <p className="max-w-2xl">
-          Or write to{" "}
-          <a href={`mailto:${email}`} className={TEXT_LINK}>
-            {email}
-          </a>
-          .
-        </p>
-      )}
       <ul className="max-w-2xl space-y-3 *:border-t *:border-line *:pt-3">
         <li>Issues are public. Leave out your phone number and anything private.</li>
         <li>
-          To take back a story after you left its page, open an issue that says only &quot;take back
-          request&quot;. Do not describe the story there. We keep no name with a story, so we may
-          not be able to find yours.
+          To take back a story after you left its page, {email !== null && "write to us, or "}open
+          an issue that says only &quot;take back request&quot;. Do not describe the story there. We
+          keep no name with a story, so we may not be able to find yours.
         </li>
         <li>
           Found a security problem? Do not open an issue.{" "}
