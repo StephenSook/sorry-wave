@@ -208,6 +208,10 @@ final class SavesTests: XCTestCase {
         guard case .failed(let error) = await first.value else { return XCTFail("the sheet explains it") }
         XCTAssertTrue(error is Offline)
         XCTAssertNil(saves.note(at: place))
+        // The same error when a Shortcut had already replaced the sheet.
+        saves.failedUnseen(at: place)
+        XCTAssertEqual(saves.note(at: place), Saves.failedLate)
+        XCTAssertNil(saves.note(at: elsewhere))
         XCTAssertEqual(saves.phase, .idle)
     }
 
@@ -238,7 +242,7 @@ final class SavesTests: XCTestCase {
         }
     }
 
-    func testSiteLinksOnTheCornerList() {
+    func testSitePageAddresses() {
         let deployment = "https://moonlit-salmon-276.convex.cloud"
         XCTAssertEqual(VoiceNotice.sitePage("privacy", deployment: deployment)?.absoluteString,
                        "https://moonlit-salmon-276.convex.site/privacy")

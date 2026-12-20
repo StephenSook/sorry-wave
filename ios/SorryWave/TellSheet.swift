@@ -82,6 +82,13 @@ final class Saves {
         }
     }
 
+    /// For an error that came back in time, but after its sheet was gone.
+    func failedUnseen(at place: Place) {
+        guard phase == .idle else { return }
+        notePlace = place
+        note = Self.failedLate
+    }
+
     /// Clears the one story that was taken back.
     func takenBack(_ receipt: Receipt, at place: Place) {
         stories[place]?.removeAll { $0.receipt.accountId == receipt.accountId }
@@ -212,7 +219,10 @@ struct TellSheet: View {
             editing = session.focusInput
             store.saves.clearNews(at: place)
         }
-        .onDisappear { voice.cancel() }
+        .onDisappear {
+            voice.cancel()
+            session.closed = true
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { voice.cancel() }
         }
@@ -270,6 +280,7 @@ struct TellSheet: View {
                 if let opened { room = opened } else { room = try await store.open(slug: corner.slug, kind: kind) }
                 guard attempt == mine else { return }
                 let reviewed = try await store.review(words, in: room, engine: engine)
+                guard attempt == mine else { return }
                 let read = try await store.reading(slug: corner.slug, text: words)
                 guard attempt == mine else { return }
                 guard read.kind == "read", read.movement != nil, !(read.choices ?? []).isEmpty else {
@@ -308,6 +319,7 @@ struct TellSheet: View {
             // A late story never closes a sheet where the person went on to new words.
             if case .saved = outcome, self.draft?.id == story.draft.id { finish() }
             guard case .failed(let error) = outcome else { return }
+            guard !session.closed else { return store.saves.failedUnseen(at: place) }
             let refusal = Refusal.read(error)
             guard let code = refusal?.code, code == "READING_CHANGED" || code == "PICK_A_LEG" else {
                 message = refusal?.message ?? "Save not confirmed. Check the corner before retrying."
