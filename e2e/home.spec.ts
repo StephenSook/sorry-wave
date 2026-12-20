@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { SHARE_BOX, typeAndDraw } from "./loop-page";
 import { CONVEX_SITE_URL } from "./urls";
 
 test("home page shows the live health status from the local Convex backend", async ({ page }) => {
@@ -46,9 +47,41 @@ for (const size of [
   });
 }
 
-test("Tell yours opens the judge room with the talk control ready", async ({ page }) => {
+// A visitor's story must count, so the main button never opens the judge room. These tests save
+// nothing: the first stops at the save sheet.
+test("Tell yours opens the public campus corner, and its save sheet offers the public corner", async ({
+  page,
+}) => {
   await page.goto("/");
   await page.getByRole("link", { name: "Tell yours" }).click();
+  await expect(page).toHaveURL(/\/c\/ga-chastain-frey$/);
+  await expect(page.getByRole("button", { name: "Tell what happened" })).toBeVisible();
+  await expect(page.getByText("Judge room. Saving here adds 0 to the public count.")).toHaveCount(
+    0,
+  );
+  await expect(page.getByTestId("loop")).toHaveAttribute("data-ready", "true", { timeout: 15_000 });
+  // TEST DATA.
+  await typeAndDraw(page, "A car on Chastain turning right onto Frey almost hit me.");
+  const sheet = page.getByRole("region", { name: "Check your words" });
+  const street = page.getByRole("button", { name: /^From the .* on Chastain Rd$/ }).first();
+  await expect(sheet.or(street).first()).toBeVisible();
+  if (await street.isVisible()) await street.click();
+  await expect(
+    sheet.getByRole("checkbox", { name: SHARE_BOX.public, exact: true }),
+  ).not.toBeChecked();
+  await sheet.getByRole("button", { name: "Don't save" }).click();
+  // Home and the corners keep their plain addresses after that visit.
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: "Tell yours" })).toHaveAttribute(
+    "href",
+    "/c/ga-chastain-frey",
+  );
+});
+
+test("home's judge link opens the judge room with the talk control ready", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "Open the Chicago judge room" }).click();
   await expect(page).toHaveURL(/\/c\/chi-halsted-roosevelt\?judge$/);
+  await expect(page.getByText("Judge room. Saving here adds 0 to the public count.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Tell what happened" })).toBeVisible();
 });

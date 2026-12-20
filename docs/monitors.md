@@ -15,8 +15,8 @@ make.
 | Sentry cron            | every 10 minutes, 5 min margin | The clerk sweep ran                                                                                                                                                                                                                                                                                                                                                        | `convex/sentryCron.ts`, monitor `clerk-sweep` |
 | Local probe, weekdays  | 07:30 local time               | Read-only: `/api/health`, `/status.json`, every corner's counts route and the crash report, from outside GitHub                                                                                                                                                                                                                                                            | a local scheduler on the builder's Mac        |
 
-The typed path saves one account a run, in the judge room with "Show it on the public corner"
-unticked, so it never counts on a public corner. It first checks the page talks to the
+The typed path saves one account a run, in the judge room with the share box unticked, so
+it never counts on a public corner. It first checks the page talks to the
 deployment under test. A hook then removes the account with the page's own device key, also when an
 assertion fails or the test times out: the account is marked removed and its words deleted, and the
 room and the removed row stay. A stopped job or a crashed browser can still leave the story. It is

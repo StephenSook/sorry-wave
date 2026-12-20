@@ -9,7 +9,7 @@ import {
 import { Page } from "../../components/Page";
 import { Eyebrow, PageHeading } from "../../components/PageHeading";
 import { HealthStatus, type Health } from "../../HealthStatus";
-import { CORNER_SLUGS, cornerRegion } from "../corners";
+import { CAMPUS_CORNER, CORNER_SLUGS, cornerRegion } from "../corners";
 import { JUDGE_ROOM_CORNER, judgeRoomPath } from "../judgeRoom";
 import { Link } from "../Link";
 import { paths } from "../match";
@@ -110,12 +110,24 @@ export function HomePage({ health }: { health: Health }) {
           </p>
           {/* Without a backend the corner page only draws the streets: nowhere to tell. */}
           {health.kind !== "not-configured" ? (
-            <Link
-              to={judgeRoomPath()}
-              className="inline-flex min-h-12 items-center self-start rounded-full border-2 border-accent bg-accent px-5 font-display text-button tracking-wider text-on-accent uppercase"
-            >
-              Tell yours
-            </Link>
+            <>
+              <Link
+                to={paths.corner(CAMPUS_CORNER)}
+                className="inline-flex min-h-12 items-center self-start rounded-full border-2 border-accent bg-accent px-5 font-display text-button tracking-wider text-on-accent uppercase"
+              >
+                Tell yours
+              </Link>
+              <p className="text-micro text-ink-dim">
+                Judging?{" "}
+                <Link
+                  to={judgeRoomPath()}
+                  className="inline-flex min-h-6 items-center text-ink-body underline underline-offset-4 hover:text-ink"
+                >
+                  Open the Chicago judge room
+                </Link>
+                . Saving there adds 0 to the public count.
+              </p>
+            </>
           ) : null}
         </div>
 
