@@ -171,6 +171,7 @@ const LOOP_LINES = {
   judge: "Judge room. Saving here adds 0 to the public count.",
   noExit: "That turn has no way out at this corner.",
   notReady: "The corner is still loading. Try again in a moment.",
+  loading: "The corner is loading. The arrow draws when it is ready.",
   saveFailed: "Could not save. Try again.",
   replayFailed: "The recorded example did not load.",
   screen: "Your arrow appears on the big screen. Your words do not.",
@@ -397,7 +398,10 @@ export default function LoopPanel({
   const sharing = useRef<RoomScreen | null>(null);
   const keyterms = useMemo(() => (lexicon ? keytermsFor(lexicon) : []), [lexicon]);
   const legs = pile?.corner.legs ?? null;
-  const ready = kernel !== null && legs !== null && legs.length > 0 && lexicon !== undefined;
+  // The corner's streets and words: what the sample needs before its tap can draw. The geometry
+  // is not needed up front, since place() loads it again when a first download failed.
+  const cornerReady = legs !== null && legs.length > 0 && lexicon !== undefined;
+  const ready = kernel !== null && cornerReady;
   const replay = hasReplay(corner);
   // Whether words read as the arrow the person confirmed. Stable while one telling waits on
   // the sheet, so the sheet parses its words once rather than on every render.
@@ -540,8 +544,9 @@ export default function LoopPanel({
 
   const place = async (told: Told) => {
     if (told.engine === "typed") client.stop("CANCELLED");
-    setLine(null);
     waiting.current = told;
+    // A first download that failed loads again here: say so, so the words do not sit silent.
+    setLine(kernel ? null : LOOP_LINES.loading);
     const geometry = kernel ?? (await retry());
     if (waiting.current !== told) return;
     waiting.current = null;
@@ -549,6 +554,7 @@ export default function LoopPanel({
       setLine(LOOP_LINES.notReady);
       return;
     }
+    setLine(null);
     const placement = placeWords(geometry, legs, told.movement);
     if (placement.status === "no_exit") {
       setStep({ kind: "idle" });
@@ -892,6 +898,12 @@ export default function LoopPanel({
   /** New words end the "Taken back" line: what it says is about the words that were there. */
   const endTakenBackLine = () =>
     setTakeBack((current) => (current?.state === "done" ? null : current));
+  // New words or a new start replace a telling still waiting on the geometry, so the box and
+  // the arrow never tell two different stories.
+  const dropWaiting = () => {
+    waiting.current = null;
+    setLine((current) => (current === LOOP_LINES.loading ? null : current));
+  };
   // A newer saved story replaces an older take-back's state; until then a failure stays shown.
   const shownTakeBack =
     takeBack && !(step.kind === "landed" && step.accountId && step.accountId !== takeBack.accountId)
@@ -1103,7 +1115,10 @@ export default function LoopPanel({
           mint={client.mint}
           onMovement={onMovement}
           onPartial={(partial, words) => follow("voice", partial, words)}
-          onTyping={endTakenBackLine}
+          onTyping={() => {
+            endTakenBackLine();
+            dropWaiting();
+          }}
           stampAction={
             onYears && step.kind === "landed" ? (
               <button type="button" onClick={onYears} className={TEXT_BUTTON}>
@@ -1112,11 +1127,11 @@ export default function LoopPanel({
             ) : undefined
           }
           sample={kind === "judge" ? JUDGE_SAMPLES[corner] : undefined}
-          sampleReady={ready}
+          sampleReady={cornerReady}
           onStart={() => {
             endTakenBackLine();
             sessions.current += 1;
-            waiting.current = null;
+            dropWaiting();
             if (!kernel) void retry();
             sharing.current = checkTab() ? screen : null;
           }}

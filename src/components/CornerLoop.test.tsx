@@ -280,11 +280,14 @@ describe("CornerLoop: typed", () => {
     expect(handlers["accounts:add"]).not.toHaveBeenCalled();
   });
 
-  it("holds Try the sample until the corner has loaded, since its drawing needs the corner", async () => {
-    render(<CornerLoop corner="chi-halsted-roosevelt" kind="judge" />);
-    expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "false");
-    expect(screen.getByRole("button", { name: "Try the sample" })).toBeDisabled();
-    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+  it("holds Try the sample until the corner's streets arrive, since its drawing needs them", async () => {
+    const pile = queries["corners:pile"];
+    queries["corners:pile"] = undefined;
+    const view = render(<CornerLoop corner="chi-halsted-roosevelt" kind="judge" />);
+    expect(await screen.findByRole("button", { name: "Try the sample" })).toBeDisabled();
+    queries["corners:pile"] = pile;
+    view.rerender(<CornerLoop corner="chi-halsted-roosevelt" kind="judge" />);
+    // The geometry may still be on its way: the tap waits for it.
     expect(screen.getByRole("button", { name: "Try the sample" })).toBeEnabled();
   });
 
@@ -1907,7 +1910,66 @@ describe("CornerLoop: replay", () => {
 });
 
 describe("CornerLoop: geometry recovery", () => {
-  it.each(["tap", "typed", "voice", "online"])(
+  const LOADING = "The corner is loading. The arrow draws when it is ready.";
+  /** A judge room whose first geometry download failed and whose second waits for `arrive`. */
+  async function sampleWhileLoading() {
+    vi.resetModules();
+    const { loadKernel } = await import("../kernel/load");
+    const { default: LoopPanel } = await import("./LoopPanel");
+    // The mock's own loader, typed as the real one: it builds the test kernel.
+    const load = vi.mocked(loadKernel).getMockImplementation()!;
+    let arrive!: () => void;
+    vi.mocked(loadKernel)
+      .mockClear()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            arrive = () => resolve(load());
+          }),
+      );
+    const host = document.createElement("div");
+    await act(async () => {
+      render(
+        <LoopPanel
+          corner="chi-halsted-roosevelt"
+          kind="judge"
+          pile={queries["corners:pile"] as CornerPile}
+          host={host}
+          onLight={vi.fn()}
+        />,
+      );
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Try the sample" }));
+    expect(loadKernel).toHaveBeenCalledTimes(2);
+    return { host, arrive: () => act(async () => arrive()) };
+  }
+
+  it("says the corner is loading while a sample waits on the geometry, then draws", async () => {
+    const { host, arrive } = await sampleWhileLoading();
+    expect(screen.getByText(LOADING)).toBeVisible();
+    await arrive();
+    expect(
+      await within(host).findByRole("button", { name: "From the west on Roosevelt Rd" }),
+    ).toBeEnabled();
+    expect(screen.queryByText(LOADING)).toBeNull();
+  });
+
+  it("drops a sample still waiting on the geometry once the words in the box change", async () => {
+    const { host, arrive } = await sampleWhileLoading();
+    fireEvent.change(screen.getByRole("textbox", { name: "Type what happened" }), {
+      target: { value: "it was scary" },
+    });
+    expect(screen.queryByText(LOADING)).toBeNull();
+    await arrive();
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    expect(
+      within(host).queryByRole("button", { name: "From the west on Roosevelt Rd" }),
+    ).toBeNull();
+    expect(handlers["accounts:add"]).not.toHaveBeenCalled();
+  });
+
+  it.each(["tap", "typed", "voice", "online", "sample"])(
     "retries a failed load on %s without remounting",
     async (action) => {
       // A fresh page for each failure, with its own module-level kernel cache.
@@ -1923,7 +1985,7 @@ describe("CornerLoop: geometry recovery", () => {
         render(
           <LoopPanel
             corner="chi-halsted-roosevelt"
-            kind="public"
+            kind={action === "sample" ? "judge" : "public"}
             pile={queries["corners:pile"] as CornerPile}
             host={host}
             onLight={vi.fn()}
@@ -1936,6 +1998,9 @@ describe("CornerLoop: geometry recovery", () => {
       if (action === "typed") await typeIt(SENTENCE);
       if (action === "voice") await pressTalk();
       if (action === "online") fireEvent(window, new Event("online"));
+      // Try the sample needs the corner, not the geometry: its tap loads the geometry again.
+      if (action === "sample")
+        fireEvent.click(screen.getByRole("button", { name: "Try the sample" }));
       expect(loadKernel).toHaveBeenCalledTimes(2);
       await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
       if (action === "voice") await act(async () => voice.turn(turnOf(0, SENTENCE, true)));
