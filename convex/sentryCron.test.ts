@@ -158,6 +158,56 @@ describe("withCheckIns", () => {
 });
 
 describe("sendCheckIn", () => {
+  const fails = () => {
+    throw new Error("failed inside");
+  };
+  it.each<[string, () => void]>([
+    [
+      "the request rejects",
+      () =>
+        vi.stubGlobal(
+          "fetch",
+          vi.fn(async () => fails()),
+        ),
+    ],
+    ["fetch itself throws", () => vi.stubGlobal("fetch", vi.fn(fails))],
+    [
+      "there is no answer to read",
+      () =>
+        vi.stubGlobal(
+          "fetch",
+          vi.fn(async () => undefined),
+        ),
+    ],
+    ["the body cannot be written", () => vi.spyOn(JSON, "stringify").mockImplementation(fails)],
+    ["the id's log line throws", () => vi.spyOn(console, "log").mockImplementation(fails)],
+    [
+      "Sentry refuses and the error line throws",
+      () => {
+        stubSentry(500);
+        vi.spyOn(console, "error").mockImplementation(fails);
+      },
+    ],
+    [
+      "the request rejects and the error line throws",
+      () => {
+        vi.stubGlobal(
+          "fetch",
+          vi.fn(async () => fails()),
+        );
+        vi.spyOn(console, "error").mockImplementation(fails);
+      },
+    ],
+  ])("returns false and never throws when %s", async (_, breakIt) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    stubSentry();
+    breakIt();
+    const id = "00000000-0000-4000-8000-000000000000";
+    const sent = await sendCheckIn(URL_, id, "in_progress").catch((e: unknown) => e);
+    vi.restoreAllMocks();
+    expect(sent).toBe(false);
+  });
+
   it("gives up after the timeout instead of holding the sweep", async () => {
     vi.useFakeTimers();
     vi.spyOn(console, "error").mockImplementation(() => {});

@@ -79,7 +79,7 @@ export async function sendCheckIn(
     return response.ok;
   } catch (error) {
     const kind = error instanceof Error ? error.name : "unknown";
-    console.error(`sentryCron: ${status} check-in did not complete (${kind})`);
+    logFailure(`sentryCron: ${status} check-in did not complete (${kind})`);
     return false;
   } finally {
     clearTimeout(timer);
@@ -107,6 +107,15 @@ export async function withCheckIns<T>(
   }
   await sendCheckIn(url, checkInId, "ok", config);
   return result;
+}
+
+/** Logs a failed check-in. If that fails too, there is nowhere left to say so. */
+function logFailure(line: string): void {
+  try {
+    console.error(line);
+  } catch {
+    // Dropped, so that a check-in never stops the job.
+  }
 }
 
 /** The cron's entry point: the clerk sweep, watched by the clerk-sweep monitor. */
