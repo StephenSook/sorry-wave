@@ -41,6 +41,13 @@ The log below is history, newest first; an older entry can describe something th
 
 ## Log
 
+### 2026-12-20 - a test that cleans up after itself, also when it times out
+
+- Each deploy and each day, a live test saves one story in a judge room and takes it back. The take-back was in a `finally` block. When a Playwright test runs out of its 30 seconds, that block finds the page already closed, so nothing is removed. I made the test time out on a local backend: the old version left the story there, and the new one, with an `afterEach` hook, got `{ removed: true }`.
+- It had left nothing on production: all 79 judge-room stories at the Chicago corner read "removed" at 15:18 UTC. A story left there would be private, so no public page shows it or counts it. A stopped job or a crashed browser can still leave one.
+- The test still fails when a story that landed cannot be taken back. I checked it with a story that was already gone, and with the device key lost.
+- A second live test asks the deployed server to read "A cyclist next to a parked truck turned left from Roosevelt onto Halsted and almost hit me.", and the same sentence with a car. It must answer "A cyclist" and "A car". It saves nothing. With the road-user rule switched off on a local backend, both answers said "A vehicle", and the test failed. No test checked the kind in a saved row either, so a local one now saves both sentences and reads it back.
+
 ### 2026-12-20 - Sentry reported 131 sweep timeouts that were not real
 
 - From 2026-12-16 through the 11:05 UTC run today, the clerk sweep's monitor held 559 good check-ins and 131 timeouts. No run was missed and none failed: each full day has 144 good check-ins, one every 10 minutes, which is all of them.
@@ -73,7 +80,7 @@ The log below is history, newest first; an older entry can describe something th
 - A second review, by another model, broke it again with plain words: "but never mind", "it was another car", "my fault, a jogger did". I made up 26 more, and 19 also read worse than main. The step had a list of ways to take a name back, and no such list can be complete. So I turned it around: it now lists what is harmless to hear after the turn, and one word outside that list keeps main's name. 130 new ways to take the name back found no story that reads worse. The price is 23,855 fewer stories named right than before that review. They read as on main.
 - A third review found the same hole on the other side, in the words before the clause: "The truck that nearly hit, but just missed, a cyclist beside a stopped truck turned right" named the cyclist. So those words must now be harmless too. My own attack then found a full stop that started the check afresh inside "Chastain Rd." and "5 p.m.", so nothing starts it afresh now. Neither change cost one of the 31,899 stories. A fourth review, by the second model again, found nothing. Each of 141 planted faults fails a test.
 - Set B2's fingerprint now covers the new file too; the test that checks what the grammar imports caught that it had to. `PARSE_VERSION` is now 5, and B2's eighth to eleventh scorings match the seventh in every number.
-- On production, the name itself is NOT VERIFIED: the site never shows it, only a saved story and the text line's reply do, and I saved nothing to look. The local tests cover it, and the served page code contains the rule.
+- I had not seen the name on production when I wrote this entry. I said that only a saved story and the text line's reply carry it, which was wrong: the query that the phone apps ask before a save does too. The entry "a test that cleans up after itself, also when it times out" has the live check.
 
 ### 2026-12-20 - the write-up pictures show the dated counts
 
