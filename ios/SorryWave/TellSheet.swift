@@ -18,7 +18,7 @@ struct ConfirmedStory {
     var place: Saves.Place { .init(slug: slug, kind: draft.room.kind) }
 }
 
-/// The one save that can be open, and the last story saved at each corner.
+/// The one save that can be open, and the stories saved at each corner since the app opened.
 ///
 /// The Convex client keeps a save it could not deliver and sends it again after a reconnect, so a
 /// save can land long after the sheet stopped waiting, or closed. The server would store a second
@@ -27,28 +27,38 @@ struct ConfirmedStory {
 @MainActor @Observable
 final class Saves {
     enum Phase { case idle, waiting, late }
+    /// What the sheet that tapped Save has to do. Quiet: nothing, the note says it.
+    enum Outcome { case saved, failed(any Error), quiet }
     struct Place: Hashable {
         let slug: String
         let kind: RoomKind
     }
 
-    static let stillWaiting = "Still waiting for the server. Keep the app open, and your story saves when you're back online."
+    static let stillWaiting = "Still waiting for the server. Keep the app open, and it sends your story when you're back online."
     static let failedLate = "Save failed. Try again."
+    static let savedLate = "Your last story saved."
 
     private(set) var phase = Phase.idle
-    /// What to say about a save that outlived its wait. Nil when there is nothing to say.
-    private(set) var note: String?
-    private(set) var stories: [Place: SavedStory] = [:]
+    /// Newest first. Each one keeps its own Take it back.
+    private(set) var stories: [Place: [SavedStory]] = [:]
+    private var note: String?
+    private var notePlace: Place?
 
-    /// Sends a story unless another save is still open. Returns an error that came back in time,
-    /// for the sheet to explain. A later error goes to `note`, since the sheet may be gone.
+    /// What to say at a corner about a save that outlived its wait. An open save turns Save off
+    /// everywhere, so every corner says why. How it ended is news for its own corner only.
+    func note(at place: Place) -> String? {
+        phase == .idle && place != notePlace ? nil : note
+    }
+
+    /// Sends a story unless another save is still open.
     func save(
         _ story: ConfirmedStory, wait: Duration = TellSheet.serverWait,
         send: (ConfirmedStory) async throws -> Receipt
-    ) async -> (any Error)? {
-        guard phase == .idle else { return nil }
+    ) async -> Outcome {
+        guard phase == .idle else { return .quiet }
         phase = .waiting
         note = nil
+        notePlace = story.place
         let giveUp = Task {
             try? await Task.sleep(for: wait)
             guard !Task.isCancelled else { return }
@@ -61,24 +71,26 @@ final class Saves {
         }
         do {
             let receipt = try await send(story)
-            stories[story.place] = SavedStory(receipt: receipt, words: story.draft.kept, publish: story.publish)
-            note = nil
-            return nil
+            let saved = SavedStory(receipt: receipt, words: story.draft.kept, publish: story.publish)
+            stories[story.place, default: []].insert(saved, at: 0)
+            note = phase == .late ? Self.savedLate : nil
+            return .saved
         } catch {
-            guard phase == .late else { return error }
+            guard phase == .late else { return .failed(error) }
             note = Self.failedLate
-            return nil
+            return .quiet
         }
     }
 
-    /// Clears a story that was taken back, and never a newer one that landed while that ran.
+    /// Clears the one story that was taken back.
     func takenBack(_ receipt: Receipt, at place: Place) {
-        if stories[place]?.receipt.accountId == receipt.accountId { stories[place] = nil }
+        stories[place]?.removeAll { $0.receipt.accountId == receipt.accountId }
+        clearNews(at: place)
     }
 
-    /// A failure is old news once the person goes on. A save that is still open keeps its note.
-    func clearFailure() {
-        if phase == .idle { note = nil }
+    /// How a save ended is old news once the person goes on. An open save keeps its note.
+    func clearNews(at place: Place) {
+        if phase == .idle, place == notePlace { note = nil }
     }
 }
 
@@ -87,6 +99,8 @@ struct TellSheet: View {
     let corner: Corner
     let kind: RoomKind
     let session: TellSession
+    /// Closes this sheet. The corner page shows the saved story.
+    let finish: () -> Void
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
@@ -104,6 +118,7 @@ struct TellSheet: View {
     @State private var message: String?
     @FocusState private var editing: Bool
     private var waiting: Bool { busy || store.saves.phase == .waiting }
+    private var place: Saves.Place { .init(slug: corner.slug, kind: kind) }
 
     var body: some View {
         NavigationStack {
@@ -170,7 +185,7 @@ struct TellSheet: View {
                     }
                     if waiting { ProgressView() }
                     if let message { Text(message).foregroundStyle(Color.wave).accessibilityAddTraits(.isStaticText) }
-                    if let note = store.saves.note {
+                    if let note = store.saves.note(at: place) {
                         Text(note).foregroundStyle(Color.wave).accessibilityAddTraits(.isStaticText)
                     }
                 }
@@ -187,7 +202,7 @@ struct TellSheet: View {
                         if draft == nil { dismiss(); return }
                         backToEditor()
                         message = nil
-                        store.saves.clearFailure()
+                        store.saves.clearNews(at: place)
                     }.disabled(waiting)
                 }
             }
@@ -195,7 +210,7 @@ struct TellSheet: View {
         .interactiveDismissDisabled(waiting)
         .onAppear {
             editing = session.focusInput
-            store.saves.clearFailure()
+            store.saves.clearNews(at: place)
         }
         .onDisappear { voice.cancel() }
         .onChange(of: scenePhase) { _, phase in
@@ -226,32 +241,36 @@ struct TellSheet: View {
     static let serverWait: Duration = .seconds(20)
 
     /// A Review stores nothing, so one that outlives its wait is given up and its reply is ignored.
+    /// It sends the words as they were at the tap: the person can type again once it gave up.
     private func review() {
         guard !waiting else { return }
         editing = false
         message = nil
-        store.saves.clearFailure()
+        store.saves.clearNews(at: place)
         attempt += 1
         let mine = attempt
+        let words = text
+        let engine = session.engine
+        let opened = engine == .voice ? voice.takeRoom() : nil
         busy = true
-        Task {
+        let giveUp = Task {
             try? await Task.sleep(for: Self.serverWait)
-            guard busy, attempt == mine else { return }
+            guard !Task.isCancelled else { return }
             attempt += 1
             busy = false
             message = "No answer from the server. Check your connection and try again."
         }
         Task {
-            defer { if attempt == mine { busy = false } }
+            defer {
+                giveUp.cancel()
+                if attempt == mine { busy = false }
+            }
             do {
                 let room: Room
-                if session.engine == .voice, let opened = voice.takeRoom() {
-                    room = opened
-                } else {
-                    room = try await store.open(slug: corner.slug, kind: kind)
-                }
-                let reviewed = try await store.review(text, in: room, engine: session.engine)
-                let read = try await store.reading(slug: corner.slug, text: text)
+                if let opened { room = opened } else { room = try await store.open(slug: corner.slug, kind: kind) }
+                guard attempt == mine else { return }
+                let reviewed = try await store.review(words, in: room, engine: engine)
+                let read = try await store.reading(slug: corner.slug, text: words)
                 guard attempt == mine else { return }
                 guard read.kind == "read", read.movement != nil, !(read.choices ?? []).isEmpty else {
                     message = Refusal(code: read.code ?? "NO_MOVEMENT").message
@@ -283,11 +302,12 @@ struct TellSheet: View {
         let story = ConfirmedStory(
             slug: corner.slug, draft: draft, fromLeg: choice.fromLeg, movement: movement, publish: publish)
         Task {
-            // A saved story shows on the corner page, which closes this sheet.
-            let failure = await store.saves.save(story) {
+            let outcome = await store.saves.save(story) {
                 try await store.add($0.draft, fromLeg: $0.fromLeg, movement: $0.movement, publish: $0.publish)
             }
-            guard let error = failure else { return }
+            // A late story never closes a sheet where the person went on to new words.
+            if case .saved = outcome, self.draft?.id == story.draft.id { finish() }
+            guard case .failed(let error) = outcome else { return }
             let refusal = Refusal.read(error)
             guard let code = refusal?.code, code == "READING_CHANGED" || code == "PICK_A_LEG" else {
                 message = refusal?.message ?? "Save not confirmed. Check the corner before retrying."
@@ -354,7 +374,7 @@ struct StoryResult: View {
                 Text("Same way as \(receipt.matchCount) \(noun).").font(.headline)
             }
             if unavailable { Text("Other stories unavailable.") }
-            Button("Take it back") {
+            Button(takingBack ? "Taking it back..." : "Take it back") {
                 takingBack = true
                 takeBackFailed = false
                 Task {

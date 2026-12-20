@@ -120,6 +120,9 @@ private final class SlowServer {
 final class SavesTests: XCTestCase {
     private struct Offline: Error {}
     private let place = Saves.Place(slug: "ga-chastain-frey", kind: .judge)
+    private let elsewhere = Saves.Place(slug: "ga-chastain-frey", kind: .public)
+
+    private func ids(_ saves: Saves) -> [String]? { saves.stories[place]?.map(\.receipt.accountId) }
 
     private func story(_ words: String, publish: Bool = false) -> ConfirmedStory {
         ConfirmedStory(
@@ -144,7 +147,8 @@ final class SavesTests: XCTestCase {
         let saves = Saves(), server = SlowServer()
         let first = Task { await saves.save(story("first", publish: true), wait: .milliseconds(20), send: server.add) }
         try await until("the save outlives its wait") { saves.phase == .late }
-        XCTAssertEqual(saves.note, Saves.stillWaiting)
+        XCTAssertEqual(saves.note(at: place), Saves.stillWaiting)
+        XCTAssertEqual(saves.note(at: elsewhere), Saves.stillWaiting, "Save is off there too")
 
         // Two give-ups in a row once stored two stories. The second tap must send nothing.
         var refused = false
@@ -157,14 +161,15 @@ final class SavesTests: XCTestCase {
         XCTAssertEqual(saves.phase, .late)
 
         server.answer(.success(try receipt("a1")))
-        let error = await first.value
-        XCTAssertNil(error)
-        let shown = try XCTUnwrap(saves.stories[place])
+        guard case .saved = await first.value else { return XCTFail("the late story saved") }
+        XCTAssertEqual(saves.stories[place]?.count, 1)
+        let shown = try XCTUnwrap(saves.stories[place]?.first)
         XCTAssertEqual(shown.receipt.accountId, "a1")
         XCTAssertEqual(shown.words, "first")
         XCTAssertEqual(shown.publish, server.sent.first?.publish)
         XCTAssertTrue(shown.publish)
-        XCTAssertNil(saves.note)
+        XCTAssertEqual(saves.note(at: place), Saves.savedLate)
+        XCTAssertNil(saves.note(at: elsewhere))
         XCTAssertEqual(saves.phase, .idle)
     }
 
@@ -172,23 +177,26 @@ final class SavesTests: XCTestCase {
         let saves = Saves(), server = SlowServer()
         let first = Task { await saves.save(story("first"), wait: .milliseconds(20), send: server.add) }
         try await until("the save outlives its wait") { saves.phase == .late }
-        saves.clearFailure()
-        XCTAssertEqual(saves.note, Saves.stillWaiting, "an open save keeps its note")
+        saves.clearNews(at: place)
+        XCTAssertEqual(saves.note(at: place), Saves.stillWaiting, "an open save keeps its note")
 
         server.answer(.failure(Offline()))
-        let error = await first.value
-        XCTAssertNil(error, "the sheet may be gone, so the note says it")
-        XCTAssertEqual(saves.note, Saves.failedLate)
+        guard case .quiet = await first.value else { return XCTFail("the sheet may be gone, so the note says it") }
+        XCTAssertEqual(saves.note(at: place), Saves.failedLate)
+        XCTAssertNil(saves.note(at: elsewhere), "no other corner says that its save failed")
         XCTAssertEqual(saves.phase, .idle)
         XCTAssertTrue(saves.stories.isEmpty)
-        saves.clearFailure()
-        XCTAssertNil(saves.note)
+        saves.clearNews(at: elsewhere)
+        XCTAssertEqual(saves.note(at: place), Saves.failedLate, "another corner cannot clear it unread")
+        saves.clearNews(at: place)
+        XCTAssertNil(saves.note(at: place))
 
         let again = Task { await saves.save(story("again"), wait: .seconds(20), send: server.add) }
         try await until("the second save is sent") { server.sent.count == 2 }
         server.answer(.success(try receipt("a2")))
         _ = await again.value
-        XCTAssertEqual(saves.stories[place]?.receipt.accountId, "a2")
+        XCTAssertEqual(ids(saves), ["a2"])
+        XCTAssertNil(saves.note(at: place), "a save in time needs no note")
     }
 
     func testAnErrorInTimeGoesToTheSheetAndLeavesNoNote() async throws {
@@ -197,9 +205,9 @@ final class SavesTests: XCTestCase {
         try await until("the save is sent") { server.sent.count == 1 }
         XCTAssertEqual(saves.phase, .waiting)
         server.answer(.failure(Offline()))
-        let error = await first.value
+        guard case .failed(let error) = await first.value else { return XCTFail("the sheet explains it") }
         XCTAssertTrue(error is Offline)
-        XCTAssertNil(saves.note)
+        XCTAssertNil(saves.note(at: place))
         XCTAssertEqual(saves.phase, .idle)
     }
 
@@ -217,15 +225,17 @@ final class SavesTests: XCTestCase {
         _ = await second.value
     }
 
-    func testTakingAStoryBackNeverClearsANewerOne() async throws {
-        let saves = Saves()
+    func testEveryStoryKeepsItsOwnTakeBack() async throws {
         let old = try receipt("a1"), new = try receipt("a2")
-        _ = await saves.save(story("first")) { _ in old }
-        _ = await saves.save(story("second")) { _ in new }
-        saves.takenBack(old, at: place)
-        XCTAssertEqual(saves.stories[place]?.receipt.accountId, "a2")
-        saves.takenBack(new, at: place)
-        XCTAssertNil(saves.stories[place])
+        for (gone, left) in [(old, "a2"), (new, "a1")] {
+            let saves = Saves()
+            _ = await saves.save(story("first")) { _ in old }
+            _ = await saves.save(story("second")) { _ in new }
+            XCTAssertEqual(ids(saves), ["a2", "a1"], "both stay in reach, newest first")
+            XCTAssertNil(saves.stories[elsewhere])
+            saves.takenBack(gone, at: place)
+            XCTAssertEqual(ids(saves), [left])
+        }
     }
 
     func testSiteLinksOnTheCornerList() {

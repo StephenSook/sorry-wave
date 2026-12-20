@@ -182,7 +182,7 @@ struct CornerScreen: View {
     @State private var failed = false
     @State private var attempt = 0
     private var place: Saves.Place { .init(slug: page.slug, kind: kind) }
-    private var saved: SavedStory? { store.saves.stories[place] }
+    private var stories: [SavedStory] { store.saves.stories[place] ?? [] }
 
     var body: some View {
         ScrollView {
@@ -199,26 +199,28 @@ struct CornerScreen: View {
                         .accessibilityAddTraits(.updatesFrequently)
                     if let map = RoadMap.load(page.slug) {
                         CornerMap(map: map, records: pile.rowsHidden ? [] : pile.records,
-                                  receipt: saved?.receipt)
+                                  receipt: stories.first?.receipt)
                     } else {
                         Text("Street map unavailable.")
                     }
                     Text(pile.rowsHidden ? "Counted, not drawn on this map." : "Each mark is a spot. The number is crashes on file there.")
                         .font(.footnote)
-                    if let note = store.saves.note { Text(note).foregroundStyle(Color.wave) }
-                    if let saved {
-                        StoryResult(store: store, slug: page.slug, kind: kind, saved: saved) {
-                            store.saves.takenBack(saved.receipt, at: place)
-                        }
-                        .id(saved.receipt.accountId)
+                } else {
+                    Loading(failed: failed) { attempt += 1 }.id(attempt)
+                }
+                // Outside the corner data: a story can be taken back even when the corner cannot load.
+                if let note = store.saves.note(at: place) { Text(note).foregroundStyle(Color.wave) }
+                ForEach(stories, id: \.receipt.accountId) { saved in
+                    StoryResult(store: store, slug: page.slug, kind: kind, saved: saved) {
+                        store.saves.takenBack(saved.receipt, at: place)
                     }
+                }
+                if let corner = data?.0.corner {
                     let osm = "© OpenStreetMap contributors, ODbL"
                     let lines = corner.attribution + (corner.attribution.contains(osm) ? [] : [osm])
                     ForEach(lines.indices, id: \.self) { index in
                         Text(verbatim: lines[index]).font(.caption).foregroundStyle(.secondary)
                     }
-                } else {
-                    Loading(failed: failed) { attempt += 1 }.id(attempt)
                 }
             }
             .frame(maxWidth: 580, alignment: .leading)
@@ -234,13 +236,11 @@ struct CornerScreen: View {
                 .buttonStyle(.borderedProminent).foregroundStyle(Color.night).font(.display(18))
                 .padding().background(.ultraThinMaterial)
                 .sheet(item: $page.telling) { session in
-                    TellSheet(store: store, corner: pile.corner, kind: kind, session: session)
+                    TellSheet(store: store, corner: pile.corner, kind: kind, session: session) {
+                        if page.telling === session { page.telling = nil }
+                    }
                 }
             }
-        }
-        // A story that lands, on time or late, is shown at once: the person decides if it stays.
-        .onChange(of: saved?.receipt.accountId) { _, landed in
-            if landed != nil { page.telling = nil }
         }
         .navigationTitle(data?.0.corner.city ?? "")
         .navigationBarTitleDisplayMode(.inline)
