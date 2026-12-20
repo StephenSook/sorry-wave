@@ -1,8 +1,7 @@
 // Sentry cron check-ins for the clerk sweep and the crash-record refresh, over Sentry's HTTP
-// check-in API. The first
-// check-in of a run carries the monitor's schedule, so Sentry creates or updates the
-// monitor from this file. Reads SENTRY_DSN; without it the sweep still runs and nothing
-// is sent. A check-in never stops the sweep: its failures are logged, not thrown.
+// check-in API. The first check-in of a run carries the monitor's schedule, so Sentry creates or
+// updates the monitor from this file. Reads SENTRY_DSN; without it the sweep still runs and
+// nothing is sent. A check-in never stops the sweep: its failures are logged, not thrown.
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalAction } from "./_generated/server";
@@ -36,9 +35,8 @@ export type MonitorConfig = {
 export type CheckInStatus = "in_progress" | "ok" | "error";
 
 /**
- * The HTTP check-in URL for a monitor, built from a DSN of the form
- * https://<public key>@<ingest host>/<project id>, or null when the DSN is missing
- * or not of that form.
+ * The HTTP check-in URL for a monitor, or null when the DSN is missing or not of the form
+ * https://<public key>@<ingest host>/<project id>.
  */
 export function checkInUrl(dsn: string | undefined, slug: string): string | null {
   const raw = (dsn ?? "").trim();
@@ -55,8 +53,8 @@ export function checkInUrl(dsn: string | undefined, slug: string): string | null
 }
 
 /**
- * Sends one check-in; the first of a run carries the monitor's config. Returns whether Sentry
- * accepted it; never throws.
+ * Sends one check-in and returns whether Sentry accepted it; never throws. A run's first carries
+ * the monitor's config and logs its random id, to match the run to the check-in Sentry stored.
  */
 export async function sendCheckIn(
   url: string,
@@ -67,19 +65,21 @@ export async function sendCheckIn(
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), CHECK_IN_TIMEOUT_MS);
   try {
-    const query = new URLSearchParams({ check_in_id: checkInId, status });
-    const body = status === "in_progress" ? { status, monitor_config: config } : { status };
-    const response = await fetch(`${url}?${query}`, {
+    // In the body, never the query: Sentry reads only the body of a JSON check-in.
+    const checkIn = { check_in_id: checkInId, status };
+    const body = status === "in_progress" ? { ...checkIn, monitor_config: config } : checkIn;
+    const response = await fetch(url, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
       signal: abort.signal,
     });
     if (!response.ok) console.error(`sentryCron: ${status} check-in got HTTP ${response.status}`);
+    else if (status === "in_progress") console.log(`sentryCron: check-in ${checkInId}`);
     return response.ok;
   } catch (error) {
     const kind = error instanceof Error ? error.name : "unknown";
-    console.error(`sentryCron: ${status} check-in did not complete (${kind})`);
+    logFailure(`sentryCron: ${status} check-in did not complete (${kind})`);
     return false;
   } finally {
     clearTimeout(timer);
@@ -107,6 +107,15 @@ export async function withCheckIns<T>(
   }
   await sendCheckIn(url, checkInId, "ok", config);
   return result;
+}
+
+/** Logs a failed check-in. If that fails too, there is nowhere left to say so. */
+function logFailure(line: string): void {
+  try {
+    console.error(line);
+  } catch {
+    // Dropped, so that a check-in never stops the job.
+  }
 }
 
 /** The cron's entry point: the clerk sweep, watched by the clerk-sweep monitor. */

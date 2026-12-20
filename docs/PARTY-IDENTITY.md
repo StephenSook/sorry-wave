@@ -225,6 +225,11 @@ Each of these keeps main's name, and that name is wrong. The sweeps hold most of
 When a sweep or a review finds a story that reads worse than main, remove the phrase or the frame
 part that let it in. Its stories then read as on main. #141 had no part that could be removed alone.
 
+On production, the name itself is NOT VERIFIED. The site never shows it: only a saved story and the
+text line's reply carry it, and a hand check on the live site saves nothing. What covers it is the
+local tests, and the served page code, which contains the rule (read on 2026-12-20, when the site
+served `6ef1394`). An unsaved story in the live judge room drew its right turns.
+
 ## The later design: who caused it
 
 Not part of this work. The product records the movement that caused the near miss. Main saves the

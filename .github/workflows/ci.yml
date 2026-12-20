@@ -37,6 +37,8 @@ jobs:
       - run: bash scripts/release-on-main.sh --selftest
       # The last deploy attempt, read from the Actions API: a failed deploy forces the next one.
       - run: node scripts/last-deploy.mjs --selftest
+      # The check that convex/_generated is up to date (the e2e job runs it).
+      - run: bash scripts/check-generated.sh --selftest
 
   signatures:
     name: Registry signatures
@@ -116,7 +118,11 @@ jobs:
       # Load every deploy-time live spec without running it, so a spec that cannot load fails
       # here and not in the deploy job after production has already changed.
       - run: npx playwright test -c playwright.live.config.ts --list
+      # `convex dev` in the e2e run generates convex/_generated again. The line added before it
+      # must be gone after it, and the files must be the committed ones (the script says why).
+      - run: bash scripts/check-generated.sh --spoil
       - run: npm run e2e
+      - run: bash scripts/check-generated.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: failure()
         with:

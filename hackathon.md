@@ -41,6 +41,21 @@ The log below is history, newest first; an older entry can describe something th
 
 ## Log
 
+### 2026-12-20 - Sentry reported 131 sweep timeouts that were not real
+
+- From 2026-12-16 through the 11:05 UTC run today, the clerk sweep's monitor held 559 good check-ins and 131 timeouts. No run was missed and none failed: each full day has 144 good check-ins, one every 10 minutes, which is all of them.
+- The fault was mine. I sent each run's check-in id in the URL, and for a JSON check-in Sentry's code reads only the body. With no id, Sentry pairs an `ok` with the latest open check-in. When it handles the `ok` first, there is none to pair, so the run's `in_progress` stays open and times out. In the last 50 check-ins, every timeout sits just after the `ok` of the same run.
+- The id now goes in the body (`convex/sentryCron.ts`). My tests had passed the whole time because they read the id from the URL too. They now read only the body, and failed on the old code first.
+- I read this in Sentry's public code. The proof is a day on production with no new timeout, and that day has not passed yet.
+- A review by another model found two ways the new tests could still pass with an id missing, and that a log call that threw would have stopped the job. With either id taken out again, the tests now fail. The log line moved inside the error handler. My own tests then showed that an error line that threw would still have got out, so that is caught too. A second review, by a third model, found no fault in the code that runs, and four more gaps in the tests, now closed.
+- CI now fails when a file in `convex/_generated` is not what Convex generates (`scripts/check-generated.sh`). The first push of the road-user change lacked the generated lines, and no check noticed; I found it before the merge. The same review showed that the new check could pass without having checked anything when run out of order, so it now refuses.
+
+### 2026-12-20 - a second frame over the timing cut, again on a slow CI runner
+
+- The push run of #153 failed the same land timing test as on 2026-12-18: one frame of 51.8 ms against the 50 ms cut, 52.4 ms that time. I had written that another failure would be looked into as a regression, so I looked before I re-ran anything.
+- #153 changed no file that the page is built from, and the same commit passed that test in its pull request run and twice on my machine. Both failures came on slow runners: the end-to-end suite took 3.5 and 3.4 minutes there, against 2.3 to 2.5 on the fast ones. In the 24 newest runs with a reading, the six slowest all had a longest frame of 33 ms or more, and most others had 17 ms.
+- So I read it as the runner, which is likely and not proven. One re-run passed. The cut stays at 50 ms. A third failure does not get a re-run until the numbers are looked at again.
+
 ### 2026-12-20 - the first daily crash-record run passed, and Sentry was not watching it
 
 - The daily refresh ran on production for the first time at 10:37 UTC. Chicago and New York both passed with nothing new: 384 and 674 crash records on file as of 2026-12-20. The two Georgia corners did not change, as designed. The numbers are in `docs/RECORDS-REFRESH.md`.
@@ -58,6 +73,7 @@ The log below is history, newest first; an older entry can describe something th
 - A second review, by another model, broke it again with plain words: "but never mind", "it was another car", "my fault, a jogger did". I made up 26 more, and 19 also read worse than main. The step had a list of ways to take a name back, and no such list can be complete. So I turned it around: it now lists what is harmless to hear after the turn, and one word outside that list keeps main's name. 130 new ways to take the name back found no story that reads worse. The price is 23,855 fewer stories named right than before that review. They read as on main.
 - A third review found the same hole on the other side, in the words before the clause: "The truck that nearly hit, but just missed, a cyclist beside a stopped truck turned right" named the cyclist. So those words must now be harmless too. My own attack then found a full stop that started the check afresh inside "Chastain Rd." and "5 p.m.", so nothing starts it afresh now. Neither change cost one of the 31,899 stories. A fourth review, by the second model again, found nothing. Each of 141 planted faults fails a test.
 - Set B2's fingerprint now covers the new file too; the test that checks what the grammar imports caught that it had to. `PARSE_VERSION` is now 5, and B2's eighth to eleventh scorings match the seventh in every number.
+- On production, the name itself is NOT VERIFIED: the site never shows it, only a saved story and the text line's reply do, and I saved nothing to look. The local tests cover it, and the served page code contains the rule.
 
 ### 2026-12-20 - the write-up pictures show the dated counts
 
