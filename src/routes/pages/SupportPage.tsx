@@ -1,0 +1,50 @@
+import { Page } from "../../components/Page";
+import { PageHeading } from "../../components/PageHeading";
+import { TEXT_LINK } from "../../components/PageSection";
+import { Link } from "../Link";
+import { paths } from "../match";
+
+const ISSUES = "https://github.com/StephenSook/sorry-wave/issues";
+
+/** A public support address, when there is one. Null shows nothing about email. */
+const SUPPORT_EMAIL: string | null = null;
+
+export function SupportPage({ email = SUPPORT_EMAIL }: { email?: string | null }) {
+  return (
+    <Page className="text-body text-ink-body">
+      <PageHeading>Support</PageHeading>
+      <p className="max-w-2xl">
+        Something wrong, or a question? Open an issue on GitHub. You need a free GitHub account.
+      </p>
+      <a
+        href={ISSUES}
+        className="inline-flex min-h-12 items-center self-start border border-accent px-6 font-display text-button text-accent uppercase hover:bg-accent hover:text-on-accent"
+      >
+        Open an issue
+      </a>
+      {email !== null && (
+        <p className="max-w-2xl">
+          Or write to{" "}
+          <a href={`mailto:${email}`} className={TEXT_LINK}>
+            {email}
+          </a>
+          .
+        </p>
+      )}
+      <ul className="max-w-2xl space-y-3 *:border-t *:border-line *:pt-3">
+        <li>Issues are public. Leave out your phone number and anything private.</li>
+        <li>
+          To take back a story after you left its page, give the corner, the street, the turn and
+          the month.
+        </li>
+        <li>
+          For a security problem, open an issue that says only &quot;security report&quot; and how
+          to reach you.
+        </li>
+      </ul>
+      <Link to={paths.privacy()} className={`self-start ${TEXT_LINK}`}>
+        Read the privacy page
+      </Link>
+    </Page>
+  );
+}

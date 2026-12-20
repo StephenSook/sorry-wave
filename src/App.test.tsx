@@ -76,6 +76,8 @@ describe("routes", () => {
     ["/c/chi-halsted-roosevelt/stories", "Stories"],
     ["/proof", "Proof"],
     ["/about", "About"],
+    ["/privacy", "Privacy"],
+    ["/support", "Support"],
     ["/nope", "Page not found"],
     ["/c/not-a-corner", "Page not found"],
     ["/c/not-a-corner/stories", "Page not found"],
@@ -88,7 +90,15 @@ describe("routes", () => {
   });
 
   it("has a banner, a main region and a skip link on every page", () => {
-    for (const path of ["/", "/c/ga-chastain-frey", "/proof", "/about", "/nope"]) {
+    for (const path of [
+      "/",
+      "/c/ga-chastain-frey",
+      "/proof",
+      "/about",
+      "/privacy",
+      "/support",
+      "/nope",
+    ]) {
       at(path);
       const view = render(<UnconfiguredApp />);
       expect(screen.getByRole("banner")).toBeInTheDocument();

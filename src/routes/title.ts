@@ -18,6 +18,10 @@ function pageName(route: Route): string | null {
       return "Proof";
     case "about":
       return "About";
+    case "privacy":
+      return "Privacy";
+    case "support":
+      return "Support";
     case "not-found":
       return "Page not found";
   }

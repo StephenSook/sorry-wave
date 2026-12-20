@@ -47,6 +47,11 @@ test("each page names itself in the browser title", async ({ page }) => {
   await expect(page).toHaveTitle("Stories: Atlantic Ave and Flatbush Ave | Sorry Wave");
   await page.goto("/about");
   await expect(page).toHaveTitle("About | Sorry Wave");
+  await page.getByRole("link", { name: "Read the privacy page" }).click();
+  await expect(page).toHaveTitle("Privacy | Sorry Wave");
+  await page.getByRole("link", { name: "Get support" }).click();
+  await expect(page).toHaveTitle("Support | Sorry Wave");
+  await expect(page.getByRole("link", { name: "Open an issue" })).toBeVisible();
   await page.goto("/c/not-a-real-corner");
   await expect(page).toHaveTitle("Page not found | Sorry Wave");
 });

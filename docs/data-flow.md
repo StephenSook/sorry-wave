@@ -210,6 +210,12 @@ The browser starts Sentry only when a DSN is set (`src/main.tsx`, `src/sentry.ts
 Sentry receives ids, timings, error frames and, on error only, a fully masked
 replay. It never receives a person's words or audio.
 
+Sentry works out a rough location from the connection and stores it with a report: the
+country, and sometimes the city. It stores no IP address. Reports from the phone apps also
+carry a random install id, the kind of phone, its system version and its language, and
+Android's add the time zone, screen and battery. Measured in Sentry on 2026-12-20. The
+[privacy page](https://moonlit-salmon-276.convex.site/privacy) says the same to people.
+
 - **Errors.** `src/sentry.ts` replaces the message with "Browser error". It keeps
   only entry script locations, ids and build metadata. It drops breadcrumbs,
   attachments and request details. Release information and source maps travel

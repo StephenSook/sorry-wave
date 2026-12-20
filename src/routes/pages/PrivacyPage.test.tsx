@@ -1,0 +1,63 @@
+import { render, screen, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { PrivacyPage } from "./PrivacyPage";
+import { SupportPage } from "./SupportPage";
+
+const ISSUES = "https://github.com/StephenSook/sorry-wave/issues";
+
+describe("the privacy page", () => {
+  it("has a titled section for each place data goes, each with its own address", () => {
+    render(<PrivacyPage />);
+    const titles = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    expect(titles).toEqual([
+      "A story you save",
+      "Your device",
+      "Your voice",
+      "Text it instead",
+      "Errors and timing",
+      "Who else gets something",
+      "Take it back",
+    ]);
+    const ids = screen.getAllByRole("region").map((section) => section.id);
+    expect(new Set(ids).size).toBe(titles.length);
+    expect(ids).not.toContain("");
+  });
+
+  it("says when it was checked and links to its history and to support", () => {
+    render(<PrivacyPage />);
+    expect(screen.getByRole("link", { name: /Last checked December 20, 2026/ })).toHaveAttribute(
+      "href",
+      "https://github.com/StephenSook/sorry-wave/commits/main/src/routes/pages/PrivacyPage.tsx",
+    );
+    expect(screen.getByRole("link", { name: "Get support" })).toHaveAttribute("href", "/support");
+  });
+
+  it("names the one exception to private words", () => {
+    render(<PrivacyPage />);
+    const stories = screen.getByRole("region", { name: "A story you save" });
+    expect(within(stories).getByText(/Your words are not public/)).toHaveTextContent(
+      "One exception: in a judge room",
+    );
+  });
+});
+
+describe("the support page", () => {
+  it("sends people to the repository's issues", () => {
+    render(<SupportPage />);
+    expect(screen.getByRole("link", { name: "Open an issue" })).toHaveAttribute("href", ISSUES);
+    expect(screen.getByRole("link", { name: "Read the privacy page" })).toHaveAttribute(
+      "href",
+      "/privacy",
+    );
+  });
+
+  it("says nothing about email until there is an address", () => {
+    const { container, rerender } = render(<SupportPage />);
+    expect(container).not.toHaveTextContent(/write to|e-?mail|@/i);
+    rerender(<SupportPage email="help@example.test" />);
+    expect(screen.getByRole("link", { name: "help@example.test" })).toHaveAttribute(
+      "href",
+      "mailto:help@example.test",
+    );
+  });
+});

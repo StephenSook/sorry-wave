@@ -1,0 +1,683 @@
+[
+  {
+    "line": "There are no accounts. We save a story only when you tap Save, or reply YES to our text.",
+    "proof": [
+      {
+        "absent": "getAuthUserId|ctx\\.auth\\b|signInWith|type=\\\"password\\\"",
+        "in": ["src", "convex"],
+        "minFiles": 120
+      },
+      {
+        "file": "src/components/ConsentSheet.tsx",
+        "has": "onConfirm(text, {"
+      },
+      {
+        "file": "ios/SorryWave/TellSheet.swift",
+        "has": "primary(\"Save story\") { save(draft) }"
+      },
+      {
+        "file": "convex/photonTurn.ts",
+        "has": "internal.accounts.addFromThread"
+      }
+    ]
+  },
+  {
+    "line": "A saved story keeps the corner, the street you came from, the turn, whether you were walking, cycling or driving, the other party, how you told it, the month, and whether you made it public.",
+    "proof": [
+      {
+        "file": "convex/schema.ts",
+        "has": "fromLeg: v.string(), movement: turnClass, otherParty: v.optional(partyKind),"
+      },
+      {
+        "file": "convex/schema.ts",
+        "has": "monthBucket: v.string(), engine,"
+      },
+      {
+        "file": "convex/schema.ts",
+        "has": "accountId: v.id(\"accounts\"), publicCorner: v.boolean(),"
+      }
+    ]
+  },
+  {
+    "line": "Our database also stamps the exact time of each save. The site never shows it.",
+    "proof": [
+      {
+        "file": "SECURITY.md",
+        "has": "Convex also stamps every row with its exact creation time"
+      }
+    ]
+  },
+  {
+    "line": "Told on the site or in the phone apps, a story also keeps your words, after we take out the names, plates, phone numbers, days, times, car models and words of blame we can spot. We can miss some.",
+    "proof": [
+      {
+        "file": "convex/parse/scrub.ts",
+        "has": "export type RemovedKind = \"name\" | \"plate\" | \"phone\" | \"time\" | \"fault\" | \"vehicle_model\";"
+      },
+      {
+        "file": "src/components/ConsentSheet.tsx",
+        "has": "storeWords: true,"
+      },
+      {
+        "file": "ios/SorryWave/ConvexStore.swift",
+        "has": "storeWords = true"
+      },
+      {
+        "file": "android/app/src/main/java/com/stephensookra/sorrywave/Rooms.kt",
+        "has": "\"storeWords\" to true"
+      }
+    ]
+  },
+  {
+    "line": "You see your words before you save them. On the site you can tap any word to remove it.",
+    "proof": [
+      {
+        "file": "src/components/ConsentSheet.tsx",
+        "has": "Tap any word to remove it before saving."
+      },
+      {
+        "file": "ios/SorryWave/TellSheet.swift",
+        "has": "Text(verbatim: draft.kept)"
+      },
+      {
+        "file": "android/app/src/main/java/com/stephensookra/sorrywave/Tell.kt",
+        "has": "review.kept"
+      }
+    ]
+  },
+  {
+    "line": "Told by text, a story keeps no words.",
+    "proof": [
+      {
+        "file": "convex/photonTurn.ts",
+        "has": "storeWords: false"
+      }
+    ]
+  },
+  {
+    "line": "If you choose to show a story on the public corner, the site shows its arrow, turn and month. Our public data also says whether you were walking, cycling or driving, the other party, and how you told it.",
+    "proof": [
+      {
+        "file": "convex/stories.ts",
+        "has": "monthBucket"
+      },
+      {
+        "file": "convex/accounts.ts",
+        "has": "const matchView = v.object({"
+      }
+    ]
+  },
+  {
+    "line": "A YES by text puts the story on the corner.",
+    "proof": [
+      {
+        "file": "convex/photonTurn.ts",
+        "has": "consent: { publicCorner: true, storeWords: false, trainingDisclosed: false }"
+      }
+    ]
+  },
+  {
+    "line": "Your words are not public, even when the story is. One exception: in a judge room, anyone with the link to its Big screen sees your words while you tell the story.",
+    "proof": [
+      {
+        "file": "convex/corners.ts",
+        "has": "room.kind !== \"judge\") return null;"
+      },
+      {
+        "file": "convex/corners.ts",
+        "has": "return { words: scrubKept(room.live.words"
+      }
+    ]
+  },
+  {
+    "line": "The first time you tell a story or open a Big screen, your browser or phone makes a random key and keeps it. We get only its SHA-256 hash, a code we cannot turn back into the key.",
+    "proof": [
+      {
+        "file": "src/room/useRoomClient.ts",
+        "has": "opened on first use (never on page load)"
+      },
+      {
+        "file": "src/room/device.ts",
+        "has": "crypto.getRandomValues(new Uint8Array(32))"
+      },
+      {
+        "file": "src/room/device.ts",
+        "has": "crypto.subtle.digest(\"SHA-256\""
+      },
+      {
+        "file": "ios/SorryWave/Room.swift",
+        "has": "SHA256.hash(data: Data(hex.utf8))"
+      },
+      {
+        "file": "android/app/src/main/java/com/stephensookra/sorrywave/Rooms.kt",
+        "has": "MessageDigest.getInstance(\"SHA-256\")"
+      }
+    ]
+  },
+  {
+    "line": "We use the hash to let your device take back a story it saved, and to limit how often one device can do things that cost money or could flood the site. Those counters hold the hash with no end date.",
+    "proof": [
+      {
+        "file": "convex/accounts.ts",
+        "has": "const room = await ownedRoom(ctx, account.roomId, keyHash);"
+      },
+      {
+        "file": "convex/limits.ts",
+        "has": "accountAddPerDevice: {"
+      },
+      {
+        "file": "convex/limits.ts",
+        "has": "mintPerDevice: {"
+      },
+      {
+        "absent": "resetRateLimit|clearAll|rateLimiter\\.reset",
+        "in": ["convex"],
+        "minFiles": 40
+      }
+    ]
+  },
+  {
+    "line": "Telling a story or opening a Big screen also makes a room: a record with the hash, the corner and an end time. We delete it 24 hours after it opens, unless a story was saved from it. Then it stays with the story.",
+    "proof": [
+      {
+        "file": "src/room/useRoomClient.ts",
+        "has": "const opened = await calls.open({ cornerSlug: slug, keyHash, kind });"
+      },
+      {
+        "file": "src/components/LoopPanel.tsx",
+        "has": "const room = await client.ensure();"
+      },
+      {
+        "file": "convex/rooms.ts",
+        "has": "export const ROOM_TTL_MS = 24 * 60 * 60 * 1000;"
+      },
+      {
+        "file": "convex/rooms.ts",
+        "has": "if (account === null) { await ctx.db.delete(\"rooms\", roomId);"
+      }
+    ]
+  },
+  {
+    "line": "In the phone apps, and in a judge room with its Big screen open, the room also holds your words while you tell the story. They are cleared when you save, stop or cancel, or about 15 seconds after the last word.",
+    "proof": [
+      {
+        "file": "convex/rooms.ts",
+        "has": "export const LIVE_WORDS_MS = 15_000;"
+      },
+      {
+        "file": "convex/rooms.ts",
+        "has": "export const stop = mutation({"
+      },
+      {
+        "file": "ios/SorryWave/Room.swift",
+        "has": "client.mutation(\"rooms:pushPartial\""
+      }
+    ]
+  },
+  {
+    "line": "Your browser also remembers your sound and motion choices, the last room at each corner and, until you close the tab, the judge room and how far you scrolled. The phone apps remember the last corner you opened.",
+    "proof": [
+      {
+        "file": "src/prefs/sound.ts",
+        "has": "\"sw:sound\""
+      },
+      {
+        "file": "src/prefs/motion.ts",
+        "has": "\"sw:motion\""
+      },
+      {
+        "file": "src/room/device.ts",
+        "has": "return `sw:room:${slug}:${kind}`;"
+      },
+      {
+        "file": "src/routes/judgeRoom.ts",
+        "has": "window.sessionStorage.setItem(KEY, value)"
+      },
+      {
+        "file": "src/routes/history.ts",
+        "has": "window.sessionStorage.setItem(SCROLL_PREFIX + entryKey, String(y));"
+      },
+      {
+        "file": "ios/SorryWave/CornerIntents.swift",
+        "has": "\"lastCornerSlug\""
+      },
+      {
+        "file": "android/app/src/main/java/com/stephensookra/sorrywave/Shortcuts.kt",
+        "has": "putString(\"last\", slug)"
+      }
+    ]
+  },
+  {
+    "line": "An open corner page tells us it is open, with a random id made for that tab, so that we can count the pages open now. Ids of closed tabs are cleared once a day.",
+    "proof": [
+      {
+        "file": "src/components/HereNow.tsx",
+        "has": "sessionId: crypto.randomUUID()"
+      },
+      {
+        "file": "convex/crons.ts",
+        "has": "crons.daily(\"presence sweep\""
+      }
+    ]
+  },
+  {
+    "line": "If you pick a point on the map to find the nearest corner, we get that point and do not save it. We never ask your device where it is.",
+    "proof": [
+      {
+        "file": "convex/geo.ts",
+        "has": "export const nearestCorner = query({"
+      },
+      {
+        "absent": "navigator\\.geolocation|CLLocationManager|ACCESS_(FINE|COARSE)_LOCATION",
+        "in": ["src", "ios/SorryWave", "android/app/src/main"],
+        "minFiles": 120
+      }
+    ]
+  },
+  {
+    "line": "The site sets no cookies and shows no ads.",
+    "proof": [
+      {
+        "absent": "document\\.cookie|set-cookie|googletagmanager|gtag\\(|doubleclick|adsbygoogle|fbq\\(",
+        "in": ["src", "convex", "index.html"],
+        "minFiles": 120
+      },
+      {
+        "measured": "0 cookies in the browser and 0 set-cookie headers in 58 responses on the live home, corner, stories, proof and about pages",
+        "read": "2026-12-20"
+      }
+    ]
+  },
+  {
+    "line": "When you speak a story, the audio goes straight from your device to AssemblyAI, which sends back the words. We do not get the audio or store it.",
+    "proof": [
+      {
+        "file": "src/speech/stream.ts",
+        "has": "assemblyai/streaming"
+      },
+      {
+        "file": "ios/SorryWave/Voice.swift",
+        "has": "wss://streaming.assemblyai.com/v3/ws"
+      },
+      {
+        "file": "android/app/src/main/java/com/stephensookra/sorrywave/VoiceSession.kt",
+        "has": "streaming.assemblyai.com"
+      },
+      {
+        "absent": "v\\.bytes\\(\\)|ctx\\.storage\\b|generateUploadUrl",
+        "in": ["convex"],
+        "minFiles": 40
+      }
+    ]
+  },
+  {
+    "line": "Our AssemblyAI account is opted out of model training (last checked December 16, 2026). AssemblyAI says it then keeps no streamed audio or transcripts, only some details for logs and billing.",
+    "proof": [
+      {
+        "file": "docs/data-flow.md",
+        "has": "The account is opted out of AssemblyAI's Model Improvement Program"
+      },
+      {
+        "says": "https://www.assemblyai.com/docs/data-retention-and-model-training",
+        "read": "2026-12-20",
+        "quote": "If you are opted out of model training, we offer zero data retention of audio and transcripts for our Streaming product."
+      },
+      {
+        "says": "https://www.assemblyai.com/docs/data-retention-and-model-training",
+        "read": "2026-12-20",
+        "quote": "Certain metadata about the transcript is stored and maintained for logging and billing purposes."
+      }
+    ]
+  },
+  {
+    "line": "On the site, when spoken words could mean more than one street, up to 600 characters of them and the corner's street names can go through AssemblyAI to a Gemini model, which suggests the street. You still tap it. AssemblyAI says it does not store those words.",
+    "proof": [
+      {
+        "file": "convex/parse/gatewayCheck.ts",
+        "has": "export const GATEWAY_MAX_TEXT = 600;"
+      },
+      {
+        "file": "convex/parse/gatewayCheck.ts",
+        "has": "gemini-2.5-flash-lite"
+      },
+      {
+        "file": "src/components/LoopPanel.tsx",
+        "has": "if (told.engine === \"voice\" && streets.size > 1) {"
+      },
+      {
+        "says": "https://www.assemblyai.com/docs/data-retention-and-model-training",
+        "read": "2026-12-20",
+        "quote": "LLM Gateway doesn't store the content of prompts or completions for any request."
+      }
+    ]
+  },
+  {
+    "line": "Typed words do not go to AssemblyAI or to the model.",
+    "proof": [
+      {
+        "file": "src/components/LoopPanel.tsx",
+        "has": "if (told.engine === \"voice\" && streets.size > 1) {"
+      }
+    ]
+  },
+  {
+    "line": "We send the phone number or iMessage email you enter to Photon, which runs the text line. We do not store it. We store a code made from it with a secret key.",
+    "proof": [
+      {
+        "file": "convex/photonText.ts",
+        "has": "const mac = await crypto.subtle.sign(\"HMAC\", key, enc.encode(handle));"
+      },
+      {
+        "file": "convex/schema.ts",
+        "has": "handleKey: v.string(),"
+      },
+      {
+        "file": "convex/photonSeats.ts",
+        "has": "assignments.create("
+      }
+    ]
+  },
+  {
+    "line": "Photon gets the whole chat and keeps its own copy under its own privacy policy.",
+    "proof": [
+      {
+        "file": "docs/data-flow.md",
+        "has": "Photon keeps its own copy of the chat under its own terms."
+      },
+      {
+        "says": "https://photon.codes/privacy",
+        "read": "2026-12-20",
+        "quote": "We retain your personal information for as long as your account is active or as necessary to provide the Service."
+      }
+    ]
+  },
+  {
+    "line": "We take out the names, plates, phone numbers, emails and web addresses we can spot before we store a text. We delete the rest when your story is saved, when you reply STOP, or in a cleanup that runs every 10 minutes, once 23 hours have passed.",
+    "proof": [
+      {
+        "file": "convex/limits.ts",
+        "has": "export const PHOTON_HOLD_MS = 23 * 60 * 60 * 1000;"
+      },
+      {
+        "file": "convex/limits.ts",
+        "has": "export const PHOTON_SWEEP_MINUTES = 10;"
+      },
+      {
+        "file": "convex/photonSeats.ts",
+        "has": "{ words: undefined, wordsExpireAt: undefined }"
+      },
+      {
+        "file": "convex/photonWebhook.ts",
+        "has": "sanitizeMessage"
+      }
+    ]
+  },
+  {
+    "line": "A voice note goes to AssemblyAI to become text, but only one you send after we have told you so in the chat, and only its first two minutes. We do not store the note. We ask AssemblyAI to delete the audio and the text as soon as we have read them.",
+    "proof": [
+      {
+        "file": "convex/limits.ts",
+        "has": "export const PHOTON_VOICE_MAX_MS = 2 * 60 * 1000;"
+      },
+      {
+        "file": "convex/photonVoice.ts",
+        "has": "audio_end_at: PHOTON_VOICE_MAX_MS,"
+      },
+      {
+        "file": "convex/photonVoice.ts",
+        "has": "await call(apiKey, \"DELETE\", `/v2/transcript/${transcriptId}`)"
+      }
+    ]
+  },
+  {
+    "line": "For each text we keep the times and Photon's ids for the message, the chat and the sender, without the words. We also keep our replies, which can name the street and the turn. These have no end date.",
+    "proof": [
+      {
+        "file": "convex/schema.ts",
+        "has": "messageId: v.string(), spaceId: v.string(),"
+      },
+      {
+        "file": "convex/photonText.ts",
+        "has": "sentBy: userIds(message.sentBy),"
+      },
+      {
+        "absent": "db\\.delete\\(\\\"photon(Messages|Threads)\\\"",
+        "in": ["convex"],
+        "minFiles": 40
+      }
+    ]
+  },
+  {
+    "line": "Reply STOP to end. It deletes the words we hold and releases the line. It does not take back a story you saved. A line you never text is released after 30 minutes, and any line after 30 days.",
+    "proof": [
+      {
+        "file": "convex/limits.ts",
+        "has": "export const PHOTON_PENDING_MS = 30 * 60 * 1000;"
+      },
+      {
+        "file": "convex/limits.ts",
+        "has": "export const PHOTON_SEAT_MS = 30 * 24 * 60 * 60 * 1000;"
+      },
+      {
+        "file": "convex/photonData.ts",
+        "has": "{ state: \"releasing\" }"
+      }
+    ]
+  },
+  {
+    "line": "When something breaks, Sentry gets a report. From the site it holds the place in our code, the version and the time. It never holds your words, your audio or the page's address.",
+    "proof": [
+      {
+        "file": "src/sentry.ts",
+        "has": "value: \"Browser error\","
+      },
+      {
+        "file": "src/sentry.ts",
+        "has": "beforeBreadcrumb: () => null,"
+      }
+    ]
+  },
+  {
+    "line": "A report from the iPhone app also holds the kind of phone, its iOS version, its language, its memory and a random install id that Sentry's code makes.",
+    "proof": [
+      {
+        "file": "ios/SorryWave/SorryWaveApp.swift",
+        "has": "options.sendDefaultPii = false"
+      },
+      {
+        "measured": "an iOS release event in Sentry: install id, phone model, system version, locale and memory; no email, name or IP address",
+        "read": "2026-12-20"
+      }
+    ]
+  },
+  {
+    "line": "A report from the Android app holds the same kinds of details for an Android phone, and its time zone, screen size and battery level.",
+    "proof": [
+      {
+        "file": "android/app/src/main/AndroidManifest.xml",
+        "has": "android:name=\"io.sentry.send-default-pii\" android:value=\"false\""
+      },
+      {
+        "measured": "an Android event in Sentry: install id, phone model, system version, locale, time zone, screen, memory and battery; no email, name or IP address",
+        "read": "2026-12-20"
+      }
+    ]
+  },
+  {
+    "line": "Sentry works out a rough location from your connection, such as the country and sometimes the city, and stores it with the report. It does not store your IP address.",
+    "proof": [
+      {
+        "file": "src/sentry.ts",
+        "has": "infer_ip: \"never\""
+      },
+      {
+        "measured": "21 events in 14 days: each has a country, some a city, and 0 have an IP address",
+        "read": "2026-12-20"
+      }
+    ]
+  },
+  {
+    "line": "The site sends Sentry and our database how many milliseconds a few steps took, such as hearing the first word and saving. If voice is refused, Sentry gets the reason as a fixed code.",
+    "proof": [
+      {
+        "file": "src/telemetry.ts",
+        "has": "\"stt.first_partial\","
+      },
+      {
+        "file": "src/telemetry.ts",
+        "has": "\"convex.save_account\","
+      },
+      {
+        "file": "src/main.tsx",
+        "has": "client.mutation(api.timings.record, sample)"
+      },
+      {
+        "file": "src/telemetry.ts",
+        "has": "message: \"mint_refused\","
+      }
+    ]
+  },
+  {
+    "line": "If you send feedback, Sentry gets the one choice you tapped.",
+    "proof": [
+      {
+        "file": "src/sentry.ts",
+        "has": "tags: { feedback },"
+      },
+      {
+        "file": "src/telemetry.ts",
+        "has": "drawing: \"The drawing is wrong\","
+      }
+    ]
+  },
+  {
+    "line": "We do not record your screen.",
+    "proof": [
+      {
+        "file": "src/sentry.ts",
+        "has": "const REPLAY_ENABLED = import.meta.env.MODE === \"replay-test\";"
+      },
+      {
+        "file": "ios/SorryWave/SorryWaveApp.swift",
+        "has": "options.attachScreenshot = false"
+      },
+      {
+        "file": "android/app/src/main/AndroidManifest.xml",
+        "has": "android:name=\"io.sentry.attach-screenshot\" android:value=\"false\""
+      }
+    ]
+  },
+  {
+    "line": "Convex runs our server code and database, and serves the site. Our code never reads your IP address, but the companies that carry the traffic can see it, as with any website.",
+    "proof": [
+      {
+        "absent": "x-forwarded-for|cf-connecting-ip|x-real-ip|remoteAddress",
+        "in": ["convex", "src"],
+        "minFiles": 120
+      },
+      {
+        "file": "convex/convex.config.ts",
+        "has": "static-hosting"
+      }
+    ]
+  },
+  {
+    "line": "The program that checks public stories signs in through the WorkOS staging (test) environment. WorkOS gets an id for the story, its corner, whether it is public or from a judge room, our reader's version, and the kind and time of each step. It never gets your words, your audio or the hash.",
+    "proof": [
+      {
+        "file": "convex/clerkData.ts",
+        "has": "metadata: { accountId: id, slug: corner.slug, pile: row.pile, parseVersion: row.parseVersion, },"
+      },
+      {
+        "file": "convex/clerk.ts",
+        "has": "auditLogs.createEvent("
+      }
+    ]
+  },
+  {
+    "line": "On an Android phone, See it on your table gives Google's viewer a link to a 3D model of the corner. The link holds nothing about you.",
+    "proof": [
+      {
+        "file": "src/components/TableView.tsx",
+        "has": "intent://arvr.google.com/scene-viewer/1.2?file="
+      }
+    ]
+  },
+  {
+    "line": "We send your data to no one else.",
+    "proof": [
+      {
+        "absent": "https?://(?!docs\\.convex\\.dev/|(?:token|api|llm-gateway)\\.assemblyai\\.com|data\\.cityof(?:newyork\\.us|chicago\\.org)/)[a-z]",
+        "in": ["convex"],
+        "minFiles": 40
+      },
+      {
+        "absent": "\\bfetch\\(\\s*[\\\"'`]https?://|sendBeacon|new WebSocket\\(",
+        "in": ["src"],
+        "minFiles": 80
+      }
+    ]
+  },
+  {
+    "line": "Right after you save, tap Take it back, on the site or in the app. By text, reply TAKE BACK with the number in our Saved message.",
+    "proof": [
+      {
+        "file": "src/components/LoopPanel.tsx",
+        "has": "Take it back"
+      },
+      {
+        "file": "ios/SorryWave/TellSheet.swift",
+        "has": "Button(\"Take it back\")"
+      },
+      {
+        "file": "android/app/src/main/java/com/stephensookra/sorrywave/Tell.kt",
+        "has": "Text(\"Take it back\")"
+      },
+      {
+        "file": "convex/photonText.ts",
+        "has": "TAKE BACK"
+      }
+    ]
+  },
+  {
+    "line": "The story stops counting and leaves the corner, and its words are deleted from our database.",
+    "proof": [
+      {
+        "file": "convex/accounts.ts",
+        "has": "{ status: \"removed\", wordsKept: undefined }"
+      }
+    ]
+  },
+  {
+    "line": "A row with no words stays, marked as removed. It keeps the corner, the street, the turn, how you were moving, the other party, how you told it and the month.",
+    "proof": [
+      {
+        "file": "convex/accounts.ts",
+        "has": "{ status: \"removed\", wordsKept: undefined }"
+      },
+      {
+        "absent": "db\\.delete\\(\\\"accounts\\\"",
+        "in": ["convex"],
+        "minFiles": 40
+      }
+    ]
+  },
+  {
+    "line": "One private copy of the database, made on December 18, 2026 before a cleanup, still exists outside it. It holds the words of one story from a judge room.",
+    "proof": [
+      {
+        "measured": "one export of production from 2026-12-18 is on the owner's computer; 1 of its 42 stories has words, from a judge room",
+        "read": "2026-12-20"
+      }
+    ]
+  },
+  {
+    "line": "Once you leave that page there is no button for it, so ask on the support page.",
+    "proof": [
+      {
+        "file": "src/components/LoopPanel.tsx",
+        "has": "Takes back a story this page saved"
+      }
+    ]
+  }
+]

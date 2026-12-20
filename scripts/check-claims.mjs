@@ -21,6 +21,12 @@
 //    once one does.
 // Usage: node scripts/check-claims.mjs [--selftest] [--about-file <path>]
 import { runCheck } from "./check-cli.mjs";
+import {
+  PRIVACY_EVIDENCE,
+  PRIVACY_PAGE,
+  privacyLines,
+  privacyProblems,
+} from "./privacy-claims.mjs";
 import { execFileSync } from "node:child_process";
 import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -794,13 +800,24 @@ function check() {
     bad++;
   }
 
+  const privacy = privacyProblems(
+    readFileSync(PRIVACY_PAGE, "utf8"),
+    JSON.parse(readFileSync(PRIVACY_EVIDENCE, "utf8")),
+    new Map(files.filter(isText).map((f) => [f, readFileSync(f, "utf8")])),
+  );
+  for (const p of privacy.problems) {
+    console.error(`FAIL: ${PRIVACY_PAGE}: ${p}`);
+    bad++;
+  }
+
   if (bad > 0) {
     console.error(`check-claims: ${bad} problem(s).`);
     return 1;
   }
   console.log(
     `check-claims: clean, ${shipped.length} shipped files, ${listed.length} env names,` +
-      ` ${vendors.found.length} vendor mentions on ${surfaces.length} surfaces.`,
+      ` ${vendors.found.length} vendor mentions on ${surfaces.length} surfaces,` +
+      ` ${privacy.lines} privacy sentences with their evidence.`,
   );
   return 0;
 }
@@ -1060,7 +1077,7 @@ function selftest() {
     vectorProblems([["convex/a.ts", "await ctx['vectorSearch']('t', 'i', {})"]], NO_VECTOR).length,
     1,
   );
-  return ok | vendorSelftest();
+  return ok | vendorSelftest() | privacySelftest();
 }
 
 /** The base surfaces for the vendor selftest: every name is either invoked or excepted. */
@@ -1156,6 +1173,118 @@ function vendorSelftest() {
     }
   }
   return failed;
+}
+
+/** Each way a privacy sentence can lose its evidence, and the one clean page. */
+function privacySelftest() {
+  const many = Array.from({ length: 30 }, (_, i) => `Sentence ${i}.`);
+  const page = (lines) =>
+    `const S = [{ lines: [${lines.map((l) => JSON.stringify(l)).join(",")}] }];`;
+  const proof = (over = {}) =>
+    many.map((line, i) => ({
+      line,
+      proof: [{ file: "convex/a.ts", has: "kept for 24 h" }],
+      ...over[i],
+    }));
+  const files = new Map([
+    ["convex/a.ts", "// kept for\n//x\nkept for\n  24 h"],
+    ["convex/b.ts", "export const b = 1;"],
+    ["convex/b.test.ts", "document.cookie"],
+  ]);
+  const absent = (pattern, minFiles = 2) => ({
+    proof: [{ absent: pattern, in: ["convex"], minFiles }],
+  });
+  const cases = [
+    ["every privacy sentence has evidence", page(many), proof(), null],
+    [
+      "a new privacy sentence fails",
+      page([...many, "We never keep anything."]),
+      proof(),
+      /no proof/,
+    ],
+    [
+      "an entry with no sentence fails",
+      page(many.slice(0, 30)),
+      [...proof(), { line: "Gone.", proof: [] }],
+      /not on the page/,
+    ],
+    [
+      "a reworded sentence fails",
+      page(many),
+      proof({ 3: { line: "Sentence three." } }),
+      /no proof/,
+    ],
+    [
+      "a cited text the code lost fails",
+      page(many),
+      proof({ 0: { proof: [{ file: "convex/a.ts", has: "kept for 48 h" }] } }),
+      /no longer has/,
+    ],
+    [
+      "a cited file that is gone fails",
+      page(many),
+      proof({ 0: { proof: [{ file: "convex/z.ts", has: "x" }] } }),
+      /not a tracked file/,
+    ],
+    [
+      "an empty citation fails",
+      page(many),
+      proof({ 0: { proof: [{ file: "convex/a.ts", has: " " }] } }),
+      /empty text/,
+    ],
+    [
+      "a pattern that is absent passes, tests aside",
+      page(many),
+      proof({ 0: absent("document\\.cookie") }),
+      null,
+    ],
+    ["a pattern the code has fails", page(many), proof({ 0: absent("export const b") }), /has \//],
+    [
+      "a walk of too few files fails",
+      page(many),
+      proof({ 0: absent("document\\.cookie", 9) }),
+      /read 2 files/,
+    ],
+    [
+      "a company's words alone fail",
+      page(many),
+      proof({ 0: { proof: [{ says: "https://x", read: "2026-12-20", quote: "q" }] } }),
+      /rests on no code/,
+    ],
+    [
+      "a reading with no day fails",
+      page(many),
+      proof({ 0: { proof: [{ file: "convex/a.ts", has: "24 h" }, { measured: "m" }] } }),
+      /no day/,
+    ],
+    [
+      "a sentence built from parts fails",
+      "const S = [{ lines: [`a ${b}`] }];",
+      proof(),
+      /not a plain string/,
+    ],
+    ["a page that reads as empty fails", "export {};", proof(), /0 sentences read/],
+  ];
+  let failed = 0;
+  for (const [label, source, evidence, want] of cases) {
+    const { problems } = privacyProblems(source, evidence, files);
+    const pass = want === null ? problems.length === 0 : problems.some((p) => want.test(p));
+    console.log(`selftest ${pass ? "ok" : "FAILED"}: ${label}`);
+    if (!pass) {
+      failed = 1;
+      console.error(`  problems: ${problems.join("; ") || "none"}`);
+    }
+  }
+  const read = privacyLines(page(many)).lines.length;
+  console.log(`selftest ${read === 30 ? "ok" : "FAILED"}: 30 sentences are read from the page`);
+  return failed | (read === 30 ? 0 : 1);
+}
+
+/** Text files evidence may cite. The rest (images, models, fonts) are never read. */
+function isText(f) {
+  return (
+    /\.(?:[cm]?[jt]sx?|swift|kt|xml|xcprivacy|md|html|json)$/.test(f) && !f.startsWith("data/")
+  );
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
