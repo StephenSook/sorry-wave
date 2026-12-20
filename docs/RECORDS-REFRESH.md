@@ -14,7 +14,7 @@ Status: built as written here. The design came before the code and is kept in st
 2. The docs say the manifest sha256 fingerprints the bake, not the live table.
 3. Freshness wording. Fresh: "Crash records through <windowEnd>. Checked <date>." Stale: "Not updated since <date>." The reason is added only when the error says what it is.
 4. Inserts only, an indexed lookup per key (corner and source key), no full re-read.
-5. Each run reports to Sentry as check-ins on the monitor `corner-records-refresh`, in the clerk sweep's pattern.
+5. Each run reports to Sentry as check-ins on the monitor `corner-records-refresh`, in the clerk sweep's pattern. Sent, but not recorded: that monitor is disabled (see "Who notices a missed run").
 6. Georgia is monitor-only. No automated GDOT download of any kind.
 7. No Socrata app token and no account. If throttling stops a run, it is reported, not worked around.
 
@@ -71,7 +71,13 @@ What does not change:
 - A record the source lists that is on file but hidden (a later bake left it out, then the city listed it again) fails the corner's check, after the new records go in. The job only inserts, so it cannot show the record; a new bake does.
 - Throttling is reported, never retried around with a token, an account or a faster pace.
 
-## Sentry
+## Who notices a missed run
+
+- The daily live suite (`.github/workflows/live.yml`) does. `e2e-live/refresh.spec.ts` reads the freshness line on the Proof page for Chicago and New York, and fails when either no longer says "Checked <day>.", which is 48 hours after its last good check. The failure prints the line, with the city's reason when there is one. One missed day does not fail it; two do. It runs daily only, so a city site that is down never stops a deploy.
+- Proven red on 2026-12-20: with the browser's clock one second past 48 hours, both corners failed with "Not updated since 2026-12-20."
+- Sentry does not. The job sends the check-ins below, but the monitor `corner-records-refresh` is disabled in Sentry and records none of them. Sentry's plans include one cron monitor, the clerk sweep uses it, and a second one needs a paid budget. This page, the README and `docs/monitors.md` said otherwise until 2026-12-20. If the monitor is ever enabled, the code needs no change.
+
+## Sentry check-ins
 
 - The job runs inside `withCheckIns` on the monitor `corner-records-refresh`: `in_progress`, then `ok` when every Socrata corner checked with no error, or `error` when any corner failed.
 - `sendCheckIn` in `convex/sentryCron.ts` takes the monitor's config as an argument, so the clerk sweep and this job each send their own schedule. The clerk sweep's check-ins stay byte-identical (a test pins them).
@@ -161,6 +167,23 @@ Monthly projection against the Free plan (limits from `node_modules/convex/docs/
 
 - This is well under 5% of the Free plan, so the job keeps reading the full circle and needs no `windowEnd` query.
 - After deploy, the first full day's production usage is compared with this projection. The job's 0.4 MB is small next to production's daily I/O, so the comparison needs the usage page's per-function view (`seed:refreshOnFile`, `seed:refreshRecords`, `seed:refreshChecked`), not the daily total.
+
+## First production run
+
+Read on 2026-12-20, 15 to 20 minutes after the run, from the public API and the rendered pages.
+
+| Corner                | Before, as of 2026-12-16 | After                                            |
+| --------------------- | ------------------------ | ------------------------------------------------ |
+| chi-halsted-roosevelt | 384                      | 384, as of 2026-12-20T10:37:38Z                  |
+| nyc-atlantic-flatbush | 674                      | 674, as of 2026-12-20T10:37:38Z                  |
+| ga-chastain-frey      | 226                      | 226, as of 2026-12-16T16:17:00Z                  |
+| ga-frey-skipspann     | 98                       | 98, as of 2026-12-16T16:17:00Z                   |
+| All four              | 1,382                    | 1,382, as of the oldest corner's day, 2026-12-16 |
+
+- Both cities passed, and neither count changed.
+- The Proof page read "Checked 2026-12-20." for Chicago and New York, and "Updated by hand." for both Georgia corners. The two city pages read "on file as of Dec 20, 2026".
+- Sentry recorded nothing, which is how the disabled monitor was found.
+- What the run read and wrote on production is NOT VERIFIED here: no API reads it, only the dashboard.
 
 ## Rollback
 

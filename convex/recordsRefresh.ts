@@ -1,8 +1,9 @@
 // The daily crash-record refresh (docs/RECORDS-REFRESH.md). For the two Socrata corners
 // (Chicago, New York) it reads the city's open crash data, as the bake does, and inserts each
 // record that is not on file yet: it never changes or hides a record on file. Georgia is
-// updated by hand and never read. Each run reports to the Sentry monitor
-// corner-records-refresh. No app token and no account: when a city's site throttles a run, the
+// updated by hand and never read. Each run sends check-ins to the Sentry monitor
+// corner-records-refresh, which is disabled; e2e-live/refresh.spec.ts is what notices a job that
+// stops (docs/monitors.md). No app token and no account: when a city's site throttles a run, the
 // run fails with that reason and waits for the next day.
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
@@ -375,7 +376,7 @@ export function isLocalDeployment(url = process.env.CONVEX_CLOUD_URL): boolean {
 }
 
 /**
- * The cron's entry point, watched by the corner-records-refresh monitor: ok when every corner
+ * The cron's entry point. Its check-ins on corner-records-refresh say ok when every corner
  * checked, error (and this action fails) when any corner failed. On a local backend the cron
  * reads nothing, so e2e and CI runs never ask the city sites and their counts stay the bake's;
  * `local: true` runs it there by hand (how docs/RECORDS-REFRESH.md measured it). `paceMs` and
