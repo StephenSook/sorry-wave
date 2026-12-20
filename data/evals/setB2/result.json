@@ -15,7 +15,7 @@
   "sha256": "0519f1eca7113ba99afd780386fb4032906a01a75aa85e873667ed626d53ed4b",
   "parseVersion": 5,
   "labelStatus": "labelled blind by two AI models, Codex and Claude, which split on movement or none for 11 of 300 comments and picked a different turn for 1 more; a third Claude read settled those 12",
-  "grammarSha256": "b695155a660c5bfab17de3943ac9615daa7f25ed20a1f33ebb566409d9d6b2f1",
+  "grammarSha256": "f48d373cf2eb2b07724ee57114d05e2bebee713c4cdc8b95bfad6f7610564d16",
   "date": "2026-12-20",
   "before": {
     "set": "B2",
@@ -134,6 +134,16 @@
       "reason": "Second review of party-identity: the name now needs every later word to be on a list of harmless phrases, instead of none on a list of take-back words; every number matched the dry run",
       "parseVersion": 5,
       "grammarSha256": "b695155a660c5bfab17de3943ac9615daa7f25ed20a1f33ebb566409d9d6b2f1",
+      "right": 6,
+      "n": 22,
+      "falseDraws": 37,
+      "noneN": 278
+    },
+    {
+      "date": "2026-12-20",
+      "reason": "Third and fourth reviews of party-identity: the words before the clause must now be on a list of harmless phrases too; every number matched the dry run",
+      "parseVersion": 5,
+      "grammarSha256": "f48d373cf2eb2b07724ee57114d05e2bebee713c4cdc8b95bfad6f7610564d16",
       "right": 6,
       "n": 22,
       "falseDraws": 37,

@@ -66,21 +66,6 @@ const FRAMES = ROAD_USERS.map(
         "(?:\\s+(?:just|suddenly))?(\\s+(?:was|were|is|are)(?:\\s+(?:just|suddenly))?)?\\s+$",
     ),
 );
-/**
- * Whether the words before a clause leave it whole. After "as" it can be half of one: "the car in
- * the same lane as a cyclist", "a van as well as a cyclist". After "but" it can be the one left out:
- * "everyone else but a cyclist". So "but" needs a stop before it, or the speaker's own clause ("I had
- * the light but a cyclist ...") with no word in it that "but" can take one out of.
- */
-function startsAClause(before: string): boolean {
-  if (/\bas$/.test(before)) return false;
-  const but = /(?:^|[.,;!?])([^.,;!?]*)\bbut$/.exec(before);
-  if (!but) return true;
-  const own = but[1].trim();
-  return own === "" || (/^(?:i|we)\b/.test(own) && !TAKES_ONE_OUT.test(own));
-}
-const TAKES_ONE_OUT =
-  /\b(?:(?:all|any|every|no)(?:one|body|thing|where)?|each|none|nothing|both|most|who|what)\b/;
 /** A finished verb needs no "was". An "-ing" verb needs one: without it, either can be moving. */
 const FINISHED =
   /^(?:turn(?:ed|s)|ma(?:de|kes)|took|takes|h[au]ngs?|sw[iu]ngs?|hook(?:ed|s)|whip(?:ped|s)|went|goes|came|comes|dr(?:ove|ives)|head(?:ed|s)|fl(?:ew|ies)|sped|speeds|barrel(?:l?ed|s)|zoom(?:ed|s)|rac(?:ed|es)|cruis(?:ed|es)|ran|runs|shot|roll(?:ed|s)|blast(?:ed|s)|blew|blows|cross(?:ed|es)|did|pull(?:ed|s))\b/;
@@ -105,64 +90,83 @@ const AROUND =
   "(?:crosswalk|intersection|corner|light|red light|green light|stop sign|bike lane|lane|street|road|sidewalk|curb)";
 const NOT_DONE =
   "(?:signal(?:l?ed)?|look(?:ed)?|stop(?:ped)?|slow(?:ed)?(?: down)?|yield(?:ed)?|braked?|(?:see|saw|noticed?) (?:me|us|him|her|them)(?: coming)?)";
+const WHERE_AND_WHEN = words(
+  "(?:right |directly |straight )?(?:in front of|next to|into|at|past|toward|towards|by|behind|beside|near|around) (?:me|us|my (?:lane|path|way|bike))",
+  `(?:in|into|through|across|at|on|by|near) (?:the|a|my) ${AROUND}`,
+  "on (?:a )?red(?: light)?",
+  `(?:${BESIDE}|at) ${PLACE}`,
+  "(?:this|yesterday|in the) (?:morning|afternoon|evening)",
+  "yesterday|today|tonight|last (?:night|week|month)|this week",
+  "(?:at|around|about) [0-9]{1,2}(?::[0-9]{2})?(?:\\s*[ap]m)?",
+);
+/** What the speaker was doing, and what they did about it. */
+const THE_SPEAKER = words(
+  "(?:i|we) (?:was|were) (?:on my bike[\\s,]+)?going straight",
+  `(?:i|we) (?:was|were) (?:just |still |already )?(?:walking|crossing|riding|biking|driving|running|jogging|standing|waiting|scared|terrified|on my bike|on foot|(?:in|on|at) (?:the|my) ${AROUND})`,
+  "(?:i|we) had (?:the|a) (?:light|green light|green|walk signal|walk sign|walk|right of way)",
+  "(?:i|we) had to (?:stop|brake|jump|swerve|step|move|run)(?: (?:short|back|hard|fast|aside|away|out of the way))?",
+  "(?:i|we) (?:jumped|stepped|swerved|braked|stopped|waited|fell|yelled|screamed)(?: (?:short|back|hard|aside|off|out of the way|off my bike))?",
+  "(?:i|we) (?:had to )?slam(?:med)? (?:on )?(?:my|the) brakes",
+);
+/** Whole phrases, taken out wherever they stand. */
+const phrasesOf = (...list: string[]) => new RegExp(`\\b(?:${list.join("|")})\\b`, "g");
+
+/**
+ * What can stand between the start of the story and a clause that is whole: the speaker's own
+ * words, where and when. With anyone else in it, the clause can be the second half of another one,
+ * and then its first road user did not turn: "the truck that nearly hit, but just missed, a
+ * cyclist", "everyone else but a cyclist".
+ */
+const BEFORE_A_CLAUSE = phrasesOf(
+  ...WHERE_AND_WHEN,
+  ...THE_SPEAKER,
+  // Streets are already out, so the small words around them stand alone.
+  "from|on|onto|to|at|the",
+  "and|then|but|so|while|when|because",
+);
+
 /**
  * Everything a person can say after the move that leaves it with the road user who made it: where,
  * when and how it went, what it did to me, and what I did. Each entry is a whole phrase, so that no
  * two of them add up to "the cyclist went straight" or "he did not". "He" also stands for the road
- * user's own word, and "another" for a second one of the same kind (`onlyHarmless`).
+ * user's own word, and "another" for a second one of the same kind (`onlyHarmless`). Words that only
+ * fit a driver ("drove off", "honked") are left out: the road user can be on foot.
  *
- * It is a list of what is safe, on purpose. A list of ways to take the name back was tried first. Two
- * reviews each found more of them, and the next one is always a word that nobody thought of.
+ * Both lists say what is safe, on purpose. Lists of what is not safe were tried first. Three reviews
+ * each found more for them, and the next one is always a word that nobody thought of.
  */
-const HARMLESS = new RegExp(
-  "\\b(?:" +
-    words(
-      // What it did to me.
-      `${NEARLY}(?:got )?${HURT} ${WHOM}`,
-      "(?:almost|nearly) (?:got )?(?:hit|clipped|killed|run over)",
-      `could have (?:hit|killed|hurt) ${WHOM}`,
-      "(?:was|were) going to hit (?:me|us)",
-      `${NEARLY}cut (?:me|us|him|her|them) off`,
-      "knocked (?:me|us|him|her|them) (?:down|over|off)",
-      // What the road user did not do. "Never" and "didn't" alone can take the move back.
-      `(?:didn['\u2019]?t|did not|never) (?:even )?${NOT_DONE}`,
-      "(?:wasn['\u2019]?t|was not) (?:even )?(?:looking|signal(?:l)?ing|paying attention)",
-      "without (?:even )?(?:signal(?:l)?ing|looking|stopping|slowing(?: down)?|yielding|braking|checking|warning|a signal|a turn signal|a blinker)",
-      // How it went.
-      "(?:just )?kept (?:on )?going",
-      "(?:sped|drove|rode|took|raced|ran) (?:off|away)",
-      "ran (?:the|a) (?:red light|red|light|stop sign)",
-      "honked(?: at (?:me|us))?",
-      `(?:(?:was|were) )?(?:going )?${VERY}(?:fast|close|quickly)`,
-      `it was ${VERY}(?:close|fast|scary)`,
-      "it was a (?:very |really )?(?:close call|near miss)",
-      // Where and when.
-      "(?:right |directly |straight )?(?:in front of|next to|into|at|past|toward|towards|by|behind|beside|near|around) (?:me|us|my (?:lane|path|way|bike))",
-      `(?:in|into|through|across|at|on|by|near) (?:the|a|my) ${AROUND}`,
-      "on (?:a )?red(?: light)?",
-      `(?:${BESIDE}|at) ${PLACE}`,
-      "(?:this|yesterday|in the) (?:morning|afternoon|evening)",
-      "yesterday|today|tonight|last (?:night|week|month)|this week",
-      "(?:at|around|about) [0-9]{1,2}(?::[0-9]{2})?(?:\\s*[ap]m)?",
-      // What I was doing, and what I did about it.
-      "(?:i|we) (?:was|were) (?:on my bike[\\s,]+)?going straight",
-      `(?:i|we) (?:was|were) (?:just |still |already )?(?:walking|crossing|riding|biking|driving|running|jogging|standing|waiting|scared|terrified|on my bike|on foot|(?:in|on|at) (?:the|my) ${AROUND})`,
-      "(?:i|we) had (?:the|a) (?:light|green light|green|walk signal|walk sign|walk|right of way)",
-      "(?:i|we) had to (?:stop|brake|jump|swerve|step|move|run)(?: (?:short|back|hard|fast|aside|away|out of the way))?",
-      "(?:i|we) (?:jumped|stepped|swerved|braked|stopped|fell|yelled|screamed)(?: (?:short|back|hard|aside|off|out of the way|off my bike))?",
-      "(?:i|we) (?:had to )?slam(?:med)? (?:on )?(?:my|the) brakes",
-      "(?:i )?(?:think|thought) (?:he|she|they) (?:saw|would hit|was going to hit|were going to hit) (?:me|us)",
-      // Another road user with the same word has the same name, whatever it did.
-      "another(?: coming the (?:other|opposite) way)? (?:turned|went|was turning|was going)(?: (?:right|left|straight))?",
-      // Last, or "at" would come out of "at the light". Streets are already out, so the small words
-      // around them stand alone.
-      "from|off|of|on|onto|to|into|toward|towards|at|the",
-      "and|then|but|so|while|when|as|because|before|after|until",
-      "i|we|he|she|they",
-    ).join("|") +
-    ")\\b",
-  "g",
+const HARMLESS = phrasesOf(
+  ...words(
+    // What it did to me.
+    `${NEARLY}(?:got )?${HURT} ${WHOM}`,
+    "(?:almost|nearly) (?:got )?(?:hit|clipped|killed|run over)",
+    `could have (?:hit|killed|hurt) ${WHOM}`,
+    "(?:was|were) going to hit (?:me|us)",
+    `${NEARLY}cut (?:me|us|him|her|them) off`,
+    "knocked (?:me|us|him|her|them) (?:down|over|off)",
+    // What the road user did not do. "Never" and "didn't" alone can take the move back.
+    `(?:didn['\u2019]?t|did not|never) (?:even )?${NOT_DONE}`,
+    "(?:wasn['\u2019]?t|was not) (?:even )?(?:looking|signal(?:l)?ing|paying attention)",
+    "without (?:even )?(?:signal(?:l)?ing|looking|stopping|slowing(?: down)?|yielding|braking|checking|warning|a signal)",
+    // How it went.
+    "(?:just )?kept (?:on )?going",
+    "(?:sped|rode|took|raced|ran) (?:off|away)",
+    "ran (?:the|a) (?:red light|red|light|stop sign)",
+    `(?:(?:was|were) )?(?:going )?${VERY}(?:fast|close|quickly)`,
+    `it was ${VERY}(?:close|fast|scary)`,
+    "it was a (?:very |really )?(?:close call|near miss)",
+    "(?:i )?(?:think|thought) (?:he|she|they) (?:saw|would hit|was going to hit|were going to hit) (?:me|us)",
+    // Another road user with the same word has the same name, whatever it did.
+    "another(?: coming the (?:other|opposite) way)? (?:turned|went|was turning|was going)(?: (?:right|left|straight))?",
+  ),
+  ...WHERE_AND_WHEN,
+  ...THE_SPEAKER,
+  // Last, or "at" would come out of "at the light".
+  "from|off|of|on|onto|to|into|toward|towards|at|the",
+  "and|then|but|so|while|when|as|because|before|after|until",
+  "i|we|he|she|they",
 );
+
 /** All that may stand between a turn and its correction, besides street names and repair words. */
 const ROUTE_WORDS = /\b(?:from|off|of|on|onto|to|into|toward|towards|at|the)\b/g;
 
@@ -190,7 +194,7 @@ export function moverBesideAPlace(
   named: Span,
   found: Found,
 ): Span | undefined {
-  if (!startsAClause(lower.slice(0, clauseStart).trimEnd())) return undefined;
+  if (!startsAClause(lower, clauseStart, found.streets)) return undefined;
   const makes = MAKES_A.exec(lower.slice(clauseStart, move.start));
   const verbAt = makes ? clauseStart + makes.index : move.start;
   const clause = lower.slice(clauseStart, verbAt);
@@ -206,6 +210,15 @@ export function moverBesideAPlace(
   if (found.applied && !onlyTheRoute(lower, move.end, found.applied.start, found)) return undefined;
   if (!onlyHarmless(lower, move.end, word, found)) return undefined;
   return { start, end };
+}
+
+/**
+ * Whether the clause that starts at `start` is whole: nothing before it can be its first half. A full
+ * stop proves nothing: it can be part of "Chastain Rd." or "5 p.m.", or a pause in speech.
+ */
+function startsAClause(lower: string, start: number, streets: readonly Span[]): boolean {
+  // "As" is not on the list: "crossing as a cyclist" says what the speaker is.
+  return !/[^\s,.;!?]/.test(outside(lower, 0, start, streets).replace(BEFORE_A_CLAUSE, " "));
 }
 
 /** The words from `from` to `to` that stand in none of the spans. */

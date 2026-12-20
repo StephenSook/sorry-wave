@@ -215,6 +215,41 @@ describe("the road user beside a parked vehicle or a place is the one who moved"
     expect([r.who, r.turn, r.streets, r.reply]).toEqual([who, "RIGHT", "chastain>frey", reply]);
   });
 
+  it.each([
+    "parked",
+    "double parked",
+    "double-parked",
+    "stopped",
+    "stalled",
+    "broken down",
+    "waiting",
+  ])("a %s truck is set aside", (mark) => {
+    expect(read(`A cyclist next to a ${mark} truck turned right ${ON}.`).who).toBe(
+      "cyclist:cyclist",
+    );
+  });
+
+  it("knows each place word, each place and each way to start", () => {
+    const beside = ["next to", "near", "by", "beside", "behind", "alongside", "past", "passing"];
+    const places = ["stop", "station", "depot", "shelter", "terminal", "garage", "lane"];
+    for (const story of [
+      ...[...beside, "outside", "in front of", "across from"].map(
+        (b) => `A cyclist ${b} a parked truck`,
+      ),
+      ...places.map((p) => `A cyclist next to a parked truck near the bus ${p}`),
+      ...["taxi stand", "taxi rank", "cab stand", "truck stop"].map(
+        (p) => `A cyclist next to a parked truck by a ${p}`,
+      ),
+      ...["wash", "park", "lot", "dealership"].map((p) => `A cyclist outside the car ${p}`),
+      ...["A", "The", "Another", "The first", "The second", "The third", "The other"].map(
+        (which) => `${which} cyclist next to a parked truck`,
+      ),
+    ]) {
+      expect([story, read(`${story} turned right ${ON}.`).who]).toEqual([story, "cyclist:cyclist"]);
+    }
+    expect(read(`An old car next to a parked truck turned right ${ON}.`).who).toBe("vehicle:car");
+  });
+
   it("quotes the subject's own word as the evidence, not the parked car's", () => {
     expect(read(`A car next to a parked car turned right ${ON}.`).at).toBe("A car");
   });
@@ -320,9 +355,12 @@ describe("later words can take the name back", () => {
   });
 
   it("answers only when the grammar's word is inside the place phrase", () => {
-    const lower = "a truck stopped. a cyclist next to a parked truck turned right";
+    const lower = "i stopped. a cyclist next to a parked truck turned right";
     const move = { start: lower.indexOf("turned"), end: lower.length };
-    const at = (start: number) => ({ start, end: start + "truck".length });
+    const at = (word: string) => ({
+      start: lower.indexOf(word),
+      end: lower.indexOf(word) + word.length,
+    });
     const ask = (named: { start: number; end: number }) =>
       moverBesideAPlace(lower, lower.indexOf(".") + 1, move, named, {
         corrections: [],
@@ -330,8 +368,8 @@ describe("later words can take the name back", () => {
         streets: [],
       });
     const cyclist = lower.indexOf("cyclist");
-    expect(ask(at(lower.lastIndexOf("truck")))).toEqual({ start: cyclist, end: cyclist + 7 });
-    expect(ask(at(lower.indexOf("truck")))).toBeUndefined();
+    expect(ask(at("truck"))).toEqual({ start: cyclist, end: cyclist + 7 });
+    expect(ask(at("cyclist"))).toBeUndefined();
   });
 
   // Found by the first review of this step: each one named the cyclist (or the cab) for a turn that
@@ -488,7 +526,6 @@ describe("later words can take the name back", () => {
     " and knocked me over",
     ". He wasn't looking.",
     " and didn\u2019t look",
-    " and honked at me",
     ". It was a close call.",
     ". I yelled.",
     " and ran the red light",
@@ -533,25 +570,75 @@ describe("later words can take the name back", () => {
     expect(read(`${car}. A second truck went straight.`).who).toBe("vehicle:truck");
   });
 
-  it("a clause after a bare 'but' that leaves one out keeps main's name", () => {
-    for (const before of [
-      "Everyone else but",
-      "Everybody in line but",
-      "All the cars but",
-      "Nobody at the light but",
-      "None of them but",
-      "The whole line but",
-      "I saw everyone but",
-      "We waited for all of them but",
+  // Found by the third review. With anyone but the speaker in the words before it, the clause can be
+  // the second half of another one, and then its first road user did not turn.
+  it.each([
+    "Everyone else but",
+    "Everybody in line but",
+    "All the cars but",
+    "Nobody at the light but",
+    "None of them but",
+    "The whole line but",
+    "I saw everyone but",
+    "We waited for all of them but",
+    "I think the whole line but",
+    "The truck that passed first a cyclist and then",
+    "The truck that nearly hit, but just missed,",
+    "The truck that stopped for, then passed,",
+    "The truck behind me,",
+    "The truck I was next to,",
+    "He hit, or almost hit,",
+    "I hit, but just missed,",
+    "I was crossing as",
+    // A full stop proves nothing: it can be part of a word, or a pause in speech.
+    "The truck that passed on Chastain Rd.",
+    "The truck that passed at 5 p.m.",
+    "The truck that hit, um...",
+    "The truck that nearly hit.",
+    "The truck that missed!",
+    "The truck that hit;",
+    "A truck hit me.",
+    "I was crossing, or",
+    "I was crossing or,",
+    "It was not",
+  ])("words about anyone else before the clause keep main's name: %s a cyclist ...", (before) => {
+    expect(read(`${before} ${NEXT_TO.toLowerCase()}`).who).toBe("vehicle:truck");
+  });
+
+  it("keeps main's name and its correction when the clause is half of the truck's", () => {
+    const story =
+      "The truck that passed first a cyclist and then a pedestrian next to a waiting truck turned right, sorry, left from Chastain onto Frey.";
+    expect([read(story).who, read(story).turn]).toEqual(["vehicle:truck", "LEFT corrected"]);
+  });
+
+  it.each([
+    "",
+    "I was crossing.",
+    "Last night at 8:30 pm. I had the light;",
+    "I was crossing when",
+    "I was crossing Frey Rd when",
+    "I was walking on Chastain, and",
+    "I had the light but",
+    "Yesterday, we waited but",
+    "This morning, while I was in the crosswalk,",
+    "I had to stop because",
+    "I was on my bike, then",
+    "At the light,",
+  ])(
+    "a new sentence or the speaker's own words leave the clause whole: %s a cyclist ...",
+    (before) => {
+      expect(read(`${before} ${NEXT_TO.toLowerCase()}`).who).toBe("cyclist:cyclist");
+    },
+  );
+
+  it("words that only fit a driver keep main's name", () => {
+    for (const later of [
+      " and drove off",
+      " and honked at me",
+      " without a blinker",
+      " without a turn signal",
     ]) {
-      expect([before, read(`${before} ${NEXT_TO}`).who]).toEqual([before, "vehicle:truck"]);
-    }
-    for (const before of [
-      "Everyone waited, but",
-      "I had the light but",
-      "Yesterday, we waited but",
-    ]) {
-      expect([before, read(`${before} ${NEXT_TO}`).who]).toEqual([before, "cyclist:cyclist"]);
+      expect([later, read(`${NEXT_TO}${later}`).who]).toEqual([later, "vehicle:truck"]);
     }
   });
 
