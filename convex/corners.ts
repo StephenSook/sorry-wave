@@ -22,6 +22,7 @@ import { cornerLexicon } from "./parse/corners";
 import { scrubKept } from "./parse/scrub";
 import { cornerFields, roomKind, roomLive, sourceKind } from "./schema";
 import { cornerTally } from "./tallies";
+import { movementFieldsOf } from "../src/kernel/movements";
 
 // Convex functions read their deployment's environment variables through process.env.
 // Declared here because the browser typecheck reaches this file through _generated/api.
@@ -78,10 +79,12 @@ function inFirstSeed(corner: Doc<"corners">): boolean {
 
 /**
  * A crash record as the map draws it, and nothing more: its point, its local date as text (never
- * a time of day) and, for an NYC or Chicago record, the movement it is drawn and counted under.
- * The movement is `${leg}:${maneuver}` of a vehicle on the record (seed:movementKeyOf), so the
- * page draws the arrow from it alone. The vehicles, collision type, pedestrian flag, source key
- * and seed bookkeeping stay on the server. A Georgia record never has a movement.
+ * a time of day) and, for an NYC or Chicago record, the ways its vehicles moved, each as
+ * `${leg}:${maneuver}`. movementKey is the one it is drawn under (seed:movementKeyOf), so the page
+ * draws the arrow from it alone; otherMovements, only when there are any, are the rest it counts
+ * under, so the page lights the same crashes the match line counts. The vehicles, collision type,
+ * pedestrian flag, source key and seed bookkeeping stay on the server. A Georgia record never has
+ * a movement.
  *
  * collisionType is always null. Nothing reads it, but Android versionCode 1 and 2 cannot decode a
  * record without the key, so it stays while either can be installed (convex/nativeContract.test.ts).
@@ -93,6 +96,7 @@ const recordView = v.object({
   y: v.number(),
   collisionType: v.null(),
   movementKey: v.optional(v.string()),
+  otherMovements: v.optional(v.array(v.string())),
 });
 
 /**
@@ -190,9 +194,7 @@ export const pile = query({
           x: r.x,
           y: r.y,
           collisionType: null,
-          ...(r.source === "gdot" || r.movementKey === undefined
-            ? {}
-            : { movementKey: r.movementKey }),
+          ...(r.source === "gdot" ? {} : movementFieldsOf(r.vehicles)),
         })),
     };
   },
@@ -204,8 +206,9 @@ export const pile = query({
  * - neighboursPublic: published accounts in the public pile. Judge-room accounts sit in the
  *   judge pile, so they never add to it.
  * - latestMovement: only the movement of the newest published public account, for the trace.
- * - byMovement: crash records (not removed) per movementKey; records with no movementKey count
- *   only in recordsTotal.
+ * - byMovement: crash records (not removed) per way their vehicles moved. A crash counts once
+ *   under each, so these can add up to more than recordsTotal; a record with no movement counts
+ *   only there.
  * - room: absent when no roomId is given; null when the room is gone, belongs to another
  *   corner, or the code is no room's id at all (roomFromAddress).
  * Null for an unknown slug.
@@ -235,7 +238,7 @@ export const live = query({
     const corner = await cornerBySlug(ctx, slug);
     if (corner === null) return null;
 
-    // Records per corner and per movementKey, from the corner's stored tally (convex/tallies.ts),
+    // Records per corner and per movement, from the corner's stored tally (convex/tallies.ts),
     // or counted from the records when it has no current one. A Georgia (gdot) row counts in the
     // total but never under a movement, even if one were stored: the seed refuses a gdot row
     // with a vehicle or a movementKey (data/record-checks.mjs), and tallyOf holds this anyway.

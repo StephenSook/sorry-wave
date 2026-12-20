@@ -291,15 +291,19 @@ async function seedInBatches(t: T, slug: Slug, rows: Row[], sha: string) {
 
 /** A snapshot row as corners.pile shows it, without the _id. */
 /** A Chicago row as corners.pile shows it: its local Chicago date, never a time of day. */
-/** A Chicago row as corners.pile sends it: the point, the local date and the movement. */
+/** A Chicago row as corners.pile sends it: the point, the local date and its vehicles' movements. */
 function viewOf(row: Row) {
-  const movementKey = movementKeyOf(row.vehicles);
+  const moved = row.vehicles
+    .filter((v) => v.leg !== null && ["STRAIGHT", "LEFT", "RIGHT", "U_TURN"].includes(v.maneuver))
+    .map((v) => `${v.leg}:${v.maneuver}`);
+  const [movementKey, ...rest] = moved.filter((key, i) => moved.indexOf(key) === i);
   return {
     date: localDate(Date.parse(row.date), "America/Chicago"),
     x: row.x,
     y: row.y,
     collisionType: null,
     ...(movementKey === undefined ? {} : { movementKey }),
+    ...(rest.length === 0 ? {} : { otherMovements: rest }),
   };
 }
 
@@ -1787,11 +1791,12 @@ describe("corners.live", () => {
   it("starts with no neighbours and counts records by movement on a fresh seed", async () => {
     const t = newTest();
     await seedAll(t);
+    // Three crashes, four movements: one crash had a car turning left and one going straight.
     expect(await t.query(api.corners.live, { slug: "chi-halsted-roosevelt" })).toEqual({
       recordsTotal: 3,
       neighboursPublic: 0,
       byMovement: {
-        "roosevelt-w:STRAIGHT": 1,
+        "roosevelt-w:STRAIGHT": 2,
         "halsted-s:STRAIGHT": 1,
         "roosevelt-w:LEFT": 1,
       },
@@ -2183,6 +2188,8 @@ describe("stored tallies (convex/tallies.ts)", () => {
       { points: points.points.slice(1) },
       { points: [...points.points, first] },
       { points: [{ ...first, movementKey: otherKey }, ...rest] },
+      // As a version 1 tally stored them: only the movement each record is drawn under.
+      { points: points.points.map(({ x, y, movementKey }) => ({ x, y, movementKey })) },
     ]) {
       await patchCounts({});
       await patchPoints(bad);

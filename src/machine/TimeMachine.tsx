@@ -10,7 +10,16 @@ import {
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Eras, Neighbours, Records } from "./a11y";
 import { type Driver, type HazeState, driver } from "./driver";
-import { dateZ, glyphs, HEIGHT, timeAxis, yearTicks, type Glyph, type Axis } from "./glyphs";
+import {
+  dateZ,
+  glyphs,
+  HEIGHT,
+  matchesKey,
+  timeAxis,
+  yearTicks,
+  type Glyph,
+  type Axis,
+} from "./glyphs";
 import { useHistory, type HistoryPile } from "./useHistory";
 import { useMotion } from "../prefs/motion";
 import { monthYear } from "../components/count";
@@ -145,7 +154,7 @@ function History({ pile, live, ...props }: Props & { pile: HistoryPile; live: Li
   const count = pile.rowsHidden
     ? "Crash locations withheld"
     : rows.length + (rows.length === 1 ? " crash" : " crashes");
-  const matches = selected ? rows.filter((g) => g.key === selected).length : 0;
+  const matches = rows.filter((g) => matchesKey(g, selected)).length;
   const summary =
     title +
     ". " +

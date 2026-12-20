@@ -12,15 +12,17 @@ import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { SOURCES } from "../data/record-checks.mjs";
+import { movementFieldsOf, movementsIn, type Movements } from "../src/kernel/movements";
 
 /** Bump when a tally's shape or meaning changes: older tallies are then ignored and rebuilt. */
-export const TALLY_VERSION = 1;
+export const TALLY_VERSION = 2;
 
-/** A shown record's point and movement, all the geometry kernel reads. */
+/** A shown record's point and the ways its vehicles moved, all the geometry kernel reads. */
 const tallyPoint = v.object({
   x: v.number(),
   y: v.number(),
   movementKey: v.optional(v.string()),
+  otherMovements: v.optional(v.array(v.string())),
 });
 
 /** What makes a stored tally current: this version, and the corner's shown snapshot. */
@@ -34,7 +36,10 @@ export const tallyFields = {
   ...stamp,
   /** Records that show (not removed). */
   recordsTotal: v.number(),
-  /** Shown records per movementKey; a Georgia (gdot) row never counts under a movement. */
+  /**
+   * Shown records per way their vehicles moved: a crash counts once under each. A Georgia (gdot)
+   * row never counts under a movement.
+   */
   byMovement: v.record(v.string(), v.number()),
 };
 
@@ -53,7 +58,10 @@ type Point = Infer<typeof tallyPoint>;
 /** A corner's tally as the readers use it: counts, plus the points on the judge door. */
 export type TallyValues = Counts & { points?: Point[] };
 
-type Shown = Pick<Doc<"records">, "x" | "y" | "movementKey" | "source" | "_creationTime">;
+type Shown = Pick<
+  Doc<"records">,
+  "x" | "y" | "vehicles" | "movementKey" | "source" | "_creationTime"
+>;
 
 /** Undefined sorts first, as in a Convex index, then by text. */
 function compareKeys(a: string | undefined, b: string | undefined) {
@@ -63,32 +71,35 @@ function compareKeys(a: string | undefined, b: string | undefined) {
   return a < b ? -1 : 1;
 }
 
+/** A shown record's movements: none for a Georgia (gdot) row, whatever is stored on it. */
+function movementsShown(r: Shown) {
+  return r.source === "gdot" ? {} : movementFieldsOf(r.vehicles);
+}
+
+/** Adds each record to the count of every way its vehicles moved. */
+function addMovements(byMovement: Record<string, number>, records: readonly Movements[]) {
+  for (const r of records)
+    for (const key of movementsIn(r)) byMovement[key] = (byMovement[key] ?? 0) + 1;
+  return byMovement;
+}
+
 /** The tally of a corner's shown records. The one place the counts are computed. */
 export function tallyOf(
   corner: Pick<Doc<"corners">, "snapshotSha256" | "judgeDoor">,
   shown: readonly Shown[],
 ): TallyValues {
-  const byMovement: Record<string, number> = {};
-  for (const r of shown) {
-    if (r.source !== "gdot" && r.movementKey !== undefined)
-      byMovement[r.movementKey] = (byMovement[r.movementKey] ?? 0) + 1;
-  }
   const tally: TallyValues = {
     version: TALLY_VERSION,
     snapshotSha256: corner.snapshotSha256,
     recordsTotal: shown.length,
-    byMovement,
+    byMovement: addMovements({}, shown.map(movementsShown)),
   };
   if (corner.judgeDoor) {
     tally.points = [...shown]
       .sort(
         (a, b) => compareKeys(a.movementKey, b.movementKey) || a._creationTime - b._creationTime,
       )
-      .map((r) => ({
-        x: r.x,
-        y: r.y,
-        ...(r.movementKey === undefined ? {} : { movementKey: r.movementKey }),
-      }));
+      .map((r) => ({ x: r.x, y: r.y, ...movementsShown(r) }));
   }
   return tally;
 }
@@ -135,7 +146,7 @@ type StoredCounts = Pick<Doc<"cornerTallies">, "version" | "snapshotSha256" | "r
  * Stored counts are read only when they are stamped for this version and the corner's shown
  * snapshot, their total is the record count bound to that snapshot (seed:upsertCorner, which
  * seed:finishRecords holds the shown records to), every movement holds a whole number of
- * records, no more records count under a movement than in all, and a Georgia corner counts
+ * records and no more of them than there are in all, and a Georgia corner counts
  * none under any movement (seed:upsertRecords refuses a Georgia row with a movementKey). A
  * corner with no bound count is counted from its records.
  *
@@ -161,17 +172,7 @@ function countsCurrent(counts: StoredCounts | null, corner: Doc<"corners">) {
   if (SOURCES[corner.slug as keyof typeof SOURCES] === "gdot" && values.some((n) => n > 0)) {
     return false;
   }
-  return values.reduce((sum, n) => sum + n, 0) <= counts.recordsTotal;
-}
-
-/** Shown points per movementKey; a point with no movementKey counts under none. */
-function movementsOf(points: readonly Point[]) {
-  const byMovement: Record<string, number> = {};
-  for (const p of points) {
-    if (p.movementKey !== undefined)
-      byMovement[p.movementKey] = (byMovement[p.movementKey] ?? 0) + 1;
-  }
-  return byMovement;
+  return values.every((n) => n <= counts.recordsTotal);
 }
 
 /** Equal counts per movement, a movement missing from one side counting 0. */
@@ -195,7 +196,7 @@ function pointsCurrent(
     stored !== null &&
     stampedFor(stored, corner) &&
     stored.points.length === counts.recordsTotal &&
-    sameCounts(movementsOf(stored.points), counts.byMovement)
+    sameCounts(addMovements({}, stored.points), counts.byMovement)
   );
 }
 
@@ -316,11 +317,7 @@ export async function addToStoredTally(
     if (stored !== null) await ctx.db.delete("cornerPoints", stored._id);
     return "dropped";
   }
-  const byMovement: Record<string, number> = { ...counts.byMovement };
-  for (const r of added) {
-    if (r.source !== "gdot" && r.movementKey !== undefined)
-      byMovement[r.movementKey] = (byMovement[r.movementKey] ?? 0) + 1;
-  }
+  const byMovement = addMovements({ ...counts.byMovement }, added.map(movementsShown));
   const next: TallyValues = {
     version: TALLY_VERSION,
     snapshotSha256: after.snapshotSha256,
@@ -332,11 +329,7 @@ export async function addToStoredTally(
     for (const r of [...added].sort((a, b) => a._creationTime - b._creationTime)) {
       let at = points.length;
       while (at > 0 && compareKeys(points[at - 1].movementKey, r.movementKey) > 0) at--;
-      points.splice(at, 0, {
-        x: r.x,
-        y: r.y,
-        ...(r.movementKey === undefined ? {} : { movementKey: r.movementKey }),
-      });
+      points.splice(at, 0, { x: r.x, y: r.y, ...movementsShown(r) });
     }
     next.points = points;
   }

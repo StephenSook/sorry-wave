@@ -40,7 +40,7 @@ import { approachLabel, heardLine } from "./photonText";
 import { MAX_TEXT_CHARS, ownedRoom, refuse, writableRoom } from "./rooms";
 import { engine, matchBasis, partyKind, pile, seat, stamp, turnClass } from "./schema";
 import { placeMovement, type PlacedMove } from "../src/kernel/place";
-import { countSameMovements } from "../src/kernel/movements";
+import { countSameMovements, movementFieldsOf } from "../src/kernel/movements";
 
 /** The grammar's output version. Raise it when parseFinal would read a sentence differently. */
 export const PARSE_VERSION = 5;
@@ -111,6 +111,7 @@ function chooseMove(
   refuse("PICK_A_LEG", { options: options.map((o) => o.fromLeg).sort() });
 }
 
+/** Crashes on file where a vehicle moved this way, whichever vehicle the record writes first. */
 async function matchesOnFile(
   ctx: MutationCtx,
   corner: Doc<"corners">,
@@ -123,7 +124,7 @@ async function matchesOnFile(
     .collect();
   const shown = records
     .filter((r) => !r.removed)
-    .map((r) => ({ x: r.x, y: r.y, movementKey: r.movementKey }));
+    .map((r) => ({ x: r.x, y: r.y, ...movementFieldsOf(r.vehicles) }));
   const [count] = countSameMovements(kernel, corner.legs, shown, [movementKey]);
   return count;
 }

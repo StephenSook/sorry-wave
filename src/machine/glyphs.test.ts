@@ -1,5 +1,14 @@
 import { expect, it } from "vitest";
-import { glyphs, timeAxis, monthSnap, dateZ, dayStart, HEIGHT, yearTicks } from "./glyphs";
+import {
+  glyphs,
+  timeAxis,
+  monthSnap,
+  dateZ,
+  dayStart,
+  HEIGHT,
+  matchesKey,
+  yearTicks,
+} from "./glyphs";
 
 it.each([
   [2025, [2020, 2021, 2022, 2023, 2024, 2025]],
@@ -44,6 +53,20 @@ it("preserves the spot and draws the arrow from the movement's leg", () => {
   expect(glyphs({ corner, records: [record] }, axis)).toMatchObject([
     { x: 3, y: -5, z: HEIGHT / 2, key: "west:RIGHT", bearing: 270, kind: "arrow" },
   ]);
+});
+
+it("matches the arrow's own movement and the crash's others, and never a dot", () => {
+  const two = { ...record, otherMovements: ["west:LEFT"] };
+  const [g] = glyphs({ corner, records: [two] }, axis);
+  expect(g).toMatchObject({ key: "west:RIGHT", others: ["west:LEFT"], bearing: 270 });
+  expect(["west:RIGHT", "west:LEFT", "west:U_TURN"].map((key) => matchesKey(g, key))).toEqual([
+    true,
+    true,
+    false,
+  ]);
+  expect(matchesKey(g, undefined)).toBe(false);
+  const [dot] = glyphs({ corner, records: [{ ...record, movementKey: undefined }] }, axis);
+  expect(matchesKey(dot, undefined)).toBe(false);
 });
 
 it.each([

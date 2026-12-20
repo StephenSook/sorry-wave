@@ -82,6 +82,17 @@
       {
         "_id": "0000000000000000000010002records",
         "collisionType": null,
+        "date": "2015-09-25",
+        "movementKey": "roosevelt-w:LEFT",
+        "otherMovements": [
+          "roosevelt-w:STRAIGHT"
+        ],
+        "x": -4.72,
+        "y": 10.68
+      },
+      {
+        "_id": "0000000000000000000010003records",
+        "collisionType": null,
         "date": "2016-03-20",
         "x": 11.99,
         "y": -4.31
@@ -92,7 +103,7 @@
   "pileGeorgia": {
     "corner": {
       "_creationTime": 1797519600001.002,
-      "_id": "0000000000000000000010005corners",
+      "_id": "0000000000000000000010006corners",
       "attribution": [
         "Source: Georgia DOT Crash Data Dashboard, downloaded 2026-12-16. Locations are approximate.",
         "© OpenStreetMap contributors, ODbL"
@@ -132,7 +143,7 @@
     },
     "records": [
       {
-        "_id": "0000000000000000000010006records",
+        "_id": "0000000000000000000010007records",
         "collisionType": null,
         "date": "2025-01-15",
         "x": 1.5,
@@ -144,11 +155,12 @@
   "pileUnknown": null,
   "live": {
     "byMovement": {
-      "roosevelt-w:STRAIGHT": 1
+      "roosevelt-w:LEFT": 1,
+      "roosevelt-w:STRAIGHT": 2
     },
     "latestMovement": "roosevelt-e:LEFT",
     "neighboursPublic": 1,
-    "recordsTotal": 2
+    "recordsTotal": 3
   },
   "liveUnknown": null,
   "mint": {
@@ -165,14 +177,14 @@
   },
   "opened": {
     "expiresAt": 1797606000001,
-    "roomId": "000000000000000000000010008rooms"
+    "roomId": "000000000000000000000010009rooms"
   },
   "pushed": {
     "written": true
   },
   "stopped": null,
   "currentEmpty": {
-    "_id": "000000000000000000000010008rooms",
+    "_id": "000000000000000000000010009rooms",
     "cornerSlug": "chi-halsted-roosevelt",
     "expired": false,
     "expiresAt": 1797606000001,
@@ -181,7 +193,7 @@
   },
   "currentUnknown": null,
   "currentWords": {
-    "_id": "000000000000000000000010008rooms",
+    "_id": "000000000000000000000010009rooms",
     "cornerSlug": "chi-halsted-roosevelt",
     "expired": false,
     "expiresAt": 1797606000001,
@@ -195,7 +207,7 @@
     }
   },
   "currentLanded": {
-    "_id": "000000000000000000000010008rooms",
+    "_id": "000000000000000000000010009rooms",
     "cornerSlug": "chi-halsted-roosevelt",
     "expired": false,
     "expiresAt": 1797606000001,
@@ -205,7 +217,7 @@
       "engine": "voice",
       "fromLeg": "roosevelt-e",
       "landed": {
-        "accountId": "000000000000000000010014accounts",
+        "accountId": "000000000000000000010015accounts",
         "basis": "records",
         "held": false,
         "matchCount": 0,
@@ -248,7 +260,7 @@
     "movement": "LEFT"
   },
   "saved": {
-    "accountId": "000000000000000000010014accounts",
+    "accountId": "000000000000000000010015accounts",
     "basis": "records",
     "fromLeg": "roosevelt-e",
     "held": false,
@@ -258,7 +270,7 @@
   },
   "matches": [
     {
-      "accountId": "000000000000000000010014accounts",
+      "accountId": "000000000000000000010015accounts",
       "engine": "voice",
       "monthBucket": "2026-12",
       "otherParty": "vehicle",

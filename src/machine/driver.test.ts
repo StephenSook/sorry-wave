@@ -985,6 +985,36 @@ it("regroups lit records before counting stacks and restores all spots on clear"
   }
 });
 
+it("lights a crash whose other vehicle moved the selected way, then gives it its own key back", () => {
+  setMotion("reduce");
+  const at = { y: 0, kind: "arrow", occurredAt: Date.UTC(2021, 0), z: HEIGHT / 2 } as const;
+  const rows: Glyph[] = [
+    { ...at, id: "own", x: 0, key: "halsted-s:LEFT" },
+    { ...at, id: "other", x: 9, key: "halsted-s:STRAIGHT", others: ["halsted-s:LEFT"] },
+    { ...at, id: "neither", x: 18, key: "halsted-s:STRAIGHT" },
+  ];
+  const { api, frame, scene } = setup(rows);
+  try {
+    frame();
+    frame();
+    const arrows = scene.getObjectsByProperty("isInstancedMesh", true)[0] as InstancedMesh;
+    const { uLitKey } = (arrows.material as ShaderMaterial).uniforms;
+    // As the vertex shader reads it: lit when the instance's key is the lit key.
+    const lit = () => {
+      const keys = arrows.geometry.getAttribute("aKey");
+      return rows.map((_, i) => keys.getX(i) === uLitKey.value);
+    };
+    api.select("halsted-s:LEFT");
+    expect(lit()).toEqual([true, true, false]);
+    api.select("halsted-s:STRAIGHT");
+    expect(lit()).toEqual([false, true, true]);
+    api.select();
+    expect(lit()).toEqual([false, false, false]);
+  } finally {
+    api.dispose();
+  }
+});
+
 it("labels and dims only spots over 40, grouped like the 2D drawing", () => {
   setMotion("reduce");
   // 41 records at one spot and 40 at a spot farther away than the 2D merge distance.

@@ -42,6 +42,7 @@ import {
 } from "../data/record-checks.mjs";
 import { leg, vehicle } from "./schema";
 import { addToStoredTally, cornerTally, shownCount, tallyOf, writeTally } from "./tallies";
+import { movementFieldsOf } from "../src/kernel/movements";
 
 /** 500 upserts write at most 500 documents, far under Convex's 16,000 writes per mutation. */
 export const MAX_RECORDS_PER_CALL = 500;
@@ -107,21 +108,15 @@ export function attributionFor(source: Source, retrievedAt: string): string[] {
   return [...crash, OSM_CREDIT];
 }
 
-const TURN_CLASSES = new Set(["STRAIGHT", "LEFT", "RIGHT", "U_TURN"]);
-
 /**
- * The movement a crash record is drawn and counted under: `${leg}:${maneuver}` of the first
- * vehicle that was placed on a leg and went straight, turned left or right, or made a U-turn.
- * Undefined when no vehicle qualifies (unplaced, stopped, parked, backing, changing lanes,
- * other, or no vehicles at all, as at the Georgia dots corners).
+ * The movement a crash record is drawn under and stored with: that of the first vehicle that was
+ * placed and moved. The record counts under every other way its vehicles moved too
+ * (movementFieldsOf). Undefined when no vehicle qualifies, as at the Georgia dots corners.
  */
 export function movementKeyOf(
   vehicles: readonly { leg: string | null; maneuver: string }[],
 ): string | undefined {
-  for (const v of vehicles) {
-    if (v.leg !== null && TURN_CLASSES.has(v.maneuver)) return `${v.leg}:${v.maneuver}`;
-  }
-  return undefined;
+  return movementFieldsOf(vehicles).movementKey;
 }
 
 const SHA256 = /^[0-9a-f]{64}$/;

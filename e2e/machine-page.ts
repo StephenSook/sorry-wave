@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { movementKeyOf } from "../convex/seed";
+import { movementFieldsOf } from "../src/kernel/movements";
 
 // The years view of the Chicago corner, for e2e/machine.spec.ts (dev server) and
 // e2e/timing.spec.ts (production build).
@@ -20,7 +20,7 @@ const manifest = readJson("../data/snapshots/chi-halsted-roosevelt/manifest.json
 };
 export const rows = readJson("../data/snapshots/chi-halsted-roosevelt/records.json") as {
   date: string;
-  vehicles: Parameters<typeof movementKeyOf>[0];
+  vehicles: Parameters<typeof movementFieldsOf>[0];
   x: number;
   y: number;
   pedBike: boolean;
@@ -52,7 +52,7 @@ export const history = {
       collisionType,
       _id: "test-" + i,
       date: chicagoDay.format(new Date(date)),
-      movementKey: movementKeyOf(vehicles),
+      ...movementFieldsOf(vehicles),
     })),
   },
   live: { neighboursPublic: 0, recordsTotal: rows.length, byMovement: {} },

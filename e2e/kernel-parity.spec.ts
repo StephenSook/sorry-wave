@@ -59,7 +59,7 @@ test("browser and Convex give the same kernelHash and counts for three movement 
       const pile = (await res.json()) as {
         value: {
           corner: { legs: { legId: string; bearingDeg: number }[] };
-          records: { x: number; y: number; movementKey?: string }[];
+          records: { x: number; y: number; movementKey?: string; otherMovements?: string[] }[];
         };
       };
       const loaded = await loadKernel();
