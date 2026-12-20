@@ -19,6 +19,9 @@ function Mark() {
 const NAV_LINK =
   "inline-flex min-h-11 items-center px-1.5 font-display text-label text-ink-body uppercase transition-colors duration-150 ease-house hover:text-ink aria-[current=page]:text-ink aria-[current=page]:shadow-[inset_0_-2px_0_var(--color-accent)] max-sm:tracking-[0.1em] sm:px-2.5 xl:min-h-[3.4375rem]";
 
+/** Pages about the site, which keep a judge's way back to the last corner. */
+const INFO_PAGES: ReadonlySet<Route["name"]> = new Set(["proof", "about", "privacy", "support"]);
+
 /**
  * The bar at the top of every page: the way home, the corner the reader is at,
  * the site links, and the motion and sound switches.
@@ -34,7 +37,7 @@ const NAV_LINK =
 export function ChromeBar({ route }: { route: Route }) {
   const current = routeCorner(route);
   const { judge, lastCorner } = useJudgeRoom(current);
-  const corner = current ?? (route.name === "proof" || route.name === "about" ? lastCorner : null);
+  const corner = current ?? (INFO_PAGES.has(route.name) ? lastCorner : null);
   // One row on a phone, unless the bar is the only way back to the corner.
   const oneRow = corner === null || route.name === "corner" || route.name === "stories";
   const merge = oneRow ? " max-md:contents" : "";

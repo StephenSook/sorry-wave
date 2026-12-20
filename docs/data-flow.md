@@ -47,10 +47,11 @@ See [AssemblyAI documentation](https://www.assemblyai.com/docs).
    models have ZDR (zero data retention)", and that it "has opted out of data
    training with all LLM Gateway providers"
    ([Data retention and model training](https://www.assemblyai.com/docs/data-retention-and-model-training),
-   read 2026-12-16). The account's Data Controls page, read the same day, lists
-   deletion after 30 days for audio and transcripts "in our asynchronous production
-   environment" and for LLM Gateway inputs and outputs, which does not match the
-   docs page. We report both and cannot check either from outside.
+   read 2026-12-20). The account's Data Controls page also sets a time to delete
+   audio and transcripts "in our asynchronous production environment" and LLM Gateway
+   inputs and outputs, which does not match the docs page. On 2026-12-20 we changed it
+   from 30 days to 1 day; it applies to new requests only, so earlier ones keep 30 days.
+   We report both and cannot check either from outside. /privacy states the longer time.
 5. The answer is kept only if every word it quotes is in those words. Otherwise, or
    on a timeout after 2 seconds, an error or a spent limit, the grammar's arrow
    stands. The action logs only an HTTP status or an error name.
@@ -206,9 +207,14 @@ See [Convex documentation](https://docs.convex.dev/).
 ## Sentry
 
 The browser starts Sentry only when a DSN is set (`src/main.tsx`, `src/sentry.ts`).
-**Replay is off in production pending the browser test.** With Replay enabled,
-Sentry receives ids, timings, error frames and, on error only, a fully masked
-replay. It never receives a person's words or audio.
+Sentry receives ids, timings and error frames. It never receives a person's words or
+audio. **Replay is off in production**; only the test build turns it on (below).
+
+Sentry works out a rough location from the connection and stores it with a report: the
+country, and sometimes the city. It stores no IP address. Reports from the phone apps also
+carry a random install id, the kind of phone, its system version and its language, and
+Android's add the time zone, screen and battery. Measured in Sentry on 2026-12-20. The
+[privacy page](https://moonlit-salmon-276.convex.site/privacy) says the same to people.
 
 - **Errors.** `src/sentry.ts` replaces the message with "Browser error". It keeps
   only entry script locations, ids and build metadata. It drops breadcrumbs,

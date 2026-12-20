@@ -8,6 +8,8 @@ export type Route =
   | { name: "stories"; corner: CornerSlug }
   | { name: "proof" }
   | { name: "about" }
+  | { name: "privacy" }
+  | { name: "support" }
   | { name: "not-found" };
 
 const NOT_FOUND: Route = { name: "not-found" };
@@ -22,6 +24,8 @@ export function matchRoute(pathname: string): Route {
     if (first === "") return { name: "home" };
     if (first === "proof") return { name: "proof" };
     if (first === "about") return { name: "about" };
+    if (first === "privacy") return { name: "privacy" };
+    if (first === "support") return { name: "support" };
     return NOT_FOUND;
   }
   if (first !== "c" || !isCornerSlug(corner) || rest.length > 0) return NOT_FOUND;
@@ -45,6 +49,8 @@ export const paths = {
   stories: (corner: CornerSlug) => judgePath(`/c/${corner}/stories`),
   proof: () => judgePath("/proof"),
   about: () => judgePath("/about"),
+  privacy: () => judgePath("/privacy"),
+  support: () => judgePath("/support"),
   judges: () => judgePath("/about#judges"),
   words: () => judgePath("/about#words"),
 };
