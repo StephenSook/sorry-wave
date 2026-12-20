@@ -19,6 +19,8 @@ export interface MovementFacts {
   movement: MovementClass;
   fromStreet?: string;
   toStreet?: string;
+  /** Which way the mover was going along fromStreet, degrees from north ("heading east"). */
+  heading?: number;
 }
 
 export interface PlacedMove {
@@ -39,6 +41,18 @@ export type Placement =
 export const ARC_POINTS = 24;
 /** Arrows sit this far right of each leg's centre line, where traffic keeps right. */
 export const ARC_LANE_OFFSET_M = 3;
+/**
+ * A heading fits an approach leg when the leg points within this many degrees of where the
+ * mover came from (the heading turned around). A street at right angles to the heading fits
+ * neither of its legs.
+ */
+export const HEADING_FIT_DEG = 60;
+
+/** The smaller angle between two bearings, 0 to 180 degrees. */
+function angleBetween(a: number, b: number): number {
+  const d = (((a - b) % 360) + 360) % 360;
+  return d > 180 ? 360 - d : d;
+}
 
 const COMPASS_SUFFIX = /-(?:n|ne|e|se|s|sw|w|nw)$/;
 
@@ -50,7 +64,9 @@ export function streetOfLeg(legId: string): string {
 
 /**
  * Every approach leg on `fromStreet` (or every leg when no street was said), each snapped by
- * the kernel to its exit for the turn, kept when the exit is on `toStreet` (when said).
+ * the kernel to its exit for the turn, kept when the exit is on `toStreet` (when said). When
+ * more than one fits and a heading was said, only the legs it fits stay; a heading that fits
+ * none of them is ignored.
  */
 export function placeMovement(
   kernel: SorryKernel,
@@ -61,7 +77,8 @@ export function placeMovement(
     throw new Error("the kernel refused this corner's legs");
   }
   const turn = TURN[facts.movement];
-  const moves: PlacedMove[] = [];
+  let moves: PlacedMove[] = [];
+  const cameFrom: number[] = [];
   legs.forEach((from, i) => {
     if (facts.fromStreet !== undefined && streetOfLeg(from.legId) !== facts.fromStreet) return;
     const j = kernel.snapMovement(i, turn);
@@ -72,7 +89,14 @@ export function placeMovement(
     const arc = Array.from(kernel.arcPath(i, j, ARC_LANE_OFFSET_M, ARC_POINTS));
     if (arc.length !== ARC_POINTS * 2) throw new Error(`the kernel drew no arc for ${i} to ${j}`);
     moves.push({ fromLeg: from.legId, toLeg: to.legId, arc });
+    cameFrom.push(from.bearingDeg);
   });
+  const { heading } = facts;
+  if (heading !== undefined && moves.length > 1) {
+    const behind = (heading + 180) % 360;
+    const fit = moves.filter((_, k) => angleBetween(cameFrom[k], behind) <= HEADING_FIT_DEG);
+    if (fit.length > 0) moves = fit;
+  }
   if (moves.length === 0) return { status: "no_exit" };
   if (moves.length === 1) return { status: "placed", move: moves[0] };
   return { status: "ambiguous", options: moves };

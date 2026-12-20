@@ -50,6 +50,11 @@ export interface Movement {
   otherParty?: { kind: PartyKind; label: string };
   /** Street id the mover came along, when the words say so. */
   fromStreet?: string;
+  /**
+   * Which way the mover was going along fromStreet, in degrees from north, when the mover's own
+   * words say so: "a car heading east on Roosevelt", "an eastbound car on Roosevelt".
+   */
+  heading?: number;
   /** Street id the mover turned onto, when the words say so. */
   toStreet?: string;
   /** Street id the speaker was crossing on foot. */
@@ -394,11 +399,80 @@ const HEADING =
   "(?:(?:north|south)(?:east|west)?(?:bound)?|(?:east|west)(?:bound)?|n|s|e|w|ne|nw|se|sw|nb|sb|eb|wb)";
 /**
  * Between a party and the street it came along: "a car on Frey", "cars heading SE on Frey",
- * "drivers coming down Frey", "trucks that are going north on Frey".
+ * "drivers coming down Frey", "trucks that are going north on Frey". Group 1 is the heading.
  */
 const PARTY_ALONG = new RegExp(
-  `^\\s+(?:(?:that|which|who)\\s+)?(?:(?:is|are|was|were)\\s+)?(?:(?:heading|headed|going|coming|traveling|travelling|driving|riding|biking|moving|proceeding)\\s+)?(?:${HEADING}\\s+)?(?:on|along|down|up)\\s+(?:the\\s+)?$`,
+  `^\\s+(?:(?:that|which|who)\\s+)?(?:(?:is|are|was|were)\\s+)?(?:(?:heading|headed|going|coming|traveling|travelling|driving|riding|biking|moving|proceeding)\\s+)?(?:(${HEADING})\\s+)?(?:on|along|down|up)\\s+(?:the\\s+)?$`,
 );
+/** A heading said with "bound": bare "east" can be a place ("east of Halsted"), these cannot. */
+const BOUND = "(?:(?:north|south)(?:east|west)?bound|(?:east|west)bound|nb|sb|eb|wb)";
+/** Right before the mover's own word: "an eastbound car on Roosevelt". */
+const BOUND_BEFORE_PARTY = new RegExp(`\\b(${BOUND})\\s+$`);
+/**
+ * Right after the street the mover came along, before the turn: "a car on Roosevelt heading
+ * east turned left", "a car on Roosevelt, eastbound, turned left". Not a place: "going east of
+ * Halsted".
+ */
+const HEADING_AFTER = new RegExp(
+  `^[\\s,]+(?:(?:heading|headed|going|traveling|travelling|driving|riding|biking|moving|proceeding)\\s+(${HEADING})|(${BOUND}))\\b(?!\\s+of\\b)`,
+);
+/** The speaker's own heading, right before the street: "I was driving east on Roosevelt". */
+const SELF_HEADING = new RegExp(
+  `\\b(?:i|we)\\s+(?:(?:was|were|am|are)\\s+)?(?:(?:heading|headed|going|coming|traveling|travelling|driving|riding|biking|walking|moving|proceeding)\\s+)?(${HEADING})\\s+(?:on|along|down|up)\\s+(?:the\\s+)?$`,
+);
+const HEADING_DEG: Record<string, number> = {
+  n: 0,
+  north: 0,
+  nb: 0,
+  ne: 45,
+  northeast: 45,
+  e: 90,
+  east: 90,
+  eb: 90,
+  se: 135,
+  southeast: 135,
+  s: 180,
+  south: 180,
+  sb: 180,
+  sw: 225,
+  southwest: 225,
+  w: 270,
+  west: 270,
+  wb: 270,
+  nw: 315,
+  northwest: 315,
+};
+
+/** Degrees from north for a heading word: "east" and "eastbound" are both 90. */
+function headingDeg(word: string | undefined): number | undefined {
+  return word === undefined ? undefined : HEADING_DEG[word.replace(/bound$/, "")];
+}
+/**
+ * Any heading in the words, whoever it is about: "heading east", "eastbound", "east on".
+ * Groups 1 to 3 hold the heading word.
+ */
+const ANY_HEADING = new RegExp(
+  `\\b(?:(?:heading|headed|going|coming|traveling|travelling|driving|drove|riding|rode|biking|walking|walked|moving|proceeding)\\s+(${HEADING})\\b(?!\\s+of\\b)|(${BOUND})\\b|(${HEADING})\\s+(?:on|along|down|up)\\b)`,
+  "g",
+);
+/**
+ * Words that take back what came before them: "sorry, west", "I mean", "no, west", "wait",
+ * "or rather". Not "sorry for the long story".
+ */
+const TAKE_BACK =
+  /\b(?:sorry(?!\s+(?:for|about|to|if|that)\b)|i\s+mean|i\s+meant|actually|wait|or\s+rather|scratch\s+that|take\s+that\s+back|correction|or\s+was\s+it)\b|\bno\s*[,.!]/;
+
+/**
+ * The mover's heading stands only when the words say no other heading, for anyone, and take
+ * nothing back after it: "heading east on Roosevelt, sorry, west" and "while I was walking
+ * north" leave the street to the question, as if no heading were said.
+ */
+function onlyHeading(lower: string, heading: { deg: number; at: number }): boolean {
+  for (const m of lower.matchAll(ANY_HEADING)) {
+    if (headingDeg(m[1] ?? m[2] ?? m[3]) !== heading.deg) return false;
+  }
+  return !TAKE_BACK.test(lower.slice(heading.at));
+}
 /** Directly after the turn's own words: "turned right off Chastain". */
 const TURNED_OFF = /^\s+(?:off(?:\s+of)?|out\s+of)\s+(?:the\s+)?$/;
 /** Between the turn's words and its street: "made a left from Chastain". */
@@ -672,6 +746,33 @@ export function parseFinal(text: string, corner: CornerLexicon): ParseResult {
   // "From" next to the turn's own words: "made a left from Chastain", "another one from
   // Chastain turned right", "I came from Frey then turned left".
   let fromTurn: string | undefined;
+  // The mover's heading, said in the same words that made a street its fromStreet: between
+  // the party and the street, right before the party, the speaker's own "I was driving east
+  // on", or right after the street and before the turn.
+  let heading: { street: string; deg: number; at: number } | undefined;
+  const headingSaid = (s: StreetHit, along: RegExpExecArray | null) => {
+    const found = (offset: number, m: RegExpExecArray | null | undefined, ...groups: number[]) => {
+      if (!m) return undefined;
+      const word = groups.map((g) => m[g]).find((w) => w !== undefined);
+      const deg = headingDeg(word);
+      if (word === undefined || deg === undefined) return undefined;
+      return { street: s.streetId, deg, at: offset + m.index + m[0].indexOf(word) };
+    };
+    const partyAt = party ? Math.max(0, party.start - 24) : 0;
+    const selfAt = Math.max(0, s.start - 64);
+    return (
+      (party && found(party.end, along, 1)) ??
+      (party && along
+        ? found(partyAt, BOUND_BEFORE_PARTY.exec(lower.slice(partyAt, party.start)), 1)
+        : undefined) ??
+      (chosen.mover === "self"
+        ? found(selfAt, SELF_HEADING.exec(lower.slice(selfAt, s.start)), 1)
+        : undefined) ??
+      (s.end <= chosen.hit.start
+        ? found(s.end, HEADING_AFTER.exec(lower.slice(s.end, chosen.hit.start)), 1, 2)
+        : undefined)
+    );
+  };
   const moverNamed = namedSubjectOf(lower, chosen.hit);
   for (const s of streetsHeard) {
     evidence.push({ role: "street", start: s.start, end: s.end, text: s.heard });
@@ -717,13 +818,17 @@ export function parseFinal(text: string, corner: CornerLexicon): ParseResult {
         else if (allMatches(lower.slice(chosen.hit.end, s.start), CLAUSE_BREAK).length === 0) {
           toStreet ??= s.streetId;
         }
-      } else if (
-        chosen.mover === "self" ||
-        (party !== undefined && PARTY_ALONG.test(lower.slice(party.end, s.start)))
-      ) {
-        // Before the maneuver, the street the mover was on: "I was driving on Chastain,
-        // turning right", "a car on Frey turned left", "cars heading SE on Frey turn right".
-        fromStreet ??= s.streetId;
+      } else {
+        const along =
+          party === undefined ? null : PARTY_ALONG.exec(lower.slice(party.end, s.start));
+        if (chosen.mover === "self" || along) {
+          // Before the maneuver, the street the mover was on: "I was driving on Chastain,
+          // turning right", "a car on Frey turned left", "cars heading SE on Frey turn right".
+          if (fromStreet === undefined) {
+            heading = headingSaid(s, along) ?? heading;
+          }
+          fromStreet ??= s.streetId;
+        }
       }
       // Otherwise it only says where the speaker was: "On Halsted, a bus turned left".
     }
@@ -766,6 +871,10 @@ export function parseFinal(text: string, corner: CornerLexicon): ParseResult {
     corrected,
     otherParty,
     fromStreet,
+    heading:
+      heading !== undefined && heading.street === fromStreet && onlyHeading(lower, heading)
+        ? heading.deg
+        : undefined,
     toStreet,
     crossedStreet,
     streetsHeard,
