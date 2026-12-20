@@ -87,6 +87,26 @@ test.describe("on a short screen", () => {
     await expect(heading).not.toBeInViewport();
   });
 
+  // These pages load as their own chunk, after the address has already asked for the section.
+  test("a deep link to a privacy section lands on it, however late the page loads", async ({
+    page,
+  }) => {
+    await page.route(/PrivacyPage/, async (route) => {
+      await new Promise((done) => setTimeout(done, 1000));
+      await route.continue();
+    });
+    for (const [id, title] of [
+      ["take-back", "Take it back"],
+      ["voice", "Your voice"],
+    ] as const) {
+      await page.goto("/");
+      await page.goto(`/privacy#${id}`);
+      await expect(page.getByRole("status").filter({ hasText: "Loading" })).toBeVisible();
+      await expect(page.getByRole("heading", { level: 2, name: title })).toBeInViewport();
+      expect(await scrollY(page)).toBeGreaterThan(0);
+    }
+  });
+
   test("the judges link on the home page opens the section, scrolled to and focused", async ({
     page,
   }) => {

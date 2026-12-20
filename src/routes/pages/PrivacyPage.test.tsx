@@ -1,5 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import evidence from "../../../scripts/privacy-evidence.json";
 import { PrivacyPage } from "./PrivacyPage";
 import { SupportPage } from "./SupportPage";
 
@@ -21,6 +22,16 @@ describe("the privacy page", () => {
     const ids = screen.getAllByRole("region").map((section) => section.id);
     expect(new Set(ids).size).toBe(titles.length);
     expect(ids).not.toContain("");
+  });
+
+  // check:claims reads the sentences from the file. This holds it to what the page shows.
+  it("shows the sentences check:claims checks, and no other promise", () => {
+    const { container } = render(<PrivacyPage />);
+    const shown = screen.getAllByRole("listitem").map((li) => li.textContent);
+    expect(shown).toEqual(evidence.map((entry) => entry.line));
+    expect([...container.querySelectorAll("p")].map((p) => p.textContent)).toEqual([
+      "What Sorry Wave keeps, who else gets it, and how to take it back.",
+    ]);
   });
 
   it("says when it was checked and links to its history and to support", () => {
@@ -49,6 +60,12 @@ describe("the support page", () => {
       "href",
       "/privacy",
     );
+  });
+
+  it("asks for no story details, since issues are public", () => {
+    const { container } = render(<SupportPage />);
+    expect(container).toHaveTextContent('open an issue that says only "take back request"');
+    expect(container).not.toHaveTextContent(/give the|which street|the month/i);
   });
 
   it("says nothing about email until there is an address", () => {

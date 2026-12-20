@@ -89,6 +89,17 @@ describe("routes", () => {
     expect(headings[0].textContent).toBe(name);
   });
 
+  // Their heading also shows while they load and when they fail, so it proves neither loaded.
+  it.each([
+    ["/privacy", "There are no accounts"],
+    ["/support", "Issues are public"],
+  ])("loads the page itself at %s", async (path, words) => {
+    at(path);
+    render(<UnconfiguredApp />);
+    expect(await screen.findByText(new RegExp(words))).toBeVisible();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+  });
+
   it("has a banner, a main region and a skip link on every page", () => {
     for (const path of [
       "/",

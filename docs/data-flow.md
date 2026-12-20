@@ -206,9 +206,8 @@ See [Convex documentation](https://docs.convex.dev/).
 ## Sentry
 
 The browser starts Sentry only when a DSN is set (`src/main.tsx`, `src/sentry.ts`).
-**Replay is off in production pending the browser test.** With Replay enabled,
-Sentry receives ids, timings, error frames and, on error only, a fully masked
-replay. It never receives a person's words or audio.
+Sentry receives ids, timings and error frames. It never receives a person's words or
+audio. **Replay is off in production**; only the test build turns it on (below).
 
 Sentry works out a rough location from the connection and stores it with a report: the
 country, and sometimes the city. It stores no IP address. Reports from the phone apps also

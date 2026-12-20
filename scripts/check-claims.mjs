@@ -19,6 +19,8 @@
 //    depends on must be installed there. README.md must say "Vector search is not used" exactly
 //    while no shipped code defines a vector index or runs a vector search, and must not say it
 //    once one does.
+// 6. Every sentence on the privacy page must have a proof in scripts/privacy-evidence.json that
+//    still holds in the code (scripts/privacy-claims.mjs).
 // Usage: node scripts/check-claims.mjs [--selftest] [--about-file <path>]
 import { runCheck } from "./check-cli.mjs";
 import {
@@ -325,6 +327,7 @@ const WORKOS_ENV_FILES = [
   "hackathon.md",
   "docs/data-flow.md",
   "src/routes/pages/ProofPage.tsx",
+  PRIVACY_PAGE,
 ];
 const WORKOS_PRODUCTION = /\bWorkOS(?:'s)?\s+prod(?:uction)?\b|\bprod(?:uction)?\s+WorkOS\b/i;
 
@@ -861,6 +864,7 @@ function selftest() {
     "hackathon.md",
     "docs/data-flow.md",
     "src/routes/pages/ProofPage.tsx",
+    PRIVACY_PAGE,
   ].map((f) => [f, "It runs in the WorkOS staging\n(test) environment."]);
   expect("every clerk surface names the WorkOS environment", workosEnvProblems(envOk), []);
   expect(
@@ -1187,9 +1191,11 @@ function privacySelftest() {
       ...over[i],
     }));
   const files = new Map([
-    ["convex/a.ts", "// kept for\n//x\nkept for\n  24 h"],
+    ["convex/a.ts", "// kept for\nkept for\n  24 h"],
     ["convex/b.ts", "export const b = 1;"],
     ["convex/b.test.ts", "document.cookie"],
+    ["convex/c.ts", "// deleted after a day\n/*\n * never sold\n */\nexport const c = 1;"],
+    ["docs/d.md", "kept for 24 h"],
   ]);
   const absent = (pattern, minFiles = 2) => ({
     proof: [{ absent: pattern, in: ["convex"], minFiles }],
@@ -1243,7 +1249,63 @@ function privacySelftest() {
       "a walk of too few files fails",
       page(many),
       proof({ 0: absent("document\\.cookie", 9) }),
-      /read 2 files/,
+      /read 3 files/,
+    ],
+    [
+      "a path with no file fails, even when another path has enough",
+      page(many),
+      proof({ 0: { proof: [{ absent: "zzz", in: ["convex", "ios"], minFiles: 2 }] } }),
+      /no file under ios/,
+    ],
+    [
+      "a line comment is no proof",
+      page(many),
+      proof({ 0: { proof: [{ file: "convex/c.ts", has: "deleted after a day" }] } }),
+      /no longer has/,
+    ],
+    [
+      "a block comment is no proof",
+      page(many),
+      proof({ 0: { proof: [{ file: "convex/c.ts", has: "never sold" }] } }),
+      /no longer has/,
+    ],
+    [
+      "a document is no proof",
+      page(many),
+      proof({ 0: { proof: [{ file: "docs/d.md", has: "kept for 24 h" }] } }),
+      /not code/,
+    ],
+    [
+      "a test is no proof",
+      page(many),
+      proof({ 0: { proof: [{ file: "convex/b.test.ts", has: "document.cookie" }] } }),
+      /not code/,
+    ],
+    [
+      "a proof with no text fails beside a reading",
+      page(many),
+      proof({ 0: { proof: [{ has: null }, { measured: "m", read: "2026-12-20" }] } }),
+      /unknown kind/,
+    ],
+    [
+      "a day that does not exist fails",
+      page(many),
+      proof({
+        0: {
+          proof: [
+            { file: "convex/a.ts", has: "24 h" },
+            { measured: "m", read: "2026-02-31" },
+          ],
+        },
+      }),
+      /no day/,
+    ],
+    ["a sentence said twice fails", page([...many, many[0]]), proof(), /one sentence twice/],
+    [
+      "a fact outside the code passes when its entry says why",
+      page(many),
+      proof({ 0: { outside: "a setting", proof: [{ measured: "m", read: "2026-12-20" }] } }),
+      null,
     ],
     [
       "a company's words alone fail",

@@ -22,7 +22,7 @@
     ]
   },
   {
-    "line": "A saved story keeps the corner, the street you came from, the turn, whether you were walking, cycling or driving, the other party, how you told it, the month, and whether you made it public.",
+    "line": "A saved story keeps the corner, the street and the turn of the arrow we drew, whether you were walking, cycling or driving, the other party if you named one, how you told it, the month you saved it, and whether you chose to share it. We work these out from your words, so they can be wrong. If you do not say how you were moving, we put walking.",
     "proof": [
       {
         "file": "convex/schema.ts",
@@ -35,6 +35,14 @@
       {
         "file": "convex/schema.ts",
         "has": "accountId: v.id(\"accounts\"), publicCorner: v.boolean(),"
+      },
+      {
+        "file": "convex/parse/grammar.ts",
+        "has": "let seat: Seat = \"walker\";"
+      },
+      {
+        "file": "convex/accounts.ts",
+        "has": "monthBucket: monthBucket(now),"
       }
     ]
   },
@@ -42,13 +50,22 @@
     "line": "Our database also stamps the exact time of each save. The site never shows it.",
     "proof": [
       {
-        "file": "SECURITY.md",
-        "has": "Convex also stamps every row with its exact creation time"
+        "file": "convex/clerkData.ts",
+        "has": "createdAt: row._creationTime,"
+      },
+      {
+        "absent": "story\\._creationTime|account\\._creationTime",
+        "in": ["src"],
+        "minFiles": 80
+      },
+      {
+        "file": "convex/stories.ts",
+        "has": "page: result.page.map((a) => ({ id: a._id, monthBucket: a.monthBucket, fromLeg: a.fromLeg, movement: a.movement, })),"
       }
     ]
   },
   {
-    "line": "Told on the site or in the phone apps, a story also keeps your words, after we take out the names, plates, phone numbers, days, times, car models and words of blame we can spot. We can miss some.",
+    "line": "Told on the site or in the phone apps, a story also keeps your words, or the sentence we make from your taps, after we take out the names, plates, phone numbers, days, times, car models and words of blame we can spot. We can miss some.",
     "proof": [
       {
         "file": "convex/parse/scrub.ts",
@@ -65,11 +82,15 @@
       {
         "file": "android/app/src/main/java/com/stephensookra/sorrywave/Rooms.kt",
         "has": "\"storeWords\" to true"
+      },
+      {
+        "file": "src/corner/arrow.ts",
+        "has": "Going straight on ${from}."
       }
     ]
   },
   {
-    "line": "You see your words before you save them. On the site you can tap any word to remove it.",
+    "line": "You see your words before you save them. On the site you can tap any word to keep it out of the story. When you save, we still get the whole sentence, to check the arrow, but we store only what you left in.",
     "proof": [
       {
         "file": "src/components/ConsentSheet.tsx",
@@ -82,6 +103,31 @@
       {
         "file": "android/app/src/main/java/com/stephensookra/sorrywave/Tell.kt",
         "has": "review.kept"
+      },
+      {
+        "file": "src/components/LoopPanel.tsx",
+        "has": "text: told.heard, words: kept,"
+      },
+      {
+        "file": "convex/accounts.ts",
+        "has": "const kept = scrubKept(args.words ?? args.text, { corner: lexicon });"
+      }
+    ]
+  },
+  {
+    "line": "In the phone apps, your words reach our server when you tap Review, before you choose to save, so that it can take out names and work out the arrow.",
+    "proof": [
+      {
+        "file": "ios/SorryWave/TellSheet.swift",
+        "has": "let read = try await store.reading(slug: corner.slug, text: text)"
+      },
+      {
+        "file": "ios/SorryWave/TellSheet.swift",
+        "has": "primary(\"Review words\") { review() }"
+      },
+      {
+        "file": "android/app/src/main/java/com/stephensookra/sorrywave/Tell.kt",
+        "has": "repo.reading(corner.slug, text)"
       }
     ]
   },
@@ -95,7 +141,7 @@
     ]
   },
   {
-    "line": "If you choose to show a story on the public corner, the site shows its arrow, turn and month. Our public data also says whether you were walking, cycling or driving, the other party, and how you told it.",
+    "line": "If you share a story on the public corner, the site shows its arrow, turn and month. Our public data also gives its id, whether you were walking, cycling or driving, the other party, and how you told it.",
     "proof": [
       {
         "file": "convex/stories.ts",
@@ -104,15 +150,49 @@
       {
         "file": "convex/accounts.ts",
         "has": "const matchView = v.object({"
+      },
+      {
+        "file": "convex/stories.ts",
+        "has": "id: a._id,"
+      },
+      {
+        "file": "convex/accounts.ts",
+        "has": "accountId: a._id,"
       }
     ]
   },
   {
-    "line": "A YES by text puts the story on the corner.",
+    "line": "A corner that gets many stories in a short time can hold yours back. Then it never shows.",
+    "proof": [
+      {
+        "file": "convex/accounts.ts",
+        "has": "(await takeSharedCaps(ctx, pileName, corner.slug)) ? \"pending\" : \"held\";"
+      }
+    ]
+  },
+  {
+    "line": "A YES by text shares the story in the same way.",
     "proof": [
       {
         "file": "convex/photonTurn.ts",
         "has": "consent: { publicCorner: true, storeWords: false, trainingDisclosed: false }"
+      }
+    ]
+  },
+  {
+    "line": "A story shared in a judge room stays out of the public count and the list of stories, but our public data gives the same details about it.",
+    "proof": [
+      {
+        "file": "convex/accounts.ts",
+        "has": ".eq(\"pile\", args.pile) .eq(\"status\", \"published\")"
+      },
+      {
+        "file": "convex/stories.ts",
+        "has": "q.eq(\"cornerId\", corner._id).eq(\"pile\", \"public\").eq(\"status\", \"published\"),"
+      },
+      {
+        "file": "convex/schema.ts",
+        "has": "export const pile = v.union(v.literal(\"public\"), v.literal(\"judge\"));"
       }
     ]
   },
@@ -130,11 +210,32 @@
     ]
   },
   {
-    "line": "The first time you tell a story or open a Big screen, your browser or phone makes a random key and keeps it. We get only its SHA-256 hash, a code we cannot turn back into the key.",
+    "line": "Anyone with the link to your Big screen sees the arrow and the result, before you save and even if you do not share the story.",
     "proof": [
       {
-        "file": "src/room/useRoomClient.ts",
-        "has": "opened on first use (never on page load)"
+        "file": "convex/corners.ts",
+        "has": "live: v.union(roomLive.omit(\"updatedAt\", \"clearGen\", \"words\"), v.null()),"
+      },
+      {
+        "file": "src/components/LoopPanel.tsx",
+        "has": "const toScreen = (told: Told, move: PlacedMove, movement: Maneuver) => {"
+      },
+      {
+        "file": "convex/accounts.ts",
+        "has": "landed: { accountId, matchCount, stamp: result, basis, held },"
+      }
+    ]
+  },
+  {
+    "line": "The first time you tell a story, open a Big screen or ask for a text line, your browser or phone makes a random key and keeps it if it can. We get only its SHA-256 hash, a code we cannot turn back into the key.",
+    "proof": [
+      {
+        "file": "src/components/LoopPanel.tsx",
+        "has": "const room = await client.ensure();"
+      },
+      {
+        "file": "src/components/TextItInstead.tsx",
+        "has": "optIn({ handle, keyHash: await deviceKeyHash(), room: kind })"
       },
       {
         "file": "src/room/device.ts",
@@ -177,7 +278,24 @@
     ]
   },
   {
-    "line": "Telling a story or opening a Big screen also makes a room: a record with the hash, the corner and an end time. We delete it 24 hours after it opens, unless a story was saved from it. Then it stays with the story.",
+    "line": "The hash also links the stories saved from one browser or phone to each other in our database.",
+    "proof": [
+      {
+        "file": "convex/photonData.ts",
+        "has": "const mine = await savedUnder(ctx, keyHash);"
+      },
+      {
+        "file": "convex/accounts.ts",
+        "has": "roomId: room._id,"
+      },
+      {
+        "file": "convex/schema.ts",
+        "has": "keyHash: v.string(),"
+      }
+    ]
+  },
+  {
+    "line": "Telling a story or opening a Big screen also makes a room, or uses the one you have. It is a record with the hash, the corner, the arrow and an end time 24 hours after it opened. We delete it after that, unless a story was saved from it. Then it stays with the story, without the arrow.",
     "proof": [
       {
         "file": "src/room/useRoomClient.ts",
@@ -194,6 +312,10 @@
       {
         "file": "convex/rooms.ts",
         "has": "if (account === null) { await ctx.db.delete(\"rooms\", roomId);"
+      },
+      {
+        "file": "convex/rooms.ts",
+        "has": "await ctx.db.patch(\"rooms\", roomId, { live: undefined });"
       }
     ]
   },
@@ -211,6 +333,19 @@
       {
         "file": "ios/SorryWave/Room.swift",
         "has": "client.mutation(\"rooms:pushPartial\""
+      }
+    ]
+  },
+  {
+    "line": "After you save, the page's address names the corner, the street and the turn. A link you copy and your browser's history hold them too.",
+    "proof": [
+      {
+        "file": "src/components/LoopPanel.tsx",
+        "has": "if (step.kind !== \"idle\") replaceMovement(path);"
+      },
+      {
+        "file": "src/corner/urlState.ts",
+        "has": "new URLSearchParams({ move }).toString()"
       }
     ]
   },
@@ -248,7 +383,7 @@
     ]
   },
   {
-    "line": "An open corner page tells us it is open, with a random id made for that tab, so that we can count the pages open now. Ids of closed tabs are cleared once a day.",
+    "line": "An open corner page tells us it is open, with a random id made for that visit, so that we can count the pages open now. The id is removed when you leave, or in a daily cleanup if we did not hear you leave.",
     "proof": [
       {
         "file": "src/components/HereNow.tsx",
@@ -257,6 +392,14 @@
       {
         "file": "convex/crons.ts",
         "has": "crons.daily(\"presence sweep\""
+      },
+      {
+        "file": "convex/presence.ts",
+        "has": "await presence.removeRoomUser(ctx, room, sessionId);"
+      },
+      {
+        "file": "convex/presence.ts",
+        "has": "if (row.online) continue;"
       }
     ]
   },
@@ -312,11 +455,8 @@
   },
   {
     "line": "Our AssemblyAI account is opted out of model training (last checked December 16, 2026). AssemblyAI says it then keeps no streamed audio or transcripts, only some details for logs and billing.",
+    "outside": "An account setting and a company's own words: no code can show them.",
     "proof": [
-      {
-        "file": "docs/data-flow.md",
-        "has": "The account is opted out of AssemblyAI's Model Improvement Program"
-      },
       {
         "says": "https://www.assemblyai.com/docs/data-retention-and-model-training",
         "read": "2026-12-20",
@@ -326,11 +466,32 @@
         "says": "https://www.assemblyai.com/docs/data-retention-and-model-training",
         "read": "2026-12-20",
         "quote": "Certain metadata about the transcript is stored and maintained for logging and billing purposes."
+      },
+      {
+        "measured": "the Model Improvement Program setting in the AssemblyAI dashboard reads opted out",
+        "read": "2026-12-16"
       }
     ]
   },
   {
-    "line": "On the site, when spoken words could mean more than one street, up to 600 characters of them and the corner's street names can go through AssemblyAI to a Gemini model, which suggests the street. You still tap it. AssemblyAI says it does not store those words.",
+    "line": "With your audio, we send AssemblyAI the corner's street names, and from the site its landmarks, so that it hears them right.",
+    "proof": [
+      {
+        "file": "convex/parse/keyterms.ts",
+        "has": "candidates.push(...corner.landmarks, ...extra);"
+      },
+      {
+        "file": "src/components/LoopPanel.tsx",
+        "has": "keytermsFor(lexicon)"
+      },
+      {
+        "file": "ios/SorryWave/Voice.swift",
+        "has": "URLQueryItem(name: \"keyterms_prompt\""
+      }
+    ]
+  },
+  {
+    "line": "On the site, when spoken words could mean more than one street, up to 600 characters of them and the corner's street names can go through AssemblyAI to Google's Gemini model, which suggests the street. This happens before you check your words. You still tap the street. AssemblyAI says it does not store those words.",
     "proof": [
       {
         "file": "convex/parse/gatewayCheck.ts",
@@ -352,16 +513,21 @@
     ]
   },
   {
-    "line": "Typed words do not go to AssemblyAI or to the model.",
+    "line": "The site and the phone apps do not send typed words to AssemblyAI or to the model.",
     "proof": [
       {
         "file": "src/components/LoopPanel.tsx",
         "has": "if (told.engine === \"voice\" && streets.size > 1) {"
+      },
+      {
+        "absent": "llm-gateway|api/gateway|gateway:",
+        "in": ["ios/SorryWave", "android/app/src/main"],
+        "minFiles": 20
       }
     ]
   },
   {
-    "line": "We send the phone number or iMessage email you enter to Photon, which runs the text line. We do not store it. We store a code made from it with a secret key.",
+    "line": "We send the phone number or iMessage email you enter to Photon, which runs the text line. We do not store it. We store a code made from it with a secret key, and when your line was given and released, with no end date.",
     "proof": [
       {
         "file": "convex/photonText.ts",
@@ -374,6 +540,15 @@
       {
         "file": "convex/photonSeats.ts",
         "has": "assignments.create("
+      },
+      {
+        "file": "convex/photonSeats.ts",
+        "has": "{ state: \"released\", releasedAt: Date.now() }"
+      },
+      {
+        "absent": "db\\.delete\\(\\\"photonSeats\\\", (?!seatId\\)|row\\._id\\))",
+        "in": ["convex"],
+        "minFiles": 40
       }
     ]
   },
@@ -381,18 +556,18 @@
     "line": "Photon gets the whole chat and keeps its own copy under its own privacy policy.",
     "proof": [
       {
-        "file": "docs/data-flow.md",
-        "has": "Photon keeps its own copy of the chat under its own terms."
-      },
-      {
         "says": "https://photon.codes/privacy",
         "read": "2026-12-20",
         "quote": "We retain your personal information for as long as your account is active or as necessary to provide the Service."
+      },
+      {
+        "file": "convex/photonTurn.ts",
+        "has": "const sent = await photon.sendMessage(ctx, {"
       }
     ]
   },
   {
-    "line": "We take out the names, plates, phone numbers, emails and web addresses we can spot before we store a text. We delete the rest when your story is saved, when you reply STOP, or in a cleanup that runs every 10 minutes, once 23 hours have passed.",
+    "line": "We take out the names, plates, phone numbers, emails and web addresses we can spot before we store a text. We delete the rest when your story is saved, when you reply STOP, or after 23 hours, in a cleanup that runs every 10 minutes and can run late.",
     "proof": [
       {
         "file": "convex/limits.ts",
@@ -413,7 +588,7 @@
     ]
   },
   {
-    "line": "A voice note goes to AssemblyAI to become text, but only one you send after we have told you so in the chat, and only its first two minutes. We do not store the note. We ask AssemblyAI to delete the audio and the text as soon as we have read them.",
+    "line": "A voice note goes to AssemblyAI to become text, but only if our text about that went out before your note, by the times we have for both. AssemblyAI gets the whole note. We ask it to turn only the first two minutes into words.",
     "proof": [
       {
         "file": "convex/limits.ts",
@@ -425,12 +600,34 @@
       },
       {
         "file": "convex/photonVoice.ts",
-        "has": "await call(apiKey, \"DELETE\", `/v2/transcript/${transcriptId}`)"
+        "has": "await call(apiKey, \"POST\", \"/v2/upload\", audio, \"application/octet-stream\")"
+      },
+      {
+        "file": "convex/photonData.ts",
+        "has": "if (typeof delivered !== \"number\" || sentAt <= delivered) {"
       }
     ]
   },
   {
-    "line": "For each text we keep the times and Photon's ids for the message, the chat and the sender, without the words. We also keep our replies, which can name the street and the turn. These have no end date.",
+    "line": "We do not store the note. We ask AssemblyAI to delete the audio and the text as soon as we have read them, and ask again if that fails. If AssemblyAI gets a note but we never learn its id for the text, we cannot ask, and AssemblyAI's own rules apply.",
+    "proof": [
+      {
+        "file": "convex/photonVoice.ts",
+        "has": "await call(apiKey, \"DELETE\", `/v2/transcript/${transcriptId}`)"
+      },
+      {
+        "file": "convex/photonVoice.ts",
+        "has": "if (typeof id !== \"string\" || id === \"\") throw new VoiceStepError(\"transcript\");"
+      },
+      {
+        "absent": "ctx\\.storage\\b|generateUploadUrl",
+        "in": ["convex"],
+        "minFiles": 40
+      }
+    ]
+  },
+  {
+    "line": "For each text we can keep its type, its times, what became of it, and Photon's ids for the message, the chat, the sender and an attachment, without the words. We also keep our replies, which can name the street and the turn. These have no end date.",
     "proof": [
       {
         "file": "convex/schema.ts",
@@ -444,6 +641,23 @@
         "absent": "db\\.delete\\(\\\"photon(Messages|Threads)\\\"",
         "in": ["convex"],
         "minFiles": 40
+      },
+      {
+        "file": "convex/schema.ts",
+        "has": "kind: v.union(v.literal(\"text\"), v.literal(\"voice\"), v.literal(\"attachment\")),"
+      },
+      {
+        "file": "convex/schema.ts",
+        "has": "voiceAttachmentId: v.optional(v.string()),"
+      }
+    ]
+  },
+  {
+    "line": "A second code, made from the chat, links the stories you text us to each other, so that you can take them back.",
+    "proof": [
+      {
+        "file": "convex/photonTurn.ts",
+        "has": "return secret ? await handleKey(`space:${spaceId}`, secret) : null;"
       }
     ]
   },
@@ -465,7 +679,7 @@
     ]
   },
   {
-    "line": "When something breaks, Sentry gets a report. From the site it holds the place in our code, the version and the time. It never holds your words, your audio or the page's address.",
+    "line": "When something breaks, Sentry can get a report. From the site it holds the place in our code, the version, the time and random ids for the report. It never holds your words, your audio or the page's address.",
     "proof": [
       {
         "file": "src/sentry.ts",
@@ -474,6 +688,10 @@
       {
         "file": "src/sentry.ts",
         "has": "beforeBreadcrumb: () => null,"
+      },
+      {
+        "file": "src/sentry.ts",
+        "has": "trace_id: trace.trace_id,"
       }
     ]
   },
@@ -504,7 +722,7 @@
     ]
   },
   {
-    "line": "Sentry works out a rough location from your connection, such as the country and sometimes the city, and stores it with the report. It does not store your IP address.",
+    "line": "Sentry works out a rough location from your connection, such as the country and sometimes the city, and stores it with the report. The reports we read hold no IP address.",
     "proof": [
       {
         "file": "src/sentry.ts",
@@ -517,7 +735,7 @@
     ]
   },
   {
-    "line": "The site sends Sentry and our database how many milliseconds a few steps took, such as hearing the first word and saving. If voice is refused, Sentry gets the reason as a fixed code.",
+    "line": "The site sends Sentry and our database how many milliseconds a few steps took, such as hearing the first word and saving. Sentry also gets the corner and the name of the speech model. If we are refused a voice session, Sentry gets the reason as a fixed code.",
     "proof": [
       {
         "file": "src/telemetry.ts",
@@ -534,11 +752,19 @@
       {
         "file": "src/telemetry.ts",
         "has": "message: \"mint_refused\","
+      },
+      {
+        "file": "src/speech/trace.ts",
+        "has": "root.setAttribute(\"model\", model);"
+      },
+      {
+        "file": "src/speech/trace.ts",
+        "has": "attributes: { corner },"
       }
     ]
   },
   {
-    "line": "If you send feedback, Sentry gets the one choice you tapped.",
+    "line": "If you send feedback, Sentry gets the one choice you tapped, the time and the version.",
     "proof": [
       {
         "file": "src/sentry.ts",
@@ -582,7 +808,7 @@
     ]
   },
   {
-    "line": "The program that checks public stories signs in through the WorkOS staging (test) environment. WorkOS gets an id for the story, its corner, whether it is public or from a judge room, our reader's version, and the kind and time of each step. It never gets your words, your audio or the hash.",
+    "line": "The program that checks shared stories signs in through the WorkOS staging (test) environment. WorkOS gets the story's id, its corner, whether it was told in a judge room, our reader's version, each step of the check and the exact time you saved the story. It never gets your words, your audio or the hash.",
     "proof": [
       {
         "file": "convex/clerkData.ts",
@@ -591,20 +817,28 @@
       {
         "file": "convex/clerk.ts",
         "has": "auditLogs.createEvent("
+      },
+      {
+        "file": "convex/clerk.ts",
+        "has": "occurredAt: new Date(viaHttp || !story ? Date.now() : story.createdAt),"
       }
     ]
   },
   {
-    "line": "On an Android phone, See it on your table gives Google's viewer a link to a 3D model of the corner. The link holds nothing about you.",
+    "line": "On an Android phone, See it on your table gives Google's viewer a link to a 3D model of the corner. The link names the corner, and the judge room if you are in it. It holds nothing else about you.",
     "proof": [
       {
         "file": "src/components/TableView.tsx",
         "has": "intent://arvr.google.com/scene-viewer/1.2?file="
+      },
+      {
+        "file": "src/components/TableView.tsx",
+        "has": "browser_fallback_url"
       }
     ]
   },
   {
-    "line": "We send your data to no one else.",
+    "line": "Our code sends your words, your audio and your phone number or email to no one else.",
     "proof": [
       {
         "absent": "https?://(?!docs\\.convex\\.dev/|(?:token|api|llm-gateway)\\.assemblyai\\.com|data\\.cityof(?:newyork\\.us|chicago\\.org)/)[a-z]",
@@ -615,11 +849,16 @@
         "absent": "\\bfetch\\(\\s*[\\\"'`]https?://|sendBeacon|new WebSocket\\(",
         "in": ["src"],
         "minFiles": 80
+      },
+      {
+        "absent": "(?:https?|wss?)://(?!streaming\\.assemblyai\\.com|moonlit-salmon-276\\.convex\\.(?:cloud|site)|schemas\\.android\\.com|www\\.apple\\.com|github\\.com/|scripts\\.sil\\.org|127\\.0\\.0\\.1|[0-9a-f]{32}@o\\d+\\.ingest\\.us\\.sentry\\.io|[($\\\\])",
+        "in": ["ios/SorryWave", "android/app/src/main"],
+        "minFiles": 20
       }
     ]
   },
   {
-    "line": "Right after you save, tap Take it back, on the site or in the app. By text, reply TAKE BACK with the number in our Saved message.",
+    "line": "Right after you save, tap Take it back, on the site or in the app. By text, reply TAKE BACK with the number in our Saved message, in the same chat, before any STOP.",
     "proof": [
       {
         "file": "src/components/LoopPanel.tsx",
@@ -636,6 +875,10 @@
       {
         "file": "convex/photonText.ts",
         "has": "TAKE BACK"
+      },
+      {
+        "file": "convex/photonTurn.ts",
+        "has": "if (state.stopped) {"
       }
     ]
   },
@@ -649,7 +892,7 @@
     ]
   },
   {
-    "line": "A row with no words stays, marked as removed. It keeps the corner, the street, the turn, how you were moving, the other party, how you told it and the month.",
+    "line": "A row with no words stays, marked as removed. It keeps the corner, the street, the turn, how you were moving, the other party, how you told it, the month, the exact save time, the choices you made when you saved, and its link to the hash or the chat code. WorkOS keeps its record of the check.",
     "proof": [
       {
         "file": "convex/accounts.ts",
@@ -659,24 +902,23 @@
         "absent": "db\\.delete\\(\\\"accounts\\\"",
         "in": ["convex"],
         "minFiles": 40
-      }
-    ]
-  },
-  {
-    "line": "One private copy of the database, made on December 18, 2026 before a cleanup, still exists outside it. It holds the words of one story from a judge room.",
-    "proof": [
+      },
       {
-        "measured": "one export of production from 2026-12-18 is on the owner's computer; 1 of its 42 stories has words, from a judge room",
-        "read": "2026-12-20"
+        "file": "convex/accounts.ts",
+        "has": "await ctx.db.insert(\"consents\", { accountId, ...args.consent, version: CONSENT_VERSION });"
       }
     ]
   },
   {
-    "line": "Once you leave that page there is no button for it, so ask on the support page.",
+    "line": "Once you leave the page you saved it on, there is no button for it yet. The support page says how to ask us.",
     "proof": [
       {
         "file": "src/components/LoopPanel.tsx",
-        "has": "Takes back a story this page saved"
+        "has": "{takeBackFor && client.room && ( <TakeBack"
+      },
+      {
+        "file": "src/routes/pages/SupportPage.tsx",
+        "has": "take back request"
       }
     ]
   }

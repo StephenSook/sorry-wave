@@ -1,6 +1,8 @@
+import { useLayoutEffect } from "react";
 import { Page } from "../../components/Page";
 import { PageHeading } from "../../components/PageHeading";
 import { TEXT_LINK } from "../../components/PageSection";
+import { settleLate } from "../history";
 import { Link } from "../Link";
 import { paths } from "../match";
 
@@ -10,6 +12,8 @@ const ISSUES = "https://github.com/StephenSook/sorry-wave/issues";
 const SUPPORT_EMAIL: string | null = null;
 
 export function SupportPage({ email = SUPPORT_EMAIL }: { email?: string | null }) {
+  // This page loads after the move that opened it: finish the move's anchor and heading focus.
+  useLayoutEffect(() => settleLate());
   return (
     <Page className="text-body text-ink-body">
       <PageHeading>Support</PageHeading>
@@ -34,8 +38,8 @@ export function SupportPage({ email = SUPPORT_EMAIL }: { email?: string | null }
       <ul className="max-w-2xl space-y-3 *:border-t *:border-line *:pt-3">
         <li>Issues are public. Leave out your phone number and anything private.</li>
         <li>
-          To take back a story after you left its page, give the corner, the street, the turn and
-          the month.
+          To take back a story after you left its page, open an issue that says only &quot;take back
+          request&quot;. Do not describe the story there.
         </li>
         <li>
           For a security problem, open an issue that says only &quot;security report&quot; and how
