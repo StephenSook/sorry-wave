@@ -29,6 +29,7 @@ struct Consent: Codable, ConvexEncodable {
 @MainActor
 final class ConvexStore {
     let client: ConvexClient
+    let saves = Saves()
 
     init(url: String = Deployment.url) {
         client = ConvexClient(deploymentUrl: url)
@@ -62,9 +63,9 @@ final class ConvexStore {
         throw Refusal(code: "NO_WORDS")
     }
 
-    func add(_ draft: Draft, fromLeg: String, movement: Turn, publish: Bool) async throws -> Receipt {
+    func add(_ story: ConfirmedStory) async throws -> Receipt {
         try await client.mutation("accounts:add", with: Self.addArgs(
-            draft, fromLeg: fromLeg, movement: movement, publish: publish))
+            story.draft, fromLeg: story.fromLeg, movement: story.movement, publish: story.publish))
     }
 
     /// A save the person confirmed: the leg and turn of the reading they tapped, and

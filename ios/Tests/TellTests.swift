@@ -99,3 +99,140 @@ final class TellTests: XCTestCase {
         XCTAssertFalse(line?.contains("planted") ?? true)
     }
 }
+
+/// A server that answers only when the test says so, like one behind a lost connection.
+@MainActor
+private final class SlowServer {
+    private(set) var sent = [ConfirmedStory]()
+    private var replies = [CheckedContinuation<Receipt, any Error>]()
+
+    func add(_ story: ConfirmedStory) async throws -> Receipt {
+        sent.append(story)
+        return try await withCheckedThrowingContinuation { replies.append($0) }
+    }
+
+    func answer(_ result: Result<Receipt, any Error>) {
+        replies.removeFirst().resume(with: result)
+    }
+}
+
+@MainActor
+final class SavesTests: XCTestCase {
+    private struct Offline: Error {}
+    private let place = Saves.Place(slug: "ga-chastain-frey", kind: .judge)
+
+    private func story(_ words: String, publish: Bool = false) -> ConfirmedStory {
+        ConfirmedStory(
+            slug: place.slug,
+            draft: Draft(room: Room(roomId: "r", keyHash: "k", kind: place.kind), text: words, kept: words, engine: .typed),
+            fromLeg: "chastain-e", movement: .left, publish: publish)
+    }
+
+    private func receipt(_ id: String) throws -> Receipt {
+        try JSONDecoder().decode(Receipt.self, from: Data("""
+        {"accountId":"\(id)","fromLeg":"chastain-e","movement":"LEFT","matchCount":0,"stamp":"FIRST_HERE",
+        "basis":"neighbours","held":false}
+        """.utf8))
+    }
+
+    private func until(_ what: String, _ done: () -> Bool) async throws {
+        for _ in 0..<500 where !done() { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(done(), what)
+    }
+
+    func testASecondSaveCannotStartWhileALateOneIsOpenAndTheLateStoryStillShows() async throws {
+        let saves = Saves(), server = SlowServer()
+        let first = Task { await saves.save(story("first", publish: true), wait: .milliseconds(20), send: server.add) }
+        try await until("the save outlives its wait") { saves.phase == .late }
+        XCTAssertEqual(saves.note, Saves.stillWaiting)
+
+        // Two give-ups in a row once stored two stories. The second tap must send nothing.
+        var refused = false
+        Task {
+            _ = await saves.save(story("second"), wait: .milliseconds(20), send: server.add)
+            refused = true
+        }
+        try await until("the second tap is refused or sent") { refused || server.sent.count == 2 }
+        XCTAssertEqual(server.sent.map(\.draft.kept), ["first"])
+        XCTAssertEqual(saves.phase, .late)
+
+        server.answer(.success(try receipt("a1")))
+        let error = await first.value
+        XCTAssertNil(error)
+        let shown = try XCTUnwrap(saves.stories[place])
+        XCTAssertEqual(shown.receipt.accountId, "a1")
+        XCTAssertEqual(shown.words, "first")
+        XCTAssertEqual(shown.publish, server.sent.first?.publish)
+        XCTAssertTrue(shown.publish)
+        XCTAssertNil(saves.note)
+        XCTAssertEqual(saves.phase, .idle)
+    }
+
+    func testALateErrorSaysSoAndOpensSaveAgain() async throws {
+        let saves = Saves(), server = SlowServer()
+        let first = Task { await saves.save(story("first"), wait: .milliseconds(20), send: server.add) }
+        try await until("the save outlives its wait") { saves.phase == .late }
+        saves.clearFailure()
+        XCTAssertEqual(saves.note, Saves.stillWaiting, "an open save keeps its note")
+
+        server.answer(.failure(Offline()))
+        let error = await first.value
+        XCTAssertNil(error, "the sheet may be gone, so the note says it")
+        XCTAssertEqual(saves.note, Saves.failedLate)
+        XCTAssertEqual(saves.phase, .idle)
+        XCTAssertTrue(saves.stories.isEmpty)
+        saves.clearFailure()
+        XCTAssertNil(saves.note)
+
+        let again = Task { await saves.save(story("again"), wait: .seconds(20), send: server.add) }
+        try await until("the second save is sent") { server.sent.count == 2 }
+        server.answer(.success(try receipt("a2")))
+        _ = await again.value
+        XCTAssertEqual(saves.stories[place]?.receipt.accountId, "a2")
+    }
+
+    func testAnErrorInTimeGoesToTheSheetAndLeavesNoNote() async throws {
+        let saves = Saves(), server = SlowServer()
+        let first = Task { await saves.save(story("first"), wait: .seconds(20), send: server.add) }
+        try await until("the save is sent") { server.sent.count == 1 }
+        XCTAssertEqual(saves.phase, .waiting)
+        server.answer(.failure(Offline()))
+        let error = await first.value
+        XCTAssertTrue(error is Offline)
+        XCTAssertNil(saves.note)
+        XCTAssertEqual(saves.phase, .idle)
+    }
+
+    func testAFinishedSaveNeverMarksTheNextOneLate() async throws {
+        let saves = Saves(), server = SlowServer()
+        let first = Task { await saves.save(story("first"), wait: .milliseconds(200), send: server.add) }
+        try await until("the save is sent") { server.sent.count == 1 }
+        server.answer(.success(try receipt("a1")))
+        _ = await first.value
+        let second = Task { await saves.save(story("second"), wait: .seconds(20), send: server.add) }
+        try await until("the second save is sent") { server.sent.count == 2 }
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertEqual(saves.phase, .waiting)
+        server.answer(.success(try receipt("a2")))
+        _ = await second.value
+    }
+
+    func testTakingAStoryBackNeverClearsANewerOne() async throws {
+        let saves = Saves()
+        let old = try receipt("a1"), new = try receipt("a2")
+        _ = await saves.save(story("first")) { _ in old }
+        _ = await saves.save(story("second")) { _ in new }
+        saves.takenBack(old, at: place)
+        XCTAssertEqual(saves.stories[place]?.receipt.accountId, "a2")
+        saves.takenBack(new, at: place)
+        XCTAssertNil(saves.stories[place])
+    }
+
+    func testSiteLinksOnTheCornerList() {
+        let deployment = "https://moonlit-salmon-276.convex.cloud"
+        XCTAssertEqual(VoiceNotice.sitePage("privacy", deployment: deployment)?.absoluteString,
+                       "https://moonlit-salmon-276.convex.site/privacy")
+        XCTAssertEqual(VoiceNotice.sitePage("support", deployment: deployment)?.absoluteString,
+                       "https://moonlit-salmon-276.convex.site/support")
+    }
+}

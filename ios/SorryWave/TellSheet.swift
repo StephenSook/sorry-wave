@@ -8,12 +8,85 @@ struct SavedStory {
     let publish: Bool
 }
 
+/// One story as it was when Save was tapped. Nothing the person changes later can alter it.
+struct ConfirmedStory {
+    let slug: String
+    let draft: Draft
+    let fromLeg: String
+    let movement: Turn
+    let publish: Bool
+    var place: Saves.Place { .init(slug: slug, kind: draft.room.kind) }
+}
+
+/// The one save that can be open, and the last story saved at each corner.
+///
+/// The Convex client keeps a save it could not deliver and sends it again after a reconnect, so a
+/// save can land long after the sheet stopped waiting, or closed. The server would store a second
+/// tap as a second story. So this belongs to the app, not to the sheet: no new save starts until
+/// the open one is answered, and a late story still shows, with Take it back.
+@MainActor @Observable
+final class Saves {
+    enum Phase { case idle, waiting, late }
+    struct Place: Hashable {
+        let slug: String
+        let kind: RoomKind
+    }
+
+    static let stillWaiting = "Still waiting for the server. Keep the app open, and your story saves when you're back online."
+    static let failedLate = "Save failed. Try again."
+
+    private(set) var phase = Phase.idle
+    /// What to say about a save that outlived its wait. Nil when there is nothing to say.
+    private(set) var note: String?
+    private(set) var stories: [Place: SavedStory] = [:]
+
+    /// Sends a story unless another save is still open. Returns an error that came back in time,
+    /// for the sheet to explain. A later error goes to `note`, since the sheet may be gone.
+    func save(
+        _ story: ConfirmedStory, wait: Duration = TellSheet.serverWait,
+        send: (ConfirmedStory) async throws -> Receipt
+    ) async -> (any Error)? {
+        guard phase == .idle else { return nil }
+        phase = .waiting
+        note = nil
+        let giveUp = Task {
+            try? await Task.sleep(for: wait)
+            guard !Task.isCancelled else { return }
+            phase = .late
+            note = Self.stillWaiting
+        }
+        defer {
+            giveUp.cancel()
+            phase = .idle
+        }
+        do {
+            let receipt = try await send(story)
+            stories[story.place] = SavedStory(receipt: receipt, words: story.draft.kept, publish: story.publish)
+            note = nil
+            return nil
+        } catch {
+            guard phase == .late else { return error }
+            note = Self.failedLate
+            return nil
+        }
+    }
+
+    /// Clears a story that was taken back, and never a newer one that landed while that ran.
+    func takenBack(_ receipt: Receipt, at place: Place) {
+        if stories[place]?.receipt.accountId == receipt.accountId { stories[place] = nil }
+    }
+
+    /// A failure is old news once the person goes on. A save that is still open keeps its note.
+    func clearFailure() {
+        if phase == .idle { note = nil }
+    }
+}
+
 struct TellSheet: View {
     let store: ConvexStore
     let corner: Corner
     let kind: RoomKind
     let session: TellSession
-    let finish: (SavedStory) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
@@ -26,10 +99,11 @@ struct TellSheet: View {
     @State private var reading: Reading?
     @State private var chosen: Reading.Choice?
     @State private var busy = false
-    /// Counts each Review and Save. A reply that arrives after its attempt gave up is ignored.
+    /// Counts each Review. A reply that arrives after its attempt gave up is ignored.
     @State private var attempt = 0
     @State private var message: String?
     @FocusState private var editing: Bool
+    private var waiting: Bool { busy || store.saves.phase == .waiting }
 
     var body: some View {
         NavigationStack {
@@ -60,7 +134,7 @@ struct TellSheet: View {
                         Toggle("I agree to save these words", isOn: $consent)
                         Toggle(kind == .judge ? "Show in judge stories" : "Show on the public corner", isOn: $publish)
                         primary("Save story") { save(draft) }
-                            .disabled(!consent || chosen == nil)
+                            .disabled(!consent || chosen == nil || store.saves.phase != .idle)
                     } else {
                         if voice.phase != .idle {
                             Text(voice.words.isEmpty ? "Waiting for words..." : voice.words)
@@ -94,10 +168,13 @@ struct TellSheet: View {
                                 .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || text.utf16.count > 4000)
                         }
                     }
-                    if busy { ProgressView() }
+                    if waiting { ProgressView() }
                     if let message { Text(message).foregroundStyle(Color.wave).accessibilityAddTraits(.isStaticText) }
+                    if let note = store.saves.note {
+                        Text(note).foregroundStyle(Color.wave).accessibilityAddTraits(.isStaticText)
+                    }
                 }
-                .disabled(busy)
+                .disabled(waiting)
                 .padding(22)
             }
             .scrollDismissesKeyboard(.interactively)
@@ -110,12 +187,16 @@ struct TellSheet: View {
                         if draft == nil { dismiss(); return }
                         backToEditor()
                         message = nil
-                    }.disabled(busy)
+                        store.saves.clearFailure()
+                    }.disabled(waiting)
                 }
             }
         }
-        .interactiveDismissDisabled(busy)
-        .onAppear { editing = session.focusInput }
+        .interactiveDismissDisabled(waiting)
+        .onAppear {
+            editing = session.focusInput
+            store.saves.clearFailure()
+        }
         .onDisappear { voice.cancel() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { voice.cancel() }
@@ -144,9 +225,12 @@ struct TellSheet: View {
     /// How long Review or Save waits for the server before it hands the screen back.
     static let serverWait: Duration = .seconds(20)
 
-    /// Starts a new attempt and gives it up after `serverWait`, so no spinner outlives a lost
-    /// connection. Returns the attempt's number.
-    private func beginAttempt(onGiveUp: String) -> Int {
+    /// A Review stores nothing, so one that outlives its wait is given up and its reply is ignored.
+    private func review() {
+        guard !waiting else { return }
+        editing = false
+        message = nil
+        store.saves.clearFailure()
         attempt += 1
         let mine = attempt
         busy = true
@@ -155,16 +239,8 @@ struct TellSheet: View {
             guard busy, attempt == mine else { return }
             attempt += 1
             busy = false
-            message = onGiveUp
+            message = "No answer from the server. Check your connection and try again."
         }
-        return mine
-    }
-
-    private func review() {
-        guard !busy else { return }
-        editing = false
-        message = nil
-        let mine = beginAttempt(onGiveUp: "No answer from the server. Check your connection and try again.")
         Task {
             defer { if attempt == mine { busy = false } }
             do {
@@ -202,39 +278,29 @@ struct TellSheet: View {
     }
 
     private func save(_ draft: Draft) {
-        guard consent, !busy, let choice = chosen, let movement = reading?.movement else { return }
+        guard consent, !waiting, let choice = chosen, let movement = reading?.movement else { return }
         message = nil
-        let mine = beginAttempt(onGiveUp: "Save not confirmed. Check your connection and the corner before retrying.")
+        let story = ConfirmedStory(
+            slug: corner.slug, draft: draft, fromLeg: choice.fromLeg, movement: movement, publish: publish)
         Task {
-            defer { if attempt == mine { busy = false } }
-            do {
-                let receipt = try await store.add(draft, fromLeg: choice.fromLeg, movement: movement, publish: publish)
-                if attempt == mine || !busy {
-                    // A saved story is never dropped, even when its attempt already gave up: showing
-                    // it keeps Take it back within reach.
-                    finish(SavedStory(receipt: receipt, words: draft.kept, publish: publish))
-                } else {
-                    // The person already moved on to a newer Review or Save of their words, so this
-                    // late copy is not the one they mean to keep: take it back.
-                    _ = try? await store.takeBack(receipt)
-                }
-            } catch {
-                guard attempt == mine else { return }
-                let refusal = Refusal.read(error)
-                guard let code = refusal?.code, code == "READING_CHANGED" || code == "PICK_A_LEG" else {
-                    message = refusal?.message ?? "Save not confirmed. Check the corner before retrying."
-                    return
-                }
-                // The server read the words again and its reading wins: show it, wait for a new tap.
-                chosen = nil
-                if let read = try? await store.reading(slug: corner.slug, text: draft.text),
-                   read.kind == "read", read.movement != nil, !(read.choices ?? []).isEmpty {
-                    reading = read
-                    message = refusal?.message
-                } else {
-                    backToEditor()
-                    message = Refusal(code: "NO_MOVEMENT").message
-                }
+            // A saved story shows on the corner page, which closes this sheet.
+            guard let error = await store.saves.save(story, send: store.add) else { return }
+            let refusal = Refusal.read(error)
+            guard let code = refusal?.code, code == "READING_CHANGED" || code == "PICK_A_LEG" else {
+                message = refusal?.message ?? "Save not confirmed. Check the corner before retrying."
+                return
+            }
+            // The server read the words again and its reading wins: show it, wait for a new tap.
+            busy = true
+            defer { busy = false }
+            chosen = nil
+            if let read = try? await store.reading(slug: corner.slug, text: draft.text),
+               read.kind == "read", read.movement != nil, !(read.choices ?? []).isEmpty {
+                reading = read
+                message = refusal?.message
+            } else {
+                backToEditor()
+                message = Refusal(code: "NO_MOVEMENT").message
             }
         }
     }

@@ -178,10 +178,11 @@ struct CornerScreen: View {
     let store: ConvexStore
     @Bindable var page: CornerPage
     let kind: RoomKind
-    @State private var saved: SavedStory?
     @State private var data: (Pile, Live)?
     @State private var failed = false
     @State private var attempt = 0
+    private var place: Saves.Place { .init(slug: page.slug, kind: kind) }
+    private var saved: SavedStory? { store.saves.stories[place] }
 
     var body: some View {
         ScrollView {
@@ -204,9 +205,12 @@ struct CornerScreen: View {
                     }
                     Text(pile.rowsHidden ? "Counted, not drawn on this map." : "Each mark is a spot. The number is crashes on file there.")
                         .font(.footnote)
+                    if let note = store.saves.note { Text(note).foregroundStyle(Color.wave) }
                     if let saved {
-                        StoryResult(store: store, slug: page.slug, kind: kind, saved: saved) { self.saved = nil }
-                            .id(saved.receipt.accountId)
+                        StoryResult(store: store, slug: page.slug, kind: kind, saved: saved) {
+                            store.saves.takenBack(saved.receipt, at: place)
+                        }
+                        .id(saved.receipt.accountId)
                     }
                     let osm = "© OpenStreetMap contributors, ODbL"
                     let lines = corner.attribution + (corner.attribution.contains(osm) ? [] : [osm])
@@ -230,12 +234,13 @@ struct CornerScreen: View {
                 .buttonStyle(.borderedProminent).foregroundStyle(Color.night).font(.display(18))
                 .padding().background(.ultraThinMaterial)
                 .sheet(item: $page.telling) { session in
-                    TellSheet(store: store, corner: pile.corner, kind: kind, session: session) {
-                        saved = $0
-                        page.telling = nil
-                    }
+                    TellSheet(store: store, corner: pile.corner, kind: kind, session: session)
                 }
             }
+        }
+        // A story that lands, on time or late, is shown at once: the person decides if it stays.
+        .onChange(of: saved?.receipt.accountId) { _, landed in
+            if landed != nil { page.telling = nil }
         }
         .navigationTitle(data?.0.corner.city ?? "")
         .navigationBarTitleDisplayMode(.inline)
