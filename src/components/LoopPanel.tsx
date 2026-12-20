@@ -51,6 +51,8 @@ import { ConsentSheet } from "./ConsentSheet";
 import { warmScrub } from "./warmScrub";
 import type { CornerPile, StageLight } from "./CornerStage";
 import { LegPicker } from "./LegPicker";
+import { matchLine } from "./matchLine";
+import { Stamp } from "./Stamp";
 import { JUDGE_SAMPLES } from "../corner/samples";
 import { textOf } from "./talk";
 import { TalkControl, type ServerStamp, type TalkHandle } from "./TalkControl";
@@ -263,6 +265,17 @@ function CopyLink({ path }: { path: string }) {
       {status === "copied" ? "Copied" : "Copy link"}
     </button>
   );
+}
+
+/**
+ * What the crash records say about one movement: how many went that way, or First here. Only
+ * where the records carry movements (Chicago and New York) and are shown. Shared links and the
+ * arrow waiting for Save read it here, so both say what the saved story will say.
+ */
+function recordStamp(pile: CornerPile | undefined, key: string | null): ServerStamp | undefined {
+  if (!key || !pile || pile.rowsHidden || pile.corner.sourceKind !== "arrows") return;
+  const count = pile.records.filter((r) => movedThatWay(r, key)).length;
+  return count > 0 ? { kind: "MATCH", count, basis: "records" } : { kind: "FIRST_HERE" };
 }
 
 /** The arrow the current step draws, if any. */
@@ -788,19 +801,43 @@ export default function LoopPanel({
   // A link lights records without creating an account or signaling a new land.
   const search = useSyncExternalStore(subscribe, () => window.location.search);
   const sharedKey = step.kind === "idle" && legs ? parseMovement(search, legs) : null;
-  const sharedStamp = useMemo<ServerStamp | undefined>(() => {
-    if (!sharedKey || !pile || pile.rowsHidden || pile.corner.sourceKind !== "arrows") return;
-    const count = pile.records.filter((r) => movedThatWay(r, sharedKey)).length;
-    return count > 0 ? { kind: "MATCH", count, basis: "records" } : { kind: "FIRST_HERE" };
-  }, [pile, sharedKey]);
-  const lightKey = landedKey ?? sharedKey;
-  const path = cornerPath(corner, legs ?? [], lightKey);
+  const sharedStamp = useMemo(() => recordStamp(pile, sharedKey), [pile, sharedKey]);
+  // The arrow waiting for Save shows its match at once: the records light and the line says
+  // how many. Save only counts it. Nothing goes into the link until it is saved.
+  const waitingKey =
+    step.kind === "confirm" || step.kind === "saving"
+      ? `${step.move.fromLeg}:${step.turn ?? step.told.movement.movement}`
+      : null;
+  const waitingStamp = useMemo(() => recordStamp(pile, waitingKey), [pile, waitingKey]);
+  const previewKey = waitingStamp ? waitingKey : null;
+  const lightKey = landedKey ?? previewKey ?? sharedKey;
+  const path = cornerPath(corner, legs ?? [], landedKey ?? sharedKey);
   useLayoutEffect(() => {
     if (step.kind !== "idle") replaceMovement(path);
   }, [step.kind, path]);
   useLayoutEffect(() => {
-    onLight(lightKey ? { id: landedId ?? lightKey, movementKey: lightKey } : null);
-  }, [landedId, lightKey, onLight]);
+    const id = landedId ?? (previewKey ? `waiting:${previewKey}` : lightKey);
+    onLight(lightKey && id ? { id, movementKey: lightKey } : null);
+  }, [landedId, previewKey, lightKey, onLight]);
+
+  // Keep the drawing in view with the match line and the card's heading: the arrow on the lit
+  // records is the moment to see. Stacked on a phone, the drawing's top goes to the top of the
+  // screen and Save is a short scroll below. Side by side, the same when the whole card still
+  // fits on screen with it; otherwise the card's top goes to the top, as before.
+  const revealCard = useCallback(
+    (card: HTMLElement) => {
+      const drawing = host?.getBoundingClientRect();
+      const box = card.getBoundingClientRect();
+      const stacked = drawing !== undefined && drawing.bottom <= box.top + 1;
+      const fits =
+        drawing !== undefined &&
+        drawing.top <= box.top &&
+        box.bottom - drawing.top <= window.innerHeight;
+      if (host && (stacked || fits)) host.scrollIntoView?.({ block: "start" });
+      else card.scrollIntoView?.({ block: "start" });
+    },
+    [host],
+  );
 
   /**
    * Takes back a story this page saved (accounts.removeMine with this browser's room key): it
@@ -1008,20 +1045,33 @@ export default function LoopPanel({
       {(step.kind === "confirm" || step.kind === "saving") &&
         (sheetStep.kind === "confirm" || sheetStep.kind === "saving") &&
         lexicon && (
-          <ConsentSheet
-            key={step.told.heard}
-            attempt={step.attempt}
-            heard={step.told.heard}
-            corner={lexicon}
-            matchesArrow={matchesArrow}
-            kind={kind}
-            onConfirm={(kept, consent) => void onConfirm(kept, consent)}
-            onCancel={() => {
-              client.stop("CANCELLED");
-              setStep({ kind: "idle" });
-              setLine(null);
-            }}
-          />
+          <>
+            {waitingStamp && (
+              <div role="status" className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1">
+                <Stamp kind={waitingStamp.kind} />
+                {waitingStamp.kind === "MATCH" && (
+                  <span className="text-body text-ink-body">
+                    {matchLine(waitingStamp.count, waitingStamp.basis)}
+                  </span>
+                )}
+              </div>
+            )}
+            <ConsentSheet
+              key={step.told.heard}
+              reveal={revealCard}
+              attempt={step.attempt}
+              heard={step.told.heard}
+              corner={lexicon}
+              matchesArrow={matchesArrow}
+              kind={kind}
+              onConfirm={(kept, consent) => void onConfirm(kept, consent)}
+              onCancel={() => {
+                client.stop("CANCELLED");
+                setStep({ kind: "idle" });
+                setLine(null);
+              }}
+            />
+          </>
         )}
       {lexicon && (
         <TalkControl

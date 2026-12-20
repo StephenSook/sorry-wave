@@ -6,7 +6,14 @@ import { useGeometry } from "../corner/useGeometry";
 import { legLabels, roadPaths, type Pt } from "../corner/geometry";
 import { movedThatWay } from "../kernel/movements";
 import { markCoreReady, resetProbe } from "../motion/probe";
-import { playCornerDraw, playPileLight, playRecordsDrop, type Running } from "../motion/timeline";
+import {
+  lightAt,
+  pileLightMs,
+  playCornerDraw,
+  playPileLight,
+  playRecordsDrop,
+  type Running,
+} from "../motion/timeline";
 import { motionMode, onMotionChange } from "../prefs/motion";
 import { cornerStreets, type CornerSlug } from "../routes/corners";
 import { countLine, HIDDEN_ROWS_LINE, MARK_LEGEND, stageLabel } from "./count";
@@ -18,7 +25,10 @@ import { RoadLabels, RoadLayer } from "./RoadLayer";
 export type CornerPile = FunctionReturnType<typeof api.corners.pile>;
 export type CornerLive = FunctionReturnType<typeof api.corners.live>;
 
-/** A landed arrow, for the pile to light: a new `id` lights again. */
+/**
+ * An arrow for the pile to light: landed, shared in a link, or waiting for Save. A new `id`
+ * lights again, unless the same records are already lit for the same movement.
+ */
 export interface StageLight {
   id: string;
   movementKey: string;
@@ -184,13 +194,35 @@ export function CornerStage({
   }, [roads, points, matching]);
 
   // M5 pile.light, in the same commit as the land, so its first frame follows within a tick.
+  // A new id lights again, except over the same records already lit for the same movement:
+  // the match showed before Save, and the save keeps it lit rather than flash the dimmed marks
+  // back. The end frame is painted again, so the land still gets its lit mark.
   const lightId = light?.id ?? null;
+  const shown = useRef<{ matching: boolean[]; run: Running } | null>(null);
   useLayoutEffect(() => {
-    if (lightId === null || matching === null || painter.current === null) return;
+    const now = shown.current;
+    if (lightId === null || matching === null || painter.current === null) {
+      now?.run.kill();
+      shown.current = null;
+      return;
+    }
+    if (now !== null && now.matching === matching) {
+      now.run.finish();
+      painter.current.light(lightAt(pileLightMs(motionMode()), motionMode()));
+      return;
+    }
+    now?.run.kill();
     if (dropping.current !== null) dropping.current.finish();
     const run = playPileLight(motionMode(), (frame) => painter.current?.light(frame));
-    return () => run.kill();
+    shown.current = { matching, run };
   }, [lightId, matching]);
+  useLayoutEffect(
+    () => () => {
+      shown.current?.run.kill();
+      shown.current = null;
+    },
+    [],
+  );
   // Lit, then no longer: the marks go back to how they settled.
   const wasLit = useRef(false);
   useLayoutEffect(() => {

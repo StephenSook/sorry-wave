@@ -5,7 +5,8 @@
 //   window.__corner.canvas   how many canvas frames the record layer drew, and the slowest one.
 //   performance mark "bb:core-ready"   the first frame that shows the corner's roads.
 //   performance marks "bb:arrow-land" and "bb:pile-lit"   a person's arrow landing, and the
-//                            first frame after it in which the pile looks different.
+//                            first frame after it that shows the pile lit (already lit when
+//                            the match showed before Save).
 //   performance mark "bb:scrub-warm"   the scrub's patterns are compiled (warmScrub).
 //
 // It holds timings only, never a record or anything a person said.
@@ -93,7 +94,7 @@ export const SCRUB_WARM_MARK = "bb:scrub-warm";
 
 /** Set when a person's arrow lands. */
 export const ARROW_LAND_MARK = "bb:arrow-land";
-/** Set on the first frame after a land in which the pile looks different. */
+/** Set on the first frame after a land that shows the pile lit. */
 export const PILE_LIT_MARK = "bb:pile-lit";
 
 /** Marks a land, clearing the marks of any earlier one. */

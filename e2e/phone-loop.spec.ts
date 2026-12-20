@@ -128,6 +128,26 @@ test("Tap it brings the street buttons on screen too", async ({ page }) => {
   await expect(page.getByTestId("leg-picker").getByRole("button").first()).toBeFocused();
 });
 
+test("before Save, the arrow, the match line and the card's heading are on screen together", async ({
+  page,
+}) => {
+  await openCorner(page, "&judge");
+  await typeAndDraw(page, TEXT);
+  await page.getByRole("button", { name: WEST_ON_ROOSEVELT }).click();
+  const card = page.getByRole("region", { name: "Check your words" });
+  await expect(card).toBeFocused();
+  // The moment to see: the arrow on the lit records, with how many went the same way.
+  const match = page.getByRole("status").filter({ hasText: /Same way as \d+ on file|First here/ });
+  await expect(match).toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId("voice-arrow")).toBeInViewport({ ratio: 1 });
+  await expect(card.getByRole("heading", { name: "Check your words" })).toBeInViewport({
+    ratio: 1,
+  });
+  // Nothing was saved; Don't save leaves nothing behind.
+  await card.getByRole("button", { name: "Don't save" }).click();
+  await expect(match).toHaveCount(0);
+});
+
 test("after Save, focus moves to the line that says what landed", async ({ page }) => {
   await openCorner(page, "&judge");
   await typeAndDraw(page, TEXT);
