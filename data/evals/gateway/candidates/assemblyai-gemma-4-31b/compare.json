@@ -1,0 +1,17 @@
+{
+  "live": "gemini-2.5-flash-lite",
+  "candidate": "assemblyai-gemma-4-31b",
+  "rule": {
+    "noFewerRight": false,
+    "noMoreWrong": false,
+    "noMoreFalseDraws": true,
+    "noItemWorse": false,
+    "devNoFewerRight": false,
+    "devNoneWrong": true,
+    "everyCallAnswered": true,
+    "noCallOverTimeout": true
+  },
+  "switch": false,
+  "better": ["dc:3162"],
+  "worse": ["dc:3006"]
+}

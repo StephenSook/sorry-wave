@@ -108,6 +108,22 @@ describe("HomeCorner", () => {
     expect(screen.queryByText("No stories yet")).toBeNull();
   });
 
+  it("dates its count by the refresh's last insert when no later check was saved", () => {
+    setQueries({ neighboursPublic: 0 });
+    const pile = queries["corners:pile"] as { corner: Record<string, unknown> };
+    // Fixture times: a bake, a good check, then a run that inserted and stopped.
+    pile.corner.retrievedAt = "2026-12-16T04:39:52Z";
+    pile.corner.refresh = {
+      added: 1,
+      checkedAt: "2026-12-17T10:37:05Z",
+      changedAt: "2026-12-18T10:37:31Z",
+    };
+    render(<HomeCorner corner="chi-halsted-roosevelt" />);
+    expect(screen.getByTestId("home-corner")).toHaveAccessibleName(
+      "Halsted St and Roosevelt Rd. 3 crashes on file as of Dec 18, 2026, within 40 m.",
+    );
+  });
+
   it("with no public story, shows the crashes only and says so", async () => {
     setQueries({ neighboursPublic: 0 });
     render(<HomeCorner corner="chi-halsted-roosevelt" />);

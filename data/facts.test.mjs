@@ -1,13 +1,15 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+  cornersTotal,
   countWithin,
   exportedStrings,
   speechResults,
   partnerUses,
   staleFiles,
 } from "../scripts/facts.mjs";
-import { scan } from "../scripts/check-facts.mjs";
+import { scan, undatedCounts, undatedReport } from "../scripts/check-facts.mjs";
+import { isoDay, totalAsOf } from "../src/components/freshness";
 
 const read = (path) => readFileSync(path, "utf8");
 const facts = () => JSON.parse(read("docs/facts.json"));
@@ -188,4 +190,158 @@ it("matches percentages only to verified percentage facts", () => {
   const planted = scan("/proof", "17% or 91% or 22.6% or 22.5 comments", rows);
   expect(planted.count).toBe(4);
   expect(planted.errors).toHaveLength(4);
+});
+
+describe("the total across corners", () => {
+  // Test data: one city baked again four days after the other corners.
+  const counts = [
+    { name: "a crash records", value: 384, tag: "MEASURED", asOf: "2026-12-20" },
+    { name: "b crash records", value: 162, tag: "SOURCED", asOf: "2026-12-16" },
+    { name: "c crash records", value: 674, tag: "MEASURED", asOf: "2026-12-18" },
+  ];
+
+  it("carries its oldest corner's day, the same day the Proof page shows", () => {
+    const total = cornersTotal(counts);
+    expect(total.value).toBe(1220);
+    expect(total.asOf).toBe("2026-12-16");
+    expect(total.asOf).toBe(isoDay(totalAsOf(counts.map((c) => ({ retrievedAt: c.asOf })))));
+  });
+
+  it("is only as sure as its least sure corner", () => {
+    expect(cornersTotal(counts).tag).toBe("SOURCED");
+    expect(cornersTotal(counts.filter((c) => c.tag === "MEASURED")).tag).toBe("MEASURED");
+  });
+});
+
+describe("crash counts carry the day they were on file", () => {
+  // Test data: two dated counts, one undated other fact.
+  const rows = [
+    { name: "Test corner crash records", value: 384, tag: "MEASURED", asOf: "2026-12-16" },
+    { name: "Test total crash records", value: 1382, tag: "SOURCED", asOf: "2026-12-16" },
+    { name: "Test corners", value: 4, tag: "MEASURED" },
+  ];
+  const errors = (text, opts) => undatedCounts("README.md", text, rows, opts).errors;
+
+  it("fails a count with no day, and one with another day", () => {
+    expect(errors("384 crash records on file.")).toEqual([
+      'README.md:1: 384 crash count does not say "as of 2026-12-16"',
+    ]);
+    expect(errors("384 crash records on file as of 2026-12-15.")).toEqual([
+      "README.md:1: 384 crash count is dated 2026-12-15, not 2026-12-16",
+    ]);
+    expect(errors("384 crash records on file as of 2026-12-16.")).toEqual([]);
+    expect(errors("384 crashes on file as of Dec 16, 2026, within 40 m.")).toEqual([]);
+  });
+
+  it("needs the day in the same sentence", () => {
+    expect(errors("384 crash records on file. As of 2026-12-16, nothing else.")).toHaveLength(1);
+    expect(errors("384 crash records\non file as of 2026-12-16.")).toHaveLength(1);
+  });
+
+  it("ends a sentence at its closing quote, bracket or bold mark", () => {
+    const missing = ['README.md:1: 384 crash count does not say "as of 2026-12-16"'];
+    const next = "As of 2026-12-16, 1,382 crashes as of 2026-12-16.";
+    expect(errors(`"We hold 384 crashes on file." ${next}`)).toEqual(missing);
+    expect(errors(`(We hold 384 crashes on file.) ${next}`)).toEqual(missing);
+    expect(errors(`**We hold 384 crashes on file.** ${next}`)).toEqual(missing);
+  });
+
+  it("never takes the day of another number in brackets", () => {
+    expect(
+      errors(
+        "384 crashes on file (with 228 takes as of 2026-12-16), 1,382 crashes as of 2026-12-16.",
+      ),
+    ).toEqual(['README.md:1: 384 crash count does not say "as of 2026-12-16"']);
+    expect(errors("384 crashes on file (as of 2026-12-16).")).toEqual([]);
+    expect(errors("384 crashes on file (within 40 m as of 2026-12-16).")).toEqual([]);
+  });
+
+  it("counts a value only crash counts hold, even with no crash word", () => {
+    expect(errors("Of those, 384 sit within 40 m.")).toHaveLength(1);
+    expect(errors("1,382 at all corners as of 2026-12-16.")).toEqual([]);
+  });
+
+  it("counts any number before a crash word, and fails one with no dated fact", () => {
+    expect(errors("We hold 17 crash records as of 2026-12-16.")).toEqual([
+      "README.md:1: 17 is a crash count with no asOf in docs/facts.json",
+    ]);
+    expect(errors("Two crashes on file.")).toHaveLength(1);
+  });
+
+  it("skips a number that another number or a rate word separates from the crash word", () => {
+    expect(errors("4 corners, 1,382 crash records on file as of 2026-12-16.")).toEqual([]);
+    expect(errors("Yellow points rise, one for each crash record.")).toEqual([]);
+    expect(errors("At most 9 per record.")).toEqual([]);
+    expect(errors("98% of crash records")).toEqual([]);
+  });
+
+  it("gives each count its own day, never another count's", () => {
+    expect(
+      errors("384 crashes on file as of 2026-12-16, 1,382 crash records on file as of 2026-12-15."),
+    ).toEqual(["README.md:1: 1,382 crash count is dated 2026-12-15, not 2026-12-16"]);
+    expect(errors("384 crashes on file as of 2026-12-16, 1,382 crash records on file.")).toEqual([
+      'README.md:1: 1,382 crash count does not say "as of 2026-12-16"',
+    ]);
+    // A day after the next count is that count's, not this one's.
+    expect(errors("384 crashes on file, 1,382 crash records on file as of 2026-12-16.")).toEqual([
+      'README.md:1: 384 crash count does not say "as of 2026-12-16"',
+    ]);
+    // A day before the sentence's first count is that count's.
+    expect(errors("As of 2026-12-16, the corners hold 384 crashes.")).toEqual([]);
+  });
+
+  it("gives a day that opens a clause to the next count, never to the count before it", () => {
+    expect(
+      errors(
+        "As of 2026-12-15, Chicago had 384 crashes, and as of 2026-12-16 the app covered 4 corners.",
+      ),
+    ).toEqual(["README.md:1: 384 crash count is dated 2026-12-15, not 2026-12-16"]);
+    expect(
+      errors(
+        "As of 2026-12-16, Chicago had 384 crashes, and as of 2026-12-16 the corners had 1,382 crashes.",
+      ),
+    ).toEqual([]);
+    // One day dates one count.
+    expect(errors("As of 2026-12-16, 384 crashes and 1,382 crash records.")).toEqual([
+      'README.md:1: 1,382 crash count does not say "as of 2026-12-16"',
+    ]);
+  });
+
+  it("never reads the digits of a written day as a count", () => {
+    expect(errors("As of 2026-12-16, the crash count is 384.")).toEqual([]);
+    expect(errors("As of Dec 16, 2026, 4 corners hold 1,382 crash records.")).toEqual([]);
+  });
+
+  it("on a live page, accepts a later check day but never an earlier one", () => {
+    const live = { live: true };
+    expect(errors("384 crashes on file as of 2026-12-19.", live)).toEqual([]);
+    expect(errors("384 crashes on file as of 2026-12-19.")).toHaveLength(1);
+    expect(errors("384 crashes on file as of 2026-12-15.", live)).toHaveLength(1);
+    expect(errors("384 crashes on file.", live)).toHaveLength(1);
+  });
+
+  it("passes every committed surface, and fails each with one date taken out", () => {
+    const captions = Object.values(JSON.parse(read("docs/images/writeup/captions.json"))).join(
+      "\n",
+    );
+    for (const [file, text] of [
+      ["README.md", read("README.md")],
+      ["docs/images/writeup/captions.json", captions],
+    ]) {
+      const ok = undatedCounts(file, text, facts());
+      expect(ok.errors).toEqual([]);
+      expect(ok.counts).toBeGreaterThanOrEqual(5);
+      const planted = text.replace(" as of 2026-12-16", "");
+      expect(undatedCounts(file, planted, facts()).errors).toHaveLength(1);
+    }
+  });
+
+  it("needs the crash report's own line, on the facts' day", () => {
+    const html = read("public/stats/report.html");
+    expect(undatedReport(html, facts())).toEqual([]);
+    expect(undatedReport(html.replace("on file as of", "on file"), facts())).toHaveLength(1);
+    const later = html.replace(/(?<=is on file as of\s+<strong>)2026-12-16/, "2026-12-17");
+    expect(later).not.toBe(html);
+    expect(undatedReport(later, facts())).toHaveLength(1);
+  });
 });

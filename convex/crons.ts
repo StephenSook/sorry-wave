@@ -1,6 +1,7 @@
 import { cronJobs } from "convex/server";
 import { internal } from "./_generated/api";
 import { CLERK_SWEEP_MINUTES, PHOTON_SWEEP_MINUTES } from "./limits";
+import { REFRESH_HOUR_UTC, REFRESH_MINUTE_UTC } from "./recordsRefresh";
 
 const crons = cronJobs();
 
@@ -22,5 +23,13 @@ crons.daily("presence sweep", { hourUTC: 9, minuteUTC: 41 }, internal.presence.s
 
 // Our street and movement scorers, as a Mastra workflow over the speech fixtures, once a day.
 crons.daily("mastra scoring", { hourUTC: 11, minuteUTC: 17 }, internal.mastraEvalRun.run, {});
+
+// The crash-record refresh (docs/RECORDS-REFRESH.md): inserts new Chicago and New York records.
+crons.daily(
+  "records refresh",
+  { hourUTC: REFRESH_HOUR_UTC, minuteUTC: REFRESH_MINUTE_UTC },
+  internal.recordsRefresh.run,
+  {},
+);
 
 export default crons;

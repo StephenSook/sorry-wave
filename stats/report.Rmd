@@ -41,6 +41,9 @@ We could place an arrow on **`r percent(ny$assigned / ny$total)`** of NYC record
 **`r percent(chi$assigned / chi$total)`** of Chicago records.
 Without trip counts, we cannot tell which way was safer.
 
+Every count in this report is on file as of **`r report$asOf`**, the day we took the snapshots.
+Records the daily refresh adds later are not in it. The [Proof page](/proof) shows the live counts.
+
 <section>
 
 ## Crashes per year

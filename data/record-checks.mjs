@@ -161,6 +161,7 @@ export const CORNER_ARG_FIELDS = /* @__PURE__ */ Object.freeze([
   "rowCount",
   "keysSha256",
   "createOnly",
+  "discardRefresh",
 ]);
 
 /**

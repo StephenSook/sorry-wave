@@ -1,5 +1,7 @@
 // Seeds the four corners and their crash records into a PRODUCTION Convex deployment.
 // Usage: npm run seed:prod -- --deployment NAME [--dry-run] [--data-dir DIR] [--private-dir DIR]
+//        [--corner SLUG] [--discard-refresh]
+// --corner sends one corner only; every file is still checked.
 // with CONVEX_DEPLOY_KEY set in the shell (never in a file) to that deployment's production key.
 //
 // 1. Refuses unless --deployment names a deployment and, for a real run, CONVEX_DEPLOY_KEY is a
@@ -34,6 +36,7 @@ import {
   checkSharedKeys,
   convexRunner,
   cornerSlugs,
+  cornersToSeed,
   fail,
   loadCorner,
   parseSeedArgs,
@@ -145,9 +148,10 @@ function main() {
     );
   }
   checkSharedKeys(corners);
+  const sending = cornersToSeed(corners, opts);
 
   console.log(`target: ${opts.deployment} (production)`);
-  for (const c of corners) {
+  for (const c of sending) {
     const n = batches(c.records).length;
     console.log(
       `${c.slug}: ${SOURCES[c.slug]} ${c.records.length} rows, ${n} ${n === 1 ? "batch" : "batches"}`,
@@ -165,7 +169,7 @@ function main() {
   // exits non-zero with the corners before it on the new snapshot and the rest on the old one,
   // each consistent with its own records. Running the seed again completes it, and the corners
   // already done write nothing (convex/seed.ts).
-  for (const c of corners) seedCorner(run, c);
+  for (const c of sending) seedCorner(run, c, opts);
 }
 
 try {

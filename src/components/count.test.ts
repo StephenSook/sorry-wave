@@ -14,6 +14,25 @@ import {
 } from "./count";
 
 describe("countLine", () => {
+  it("names the day the count was on file, when it is known", () => {
+    const input = {
+      recordsTotal: 384,
+      radiusM: 40,
+      windowStart: "2017-09-28",
+      windowEnd: "2026-12-01",
+      neighboursPublic: 7,
+    };
+    expect(countLine({ ...input, asOf: "2026-12-17T10:37:05Z" })).toBe(
+      "384 crashes on file as of Dec 17, 2026, within 40 m, Sep 2017 to Dec 2026. 7 near-miss reports from people.",
+    );
+    expect(spotsLabel(384, [380, 4], "2026-12-16T04:39:52Z")).toBe(
+      "384 crashes on file as of Dec 16, 2026, drawn as 2 marks; nearby crashes share a mark. The largest mark holds 380.",
+    );
+    expect(stageLabel(["Halsted St", "Roosevelt Rd"], 384, 40, "2026-12-16T04:39:52Z")).toBe(
+      "Halsted St and Roosevelt Rd. 384 crashes on file as of Dec 16, 2026, within 40 m.",
+    );
+  });
+
   it("states the crashes, the radius, the window and the near-miss reports", () => {
     expect(
       countLine({

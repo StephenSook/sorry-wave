@@ -52,6 +52,23 @@ The log below is history, newest first; an older entry can describe something th
 - A second review, by another model, broke it again with plain words: "but never mind", "it was another car", "my fault, a jogger did". I made up 26 more, and 19 also read worse than main. The step had a list of ways to take a name back, and no such list can be complete. So I turned it around: it now lists what is harmless to hear after the turn, and one word outside that list keeps main's name. 130 new ways to take the name back found no story that reads worse. The price is 23,855 fewer stories named right than before that review. They read as on main.
 - Set B2's fingerprint now covers the new file too; the test that checks what the grammar imports caught that it had to. `PARSE_VERSION` is now 5, and B2's eighth, ninth and tenth scorings match the seventh in every number.
 
+### 2026-12-19 - a daily job adds new crash records, and every count says its day
+
+- Once a day a Convex cron reads the open crash data of Chicago and New York and adds each record that is not on file yet. It never changes or removes a record, uses no token and no account, and asks a city site at most once every 9 seconds.
+- The two Georgia corners are not read. Their records come from a file downloaded by hand, and the page says so: "Updated by hand."
+- Every public crash count now says the day it was on file. `npm run check:facts` fails a count in the README, this file, the image captions or the rendered proof page that has no day or the wrong one.
+- The proof page says when each city was last checked. After 48 hours with no good check it says "Not updated since", with a reason only when the failure shows what went wrong. Each run also reports to Sentry.
+- The snapshot's sha256 still names the file the seed read. Records added later are not in that file, so the page labels it "Snapshot sha256".
+- Two reviews found that a crash filed before its vehicles would have gone in without them for good, and that one silent city could stop the whole run. Both are fixed and tested. A third review, by another model family, found nothing wrong in the job and two gaps in the check on dates. Those are closed too. The design and its limits are in `docs/RECORDS-REFRESH.md`.
+
+### 2026-12-19 - Gemma 4 31B tried for the street check, not switched
+
+- AssemblyAI announced Gemma 4 31B on its LLM Gateway on 2026-12-18. I ran it on the same 528 comments as the live model, with the same frozen prompt: the 228 dev takes and set B, once. The rule for a switch was committed before the first recorded call.
+- It fails four of the eight lines. With it, set B scores as the grammar alone does (18 of 31 right, against 19 with the live model), so the site keeps `gemini-2.5-flash-lite`.
+- It is faster: half of the dev calls came back within 398 ms, against 884 ms. But in 17 of 18 takes where the street is said, it found the right street and turn and then marked the answer "none".
+- The recorder now stops before the call that could pass its spending limit. The whole test cost $0.085 at list price. The table, and why the Dictation API stays off, are in `docs/DECISIONS.md`.
+- The proof page says it in one short paragraph beside the live model's scores, with every number read from the recorded results.
+
 ### 2026-12-19 - four checks that stopped reading too early
 
 - Each sent a long text through a pipe to a command that stops at the first match (`grep -q`, `head -1`) under `pipefail`. The writer can then fail, and the shell reports its failure instead of the match.
@@ -65,6 +82,7 @@ The log below is history, newest first; an older entry can describe something th
 - `corners.pile` sends `collisionType: null` on every record again, so installed apps work without an update. The type itself still stays on the server.
 - In the Android app every nullable reply field now has a default, so the next build keeps working when such a key is left out.
 - `convex/nativeContract.test.ts` runs the server's own functions through one visit (open a corner, speak, read back, save, remove) and compares the 23 replies and refusals with `data/native-contract/replies.json`. It also fails when a reply lacks a key a shipped app requires or sends it as another type, and a deploy waits for that check. Both apps' tests decode the same file with their current models and with a frozen copy of the shipped ones, and both native CI workflows now run when the file changes. Before the fix, the Kotlin test failed on it with the phone's own error: "Field 'collisionType' is required".
+- After the deploy, the same release APK (versionCode 2, not rebuilt) opened Chastain x Frey on the Pixel 10 against production. A typed story reached Review with 2 choices, and Save stayed off until one was picked. Nothing was saved. That same file is now public as the GitHub release [android-v1.0-rc2](https://github.com/StephenSook/sorry-wave/releases/tag/android-v1.0-rc2), published later that day.
 
 ### 2026-12-19 - a pickup's cab is "a vehicle", never "a taxi"
 

@@ -39,7 +39,7 @@ test("the About itinerary leads to a typed judge save and its evidence", async (
   await expect(page).toHaveURL("/proof");
   const chicago = page.getByTestId(`proof-${CHI}`);
   await expect(chicago.getByText(/crashes within/)).toBeVisible();
-  await expect(chicago.getByText(/^sha256 [a-f0-9]{64}$/)).toBeVisible();
+  await expect(chicago.getByText(/^Snapshot sha256 [a-f0-9]{64}$/)).toBeVisible();
   await expect(page.getByRole("heading", { name: "Kernel parity" })).toBeVisible();
   // The scorecard at the top repeats the verdict; this is the section that shows its working.
   const parity = page.locator("section", { has: page.locator("#proof-parity") });

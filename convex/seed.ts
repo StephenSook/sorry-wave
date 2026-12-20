@@ -21,6 +21,7 @@ import {
   internalMutation,
   internalQuery,
   type MutationCtx,
+  type QueryCtx,
 } from "./_generated/server";
 import {
   CHICAGO_CREDIT,
@@ -40,7 +41,7 @@ import {
   SOURCES,
 } from "../data/record-checks.mjs";
 import { leg, vehicle } from "./schema";
-import { cornerTally, tallyOf, writeTally } from "./tallies";
+import { addToStoredTally, cornerTally, shownCount, tallyOf, writeTally } from "./tallies";
 
 /** 500 upserts write at most 500 documents, far under Convex's 16,000 writes per mutation. */
 export const MAX_RECORDS_PER_CALL = 500;
@@ -255,7 +256,26 @@ export const upsertCornerArgs = {
   rowCount: v.optional(v.number()),
   keysSha256: v.optional(v.string()),
   createOnly: v.optional(v.boolean()),
+  /**
+   * Re-seed a corner that holds records the daily refresh added, which finishRecords deletes
+   * unless the bake lists them. Without it, such a re-seed is refused before any write (refreshGuard). The seed scripts
+   * send it only with --discard-refresh.
+   */
+  discardRefresh: v.optional(v.boolean()),
 };
+
+/**
+ * Refuses a re-seed of a corner that holds records the daily refresh added, unless the call
+ * says to discard them: finishRecords would delete them without a word.
+ */
+function refreshGuard(corner: Doc<"corners">, discardRefresh: boolean | undefined) {
+  const added = corner.refresh?.added ?? 0;
+  if (added > 0 && discardRefresh !== true) {
+    throw new ConvexError(
+      `corner "${corner.slug}" holds ${added} record(s) the daily refresh added, which this seed would drop; run it with --discard-refresh to drop them until the next daily run adds them back; nothing was written`,
+    );
+  }
+}
 
 /**
  * Inserts a corner row, or stages a changed one. A corner that is new is inserted with
@@ -295,6 +315,7 @@ export const upsertCorner = internalMutation({
     if (args.createOnly === true) {
       return { cornerId: existing._id, change: "skipped" as const };
     }
+    refreshGuard(existing, args.discardRefresh);
     // A sha256 names one file, so one key list. Once a snapshot is bound, on the corner or in
     // `pending`, another key list under the same sha is refused before any write: a shorter one
     // would let finishRecords hide the rows it leaves out. A corner with no binding (stored
@@ -312,9 +333,14 @@ export const upsertCorner = internalMutation({
         );
       }
     }
-    // `staging` is bookkeeping, not part of the snapshot: finishRecords clears it.
-    const { pending, staging, ...current } = fieldsOf(existing);
+    // `staging`, `refresh` and `bakeWindow` are bookkeeping, not part of the snapshot:
+    // finishRecords clears `staging`, and clears the other two when it discards the refresh's
+    // records. A window the refresh widened differs from the bake's, so it stages the snapshot
+    // again, and finishing that puts the bake's window back.
+    const { pending, staging, refresh, bakeWindow, ...current } = fieldsOf(existing);
     void staging;
+    void refresh;
+    void bakeWindow;
     const staged = same(current, next) ? undefined : snapshot;
     if (same(pending, staged)) {
       return { cornerId: existing._id, change: "unchanged" as const };
@@ -322,13 +348,16 @@ export const upsertCorner = internalMutation({
     await ctx.db.patch("corners", existing._id, { pending: staged });
     // Every record staged so far was checked against the snapshot this replaces, even one with
     // the same sha256 (its legs may differ). Drop them all, so a later finishRecords counts only
-    // records staged for the new snapshot.
+    // records staged for the new snapshot. A record that snapshot inserted and that never showed
+    // is deleted: left hidden, its key would read as on file and the refresh would never add it.
     const records = await ctx.db
       .query("records")
       .withIndex("by_corner_date", (q) => q.eq("cornerId", existing._id))
       .collect();
     for (const record of records) {
-      if (record.staged !== undefined) {
+      if (record.unpublished === true) {
+        await ctx.db.delete("records", record._id);
+      } else if (record.staged !== undefined) {
         await ctx.db.patch("records", record._id, { staged: undefined });
       }
     }
@@ -434,6 +463,7 @@ export const upsertRecords = internalMutation({
           ...values,
           removed: true,
           staged,
+          unpublished: true,
         });
         inserted++;
         continue;
@@ -470,7 +500,12 @@ export const upsertRecords = internalMutation({
  * that.
  */
 export const finishRecords = internalMutation({
-  args: { slug: v.string(), snapshotSha256: v.string(), sourceKeys: v.array(v.string()) },
+  args: {
+    slug: v.string(),
+    snapshotSha256: v.string(),
+    sourceKeys: v.array(v.string()),
+    discardRefresh: v.optional(v.boolean()),
+  },
   returns: v.object({
     removed: v.number(),
     revealed: v.number(),
@@ -480,6 +515,8 @@ export const finishRecords = internalMutation({
   handler: async (ctx, args) => {
     requireSha256("snapshotSha256", args.snapshotSha256);
     const { corner } = await seededCorner(ctx, args.slug, args.snapshotSha256);
+    // Checked again here: the refresh may have added records since seed:upsertCorner.
+    refreshGuard(corner, args.discardRefresh);
     const keys = new Set(args.sourceKeys);
     if (keys.size !== args.sourceKeys.length) {
       throw new ConvexError("sourceKeys must be distinct");
@@ -555,6 +592,11 @@ export const finishRecords = internalMutation({
         // Already shows this snapshot's values: no write.
         active++;
         shown.push(record);
+      } else if (record.unpublished === true || record.addedAt !== undefined) {
+        // Inserted by another snapshot's seed and never shown, or added by the daily refresh and
+        // not in this bake: deleted, not hidden, so the next refresh adds it if the city lists it.
+        if (!record.removed) removed++;
+        await ctx.db.delete("records", record._id);
       } else if (!record.removed || staged !== undefined) {
         if (!record.removed) removed++;
         await ctx.db.patch("records", record._id, { removed: true, staged: undefined });
@@ -567,13 +609,33 @@ export const finishRecords = internalMutation({
       );
     }
 
+    // A seed that changes which records show, on a corner that already showed some, dates the new
+    // count: the other city's last check can be older than this change (src/components/freshness.ts).
+    const changedAt =
+      corner.staging !== true && refreshedSlug(args.slug) && removed + revealed > 0
+        ? { added: 0, changedAt: new Date().toISOString() }
+        : undefined;
     let change: "updated" | "unchanged" = "unchanged";
     if (corner.pending !== undefined) {
       // The snapshot's fields replace the corner's, without `staging`, so it shows from now on.
-      await ctx.db.replace("corners", corner._id, cornerFieldsFor(args.slug, corner.pending));
+      await ctx.db.replace("corners", corner._id, {
+        ...cornerFieldsFor(args.slug, corner.pending),
+        ...(changedAt === undefined ? {} : { refresh: changedAt }),
+      });
       change = "updated";
     } else if (corner.staging === true) {
       await ctx.db.patch("corners", corner._id, { staging: undefined });
+      change = "updated";
+    }
+    // A corner that stays on its snapshot keeps its fields, so the refresh's count is cleared
+    // here, and the bake's window put back: the records it added are deleted above. (A replaced
+    // corner has neither `refresh` nor `bakeWindow`.)
+    if (corner.pending === undefined && (corner.refresh?.added ?? 0) > 0) {
+      await ctx.db.patch("corners", corner._id, {
+        refresh: changedAt,
+        bakeWindow: undefined,
+        ...(corner.bakeWindow ?? {}),
+      });
       change = "updated";
     }
     // The counts the pages read, from the same records, in the same transaction.
@@ -616,10 +678,10 @@ export const backfillCornerTally = internalMutation({
     // A tally counted from the records passes every other check the readers make
     // (convex/tallies.ts); only the record count bound to the snapshot can refuse it. Decided
     // from the one scan above, never a second, so a corner with a long history of removed
-    // records is read once per deploy. An unusable tally is not written.
-    if (corner.rowCount === undefined || counted.recordsTotal !== corner.rowCount) {
-      return "unusable";
-    }
+    // records is read once per deploy. An unusable tally is not written. The count includes the
+    // records the daily refresh inserted, as the readers' own check does.
+    const expected = shownCount(corner);
+    if (expected === undefined || counted.recordsTotal !== expected) return "unusable";
     await writeTally(ctx, corner._id, counted);
     return "written";
   },
@@ -643,5 +705,243 @@ export const backfillTallies = internalAction({
       if (result !== "skipped") counts[result]++;
     }
     return counts;
+  },
+});
+
+// ---------------------------------------------------------------------------------------------
+// The daily refresh (convex/recordsRefresh.ts, docs/RECORDS-REFRESH.md). It only inserts: it
+// never changes or hides a record on file. These live here because seed.ts is the one module
+// that writes crash records (convex/corners.test.ts).
+
+/** The sources the refresh reads. Georgia (gdot) is updated by hand and never read. */
+export const REFRESHED_SOURCES: ReadonlySet<string> = new Set(["chicago", "nyc"]);
+
+/** Whether the daily refresh checks this corner's source. False for Georgia and unknown slugs. */
+export function refreshedSlug(slug: string): boolean {
+  return Object.prototype.hasOwnProperty.call(SOURCES, slug)
+    ? REFRESHED_SOURCES.has(SOURCES[slug as keyof typeof SOURCES])
+    : false;
+}
+
+/** What one transaction read and wrote, from Convex's own counters (ctx.meta). */
+const usage = v.object({
+  documentsRead: v.number(),
+  bytesRead: v.number(),
+  documentsWritten: v.number(),
+  bytesWritten: v.number(),
+});
+
+async function usageOf(ctx: QueryCtx) {
+  const m = await ctx.meta.getTransactionMetrics();
+  return {
+    documentsRead: m.documentsRead.used,
+    bytesRead: m.bytesRead.used,
+    documentsWritten: m.documentsWritten.used,
+    bytesWritten: m.bytesWritten.used,
+  };
+}
+
+/**
+ * The corner the refresh may write to: from a source it reads, settled (no first seed and no
+ * snapshot staged), and still on the snapshot the run started from.
+ */
+async function refreshCorner(ctx: QueryCtx, slug: string, snapshotSha256?: string) {
+  const meta = cornerMeta(slug);
+  if (!REFRESHED_SOURCES.has(meta.source)) {
+    throw new ConvexError(`the refresh never reads or writes "${slug}" (${meta.source})`);
+  }
+  const corner = await ctx.db
+    .query("corners")
+    .withIndex("by_slug", (q) => q.eq("slug", slug))
+    .unique();
+  if (corner === null) throw new ConvexError(`no corner "${slug}" yet`);
+  if (corner.staging === true || corner.pending !== undefined) {
+    throw new ConvexError(`corner "${slug}" is being seeded; the refresh waits for the next run`);
+  }
+  if (snapshotSha256 !== undefined && corner.snapshotSha256 !== snapshotSha256) {
+    throw new ConvexError(
+      `corner "${slug}" moved to snapshot ${corner.snapshotSha256} during the run; nothing was written`,
+    );
+  }
+  return { corner, meta };
+}
+
+/** At most this many keys per refreshOnFile call: one indexed lookup each. */
+export const MAX_KEYS_PER_LOOKUP = 1000;
+
+/**
+ * Which of `sourceKeys` are on file at the corner, shown or hidden, by one by_source_key
+ * lookup each: never a read of the corner's records. A key on file at another corner stops
+ * the run. Also returns the snapshot the run is checked against and the corner's legs.
+ */
+export const refreshOnFile = internalQuery({
+  args: { slug: v.string(), sourceKeys: v.array(v.string()) },
+  returns: v.object({
+    snapshotSha256: v.string(),
+    legs: v.array(leg),
+    onFile: v.array(v.string()),
+    /** How many of them are hidden. */
+    hidden: v.number(),
+    /** How many records the corner shows, when its bake bound a count. */
+    shown: v.optional(v.number()),
+    usage,
+  }),
+  handler: async (ctx, args) => {
+    if (args.sourceKeys.length > MAX_KEYS_PER_LOOKUP) {
+      throw new ConvexError(`send at most ${MAX_KEYS_PER_LOOKUP} keys per call`);
+    }
+    const { corner, meta } = await refreshCorner(ctx, args.slug);
+    const onFile: string[] = [];
+    let hidden = 0;
+    for (const sourceKey of args.sourceKeys) {
+      const record = await ctx.db
+        .query("records")
+        .withIndex("by_source_key", (q) => q.eq("source", meta.source).eq("sourceKey", sourceKey))
+        .unique();
+      if (record === null) continue;
+      if (record.cornerId !== corner._id) {
+        throw new ConvexError(`record ${sourceKey} already belongs to another corner`);
+      }
+      onFile.push(sourceKey);
+      if (record.removed) hidden++;
+    }
+    const shown = shownCount(corner);
+    return {
+      snapshotSha256: corner.snapshotSha256,
+      legs: corner.legs,
+      onFile,
+      hidden,
+      ...(shown === undefined ? {} : { shown }),
+      usage: await usageOf(ctx),
+    };
+  },
+});
+
+/**
+ * Inserts records the refresh found that are not on file, shown at once, in one transaction
+ * with the corner's refresh count and changedAt, its window and its stored tally. Refuses the whole batch
+ * when any key is already on file (inserts only), when the corner is being seeded or moved to
+ * another snapshot, or when a row fails the seed's own checks.
+ */
+export const refreshRecords = internalMutation({
+  args: {
+    slug: v.string(),
+    snapshotSha256: v.string(),
+    /** The run's time, ISO: each record's addedAt. */
+    at: v.string(),
+    records: v.array(snapshotRecord),
+  },
+  returns: v.object({
+    inserted: v.number(),
+    tally: v.union(v.literal("added"), v.literal("dropped")),
+    usage,
+  }),
+  handler: async (ctx, args) => {
+    if (args.records.length > MAX_RECORDS_PER_CALL) {
+      throw new ConvexError(`send at most ${MAX_RECORDS_PER_CALL} records per call`);
+    }
+    const { corner, meta } = await refreshCorner(ctx, args.slug, args.snapshotSha256);
+    const problem = recordsProblem(args.records, {
+      source: meta.source,
+      sourceKind: meta.sourceKind,
+      legIds: new Set(corner.legs.map((l) => l.legId)),
+    });
+    if (problem !== undefined) {
+      const key = args.records[problem.index].sourceKey;
+      throw new ConvexError(
+        `record ${key === "" ? `#${problem.index + 1}` : key} of "${args.slug}" ${problem.reason}`,
+      );
+    }
+    const inserted: Doc<"records">[] = [];
+    let { windowStart, windowEnd } = corner;
+    for (const r of args.records) {
+      const existing = await ctx.db
+        .query("records")
+        .withIndex("by_source_key", (q) => q.eq("source", meta.source).eq("sourceKey", r.sourceKey))
+        .unique();
+      if (existing !== null) {
+        throw new ConvexError(`record ${r.sourceKey} is already on file; nothing was written`);
+      }
+      const movementKey = movementKeyOf(r.vehicles);
+      const id = await ctx.db.insert("records", {
+        cornerId: corner._id,
+        source: meta.source,
+        sourceKey: r.sourceKey,
+        occurredAt: occurredAtOf(r.date),
+        x: r.x,
+        y: r.y,
+        collisionType: r.collisionType,
+        vehicles: r.vehicles,
+        ...(movementKey === undefined ? {} : { movementKey }),
+        pedBike: r.pedBike,
+        removed: false,
+        addedAt: args.at,
+      });
+      const doc = await ctx.db.get("records", id);
+      if (doc === null) throw new ConvexError(`record ${r.sourceKey} vanished while inserting`);
+      inserted.push(doc);
+      // The window is the bake's first and last record day (of the UTC time), so a late report of
+      // an old crash can move its start as a new crash moves its end.
+      const day = r.date.slice(0, 10);
+      if (day < windowStart) windowStart = day;
+      if (day > windowEnd) windowEnd = day;
+    }
+    const refresh = {
+      ...corner.refresh,
+      added: (corner.refresh?.added ?? 0) + inserted.length,
+      ...(inserted.length > 0 ? { changedAt: args.at } : {}),
+    };
+    const widened = windowStart !== corner.windowStart || windowEnd !== corner.windowEnd;
+    await ctx.db.patch("corners", corner._id, {
+      refresh,
+      windowStart,
+      windowEnd,
+      // Kept once, before the first change, so a discarding seed can put it back.
+      ...(widened && corner.bakeWindow === undefined
+        ? { bakeWindow: { windowStart: corner.windowStart, windowEnd: corner.windowEnd } }
+        : {}),
+    });
+    const after = await ctx.db.get("corners", corner._id);
+    if (after === null) throw new ConvexError(`corner "${args.slug}" vanished while refreshing`);
+    const tally = await addToStoredTally(ctx, corner, after, inserted);
+    return { inserted: inserted.length, tally, usage: await usageOf(ctx) };
+  },
+});
+
+/**
+ * Records how a run ended for one corner: `ok` sets checkedAt and clears any failure; a failure
+ * is kept with its reason only when the run knew the reason. Skipped, writing nothing, when the
+ * corner moved to another snapshot during the run.
+ */
+export const refreshChecked = internalMutation({
+  args: {
+    slug: v.string(),
+    snapshotSha256: v.optional(v.string()),
+    at: v.string(),
+    ok: v.boolean(),
+    reason: v.optional(v.string()),
+  },
+  returns: v.union(v.literal("written"), v.literal("skipped")),
+  handler: async (ctx, args) => {
+    const meta = cornerMeta(args.slug);
+    if (!REFRESHED_SOURCES.has(meta.source)) {
+      throw new ConvexError(`the refresh never reads or writes "${args.slug}" (${meta.source})`);
+    }
+    const corner = await cornerBySlug(ctx, args.slug);
+    if (corner === null) return "skipped" as const;
+    if (args.snapshotSha256 !== undefined && corner.snapshotSha256 !== args.snapshotSha256) {
+      return "skipped" as const;
+    }
+    const before = corner.refresh ?? { added: 0 };
+    const { failure, ...kept } = before;
+    void failure;
+    const refresh = args.ok
+      ? { ...kept, checkedAt: args.at }
+      : {
+          ...before,
+          failure: { at: args.at, ...(args.reason === undefined ? {} : { reason: args.reason }) },
+        };
+    await ctx.db.patch("corners", corner._id, { refresh });
+    return "written" as const;
   },
 });

@@ -109,6 +109,8 @@ it("recounts every visible snapshot, including private files when seeded, and ru
       window_start: m.window_start,
       window_end: m.window_end,
       snapshot_sha256: m.sha256,
+      // No refresh has run: on file as of the bake's retrieval.
+      as_of: m.retrieved_at,
     });
     total += count;
     console.log(
@@ -118,6 +120,9 @@ it("recounts every visible snapshot, including private files when seeded, and ru
   expect(await (await t.fetch("/stats")).json()).toEqual({
     corners: visible.length,
     records: total,
+    as_of: visible
+      .map((s) => s.manifest.retrieved_at)
+      .reduce((a, b) => (Date.parse(b) < Date.parse(a) ? b : a)),
   });
   expect(await (await t.fetch("/proof")).json()).toEqual(result);
 }, 20000);
@@ -165,6 +170,7 @@ it("serves only metadata and exact counts, with JSON 404s for unknown or malform
     window_start: m.window_start,
     window_end: m.window_end,
     snapshot_sha256: m.sha256,
+    as_of: m.retrieved_at,
   });
   const metadata = await (await t.fetch(paths[2])).json();
   expect(metadata).toMatchObject({

@@ -9,6 +9,7 @@ import { getKernel } from "./kernel";
 import { refuse } from "./rooms";
 import { countSameMovements, type MovementRecord } from "../src/kernel/movements";
 import { cornerTally } from "./tallies";
+import { refreshedSlug } from "./seed";
 
 /** How many movement keys kernelParity checks when it is given none. */
 const DEFAULT_KEYS = 3;
@@ -95,6 +96,14 @@ const proofCorner = v.object({
   windowEnd: v.string(),
   snapshotSha256: v.string(),
   retrievedAt: v.union(v.string(), v.null()),
+  /** Whether the daily refresh checks this corner (Chicago and New York, never Georgia). */
+  refreshed: v.boolean(),
+  /** The last good daily check, or null before the first one. */
+  checkedAt: v.union(v.string(), v.null()),
+  /** The last insert or re-seed that changed the shown records, or null; it dates their count. */
+  changedAt: v.union(v.string(), v.null()),
+  /** The last failed check's reason, only when the source said what went wrong. */
+  failureReason: v.union(v.string(), v.null()),
   attribution: v.array(v.string()),
   recordsTotal: v.number(),
 });
@@ -141,6 +150,10 @@ export const summary = query({
         windowEnd: c.windowEnd,
         snapshotSha256: c.snapshotSha256,
         retrievedAt: retrievedAt(c),
+        refreshed: refreshedSlug(c.slug),
+        checkedAt: c.refresh?.checkedAt ?? null,
+        changedAt: c.refresh?.changedAt ?? null,
+        failureReason: c.refresh?.failure?.reason ?? null,
         attribution: c.attribution,
         recordsTotal: tally.recordsTotal,
       });

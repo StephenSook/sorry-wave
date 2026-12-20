@@ -1,0 +1,56 @@
+{
+  "set": "B",
+  "model": "assemblyai-gemma-4-31b",
+  "promptSha256": "319d773d1a1ed5ff4e98ac2a74c61e0b61172b2aef6311288bd958a520883150",
+  "runs": 1,
+  "grammar": {
+    "n": 31,
+    "right": 18,
+    "refusals": 7,
+    "wrong": 6,
+    "lo": 0.40765964352020967,
+    "hi": 0.7358469692645074,
+    "noneN": 269,
+    "falseDraws": 33,
+    "falseLo": 0.08870048254455198,
+    "falseHi": 0.16727807790957233
+  },
+  "withModel": {
+    "n": 31,
+    "right": 18,
+    "refusals": 7,
+    "wrong": 6,
+    "lo": 0.40765964352020967,
+    "hi": 0.7358469692645074,
+    "noneN": 269,
+    "falseDraws": 33,
+    "falseLo": 0.08870048254455198,
+    "falseHi": 0.16727807790957233
+  },
+  "disagreement": {
+    "changed": 0,
+    "bothRight": 18,
+    "fixedFromRefused": 0,
+    "fixedFromWrong": 0,
+    "broke": 0,
+    "neitherRight": 13,
+    "falseDrawsAdded": 0
+  },
+  "calls": 300,
+  "failedCalls": 0,
+  "reasons": {
+    "NONE": 295,
+    "BAD_SHAPE": 5
+  },
+  "inputTokens": 103642,
+  "outputTokens": 9584,
+  "costMicroUsd": 45859,
+  "latency": {
+    "measured": 300,
+    "p50Ms": 378,
+    "p95Ms": 535,
+    "maxMs": 1701,
+    "timeoutMs": 2000,
+    "overTimeout": 0
+  }
+}

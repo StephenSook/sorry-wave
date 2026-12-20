@@ -117,6 +117,115 @@ export function scan(file, text, facts) {
   return { count, errors, warnings, logCount };
 }
 
+const MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+const DAY = String.raw`\d{4}-\d{2}-\d{2}|(?:${MONTHS.join("|")}) \d{1,2}, \d{4}`;
+// "as of 2026-12-16" in the docs and on /proof, "as of Dec 16, 2026" on a corner page.
+const AS_OF = new RegExp(String.raw`\b[Aa]s of (${DAY})\b`, "g");
+// What stands before an "as of" that opens a clause: nothing but marks, or a comma, semicolon or
+// colon, or a joining word.
+const OPENS_CLAUSE = /^[^\p{L}\d]*$|[,;:]\s*$|\b(?:and|but|while)\s+$/iu;
+// A sentence ends at its last mark: a closing quote, bracket or bold mark can follow the stop.
+const SENTENCE_END = /(?<=[.!?][^\p{L}\d\s]*)\s+/u;
+// Any written day: its digits are never a count.
+const DAY_SPAN = new RegExp(String.raw`\b(?:${DAY})\b`, "g");
+// The next one to three words, none a number, end on a crash word. "One for each crash" or
+// "one per record" is a rate, not a count, so "each", "every" and "per" end the match.
+const CRASH_WORD =
+  /^\s*(?:(?!(?:each|every|per)\b)[^\s\d]+\s+){0,2}(?:crash|crashes|record|records)\b/i;
+
+/**
+ * Whether the text between a count and a day opens a bracket around the day and another number:
+ * "384 crashes (with 228 takes as of 2026-12-16)" dates the takes. A distance is not a number
+ * with its own day: "384 crashes (within 40 m as of 2026-12-16)" dates the crashes.
+ */
+function datesAnother(between) {
+  const inside = between.match(/\([^()]*$/)?.[0] ?? "";
+  return [...inside.matchAll(number)].some(
+    (m) => !/^\s*m\b/.test(inside.slice(m.index + m[0].length)),
+  );
+}
+
+function isoDay(text) {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
+  const [mon, day, year] = text.replace(",", "").split(" ");
+  return `${year}-${String(MONTHS.indexOf(mon) + 1).padStart(2, "0")}-${day.padStart(2, "0")}`;
+}
+
+/**
+ * A crash count must say the day it was on file. A count is a number followed within three
+ * words by "crash", "crashes", "record" or "records" with no other number between, or a number
+ * whose value only crash-count facts hold; a number inside a written day is never one. Its day
+ * is the first "as of <day>" after it and before the sentence's next count, unless the day stands
+ * in brackets with a number of its own. A day that opens a clause ("As of 2026-12-16, 384
+ * crashes", ", and as of 2026-12-16 ...") dates the next count after it instead, and only that
+ * one. That day must be its fact's asOf. A live page shows the latest check, so with `live` any
+ * day from asOf on passes.
+ */
+export function undatedCounts(file, text, facts, { live = false } = {}) {
+  const dated = new Map();
+  const others = new Set();
+  for (const fact of facts) {
+    if (typeof fact.value !== "number") continue;
+    if (fact.asOf) dated.set(fact.value, fact.asOf);
+    else others.add(fact.value);
+  }
+  const blank = (s) => s.replace(/[^\n]/g, " ");
+  for (const [name, , rule] of rules) {
+    if (name === "date") continue;
+    if (!file.endsWith(".md") && (name === "ordinal" || name === "code")) continue;
+    text = text.replace(rule, blank);
+  }
+  if (file === "hackathon.md") {
+    const at = text.search(/^## Log$/m);
+    if (at >= 0) text = text.slice(0, at) + blank(text.slice(at));
+  }
+  const errors = [];
+  let counts = 0;
+  text.split("\n").forEach((line, i) => {
+    for (const sentence of line.split(SENTENCE_END)) {
+      const asOfs = [...sentence.matchAll(AS_OF)].map((m) => ({
+        at: m.index,
+        day: isoDay(m[1]),
+        opens: OPENS_CLAUSE.test(sentence.slice(0, m.index)),
+      }));
+      const spans = [...sentence.matchAll(DAY_SPAN)].map((m) => [m.index, m.index + m[0].length]);
+      const found = [];
+      for (const match of sentence.matchAll(number)) {
+        const token = match[0];
+        if (token.endsWith("%")) continue;
+        if (spans.some(([from, to]) => match.index >= from && match.index < to)) continue;
+        const word = words.indexOf(token.toLowerCase());
+        const value = word < 0 ? Number(token.replaceAll(",", "")) : word;
+        const rest = sentence.slice(match.index + token.length);
+        const unique = dated.has(value) && !others.has(value);
+        if (!unique && !CRASH_WORD.test(rest)) continue;
+        found.push({ token, value, at: match.index });
+      }
+      found.forEach(({ token, value, at: index }, k) => {
+        counts++;
+        const end = k + 1 < found.length ? found[k + 1].at : Infinity;
+        const start = k > 0 ? found[k - 1].at : -1;
+        const own =
+          asOfs.find(
+            (d) =>
+              !d.opens &&
+              d.at > index &&
+              d.at < end &&
+              !datesAnother(sentence.slice(index + token.length, d.at)),
+          ) ?? asOfs.findLast((d) => d.opens && d.at > start && d.at < index);
+        const asOf = dated.get(value);
+        const at = `${file}:${i + 1}: ${token}`;
+        if (asOf === undefined)
+          errors.push(`${at} is a crash count with no asOf in docs/facts.json`);
+        else if (own === undefined) errors.push(`${at} crash count does not say "as of ${asOf}"`);
+        else if (!(live ? own.day >= asOf : own.day === asOf))
+          errors.push(`${at} crash count is dated ${own.day}, not ${asOf}`);
+      });
+    }
+  });
+  return { counts, errors };
+}
+
 async function proofText() {
   const { runnerImport } = await import("vite");
   const { createElement } = await import("react");
@@ -130,7 +239,11 @@ async function proofText() {
     (await runnerImport(file, { configFile: false, envDir: false })).module;
   const { manifests, whatIsReal } = await load("./data/proof.ts");
   const { KERNEL_SHA256 } = await load("./src/kernel/artifact.ts");
-  const { CORNER_CATALOG, attributionFor } = await load("./convex/seed.ts");
+  const {
+    CORNER_CATALOG,
+    attributionFor,
+    REFRESHED_SOURCES: REFRESHED,
+  } = await load("./convex/seed.ts");
   const corners = Object.entries(manifests).map(([slug, m]) => {
     const { city, source } = JSON.parse(readFileSync(`data/corners/${slug}.json`, "utf8"));
     return {
@@ -143,6 +256,11 @@ async function proofText() {
       windowEnd: m.window_end,
       snapshotSha256: m.sha256,
       retrievedAt: m.retrieved_at,
+      // Offline there is no daily check, so every count is dated by its bake.
+      refreshed: REFRESHED.has(source),
+      checkedAt: null,
+      changedAt: null,
+      failureReason: null,
       attribution: attributionFor(source, m.retrieved_at),
     };
   });
@@ -163,16 +281,32 @@ async function proofText() {
   return fragment.textContent;
 }
 
+/**
+ * The crash report (public/stats/report.html) counts the snapshots only, so one line at its top
+ * dates every count in it, by the facts' one day.
+ */
+export function undatedReport(html, facts) {
+  const days = [...new Set(facts.flatMap((f) => f.asOf ?? []))];
+  const text = html.replace(/<[^>]+>/g, "").replace(/\s+/g, " ");
+  const said = text.match(/Every count in this report is on file as of (\S+), the day/)?.[1];
+  return days.length === 1 && said === days[0]
+    ? []
+    : [`public/stats/report.html is dated ${said ?? "by no line"}, not ${days.join(" or ")}`];
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const read = (file) => readFileSync(file, "utf8");
   const facts = JSON.parse(read("docs/facts.json"));
+  const captions = JSON.parse(read("docs/images/writeup/captions.json"));
   const surfaces = [
     ["README.md", read("README.md")],
     ["hackathon.md", read("hackathon.md")],
     ["src/routes/pages/ProofPage.tsx (/proof)", await proofText()],
+    ["docs/images/writeup/captions.json", Object.values(captions).join("\n")],
   ];
   for (const [name, reason] of rules) console.log(`allow ${name}: ${reason}`);
   let total = 0;
+  let datedTotal = 0;
   for (const [file, text] of surfaces) {
     if (!text.trim()) throw Error(`Empty surface: ${file}`);
     const { count, errors, warnings, logCount } = scan(file, text, facts);
@@ -184,7 +318,18 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     for (const warning of warnings) console.warn(warning);
     for (const error of errors) console.error(error);
     if (errors.length) process.exitCode = 1;
+    const dated = undatedCounts(file, text, facts);
+    console.log(`${file}: ${dated.counts} crash counts, each needs its "as of" day`);
+    datedTotal += dated.counts;
+    for (const error of dated.errors) console.error(error);
+    if (dated.errors.length) process.exitCode = 1;
+  }
+  for (const error of undatedReport(read("public/stats/report.html"), facts)) {
+    console.error(error);
+    process.exitCode = 1;
   }
   console.log(`check-facts: read ${total} numbers on ${surfaces.length} surfaces after exemptions`);
   if (!total) throw Error("No numbers scanned");
+  // Every surface names crash counts, so none read means the rule read nothing.
+  if (datedTotal < surfaces.length) throw Error(`Only ${datedTotal} crash counts read`);
 }

@@ -52,6 +52,9 @@ def facts_of(root):
     for row in json.loads((root / "docs/facts.json").read_text()):
         require(row["name"] not in facts, f"facts.json repeats {row['name']}")
         facts[row["name"]] = row["value"]
+        # A crash count's day on file: scripts/check-facts.mjs fails a count without it.
+        if "asOf" in row:
+            facts[row["name"] + " as of"] = row["asOf"]
     return facts
 
 
@@ -137,6 +140,9 @@ def boards(root, shots):
     first = facts["ga-chastain-frey first date"][:4]
     last = facts["ga-chastain-frey last date"][:4]
     chi = facts["chi-halsted-roosevelt crash records"]
+    total_day = facts["Crash records at all corners as of"]
+    ga_day = facts["ga-chastain-frey crash records as of"]
+    chi_day = facts["chi-halsted-roosevelt crash records as of"]
 
     body, height = strip(
         shots,
@@ -176,10 +182,10 @@ def boards(root, shots):
     yield Board(
         "years",
         "Crashes rise by date.",
-        f"Halsted St x Roosevelt Rd, Chicago: {chi} of {chi} records. Higher is later. Arrow: approach. Dot: location only.",
+        f"Halsted St x Roosevelt Rd, Chicago: {chi} of {chi} records as of {chi_day}. Higher is later. Arrow: approach. Dot: location only.",
         '<img src="years.png" alt="years">',
         CHI_CREDIT,
-        f"The Years view at Halsted St and Roosevelt Rd: all {chi} crashes on file, each at the height of its date. Higher is later.",
+        f"The Years view at Halsted St and Roosevelt Rd: all {chi} crashes on file as of {chi_day}, each at the height of its date. Higher is later.",
         980,
         "Live capture at 2x",
         f"{SITE}/c/chi-halsted-roosevelt, Years, Full width. The legend row below the slider is cropped out.",
@@ -202,8 +208,8 @@ def boards(root, shots):
     )
     cards = [
         (f"{corners}", "corners on the live site, each with its crash records"),
-        (f"{total:,}", "crash records on file at those corners"),
-        (f"{ga}", f"on file within {radius} m of Chastain Rd and Frey Rd, {first} to {last}"),
+        (f"{total:,}", f"crash records on file at those corners as of {total_day}"),
+        (f"{ga}", f"on file as of {ga_day} within {radius} m of Chastain Rd and Frey Rd, {first} to {last}"),
         (f"{radius}<small>m</small>", "the circle each count covers, around the corner's centre"),
     ]
     yield Board(
@@ -214,7 +220,7 @@ def boards(root, shots):
         + "".join(f'<div><div class="big">{n}</div><p>{escape(t)}</p></div>' for n, t in cards)
         + "</div>",
         "docs/facts.json",
-        f"{corners} corners, {total:,} crash records on file, {ga} of them within {radius} m of Chastain Rd and Frey Rd. Read from docs/facts.json.",
+        f"{corners} corners, {total:,} crash records on file as of {total_day}. Chastain Rd and Frey Rd has {ga} of them as of {ga_day}. From docs/facts.json.",
         500,
         "Numbers read from docs/facts.json",
         "`docs/facts.json` keys: `Snapshot corners` (checked against `Routed corners`), "
@@ -232,10 +238,13 @@ def extras(facts, sample):
     radius = facts["ga-chastain-frey radius (m)"]
     total = facts["Crash records at all corners"]
     corners = facts["Snapshot corners"]
+    chi_day = facts["chi-halsted-roosevelt crash records as of"]
+    ga_day = facts["ga-chastain-frey crash records as of"]
+    total_day = facts["Crash records at all corners as of"]
     require(sample.startswith("A car on Roosevelt"), "Sample changed")
     return {
-        "hero": f"Halsted St and Roosevelt Rd, Chicago: {chi} crash records on file, each raised to the height of its date over a lidar scan.",
-        "screen-corner": f"Chastain Rd and Frey Rd on the live site: {ga} crashes on file within {radius} m. Each mark shows how many crashes it groups.",
+        "hero": f"Halsted St and Roosevelt Rd, Chicago: {chi} crash records on file as of {chi_day}, each raised to the height of its date over a lidar scan.",
+        "screen-corner": f"Chastain Rd and Frey Rd on the live site: {ga} crashes on file as of {ga_day} within {radius} m. Each mark shows how many crashes it groups.",
         "screen-judge": "The judge room after Type it, the site's own sample sentence and Draw it: two arrows, and Which way were they coming?",
-        "screen-proof": f"The top of Proof: Nobody's words are ever public, and {total:,} crash records at {corners} corners.",
+        "screen-proof": f"The top of Proof: Nobody's words are ever public, and {total:,} crash records at {corners} corners as of {total_day}.",
     }

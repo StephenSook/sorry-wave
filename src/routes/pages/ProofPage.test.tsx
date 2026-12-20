@@ -3,6 +3,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ConnectedApp } from "../../App";
 import { api } from "../../../convex/_generated/api";
 import { getFunctionName, type FunctionReturnType } from "convex/server";
+import compare from "../../../data/evals/gateway/candidates/assemblyai-gemma-4-31b/compare.json";
+import gemmaDev from "../../../data/evals/gateway/candidates/assemblyai-gemma-4-31b/dev-result.json";
+import gemma from "../../../data/evals/gateway/candidates/assemblyai-gemma-4-31b/setB-result.json";
+import gatewayDev from "../../../data/evals/gateway/dev-result.json";
 import gateway from "../../../data/evals/gateway/setB-result.json";
 import setBManifest from "../../../data/evals/setB/manifest.json";
 import beforeTuning from "../../../data/evals/setB/before-tuning.json";
@@ -34,6 +38,10 @@ const summary: FunctionReturnType<typeof api.proof.summary> = {
       windowEnd: manifest.window_end,
       snapshotSha256: manifest.sha256,
       retrievedAt: manifest.retrieved_at,
+      refreshed: true,
+      checkedAt: null,
+      changedAt: null,
+      failureReason: null,
       attribution: ["Test credit"],
     },
   ],
@@ -186,6 +194,58 @@ it("leads with held-out set B2, then shows set B as the comments the grammar was
   );
 });
 
+describe("each corner's count says when it was on file and how fresh it is", () => {
+  // Fixture times, not clock readings. The page judges freshness against its load time.
+  const CHECK = "2026-12-15T10:37:05Z";
+  const card = () => screen.getByTestId(`proof-${slug}`);
+  const show = (corner: Partial<(typeof summary.corners)[number]>, nowIso: string) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(nowIso));
+    render(<ProofPage summary={{ ...summary, corners: [{ ...summary.corners[0], ...corner }] }} />);
+    vi.useRealTimers();
+  };
+
+  it("checked in the last 48 hours: the window's end and the check day", () => {
+    // A check after the bake: the later of the two dates the count.
+    show({ checkedAt: "2026-12-16T10:37:05Z" }, "2026-12-17T09:00:00Z");
+    expect(card()).toHaveTextContent(`crashes within 40 m, on file as of 2026-12-16`);
+    expect(screen.getByTestId(`fresh-${slug}`)).toHaveTextContent(
+      `Crash records through ${manifest.window_end}. Checked 2026-12-16.`,
+    );
+    expect(screen.getByRole("list", { name: "At a glance" })).toHaveTextContent(
+      "crash records at 1 corner as of 2026-12-16",
+    );
+  });
+
+  it("the total carries the oldest corner's day, never a fresher corner's", () => {
+    const [base] = summary.corners;
+    const georgia = { ...base, slug: "ga-chastain-frey" as const, refreshed: false };
+    const checked = { ...base, checkedAt: "2026-12-18T10:37:05Z" };
+    render(<ProofPage summary={{ ...summary, corners: [checked, georgia] }} />);
+    const glance = screen.getByRole("list", { name: "At a glance" });
+    expect(glance).toHaveTextContent("crash records at 2 corners as of 2026-12-16");
+    expect(glance).not.toHaveTextContent("2026-12-18");
+    expect(card()).toHaveTextContent("on file as of 2026-12-18");
+  });
+
+  it("older: not updated since the later of the bake and the check, with the source's reason", () => {
+    const reason = "The city's data site asked us to slow down.";
+    show({ checkedAt: CHECK, failureReason: reason }, "2026-12-18T11:00:00Z");
+    // The bake (2026-12-16) is newer than this check, so it dates the count.
+    expect(screen.getByTestId(`fresh-${slug}`)).toHaveTextContent(
+      `Not updated since 2026-12-16. ${reason}`,
+    );
+  });
+
+  it("Georgia: its own dates and updated by hand, never stale", () => {
+    show({ refreshed: false }, "2026-12-19T00:00:00Z");
+    expect(screen.getByTestId(`fresh-${slug}`)).toHaveTextContent(
+      `Georgia DOT crash data through ${manifest.window_end}, downloaded ${manifest.retrieved_at.slice(0, 10)}. Updated by hand.`,
+    );
+    expect(card()).toHaveTextContent(`on file as of ${manifest.retrieved_at.slice(0, 10)}`);
+  });
+});
+
 it("links the crash records to the R crash report", () => {
   render(<ProofPage summary={summary} />);
   const link = screen.getByRole("link", { name: "The crash report" });
@@ -234,6 +294,19 @@ it("shows the model check against the grammar on set B", () => {
   expect(block).toHaveTextContent(
     `The prompt and every check were settled on our own test sentences before any set B answer was read, and set B ran ${gateway.runs === 1 ? "once" : `${gateway.runs} times`}.`,
   );
+});
+
+it("shows the model tested against the live one, and why the live one stays", () => {
+  render(<ProofPage summary={summary} modelLive />);
+  expect(screen.getByTestId("model-check")).toHaveTextContent(
+    `We also tested Gemma 4 31B (${gemma.model}) through the same Gateway, with the rule for a switch fixed before the run: nothing may get worse. Set B, drawn right: ${gateway.withModel.right} of ${gateway.withModel.n} with the live model, ${gemma.withModel.right} with Gemma. So the live model stays. Gemma was faster: ${gemmaDev.latency.p50Ms} ms at the median on the dev set, against ${gatewayDev.latency.p50Ms} ms.`,
+  );
+  // Each claim in those words, held to the recorded comparison.
+  expect(compare).toMatchObject({ live: gateway.model, candidate: gemma.model, switch: false });
+  expect(gemma.model).toMatch(/gemma-4-31b/);
+  expect(gemma.withModel.n).toBe(gateway.withModel.n);
+  expect(gemma.withModel.right).toBeLessThan(gateway.withModel.right);
+  expect(gemmaDev.latency.p50Ms).toBeLessThan(gatewayDev.latency.p50Ms);
 });
 
 it("shows live clerk events and requests fresh answers on each click", async () => {
