@@ -34,7 +34,7 @@ _Tell what happened, see the arrow drawn on the real corner, check it, and it la
 1. Open the [Chicago judge room](https://moonlit-salmon-276.convex.site/c/chi-halsted-roosevelt?judge).
 2. Tap Type it and paste the sample sentence from [About, for judges](https://moonlit-salmon-276.convex.site/about#judges).
 3. Draw it, pick the street, check the arrow and save.
-4. Optional: tap Tell what happened to say it aloud, Big screen to watch it on a second screen, or Text it instead to send it from iMessage while a line is free. After you save, Copy link shares which crashes it matched.
+4. Optional: tap Tell what happened to say it aloud, Big screen to watch it on a second screen, or Text it instead to send it from iMessage (not from an Android phone) while a line is free. After you save, Copy link shares which crashes it matched.
 5. Open [Proof](https://moonlit-salmon-276.convex.site/proof) to see where every number comes from.
 
 Saving in the judge room adds 0 to the public count.
