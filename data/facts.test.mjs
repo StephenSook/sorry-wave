@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+  cornersTotal,
   countWithin,
   exportedStrings,
   speechResults,
@@ -8,6 +9,7 @@ import {
   staleFiles,
 } from "../scripts/facts.mjs";
 import { scan, undatedCounts, undatedReport } from "../scripts/check-facts.mjs";
+import { isoDay, totalAsOf } from "../src/components/freshness";
 
 const read = (path) => readFileSync(path, "utf8");
 const facts = () => JSON.parse(read("docs/facts.json"));
@@ -190,6 +192,27 @@ it("matches percentages only to verified percentage facts", () => {
   expect(planted.errors).toHaveLength(4);
 });
 
+describe("the total across corners", () => {
+  // Test data: one city baked again four days after the other corners.
+  const counts = [
+    { name: "a crash records", value: 384, tag: "MEASURED", asOf: "2026-12-20" },
+    { name: "b crash records", value: 162, tag: "SOURCED", asOf: "2026-12-16" },
+    { name: "c crash records", value: 674, tag: "MEASURED", asOf: "2026-12-18" },
+  ];
+
+  it("carries its oldest corner's day, the same day the Proof page shows", () => {
+    const total = cornersTotal(counts);
+    expect(total.value).toBe(1220);
+    expect(total.asOf).toBe("2026-12-16");
+    expect(total.asOf).toBe(isoDay(totalAsOf(counts.map((c) => ({ retrievedAt: c.asOf })))));
+  });
+
+  it("is only as sure as its least sure corner", () => {
+    expect(cornersTotal(counts).tag).toBe("SOURCED");
+    expect(cornersTotal(counts.filter((c) => c.tag === "MEASURED")).tag).toBe("MEASURED");
+  });
+});
+
 describe("crash counts carry the day they were on file", () => {
   // Test data: two dated counts, one undated other fact.
   const rows = [
@@ -213,6 +236,24 @@ describe("crash counts carry the day they were on file", () => {
   it("needs the day in the same sentence", () => {
     expect(errors("384 crash records on file. As of 2026-12-16, nothing else.")).toHaveLength(1);
     expect(errors("384 crash records\non file as of 2026-12-16.")).toHaveLength(1);
+  });
+
+  it("ends a sentence at its closing quote, bracket or bold mark", () => {
+    const missing = ['README.md:1: 384 crash count does not say "as of 2026-12-16"'];
+    const next = "As of 2026-12-16, 1,382 crashes as of 2026-12-16.";
+    expect(errors(`"We hold 384 crashes on file." ${next}`)).toEqual(missing);
+    expect(errors(`(We hold 384 crashes on file.) ${next}`)).toEqual(missing);
+    expect(errors(`**We hold 384 crashes on file.** ${next}`)).toEqual(missing);
+  });
+
+  it("never takes the day of another number in brackets", () => {
+    expect(
+      errors(
+        "384 crashes on file (with 228 takes as of 2026-12-16), 1,382 crashes as of 2026-12-16.",
+      ),
+    ).toEqual(['README.md:1: 384 crash count does not say "as of 2026-12-16"']);
+    expect(errors("384 crashes on file (as of 2026-12-16).")).toEqual([]);
+    expect(errors("384 crashes on file (within 40 m as of 2026-12-16).")).toEqual([]);
   });
 
   it("counts a value only crash counts hold, even with no crash word", () => {

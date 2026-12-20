@@ -491,6 +491,30 @@
     "source": "data/evals/gateway/dev-result.json latency.timeoutMs"
   },
   {
+    "name": "Model tested against the live street check: model",
+    "value": "assemblyai-gemma-4-31b",
+    "tag": "SOURCED",
+    "source": "data/evals/gateway/candidates/assemblyai-gemma-4-31b/setB-result.json model"
+  },
+  {
+    "name": "Model tested against the live street check: drawn right on set B",
+    "value": 18,
+    "tag": "SOURCED",
+    "source": "data/evals/gateway/candidates/assemblyai-gemma-4-31b/setB-result.json withModel.right"
+  },
+  {
+    "name": "Model tested against the live street check: median on the dev set (ms)",
+    "value": 398,
+    "tag": "SOURCED",
+    "source": "data/evals/gateway/candidates/assemblyai-gemma-4-31b/dev-result.json latency.p50Ms"
+  },
+  {
+    "name": "Model tested against the live street check: switch",
+    "value": false,
+    "tag": "SOURCED",
+    "source": "data/evals/gateway/candidates/assemblyai-gemma-4-31b/compare.json switch"
+  },
+  {
     "name": "Convex files",
     "value": 53,
     "tag": "MEASURED",
