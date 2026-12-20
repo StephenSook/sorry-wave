@@ -879,6 +879,19 @@
     ]
   },
   {
+    "line": "If you email us, your address and your message arrive in a Gmail inbox, so Google holds them too. That mail has no set end date.",
+    "proof": [
+      {
+        "file": "src/routes/pages/SupportPage.tsx",
+        "has": "const SUPPORT_EMAIL: string | null = \"stephensookra@gmail.com\";"
+      },
+      {
+        "file": "src/routes/pages/SupportPage.tsx",
+        "has": "href={`mailto:${email}`}"
+      }
+    ]
+  },
+  {
     "line": "Our code sends your words, your audio and your phone number or email to no one else.",
     "proof": [
       {

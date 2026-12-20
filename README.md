@@ -21,9 +21,9 @@ You tell Sorry Wave what happened, and it puts it on the real corner next to the
 1. Say it, type it, or text it.
 2. Sorry Wave reads which street you came from and which way the car went, then draws it as an arrow.
 3. You check the arrow. On the site and the text line, no story is saved until you confirm it.
-4. It lands beside the crashes, and Match shows how many of them went the same way.
+4. It lands beside the crashes. In Chicago and New York, Match shows how many of them had a vehicle that went the same way. Georgia's file has no turn data, so there Match counts near-miss reports that went the same way.
 
-Your words stay private. A corner only shows where people went and the month.
+Your words stay private. The corner shows the arrow, the turn and the month. Our public data also gives each story's id, how the person was moving, who else was involved and how they told it. [The privacy page](https://moonlit-salmon-276.convex.site/privacy) has the rest.
 
 ![The loop: you tell what happened, the arrow is drawn on the real corner, you check your arrow, and it lands beside the crashes on file](docs/images/writeup/loop.webp)
 
@@ -33,8 +33,9 @@ _Tell what happened, see the arrow drawn on the real corner, check it, and it la
 
 1. Open the [Chicago judge room](https://moonlit-salmon-276.convex.site/c/chi-halsted-roosevelt?judge).
 2. Tap Type it and paste the sample sentence from [About, for judges](https://moonlit-salmon-276.convex.site/about#judges).
-3. Draw it, pick the street, and check the arrow.
-4. Open [Proof](https://moonlit-salmon-276.convex.site/proof) to see where every number comes from.
+3. Draw it, pick the street, check the arrow and save.
+4. Optional: tap Tell what happened to say it aloud, Big screen to watch it on a second screen, or Text it instead to send it from iMessage while a line is free. After you save, Copy link shares which crashes it matched.
+5. Open [Proof](https://moonlit-salmon-276.convex.site/proof) to see where every number comes from.
 
 Saving in the judge room adds 0 to the public count.
 

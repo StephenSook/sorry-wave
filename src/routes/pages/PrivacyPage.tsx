@@ -106,6 +106,7 @@ const SECTIONS: readonly {
       "Convex runs our server code and database, and serves the site. Our code never reads your IP address, but the companies that carry the traffic can see it, as with any website.",
       "The program that checks shared stories signs in through the WorkOS staging (test) environment. WorkOS gets the story's id, its corner, whether it was told in a judge room, our reader's version, each step of the check and the exact time you saved the story. It never gets your words, your audio or the hash.",
       "On an Android phone, See it on your table gives Google's viewer a link to a 3D model of the corner. The link names the corner, and the judge room if you are in it. It holds nothing else about you.",
+      "If you email us, your address and your message arrive in a Gmail inbox, so Google holds them too. That mail has no set end date.",
       "Our code sends your words, your audio and your phone number or email to no one else.",
     ],
   },

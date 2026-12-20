@@ -76,13 +76,20 @@ describe("the support page", () => {
     );
   });
 
-  it("says nothing about email until there is an address", () => {
-    const { container, rerender } = render(<SupportPage />);
+  it("gives the address first, with no account needed, and says nothing about email without one", () => {
+    const { container, rerender } = render(<SupportPage email={null} />);
     expect(container).not.toHaveTextContent(/write to|e-?mail|@/i);
-    rerender(<SupportPage email="help@example.test" />);
-    expect(screen.getByRole("link", { name: "help@example.test" })).toHaveAttribute(
+    expect(container).toHaveTextContent("Something wrong, or a question? Open an issue on GitHub.");
+    rerender(<SupportPage />);
+    expect(container).toHaveTextContent(
+      "Something wrong, or a question? Write to stephensookra@gmail.com. You need no account for that. Or open an issue on GitHub. You need a free GitHub account.",
+    );
+    expect(container).toHaveTextContent(
+      'write to us, or open an issue that says only "take back request"',
+    );
+    expect(screen.getByRole("link", { name: "stephensookra@gmail.com" })).toHaveAttribute(
       "href",
-      "mailto:help@example.test",
+      "mailto:stephensookra@gmail.com",
     );
   });
 });

@@ -20,6 +20,8 @@ final class TellSession: Identifiable {
     let focusInput: Bool
     let voice = Voice()
     var engine = Engine.typed
+    /// A Shortcut can replace the sheet in the middle of a save. Then nobody sees its message.
+    @ObservationIgnored var closed = false
 
     init(focusInput: Bool) {
         self.focusInput = focusInput
