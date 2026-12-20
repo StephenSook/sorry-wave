@@ -397,7 +397,10 @@ export default function LoopPanel({
   const sharing = useRef<RoomScreen | null>(null);
   const keyterms = useMemo(() => (lexicon ? keytermsFor(lexicon) : []), [lexicon]);
   const legs = pile?.corner.legs ?? null;
-  const ready = kernel !== null && legs !== null && legs.length > 0 && lexicon !== undefined;
+  // The corner's streets and words: what the sample needs before its tap can draw. The geometry
+  // is not needed up front, since place() loads it again when a first download failed.
+  const cornerReady = legs !== null && legs.length > 0 && lexicon !== undefined;
+  const ready = kernel !== null && cornerReady;
   const replay = hasReplay(corner);
   // Whether words read as the arrow the person confirmed. Stable while one telling waits on
   // the sheet, so the sheet parses its words once rather than on every render.
@@ -1112,7 +1115,7 @@ export default function LoopPanel({
             ) : undefined
           }
           sample={kind === "judge" ? JUDGE_SAMPLES[corner] : undefined}
-          sampleReady={ready}
+          sampleReady={cornerReady}
           onStart={() => {
             endTakenBackLine();
             sessions.current += 1;
