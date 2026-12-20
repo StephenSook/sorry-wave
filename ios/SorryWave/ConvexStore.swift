@@ -63,9 +63,9 @@ final class ConvexStore {
         throw Refusal(code: "NO_WORDS")
     }
 
-    func add(_ story: ConfirmedStory) async throws -> Receipt {
+    func add(_ draft: Draft, fromLeg: String, movement: Turn, publish: Bool) async throws -> Receipt {
         try await client.mutation("accounts:add", with: Self.addArgs(
-            story.draft, fromLeg: story.fromLeg, movement: story.movement, publish: story.publish))
+            draft, fromLeg: fromLeg, movement: movement, publish: publish))
     }
 
     /// A save the person confirmed: the leg and turn of the reading they tapped, and

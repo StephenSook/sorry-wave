@@ -284,7 +284,10 @@ struct TellSheet: View {
             slug: corner.slug, draft: draft, fromLeg: choice.fromLeg, movement: movement, publish: publish)
         Task {
             // A saved story shows on the corner page, which closes this sheet.
-            guard let error = await store.saves.save(story, send: store.add) else { return }
+            let failure = await store.saves.save(story) {
+                try await store.add($0.draft, fromLeg: $0.fromLeg, movement: $0.movement, publish: $0.publish)
+            }
+            guard let error = failure else { return }
             let refusal = Refusal.read(error)
             guard let code = refusal?.code, code == "READING_CHANGED" || code == "PICK_A_LEG" else {
                 message = refusal?.message ?? "Save not confirmed. Check the corner before retrying."
