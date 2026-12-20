@@ -22,7 +22,7 @@
     ]
   },
   {
-    "line": "A saved story keeps the corner, the street and the turn of the arrow we drew, whether you were walking, cycling or driving, the other party if you named one, how you told it, the month you saved it, and whether you chose to share it. We work these out from your words, so they can be wrong. If you do not say how you were moving, we put walking.",
+    "line": "A saved story keeps the corner, the street and the turn of the arrow we drew, whether you were walking, cycling or driving, the other party if you named one, how you told it, the month you saved it, and whether you chose to share it. We work these out from your words, so they can be wrong. If you do not say how you were moving, we put walking. If your screen showed another arrow than the one we worked out, we keep both.",
     "proof": [
       {
         "file": "convex/schema.ts",
@@ -43,6 +43,10 @@
       {
         "file": "convex/accounts.ts",
         "has": "monthBucket: monthBucket(now),"
+      },
+      {
+        "file": "convex/accounts.ts",
+        "has": "...(Object.keys(mismatch).length === 0 ? {} : { claimMismatch: mismatch }),"
       }
     ]
   },
@@ -162,11 +166,19 @@
     ]
   },
   {
-    "line": "A corner that gets many stories in a short time can hold yours back. Then it never shows.",
+    "line": "When a corner gets many stories in a short time, or the whole site gets too many in a day, we can hold yours back. Then it never shows.",
     "proof": [
       {
         "file": "convex/accounts.ts",
         "has": "(await takeSharedCaps(ctx, pileName, corner.slug)) ? \"pending\" : \"held\";"
+      },
+      {
+        "file": "convex/accounts.ts",
+        "has": "if (!(await rateLimiter.check(ctx, \"accountAddPerCorner\", here)).ok) return false;"
+      },
+      {
+        "file": "convex/accounts.ts",
+        "has": "if (!(await rateLimiter.check(ctx, \"accountDaily\", site)).ok) return false;"
       }
     ]
   },
@@ -454,7 +466,7 @@
     ]
   },
   {
-    "line": "Our AssemblyAI account is opted out of model training (last checked December 16, 2026). AssemblyAI says it then keeps no streamed audio or transcripts, only some details for logs and billing.",
+    "line": "Our AssemblyAI account is opted out of model training (checked December 20, 2026). For an account like that, AssemblyAI's published policy says it does not keep streamed audio or transcripts. It keeps some details for logs and billing.",
     "outside": "An account setting and a company's own words: no code can show them.",
     "proof": [
       {
@@ -469,7 +481,7 @@
       },
       {
         "measured": "the Model Improvement Program setting in the AssemblyAI dashboard reads opted out",
-        "read": "2026-12-16"
+        "read": "2026-12-20"
       }
     ]
   },
@@ -491,7 +503,7 @@
     ]
   },
   {
-    "line": "On the site, when spoken words could mean more than one street, up to 600 characters of them and the corner's street names can go through AssemblyAI to Google's Gemini model, which suggests the street. This happens before you check your words. You still tap the street. AssemblyAI says it does not store those words.",
+    "line": "On the site, when spoken words could mean more than one street, up to 600 characters of them and the corner's street names can go through AssemblyAI to Google's Gemini model, which suggests the street. This happens before you check your words. You still tap the street. Our AssemblyAI account is set to delete those words after 1 day. Google handles them under its own terms.",
     "proof": [
       {
         "file": "convex/parse/gatewayCheck.ts",
@@ -506,9 +518,18 @@
         "has": "if (told.engine === \"voice\" && streets.size > 1) {"
       },
       {
-        "says": "https://www.assemblyai.com/docs/data-retention-and-model-training",
-        "read": "2026-12-20",
-        "quote": "LLM Gateway doesn't store the content of prompts or completions for any request."
+        "measured": "the Data Controls page of our AssemblyAI account, after a reload: audio and transcripts deleted after 1 day in the asynchronous environment, also for inputs and outputs of LLM Gateway; new requests only, so earlier ones keep 30 days",
+        "read": "2026-12-20"
+      }
+    ]
+  },
+  {
+    "line": "We set that 1 day limit on December 20, 2026, for these words and for the voice notes people text us. AssemblyAI can keep what it got before then for up to 30 days.",
+    "outside": "An account setting: no code can show it.",
+    "proof": [
+      {
+        "measured": "the Data Controls page of our AssemblyAI account, after a reload: audio and transcripts deleted after 1 day in the asynchronous environment, also for inputs and outputs of LLM Gateway; new requests only, so earlier ones keep 30 days",
+        "read": "2026-12-20"
       }
     ]
   },
@@ -527,7 +548,7 @@
     ]
   },
   {
-    "line": "We send the phone number or iMessage email you enter to Photon, which runs the text line. We do not store it. We store a code made from it with a secret key, and when your line was given and released, with no end date.",
+    "line": "We send the phone number or iMessage email you enter to Photon, which runs the text line. We do not store it. We store a code made from it with a secret key, Photon's ids for the line and the chat, whether you asked from a judge room, how many stories you saved by text, and when the line was given, stopped and released. These have no end date.",
     "proof": [
       {
         "file": "convex/photonText.ts",
@@ -549,6 +570,18 @@
         "absent": "db\\.delete\\(\\\"photonSeats\\\", (?!seatId\\)|row\\._id\\))",
         "in": ["convex"],
         "minFiles": 40
+      },
+      {
+        "file": "convex/schema.ts",
+        "has": "assignmentId: v.string(), handleKey: v.string(), room: roomKind,"
+      },
+      {
+        "file": "convex/schema.ts",
+        "has": "stoppedAt: v.optional(v.number()),"
+      },
+      {
+        "file": "convex/schema.ts",
+        "has": "saved: v.number(),"
       }
     ]
   },
@@ -588,7 +621,7 @@
     ]
   },
   {
-    "line": "A voice note goes to AssemblyAI to become text, but only if our text about that went out before your note, by the times we have for both. AssemblyAI gets the whole note. We ask it to turn only the first two minutes into words.",
+    "line": "A voice note goes to AssemblyAI to become text, but only if our text about that went out before your note, by the times we have for both. AssemblyAI gets the whole note, and the street names and landmarks of our corners. We ask it to turn only the first two minutes into words.",
     "proof": [
       {
         "file": "convex/limits.ts",
@@ -605,11 +638,15 @@
       {
         "file": "convex/photonData.ts",
         "has": "if (typeof delivered !== \"number\" || sentAt <= delivered) {"
+      },
+      {
+        "file": "convex/photonVoice.ts",
+        "has": "voiceKeyterms()"
       }
     ]
   },
   {
-    "line": "We do not store the note. We ask AssemblyAI to delete the audio and the text as soon as we have read them, and ask again if that fails. If AssemblyAI gets a note but we never learn its id for the text, we cannot ask, and AssemblyAI's own rules apply.",
+    "line": "We do not store the note. We ask AssemblyAI to delete the audio and the text as soon as we have read them, and ask again if that fails. If AssemblyAI gets a note but we never learn its id for the text, we cannot ask. Our AssemblyAI account is set to delete audio and text after 1 day.",
     "proof": [
       {
         "file": "convex/photonVoice.ts",
@@ -623,6 +660,10 @@
         "absent": "ctx\\.storage\\b|generateUploadUrl",
         "in": ["convex"],
         "minFiles": 40
+      },
+      {
+        "measured": "the Data Controls page of our AssemblyAI account, after a reload: audio and transcripts deleted after 1 day in the asynchronous environment, also for inputs and outputs of LLM Gateway; new requests only, so earlier ones keep 30 days",
+        "read": "2026-12-20"
       }
     ]
   },
@@ -892,7 +933,7 @@
     ]
   },
   {
-    "line": "A row with no words stays, marked as removed. It keeps the corner, the street, the turn, how you were moving, the other party, how you told it, the month, the exact save time, the choices you made when you saved, and its link to the hash or the chat code. WorkOS keeps its record of the check.",
+    "line": "A row with no words stays, marked as removed. It keeps the corner, the street, the turn, how you were moving, the other party, how you told it, the month, the exact save time, the choices you made when you saved, and its link to the hash or the chat code. WorkOS and our database keep their records of the check.",
     "proof": [
       {
         "file": "convex/accounts.ts",
@@ -906,6 +947,15 @@
       {
         "file": "convex/accounts.ts",
         "has": "await ctx.db.insert(\"consents\", { accountId, ...args.consent, version: CONSENT_VERSION });"
+      },
+      {
+        "file": "convex/clerkData.ts",
+        "has": "await ctx.db.insert(\"clerkEvents\", {"
+      },
+      {
+        "absent": "db\\.delete\\(\\\"clerkEvents\\\"",
+        "in": ["convex"],
+        "minFiles": 40
       }
     ]
   },

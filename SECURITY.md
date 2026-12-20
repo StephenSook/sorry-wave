@@ -2,8 +2,8 @@
 
 ## Reporting
 
-Please open a GitHub issue that says only "security report" and how to reach you, without
-details. I will reply and move the conversation somewhere private.
+Please open a GitHub issue that says only "security report", with no details and no contact
+details: issues are public. I will reply there and move the conversation somewhere private.
 
 ## Threats and how each is handled
 
@@ -128,7 +128,8 @@ The release check for source maps runs separately against the deployed site.
   upload stays until AssemblyAI removes it. When a transcript's id cannot be recorded,
   Sorry Wave asks AssemblyAI to delete it at once, but if the action stops, or AssemblyAI's answer is lost, between
   AssemblyAI creating a transcript and Sorry Wave recording it, nothing deletes that transcript and AssemblyAI keeps it for its
-  retention period. A note takes its slots and its worst-case cost before its file is
+  retention period: 1 day, set on our account on 2026-12-20, and 30 days for what came
+  before. A note takes its slots and its worst-case cost before its file is
   checked, so a refused file still uses them.
 - The speech budget assumes the most expensive model and all paid add-ons for a full
   session. The client chooses the model and add-ons when it connects.

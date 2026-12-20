@@ -39,11 +39,12 @@ export function SupportPage({ email = SUPPORT_EMAIL }: { email?: string | null }
         <li>Issues are public. Leave out your phone number and anything private.</li>
         <li>
           To take back a story after you left its page, open an issue that says only &quot;take back
-          request&quot;. Do not describe the story there.
+          request&quot;. Do not describe the story there. We keep no name with a story, so we may
+          not be able to find yours.
         </li>
         <li>
-          For a security problem, open an issue that says only &quot;security report&quot; and how
-          to reach you.
+          For a security problem, open an issue that says only &quot;security report&quot;. Leave
+          out the details. We answer there.
         </li>
       </ul>
       <Link to={paths.privacy()} className={`self-start ${TEXT_LINK}`}>

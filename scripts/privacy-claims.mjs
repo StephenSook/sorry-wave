@@ -1,8 +1,9 @@
 // The privacy page's sentences, each checked against what it rests on (check-claims.mjs, rule 6).
 // scripts/privacy-evidence.json holds one entry per line of src/routes/pages/PrivacyPage.tsx, in
 // the page's order. Each entry has one or more proofs:
-//   { file, has }               the text must be in the file's code, not in a whole-line comment;
-//                               any run of whitespace matches any other
+//   { file, has }               the text must be in the file's code, not in a whole-line comment
+//                               and not on the privacy page itself; any run of whitespace
+//                               matches any other
 //   { absent, in, minFiles }    the pattern must be in no shipped file under these paths. At least
 //                               minFiles files, and one under each path, must have been read, so
 //                               an empty walk fails
@@ -25,14 +26,18 @@ const CODE = /\.(?:[cm]?[jt]sx?|swift|kt|xml)$/;
 const isTest = (file) =>
   /\.(?:test|spec)\.[a-z]+$/.test(file) || /\/(?:test|_generated)\//.test(file);
 
-/** A code file's text without the comments that start a line. */
+/** A code file's text without the comments that start a line, and without XML comments. */
 const codeOf = (text) =>
-  text.replace(/^[ \t]*\{?\/\*[\s\S]*?\*\/\}?/gm, "").replace(/^[ \t]*\/\/.*$/gm, "");
+  text
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/^[ \t]*\{?\s*\/\*[\s\S]*?\*\/\s*\}?/gm, "")
+    .replace(/^[ \t]*\/\/.*$/gm, "");
 
-/** A day that exists, written as YYYY-MM-DD. */
+/** A day that exists and is not in the future, written as YYYY-MM-DD. */
 const isDay = (day) =>
   /^\d{4}-\d{2}-\d{2}$/.test(day ?? "") &&
-  new Date(`${day}T00:00:00Z`).toJSON()?.startsWith(day) === true;
+  new Date(`${day}T00:00:00Z`).toJSON()?.startsWith(day) === true &&
+  day <= new Date().toJSON().slice(0, 10);
 
 /** Every string in a `lines: [...]` list of the page, in order. Other shapes are a problem. */
 export function privacyLines(source) {
@@ -72,7 +77,7 @@ function proofProblem(proof, files) {
   if (kinds[0] === "has") {
     const text = files.get(proof.file);
     if (text === undefined) return `cites ${proof.file}, which is not a tracked file`;
-    if (!CODE.test(proof.file) || isTest(proof.file))
+    if (!CODE.test(proof.file) || isTest(proof.file) || proof.file === PRIVACY_PAGE)
       return `cites ${proof.file}, which is not code`;
     return flat(codeOf(text)).includes(flat(proof.has))
       ? null

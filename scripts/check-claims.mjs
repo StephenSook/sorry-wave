@@ -1195,7 +1195,9 @@ function privacySelftest() {
     ["convex/b.ts", "export const b = 1;"],
     ["convex/b.test.ts", "document.cookie"],
     ["convex/c.ts", "// deleted after a day\n/*\n * never sold\n */\nexport const c = 1;"],
+    ["convex/e.xml", "<a>\n  <b /> <!-- no location -->\n</a>"],
     ["docs/d.md", "kept for 24 h"],
+    [PRIVACY_PAGE, "We never sell it."],
   ]);
   const absent = (pattern, minFiles = 2) => ({
     proof: [{ absent: pattern, in: ["convex"], minFiles }],
@@ -1249,7 +1251,7 @@ function privacySelftest() {
       "a walk of too few files fails",
       page(many),
       proof({ 0: absent("document\\.cookie", 9) }),
-      /read 3 files/,
+      /read 4 files/,
     ],
     [
       "a path with no file fails, even when another path has enough",
@@ -1268,6 +1270,31 @@ function privacySelftest() {
       page(many),
       proof({ 0: { proof: [{ file: "convex/c.ts", has: "never sold" }] } }),
       /no longer has/,
+    ],
+    [
+      "an XML comment is no proof",
+      page(many),
+      proof({ 0: { proof: [{ file: "convex/e.xml", has: "no location" }] } }),
+      /no longer has/,
+    ],
+    [
+      "the page is no proof of itself",
+      page(many),
+      proof({ 0: { proof: [{ file: PRIVACY_PAGE, has: "We never sell it." }] } }),
+      /not code/,
+    ],
+    [
+      "a reading from a day to come fails",
+      page(many),
+      proof({
+        0: {
+          proof: [
+            { file: "convex/a.ts", has: "24 h" },
+            { measured: "m", read: "2999-01-01" },
+          ],
+        },
+      }),
+      /no day/,
     ],
     [
       "a document is no proof",
@@ -1345,7 +1372,8 @@ function privacySelftest() {
 /** Text files evidence may cite. The rest (images, models, fonts) are never read. */
 function isText(f) {
   return (
-    /\.(?:[cm]?[jt]sx?|swift|kt|xml|xcprivacy|md|html|json)$/.test(f) && !f.startsWith("data/")
+    /\.(?:[cm]?[jt]sx?|swift|kts?|xml|plist|xcprivacy|md|html|json)$/.test(f) &&
+    !f.startsWith("data/")
   );
 }
 

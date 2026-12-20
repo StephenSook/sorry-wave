@@ -47,10 +47,11 @@ See [AssemblyAI documentation](https://www.assemblyai.com/docs).
    models have ZDR (zero data retention)", and that it "has opted out of data
    training with all LLM Gateway providers"
    ([Data retention and model training](https://www.assemblyai.com/docs/data-retention-and-model-training),
-   read 2026-12-16). The account's Data Controls page, read the same day, lists
-   deletion after 30 days for audio and transcripts "in our asynchronous production
-   environment" and for LLM Gateway inputs and outputs, which does not match the
-   docs page. We report both and cannot check either from outside.
+   read 2026-12-20). The account's Data Controls page also sets a time to delete
+   audio and transcripts "in our asynchronous production environment" and LLM Gateway
+   inputs and outputs, which does not match the docs page. On 2026-12-20 we changed it
+   from 30 days to 1 day; it applies to new requests only, so earlier ones keep 30 days.
+   We report both and cannot check either from outside. /privacy states the longer time.
 5. The answer is kept only if every word it quotes is in those words. Otherwise, or
    on a timeout after 2 seconds, an error or a spent limit, the grammar's arrow
    stands. The action logs only an HTTP status or an error name.
