@@ -47,8 +47,14 @@ The log below is history, newest first; an older entry can describe something th
 - The fault was mine. I sent each run's check-in id in the URL, and for a JSON check-in Sentry's code reads only the body. With no id, Sentry pairs an `ok` with the latest open check-in. When it handles the `ok` first, there is none to pair, so the run's `in_progress` stays open and times out. In the last 50 check-ins, every timeout sits just after the `ok` of the same run.
 - The id now goes in the body (`convex/sentryCron.ts`). My tests had passed the whole time because they read the id from the URL too. They now read only the body, and failed on the old code first.
 - I read this in Sentry's public code. The proof is a day on production with no new timeout, and that day has not passed yet.
-- A review by another model found two ways the new tests could still pass with an id missing, and that a log call that threw would have stopped the job. With either id taken out again, the tests now fail. The log line moved inside the error handler.
+- A review by another model found two ways the new tests could still pass with an id missing, and that a log call that threw would have stopped the job. With either id taken out again, the tests now fail. The log line moved inside the error handler. My own tests then showed that an error line that threw would still have got out, so that is caught too. A second review, by a third model, found no fault in the code that runs, and four more gaps in the tests, now closed.
 - CI now fails when a file in `convex/_generated` is not what Convex generates (`scripts/check-generated.sh`). The first push of the road-user change lacked the generated lines, and no check noticed; I found it before the merge. The same review showed that the new check could pass without having checked anything when run out of order, so it now refuses.
+
+### 2026-12-20 - a second frame over the timing cut, again on a slow CI runner
+
+- The push run of #153 failed the same land timing test as on 2026-12-18: one frame of 51.8 ms against the 50 ms cut, 52.4 ms that time. I had written that another failure would be looked into as a regression, so I looked before I re-ran anything.
+- #153 changed no file that the page is built from, and the same commit passed that test in its pull request run and twice on my machine. Both failures came on slow runners: the end-to-end suite took 3.5 and 3.4 minutes there, against 2.3 to 2.5 on the fast ones. In the 24 newest runs with a reading, the six slowest all had a longest frame of 33 ms or more, and most others had 17 ms.
+- So I read it as the runner, which is likely and not proven. One re-run passed. The cut stays at 50 ms. A third failure does not get a re-run until the numbers are looked at again.
 
 ### 2026-12-20 - the first daily crash-record run passed, and Sentry was not watching it
 
