@@ -13,9 +13,9 @@
   "falseHi": 0.17806552428419126,
   "confidence": 95,
   "sha256": "0519f1eca7113ba99afd780386fb4032906a01a75aa85e873667ed626d53ed4b",
-  "parseVersion": 5,
+  "parseVersion": 6,
   "labelStatus": "labelled blind by two AI models, Codex and Claude, which split on movement or none for 11 of 300 comments and picked a different turn for 1 more; a third Claude read settled those 12",
-  "grammarSha256": "04a83b8224d4512d0d573f931a91f5ab733aae1f16e8f52315a17846fa415e40",
+  "grammarSha256": "026a4d4630488a821a23f4ea18a2ce0e59e0d77a8501be6275428fc03b99f8bd",
   "date": "2026-12-20",
   "before": {
     "set": "B2",
@@ -154,6 +154,16 @@
       "reason": "Choice A for the one-tap judge demo: a heading in the mover's own words narrows the from-street's approach legs; it changes placement only, not movement or refusal, and every number matched the dry run",
       "parseVersion": 5,
       "grammarSha256": "04a83b8224d4512d0d573f931a91f5ab733aae1f16e8f52315a17846fa415e40",
+      "right": 6,
+      "n": 22,
+      "falseDraws": 37,
+      "noneN": 278
+    },
+    {
+      "date": "2026-12-20",
+      "reason": "Codex round 1 on PR 168 found four sentences that gave the wrong heading. The fix ties a heading to the road user who turned and drops it on any other compass word or doubt. It changes placement only. Every number matched the dry run: right 6, n 22, falseDraws 37, noneN 278.",
+      "parseVersion": 6,
+      "grammarSha256": "026a4d4630488a821a23f4ea18a2ce0e59e0d77a8501be6275428fc03b99f8bd",
       "right": 6,
       "n": 22,
       "falseDraws": 37,
