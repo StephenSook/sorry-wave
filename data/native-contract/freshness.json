@@ -1,0 +1,266 @@
+[
+  {
+    "name": "a city not checked yet",
+    "corner": {
+      "_id": "corner",
+      "_creationTime": 0,
+      "slug": "chi-halsted-roosevelt",
+      "title": "Test corner",
+      "city": "Test city",
+      "sourceKind": "arrows",
+      "radiusM": 40,
+      "legs": [],
+      "snapshotSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "retrievedAt": "2026-12-15T04:39:52Z",
+      "windowStart": "2015-08-29",
+      "windowEnd": "2026-11-18",
+      "attribution": [],
+      "judgeDoor": false
+    },
+    "recordsTotal": 384,
+    "now": "2026-12-15T12:00:00Z",
+    "count": "384 crashes on file as of Dec 15, 2026, within 40 m, Aug 2015 to Nov 2026.",
+    "freshness": "Not updated since 2026-12-15."
+  },
+  {
+    "name": "checked 48 hours ago",
+    "corner": {
+      "_id": "corner",
+      "_creationTime": 0,
+      "slug": "chi-halsted-roosevelt",
+      "title": "Test corner",
+      "city": "Test city",
+      "sourceKind": "arrows",
+      "radiusM": 40,
+      "legs": [],
+      "snapshotSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "retrievedAt": "2026-12-15T04:39:52Z",
+      "windowStart": "2015-08-29",
+      "windowEnd": "2026-11-18",
+      "attribution": [],
+      "judgeDoor": false,
+      "refresh": {
+        "added": 0,
+        "checkedAt": "2026-12-16T10:37:05.250Z"
+      }
+    },
+    "recordsTotal": 384,
+    "now": "2026-12-18T10:37:05.250Z",
+    "count": "384 crashes on file as of Dec 16, 2026, within 40 m, Aug 2015 to Nov 2026.",
+    "freshness": "Crash records through 2026-11-18. Checked 2026-12-16."
+  },
+  {
+    "name": "a moment past 48 hours",
+    "corner": {
+      "_id": "corner",
+      "_creationTime": 0,
+      "slug": "chi-halsted-roosevelt",
+      "title": "Test corner",
+      "city": "Test city",
+      "sourceKind": "arrows",
+      "radiusM": 40,
+      "legs": [],
+      "snapshotSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "retrievedAt": "2026-12-15T04:39:52Z",
+      "windowStart": "2015-08-29",
+      "windowEnd": "2026-11-18",
+      "attribution": [],
+      "judgeDoor": false,
+      "refresh": {
+        "added": 0,
+        "checkedAt": "2026-12-16T10:37:05.250Z"
+      }
+    },
+    "recordsTotal": 384,
+    "now": "2026-12-18T10:37:05.251Z",
+    "count": "384 crashes on file as of Dec 16, 2026, within 40 m, Aug 2015 to Nov 2026.",
+    "freshness": "Not updated since 2026-12-16."
+  },
+  {
+    "name": "checked, then a failed check inside 48 hours",
+    "corner": {
+      "_id": "corner",
+      "_creationTime": 0,
+      "slug": "nyc-atlantic-flatbush",
+      "title": "Test corner",
+      "city": "Test city",
+      "sourceKind": "arrows",
+      "radiusM": 40,
+      "legs": [],
+      "snapshotSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "retrievedAt": "2026-12-15T04:39:52Z",
+      "windowStart": "2015-08-29",
+      "windowEnd": "2026-11-18",
+      "attribution": [],
+      "judgeDoor": false,
+      "refresh": {
+        "added": 2,
+        "checkedAt": "2026-12-16T10:37:05.250Z",
+        "failure": {
+          "at": "2026-12-17T10:37:05Z",
+          "reason": "The city's data site did not answer."
+        }
+      }
+    },
+    "recordsTotal": 676,
+    "now": "2026-12-17T12:00:00Z",
+    "count": "676 crashes on file as of Dec 16, 2026, within 40 m, Aug 2015 to Nov 2026.",
+    "freshness": "Crash records through 2026-11-18. Checked 2026-12-16."
+  },
+  {
+    "name": "stale, and the source said why",
+    "corner": {
+      "_id": "corner",
+      "_creationTime": 0,
+      "slug": "nyc-atlantic-flatbush",
+      "title": "Test corner",
+      "city": "Test city",
+      "sourceKind": "arrows",
+      "radiusM": 40,
+      "legs": [],
+      "snapshotSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "retrievedAt": "2026-12-15T04:39:52Z",
+      "windowStart": "2015-08-29",
+      "windowEnd": "2026-11-18",
+      "attribution": [],
+      "judgeDoor": false,
+      "refresh": {
+        "added": 2,
+        "checkedAt": "2026-12-16T10:37:05.250Z",
+        "failure": {
+          "at": "2026-12-17T10:37:05Z",
+          "reason": "The city's data site did not answer."
+        }
+      }
+    },
+    "recordsTotal": 676,
+    "now": "2026-12-19T12:00:00Z",
+    "count": "676 crashes on file as of Dec 16, 2026, within 40 m, Aug 2015 to Nov 2026.",
+    "freshness": "Not updated since 2026-12-16. The city's data site did not answer."
+  },
+  {
+    "name": "stale, no reason known",
+    "corner": {
+      "_id": "corner",
+      "_creationTime": 0,
+      "slug": "nyc-atlantic-flatbush",
+      "title": "Test corner",
+      "city": "Test city",
+      "sourceKind": "arrows",
+      "radiusM": 40,
+      "legs": [],
+      "snapshotSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "retrievedAt": "2026-12-15T04:39:52Z",
+      "windowStart": "2015-08-29",
+      "windowEnd": "2026-11-18",
+      "attribution": [],
+      "judgeDoor": false,
+      "refresh": {
+        "added": 2,
+        "checkedAt": "2026-12-16T10:37:05.250Z",
+        "failure": {
+          "at": "2026-12-17T10:37:05Z"
+        }
+      }
+    },
+    "recordsTotal": 676,
+    "now": "2026-12-19T12:00:00Z",
+    "count": "676 crashes on file as of Dec 16, 2026, within 40 m, Aug 2015 to Nov 2026.",
+    "freshness": "Not updated since 2026-12-16."
+  },
+  {
+    "name": "records added by a run that then stopped",
+    "corner": {
+      "_id": "corner",
+      "_creationTime": 0,
+      "slug": "nyc-atlantic-flatbush",
+      "title": "Test corner",
+      "city": "Test city",
+      "sourceKind": "arrows",
+      "radiusM": 40,
+      "legs": [],
+      "snapshotSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "retrievedAt": "2026-12-15T04:39:52Z",
+      "windowStart": "2015-08-29",
+      "windowEnd": "2026-11-18",
+      "attribution": [],
+      "judgeDoor": false,
+      "refresh": {
+        "added": 1,
+        "checkedAt": "2026-12-16T10:37:05.250Z",
+        "changedAt": "2026-12-17T23:59:59.999Z"
+      }
+    },
+    "recordsTotal": 675,
+    "now": "2026-12-19T12:00:00Z",
+    "count": "675 crashes on file as of Dec 17, 2026, within 40 m, Aug 2015 to Nov 2026.",
+    "freshness": "Not updated since 2026-12-17."
+  },
+  {
+    "name": "no date known",
+    "corner": {
+      "_id": "corner",
+      "_creationTime": 0,
+      "slug": "chi-halsted-roosevelt",
+      "title": "Test corner",
+      "city": "Test city",
+      "sourceKind": "arrows",
+      "radiusM": 40,
+      "legs": [],
+      "snapshotSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "windowStart": "2015-08-29",
+      "windowEnd": "2026-11-18",
+      "attribution": [],
+      "judgeDoor": false
+    },
+    "recordsTotal": 1,
+    "now": "2026-12-19T12:00:00Z",
+    "count": "1 crash on file within 40 m, Aug 2015 to Nov 2026.",
+    "freshness": "Not updated yet."
+  },
+  {
+    "name": "Georgia, long after its download",
+    "corner": {
+      "_id": "corner",
+      "_creationTime": 0,
+      "slug": "ga-chastain-frey",
+      "title": "Test corner",
+      "city": "Test city",
+      "sourceKind": "dots",
+      "radiusM": 40,
+      "legs": [],
+      "snapshotSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "retrievedAt": "2026-12-15T04:39:52Z",
+      "windowStart": "2021-01-13",
+      "windowEnd": "2025-12-20",
+      "attribution": [],
+      "judgeDoor": false
+    },
+    "recordsTotal": 226,
+    "now": "2026-12-19T12:00:00Z",
+    "count": "226 crashes on file as of Dec 15, 2026, within 40 m, Jan 2021 to Dec 2025.",
+    "freshness": "Georgia DOT crash data through 2025-12-20, downloaded 2026-12-15. Updated by hand."
+  },
+  {
+    "name": "Georgia with no download day",
+    "corner": {
+      "_id": "corner",
+      "_creationTime": 0,
+      "slug": "ga-chastain-frey",
+      "title": "Test corner",
+      "city": "Test city",
+      "sourceKind": "dots",
+      "radiusM": 40,
+      "legs": [],
+      "snapshotSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "windowStart": "2021-01-13",
+      "windowEnd": "2025-12-20",
+      "attribution": [],
+      "judgeDoor": false
+    },
+    "recordsTotal": 226,
+    "now": "2026-12-19T12:00:00Z",
+    "count": "226 crashes on file within 40 m, Jan 2021 to Dec 2025.",
+    "freshness": "Georgia DOT crash data through 2025-12-20. Updated by hand."
+  }
+]

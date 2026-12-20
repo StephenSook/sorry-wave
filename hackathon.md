@@ -41,6 +41,12 @@ The log below is history, newest first; an older entry can describe something th
 
 ## Log
 
+### 2026-12-19 - the phone apps say which day a count is from
+
+- The iOS and Android corner screens now read "384 crashes on file as of Dec 16, 2026, within 40 m, Aug 2015 to Nov 2026." Under it is the site's own line about how fresh that is: the last daily check for Chicago and New York, or Georgia's "Updated by hand."
+- The words are not typed three times on trust. The site's functions write ten corners and their lines to `data/native-contract/freshness.json`, and each app's tests must build the same words from the same corners.
+- This is iOS build 5 and Android versionCode 3. Neither is built for release or published yet.
+
 ### 2026-12-19 - a daily job adds new crash records, and every count says its day
 
 - Once a day a Convex cron reads the open crash data of Chicago and New York and adds each record that is not on file yet. It never changes or removes a record, uses no token and no account, and asks a city site at most once every 9 seconds.

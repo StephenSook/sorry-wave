@@ -29,6 +29,26 @@ final class MapTests: XCTestCase {
         XCTAssertEqual(month("2023-12-18"), "Dec 2023")
     }
 
+    private struct Said: Decodable {
+        let name: String, corner: Corner, recordsTotal: Int, now, count, freshness: String
+    }
+
+    /// The site writes these cases with its own functions (convex/nativeFreshness.test.ts).
+    func testCountAndFreshnessSayWhatTheSiteSays() throws {
+        let repo = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let file = repo.appendingPathComponent("data/native-contract/freshness.json")
+        let cases = try JSONDecoder().decode([Said].self, from: Data(contentsOf: file))
+        XCTAssertGreaterThanOrEqual(cases.count, 10)
+        let whole = ISO8601DateFormatter(), fraction = ISO8601DateFormatter()
+        fraction.formatOptions.insert(.withFractionalSeconds)
+        for said in cases {
+            let now = try XCTUnwrap(whole.date(from: said.now) ?? fraction.date(from: said.now), said.name)
+            XCTAssertEqual(said.corner.countLine(said.recordsTotal), said.count, said.name)
+            XCTAssertEqual(said.corner.freshnessLine(now: now), said.freshness, said.name)
+        }
+    }
+
     func testFontRegistration() {
         for name in ["Saira-ExtraBold", "NunitoSans-Regular"] {
             XCTAssertNotNil(UIFont(name: name, size: 17), name)

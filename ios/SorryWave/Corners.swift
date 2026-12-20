@@ -20,6 +20,55 @@ func month(_ iso: String) -> String {
     return "\(months[n - 1]) \(iso.prefix(4))"
 }
 
+// The two lines about a corner's count, in the site's words and by its rules
+// (src/components/count.ts and freshness.ts). data/native-contract/freshness.json holds both to them.
+
+private func instant(_ iso: String?) -> Date? {
+    guard let iso else { return nil }
+    let whole = ISO8601DateFormatter(), fraction = ISO8601DateFormatter()
+    fraction.formatOptions.insert(.withFractionalSeconds)
+    return whole.date(from: iso) ?? fraction.date(from: iso)
+}
+
+/// The UTC calendar day, as 2026-12-16.
+private func utcDay(_ date: Date) -> String {
+    let format = ISO8601DateFormatter()
+    format.formatOptions = .withFullDate
+    return format.string(from: date)
+}
+
+extension Corner {
+    /// When the count was on file: the latest of the bake, the last good check and the last change.
+    private var asOf: Date? {
+        [retrievedAt, refresh?.checkedAt, refresh?.changedAt].compactMap { instant($0) }.max()
+    }
+
+    func countLine(_ count: Int) -> String {
+        var day = ""
+        if let asOf {
+            let iso = utcDay(asOf), name = month(iso).prefix(3)
+            day = " as of \(name) \(Int(iso.suffix(2)) ?? 0), \(iso.prefix(4)),"
+        }
+        let noun = count == 1 ? "crash" : "crashes"
+        return "\(count) \(noun) on file\(day) within \(Int(radiusM)) m, \(month(windowStart)) to \(month(windowEnd))."
+    }
+
+    /// Georgia is updated by hand and never stale. A city is fresh for 48 hours after a good check.
+    func freshnessLine(now: Date) -> String {
+        if slug.hasPrefix("ga-") {
+            let downloaded = instant(retrievedAt).map { ", downloaded \(utcDay($0))" } ?? ""
+            return "Georgia DOT crash data through \(windowEnd)\(downloaded). Updated by hand."
+        }
+        // Whole milliseconds, as the server writes them and the site compares them.
+        if let checked = instant(refresh?.checkedAt),
+           (now.timeIntervalSince(checked) * 1000).rounded() <= 48 * 3_600_000 {
+            return "Crash records through \(windowEnd). Checked \(utcDay(checked))."
+        }
+        let stale = asOf.map { "Not updated since \(utcDay($0))." } ?? "Not updated yet."
+        return [stale, refresh?.failure?.reason].compactMap { $0 }.joined(separator: " ")
+    }
+}
+
 private struct Loading: View {
     let failed: Bool
     let retry: () -> Void
@@ -131,7 +180,8 @@ struct CornerScreen: View {
                     let corner = pile.corner
                     Text(corner.title.replacingOccurrences(of: " x ", with: " & ")).accessibilityLabel(corner.title.spokenCornerTitle)
                         .font(.display(29)).fixedSize(horizontal: false, vertical: true)
-                    Text("\(live.recordsTotal) \(live.recordsTotal == 1 ? "crash" : "crashes") on file within \(Int(corner.radiusM)) m, \(month(corner.windowStart)) to \(month(corner.windowEnd)).")
+                    Text(corner.countLine(live.recordsTotal))
+                    Text(corner.freshnessLine(now: .now)).font(.footnote).foregroundStyle(.secondary)
                     Label("\(live.neighboursPublic) \(live.neighboursPublic == 1 ? "neighbor" : "neighbors")",
                           systemImage: "person.2.fill")
                         .foregroundStyle(Color.wave).font(.display(18))
