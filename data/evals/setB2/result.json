@@ -15,7 +15,7 @@
   "sha256": "0519f1eca7113ba99afd780386fb4032906a01a75aa85e873667ed626d53ed4b",
   "parseVersion": 6,
   "labelStatus": "labelled blind by two AI models, Codex and Claude, which split on movement or none for 11 of 300 comments and picked a different turn for 1 more; a third Claude read settled those 12",
-  "grammarSha256": "026a4d4630488a821a23f4ea18a2ce0e59e0d77a8501be6275428fc03b99f8bd",
+  "grammarSha256": "48cefacfbf02adad6024a5772ea310ae2563a8d920883088b4aed90ad51a34b1",
   "date": "2026-12-20",
   "before": {
     "set": "B2",
@@ -164,6 +164,16 @@
       "reason": "Codex round 1 on PR 168 found four sentences that gave the wrong heading. The fix ties a heading to the road user who turned and drops it on any other compass word or doubt. It changes placement only. Every number matched the dry run: right 6, n 22, falseDraws 37, noneN 278.",
       "parseVersion": 6,
       "grammarSha256": "026a4d4630488a821a23f4ea18a2ce0e59e0d77a8501be6275428fc03b99f8bd",
+      "right": 6,
+      "n": 22,
+      "falseDraws": 37,
+      "noneN": 278
+    },
+    {
+      "date": "2026-12-20",
+      "reason": "Gemini round 2 on PR 168 found 14 more sentences with a wrong heading. The guard is now a whitelist: a heading stands only in the plainest telling and anything else asks. It changes placement only. Every number matched the dry run: right 6, n 22, falseDraws 37, noneN 278.",
+      "parseVersion": 6,
+      "grammarSha256": "48cefacfbf02adad6024a5772ea310ae2563a8d920883088b4aed90ad51a34b1",
       "right": 6,
       "n": 22,
       "falseDraws": 37,
