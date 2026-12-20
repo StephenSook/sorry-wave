@@ -137,6 +137,16 @@ struct CornerList: View {
                     } else {
                         Loading(failed: failed || corners != nil) { attempt += 1 }.id(attempt)
                     }
+                    // Shown even when the corners cannot load, so privacy and support are always one tap away.
+                    HStack(spacing: 20) {
+                        if let privacy = VoiceNotice.sitePage("privacy", deployment: Deployment.url) {
+                            Link("Privacy", destination: privacy)
+                        }
+                        if let support = VoiceNotice.sitePage("support", deployment: Deployment.url) {
+                            Link("Support", destination: support)
+                        }
+                    }
+                    .font(.footnote)
                 }
                 .frame(maxWidth: 580, alignment: .leading)
                 .padding(20)
@@ -168,10 +178,11 @@ struct CornerScreen: View {
     let store: ConvexStore
     @Bindable var page: CornerPage
     let kind: RoomKind
-    @State private var saved: SavedStory?
     @State private var data: (Pile, Live)?
     @State private var failed = false
     @State private var attempt = 0
+    private var place: Saves.Place { .init(slug: page.slug, kind: kind) }
+    private var stories: [SavedStory] { store.saves.stories[place] ?? [] }
 
     var body: some View {
         ScrollView {
@@ -188,23 +199,28 @@ struct CornerScreen: View {
                         .accessibilityAddTraits(.updatesFrequently)
                     if let map = RoadMap.load(page.slug) {
                         CornerMap(map: map, records: pile.rowsHidden ? [] : pile.records,
-                                  receipt: saved?.receipt)
+                                  receipt: stories.first?.receipt)
                     } else {
                         Text("Street map unavailable.")
                     }
                     Text(pile.rowsHidden ? "Counted, not drawn on this map." : "Each mark is a spot. The number is crashes on file there.")
                         .font(.footnote)
-                    if let saved {
-                        StoryResult(store: store, slug: page.slug, kind: kind, saved: saved) { self.saved = nil }
-                            .id(saved.receipt.accountId)
+                } else {
+                    Loading(failed: failed) { attempt += 1 }.id(attempt)
+                }
+                // Outside the corner data: a story can be taken back even when the corner cannot load.
+                if let note = store.saves.note(at: place) { Text(note).foregroundStyle(Color.wave) }
+                ForEach(stories, id: \.receipt.accountId) { saved in
+                    StoryResult(store: store, slug: page.slug, kind: kind, saved: saved) {
+                        store.saves.takenBack(saved.receipt, at: place)
                     }
+                }
+                if let corner = data?.0.corner {
                     let osm = "© OpenStreetMap contributors, ODbL"
                     let lines = corner.attribution + (corner.attribution.contains(osm) ? [] : [osm])
                     ForEach(lines.indices, id: \.self) { index in
                         Text(verbatim: lines[index]).font(.caption).foregroundStyle(.secondary)
                     }
-                } else {
-                    Loading(failed: failed) { attempt += 1 }.id(attempt)
                 }
             }
             .frame(maxWidth: 580, alignment: .leading)
@@ -221,8 +237,7 @@ struct CornerScreen: View {
                 .padding().background(.ultraThinMaterial)
                 .sheet(item: $page.telling) { session in
                     TellSheet(store: store, corner: pile.corner, kind: kind, session: session) {
-                        saved = $0
-                        page.telling = nil
+                        if page.telling === session { page.telling = nil }
                     }
                 }
             }

@@ -29,6 +29,7 @@ struct Consent: Codable, ConvexEncodable {
 @MainActor
 final class ConvexStore {
     let client: ConvexClient
+    let saves = Saves()
 
     init(url: String = Deployment.url) {
         client = ConvexClient(deploymentUrl: url)
