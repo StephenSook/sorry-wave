@@ -650,6 +650,19 @@ describe("accounts.add: the server's reading wins", () => {
     expect((await accountRows(t))[0].claimMismatch).toBeUndefined();
   });
 
+  it("saves the road user who moved, not the parked truck beside them", async () => {
+    const t = setup();
+    await seedChicago(t);
+    const roomId = await openRoom(t);
+    await claim(t, roomId, "roosevelt-w", "LEFT");
+    const beside = (who: string) =>
+      `${who} next to a parked truck turned left from Roosevelt onto Halsted and almost hit me.`;
+    await add(t, roomId, beside("A cyclist"), KEEP_WORDS);
+    await claim(t, roomId, "roosevelt-w", "LEFT");
+    await add(t, roomId, beside("A car"), KEEP_WORDS);
+    expect((await accountRows(t)).map((row) => row.otherParty)).toEqual(["cyclist", "vehicle"]);
+  });
+
   it("keeps the one approach the words allow, and records the client's other leg", async () => {
     const t = setup();
     await seedGeorgia(t);
