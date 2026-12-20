@@ -259,7 +259,7 @@ struct TellSheet: View {
         store.saves.clearNews(at: place)
         attempt += 1
         let mine = attempt
-        let words = text
+        let text = self.text // Not the field: it can change while this waits.
         let engine = session.engine
         let opened = engine == .voice ? voice.takeRoom() : nil
         busy = true
@@ -279,9 +279,9 @@ struct TellSheet: View {
                 let room: Room
                 if let opened { room = opened } else { room = try await store.open(slug: corner.slug, kind: kind) }
                 guard attempt == mine else { return }
-                let reviewed = try await store.review(words, in: room, engine: engine)
+                let reviewed = try await store.review(text, in: room, engine: engine)
                 guard attempt == mine else { return }
-                let read = try await store.reading(slug: corner.slug, text: words)
+                let read = try await store.reading(slug: corner.slug, text: text)
                 guard attempt == mine else { return }
                 guard read.kind == "read", read.movement != nil, !(read.choices ?? []).isEmpty else {
                     message = Refusal(code: read.code ?? "NO_MOVEMENT").message
@@ -386,7 +386,7 @@ struct StoryResult: View {
                 Text("Same way as \(receipt.matchCount) \(noun).").font(.headline)
             }
             if unavailable { Text("Other stories unavailable.") }
-            Button(takingBack ? "Taking it back..." : "Take it back") {
+            Button("Take it back") {
                 takingBack = true
                 takeBackFailed = false
                 Task {
@@ -397,6 +397,7 @@ struct StoryResult: View {
                     } catch { takeBackFailed = true }
                 }
             }.buttonStyle(.bordered).disabled(takingBack)
+            if takingBack { Text("Taking it back...").font(.footnote) }
             if takeBackFailed { Text("Could not take it back. Try again.").font(.footnote) }
             if let line = StoryResult.othersLine(others) {
                 Divider()
