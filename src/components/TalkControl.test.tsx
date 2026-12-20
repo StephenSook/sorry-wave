@@ -297,6 +297,34 @@ describe("TalkControl: typed", () => {
     expect(screen.getByRole("button", { name: /Use the sample/ })).toBeVisible();
   });
 
+  it("tries the sample in one press: the box shows it, it is drawn, and focus is left to the step", () => {
+    const sample =
+      "A car on Atlantic turning left onto Flatbush almost hit me while I was walking.";
+    const { onMovement } = renderTalk(fakeVoice(), { sample });
+    const button = screen.getByRole("button", { name: "Try the sample" });
+    button.focus();
+    fireEvent.click(button);
+    expect(onMovement).toHaveBeenCalledTimes(1);
+    expect(onMovement.mock.calls[0][1]).toBe("typed");
+    expect(onMovement.mock.calls[0][3]).toBe(sample);
+    const box = screen.getByRole("textbox", { name: "Type what happened" });
+    expect(box).toHaveValue(sample);
+    // The step that opens next (a street or a turn) takes focus; the box does not.
+    expect(box).not.toHaveFocus();
+    // With the box open, the box's own controls take over.
+    expect(screen.queryByRole("button", { name: "Try the sample" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Type it" })).toBeNull();
+  });
+
+  it("offers no Try the sample without a sample, or once the box is open", () => {
+    const { unmount } = renderTalk(fakeVoice());
+    expect(screen.queryByRole("button", { name: "Try the sample" })).toBeNull();
+    unmount();
+    renderTalk(fakeVoice(), { sample: "A car on Atlantic turning left onto Flatbush." });
+    fireEvent.click(screen.getByRole("button", { name: "Type it" }));
+    expect(screen.queryByRole("button", { name: "Try the sample" })).toBeNull();
+  });
+
   it("shows no sample chip when there is no sample", () => {
     renderTalk(fakeVoice());
     fireEvent.click(screen.getByRole("button", { name: "Type it" }));

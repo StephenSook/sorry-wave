@@ -62,8 +62,13 @@ export interface TalkControlProps {
   actions?: ReactNode;
   /** A next step shown beside MATCH or FIRST HERE once the server has stamped the story. */
   stampAction?: ReactNode;
-  /** A sentence the empty typed box offers to fill in with one press (the judge room's sample). */
+  /**
+   * A sentence the empty typed box offers to fill in with one press (the judge room's sample),
+   * and that Try the sample draws in one press.
+   */
   sample?: string;
+  /** False while the corner loads: Try the sample waits, since drawing needs the corner. */
+  sampleReady?: boolean;
   /** Lets the caller end voice when the person picks one of those other ways in. */
   ref?: Ref<TalkHandle>;
 }
@@ -117,6 +122,7 @@ export function TalkControl({
   actions,
   stampAction,
   sample,
+  sampleReady = true,
   ref,
 }: TalkControlProps) {
   const [store] = useState(() =>
@@ -239,6 +245,21 @@ export function TalkControl({
             className="inline-flex min-h-11 cursor-pointer items-center px-2 font-display text-button text-ink-body uppercase underline-offset-4 hover:text-ink hover:underline"
           >
             Type it
+          </button>
+        )}
+        {sample && state.typed === "closed" && (
+          <button
+            type="button"
+            disabled={disabled || !sampleReady}
+            onClick={() => {
+              setDismissed(stamp);
+              setText(sample);
+              onTyping?.();
+              store.trySample(sample);
+            }}
+            className="inline-flex min-h-11 cursor-pointer items-center border border-accent px-4 font-display text-button text-accent uppercase hover:bg-accent hover:text-on-accent disabled:cursor-not-allowed disabled:border-line disabled:text-ink-dim"
+          >
+            Try the sample
           </button>
         )}
         {actions}

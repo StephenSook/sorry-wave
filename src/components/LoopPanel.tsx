@@ -936,19 +936,21 @@ export default function LoopPanel({
   const turns = useRef<HTMLDivElement>(null);
   // Where focus was when the telling was given, for a pick that opens after a download.
   const toldFrom = step.kind === "pick" ? step.told.focusAt : undefined;
+  // It runs after every render: a step can open while the years view hides the drawing, and
+  // its buttons can take focus only once the drawing is back.
   useEffect(() => {
     if (!stepOpened || focusedFor.current === stepOpened) return;
     if (openedFrom.current?.step !== stepOpened) {
       openedFrom.current = { step: stepOpened, active: toldFrom ?? document.activeElement };
     }
-    if (!shown || !host) return;
+    if (!shown || !host || host.closest("[hidden]") !== null) return;
     focusedFor.current = stepOpened;
     const active = document.activeElement;
     const movedOn =
       active !== null && active !== document.body && active !== openedFrom.current.active;
     if (movedOn || typing()) return;
     focusStepButtons(host, turns.current, turnStep);
-  }, [stepOpened, shown, host, turnStep, toldFrom]);
+  });
 
   // A take-back that succeeds removes its button, and may rebuild the telling controls; focus
   // would fall to the page itself (WCAG 2.4.3). It goes back to a telling control with the words
@@ -1110,6 +1112,7 @@ export default function LoopPanel({
             ) : undefined
           }
           sample={kind === "judge" ? JUDGE_SAMPLES[corner] : undefined}
+          sampleReady={ready}
           onStart={() => {
             endTakenBackLine();
             sessions.current += 1;

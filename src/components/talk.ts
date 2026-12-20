@@ -47,10 +47,11 @@ export interface TalkState {
   /** True once this session's words have gone to the caller, or a typed account replaced them. */
   reported: boolean;
   /**
-   * The typed box: closed, opened by its own button, or opened because voice could not be
-   * used. Once open it stays open, so it never vanishes while the person is typing.
+   * The typed box: closed, opened by its own button, opened because voice could not be used,
+   * or opened by Try the sample with the sample in it. Once open it stays open, so it never
+   * vanishes while the person is typing.
    */
-  typed: "closed" | "asked" | "fallback";
+  typed: "closed" | "asked" | "fallback" | "sample";
 }
 
 export function initialTalk(): TalkState {
@@ -211,6 +212,11 @@ export interface TalkStore {
   stop(): void;
   /** The "Type it" button. Opening is all it does: an open box stays open. */
   openTyped(): void;
+  /**
+   * The "Try the sample" button: the box opens, without taking focus from the step the
+   * sample opens, and the sample is drawn as if typed.
+   */
+  trySample(text: string): void;
   /** Releases the microphone if a session is open. */
   dispose(): void;
 }
@@ -275,7 +281,7 @@ export function createTalkStore(first: TalkHandlers): TalkStore {
     if (state.speech.status === "ended" && !state.reported) finish();
   };
 
-  return {
+  const store: TalkStore = {
     getState: () => state,
     subscribe(listener) {
       listeners.add(listener);
@@ -320,8 +326,13 @@ export function createTalkStore(first: TalkHandlers): TalkStore {
     openTyped() {
       if (state.typed === "closed") set({ ...state, typed: "asked" });
     },
+    trySample(text) {
+      if (state.typed === "closed") set({ ...state, typed: "sample" });
+      store.submitTyped(text);
+    },
     dispose() {
       detach();
     },
   };
+  return store;
 }
