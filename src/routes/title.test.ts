@@ -12,6 +12,8 @@ describe("routeTitle", () => {
     ["/c/nyc-atlantic-flatbush/r/room-1", "Room: Atlantic Ave and Flatbush Ave | Sorry Wave"],
     ["/proof", "Proof | Sorry Wave"],
     ["/about", "About | Sorry Wave"],
+    ["/privacy", "Privacy | Sorry Wave"],
+    ["/support", "Support | Sorry Wave"],
     ["/nope", "Page not found | Sorry Wave"],
     ["/c/not-a-corner", "Page not found | Sorry Wave"],
   ])("names the page at %s", (path, title) => {

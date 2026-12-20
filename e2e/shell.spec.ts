@@ -47,6 +47,11 @@ test("each page names itself in the browser title", async ({ page }) => {
   await expect(page).toHaveTitle("Stories: Atlantic Ave and Flatbush Ave | Sorry Wave");
   await page.goto("/about");
   await expect(page).toHaveTitle("About | Sorry Wave");
+  await page.getByRole("link", { name: "Read the privacy page" }).click();
+  await expect(page).toHaveTitle("Privacy | Sorry Wave");
+  await page.getByRole("link", { name: "Get support" }).click();
+  await expect(page).toHaveTitle("Support | Sorry Wave");
+  await expect(page.getByRole("link", { name: "Open an issue" })).toBeVisible();
   await page.goto("/c/not-a-real-corner");
   await expect(page).toHaveTitle("Page not found | Sorry Wave");
 });
@@ -80,6 +85,26 @@ test.describe("on a short screen", () => {
     // The section starts below the fold, so the page had to scroll to show it.
     await page.evaluate("window.scrollTo(0, 0)");
     await expect(heading).not.toBeInViewport();
+  });
+
+  // These pages load as their own chunk, after the address has already asked for the section.
+  test("a deep link to a privacy section lands on it, however late the page loads", async ({
+    page,
+  }) => {
+    await page.route(/PrivacyPage/, async (route) => {
+      await new Promise((done) => setTimeout(done, 1000));
+      await route.continue();
+    });
+    for (const [id, title] of [
+      ["take-back", "Take it back"],
+      ["voice", "Your voice"],
+    ] as const) {
+      await page.goto("/");
+      await page.goto(`/privacy#${id}`);
+      await expect(page.getByRole("status").filter({ hasText: "Loading" })).toBeVisible();
+      await expect(page.getByRole("heading", { level: 2, name: title })).toBeInViewport();
+      expect(await scrollY(page)).toBeGreaterThan(0);
+    }
   });
 
   test("the judges link on the home page opens the section, scrolled to and focused", async ({
