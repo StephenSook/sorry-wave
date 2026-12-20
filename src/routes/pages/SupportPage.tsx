@@ -26,7 +26,9 @@ export function SupportPage({ email = SUPPORT_EMAIL }: { email?: string | null }
         ) : (
           <>
             Write to{" "}
-            <a href={`mailto:${email}`} className={TEXT_LINK}>
+            {/* One long word: it may break anywhere, so a 320 px phone with a big font needs no
+                sideways scroll. */}
+            <a href={`mailto:${email}`} className={`break-all ${TEXT_LINK}`}>
               {email}
             </a>
             . You need no account for that. Or open
