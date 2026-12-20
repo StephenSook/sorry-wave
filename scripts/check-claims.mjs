@@ -192,15 +192,16 @@ const VENDOR_EXCEPTIONS = [
   {
     file: "hackathon.md",
     name: "Entire",
-    phrase: "**Partner stack:** convex, sentry, assemblyai, workos, entire",
+    phrase: "**Partner stack:** convex, workos, photon, mastra, assemblyai, entire",
     reason: ENTIRE_REASON,
   },
   {
     file: "hackathon.md",
     name: "Entire",
     phrase:
-      "**Entire:** coding sessions are recorded as checkpoints in a separate private" +
-      " repository; public commits carry an `Entire-Checkpoint` id (`.entire/settings.json`)",
+      "**Entire:** build tooling: coding sessions are recorded as checkpoints in a separate" +
+      " private repository; public commits carry an `Entire-Checkpoint` id" +
+      " (`.entire/settings.json`)",
     reason: ENTIRE_REASON,
   },
   {
