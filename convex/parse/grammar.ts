@@ -414,7 +414,7 @@ const BOUND_BEFORE_PARTY = new RegExp(`\\b(${BOUND})\\s+$`);
  * Halsted".
  */
 const HEADING_AFTER = new RegExp(
-  `^[\\s,]+(?:(?:heading|headed|going|traveling|travelling|driving|riding|biking|moving|proceeding)\\s+(${HEADING})|(${BOUND}))\\b(?!\\s+of\\b)`,
+  `^[\\s,]+(?:(?:heading|headed|going|traveling|travelling|driving|riding|biking|moving|proceeding)\\s+(${HEADING})|(${BOUND}))\\b`,
 );
 /** The speaker on a street, right before it: "I was on Roosevelt", "we were driving down Frey". */
 const SELF_ON = new RegExp(
@@ -452,44 +452,72 @@ function headingDeg(word: string | undefined): number | undefined {
   return word === undefined ? undefined : HEADING_DEG[word.replace(/bound$/, "")];
 }
 /**
- * Any heading in the words, whoever it is about: a compass word ("west", "eastbound") or a
- * short form said as one ("heading e", "SE on"). A short form alone is not counted: "it's on".
- * Groups 1 to 3 hold the heading word.
+ * Any compass word, whoever it is about: "west", "eastbound", "SE", "nb". A short form counts
+ * as a word of its own, not inside "it's".
  */
-const ANY_HEADING = new RegExp(
-  `\\b(?:(?:heading|headed|going|coming|traveling|travelling|driving|drove|riding|rode|biking|walking|walked|moving|proceeding)\\s+(${HEADING})\\b|((?:north|south)(?:east|west)?(?:bound)?|(?:east|west)(?:bound)?|nb|sb|eb|wb)\\b|(?<!['\u2019])(${HEADING})\\s+(?:on|along|down|up)\\b)`,
-  "g",
-);
+const COMPASS_WORD =
+  /(?<![\w'\u2019])(?:(?:north|south)(?:east|west)?(?:bound)?|(?:east|west)(?:bound)?|n|s|e|w|ne|nw|se|sw|nb|sb|eb|wb)(?![\w'\u2019])/g;
+/** A compass word that is part of a street's address, right before its name: "South Halsted". */
+const ADDRESS_PREFIX = /\b(?:north|south|east|west|n|s|e|w)\.?\s+$/;
 /**
- * Words that take back what came before them: "sorry, west", "I mean", "no, west", "wait",
+ * Words that doubt, deny or offer a choice anywhere in the story: "no", "not", "nope", "oops",
+ * "or", "maybe", "I think", "the other way", "oncoming", "backwards", "wasn't".
+ */
+const DOUBT =
+  /\b(?:no|nope|nah|not|never|oops|whoops|backwards?|reversed?|other|opposite|oncoming|opposing|wrong|either|both|whichever|maybe|probably|possibly|perhaps|think|thought|guess|unsure|sure|or|(?:is|are|was|were|do|does|did|ca|could|would|wo|had|have|has)n['\u2019]?t)\b/;
+/**
+ * Words that take back what came before them: "sorry, west", "I mean", "wait", "actually",
  * "or rather". Not "sorry for the long story".
  */
 const TAKE_BACK =
-  /\b(?:sorry(?!\s+(?:for|about|to|if|that)\b)|i\s+mean|i\s+meant|actually|wait|or\s+rather|scratch\s+that|take\s+that\s+back|correction|or\s+was\s+it)\b|\bno\s*[,.!]/;
+  /\b(?:sorry(?!\s+(?:for|about|to|if|that)\b)|i\s+mean|i\s+meant|actually|wait|scratch\s+that|take\s+that\s+back|correction)\b/;
 /**
- * Between another road user's street and their turn: no new clause, or only "and", "then" or
- * "and then" with no new subject after it ("and it turned left", "and turned left"). Not
- * "stopped and the one across from it turned left", not "while a bus waited".
+ * Between the street (and a heading said after it) and the turn's own words: nothing but "and",
+ * "and it", and the turn's verb when its words leave it out ("made a U-turn", "went straight").
  */
-const SAME_CLAUSE =
-  /^(?:(?![;.!?]|\b(?:and|but|then|while|when|as|so|because)\b)[\s\S])*(?:\b(?:and\s+then|and|then)\s+(?:(?:it|they|he|she)\s+)?)?$/;
-/** A compass word that is part of a street's address, right before its name: "South Halsted". */
-const ADDRESS_PREFIX = /\b(?:north|south|east|west|n|s|e|w)\.?\s+$/;
-/** Words that put the way someone was going in doubt, anywhere in the story. */
-const WAY_IN_DOUBT =
-  /\b(?:(?:the\s+)?other\s+way|opposite\s+(?:way|direction)|oncoming|opposing|wrong\s+way|either\s+way|both\s+ways|whichever\s+way|not\s+sure\s+which\s+way)\b/;
+const STREET_TO_TURN =
+  /^\s*(?:and\s+(?:(?:it|i|we)\s+)?)?(?:(?:made|makes|make|making|did|does|do|doing|pulled|pulls|pulling|went|goes|go|going|drove|drives|driving|came|comes|coming|kept|keeps|keep|keeping)\s+(?:an?\s+)?)?$/;
+
+/** The road users named in lower[from, to): the speaker, other people and parties. */
+function roadUsersIn(lower: string, from: number, to: number) {
+  const span = lower.slice(from, to);
+  const selves = allMatches(span, SELF_SUBJECT);
+  const parties: number[] = [];
+  for (const [re] of PARTY_NOUNS) {
+    for (const m of allMatches(span, re)) {
+      const start = from + m.index;
+      const end = start + m[0].length;
+      if (partOfAPlace(lower, start, end)) continue;
+      // "My car" is the speaker.
+      if (selves.some((sm) => sm.index <= m.index && m.index < sm.index + sm[0].length)) continue;
+      parties.push(start);
+    }
+  }
+  return { selves: selves.length, others: allMatches(span, SOMEONE_ELSE).length, parties };
+}
 
 /**
- * The mover's heading stands only when the words name no other heading, for anyone and
- * anywhere outside the street names (a bare "west" counts: "no west", "east to west"), put no
- * way in doubt ("the other way", "oncoming"), and take nothing back after it: "heading east on
- * Roosevelt, sorry, west" and "while I was walking north" leave the street to the question.
+ * A heading stands only in the plainest telling, since a wrong one places the report on the
+ * wrong approach without asking, and asking is always safe. It stands when the mover is the
+ * only road user named in the turn's own clause before the turn
+ * ("a car nearly hit a cyclist heading east on Roosevelt and turned left" names two); it is the
+ * only compass word in the words, a street's address prefix aside ("no west", "east to west",
+ * "SE or NW" name two); no word doubts, denies or offers a choice ("not sure", "nope", "or",
+ * "the other way", "oncoming"); and nothing after it takes it back ("sorry, I mean").
  */
-function onlyHeading(
+function headingStands(
   lower: string,
   streets: readonly StreetHit[],
-  heading: { deg: number; at: number },
+  turn: { hit: Hit; mover: "self" | "other"; partyStart: number | undefined },
+  at: number,
 ): boolean {
+  const users = roadUsersIn(lower, clauseStartOf(lower, turn.hit), turn.hit.start);
+  const onlyTheMover =
+    users.others === 0 &&
+    (turn.mover === "self"
+      ? users.selves > 0 && users.parties.length === 0
+      : users.selves === 0 && users.parties.join() === String(turn.partyStart));
+  if (!onlyTheMover) return false;
   // Street names, with a compass word right before one ("South Halsted", "W Roosevelt"),
   // name a street, not a way anyone went.
   let rest = lower;
@@ -498,11 +526,9 @@ function onlyHeading(
     const from = prefix ? s.start - prefix[0].length : s.start;
     rest = rest.slice(0, from) + " ".repeat(s.end - from) + rest.slice(s.end);
   }
-  for (const m of rest.matchAll(ANY_HEADING)) {
-    if (headingDeg(m[1] ?? m[2] ?? m[3]) !== heading.deg) return false;
-  }
-  if (WAY_IN_DOUBT.test(rest)) return false;
-  return !TAKE_BACK.test(lower.slice(heading.at));
+  if (allMatches(rest, COMPASS_WORD).length !== 1) return false;
+  if (DOUBT.test(rest)) return false;
+  return !TAKE_BACK.test(lower.slice(at));
 }
 /** Directly after the turn's own words: "turned right off Chastain". */
 const TURNED_OFF = /^\s+(?:off(?:\s+of)?|out\s+of)\s+(?:the\s+)?$/;
@@ -790,27 +816,30 @@ export function parseFinal(text: string, corner: CornerLexicon): ParseResult {
       const word = groups.map((g) => m[g]).find((w) => w !== undefined);
       const deg = headingDeg(word);
       if (word === undefined || deg === undefined) return undefined;
-      return { street: s.streetId, deg, at: offset + m.index + m[0].indexOf(word) };
+      // The word on its own: indexOf("e") would find the "e" inside "heading".
+      const inMatch = m[0].search(new RegExp(`(?<![a-z])${word}(?![a-z])`));
+      return { street: s.streetId, deg, at: offset + m.index + inMatch };
     };
+    if (s.end > chosen.hit.start) return undefined;
+    const gap = lower.slice(s.end, chosen.hit.start);
     const partyAt = party ? Math.max(0, party.start - 24) : 0;
     const selfAt = Math.max(0, s.start - 64);
     const before = lower.slice(selfAt, s.start);
     // A party is only ever someone else, never the speaker.
     const partyTurned = party !== undefined && along !== null;
     const selfOn = chosen.mover === "self" && (SELF_ON.test(before) || SELF_HEADING.test(before));
-    // For another road user's heading, the street and the turn are one clause, with no other
-    // verb's clause between ("the eastbound car on Roosevelt stopped and the one across from it
-    // turned left"). The speaker's own clause says whose way it is.
-    const gap = s.end <= chosen.hit.start ? lower.slice(s.end, chosen.hit.start) : null;
-    const oneClause = gap !== null && SAME_CLAUSE.test(gap);
-    const theirs = partyTurned && oneClause;
+    const after = partyTurned || selfOn ? HEADING_AFTER.exec(gap) : null;
+    // Nothing but "and" between the street, or a heading said right after it, and the turn:
+    // "the eastbound car on Roosevelt stopped and the one across from it turned left" and
+    // "I was on Roosevelt, eastbound lanes were blocked, so I turned" give no heading.
+    if (!STREET_TO_TURN.test(after ? gap.slice(after[0].length) : gap)) return undefined;
     return (
-      (theirs && party ? found(party.end, along, 1) : undefined) ??
-      (theirs && party
+      (partyTurned && party ? found(party.end, along, 1) : undefined) ??
+      (partyTurned && party
         ? found(partyAt, BOUND_BEFORE_PARTY.exec(lower.slice(partyAt, party.start)), 1)
         : undefined) ??
       (chosen.mover === "self" ? found(selfAt, SELF_HEADING.exec(before), 1) : undefined) ??
-      ((theirs || selfOn) && gap !== null ? found(s.end, HEADING_AFTER.exec(gap), 1, 2) : undefined)
+      found(s.end, after, 1, 2)
     );
   };
   const moverNamed = namedSubjectOf(lower, chosen.hit);
@@ -914,7 +943,12 @@ export function parseFinal(text: string, corner: CornerLexicon): ParseResult {
     heading:
       heading !== undefined &&
       heading.street === fromStreet &&
-      onlyHeading(lower, streetsHeard, heading)
+      headingStands(
+        lower,
+        streetsHeard,
+        { hit: chosen.hit, mover: chosen.mover, partyStart: party?.start },
+        heading.at,
+      )
         ? heading.deg
         : undefined,
     toStreet,
