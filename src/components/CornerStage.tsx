@@ -9,6 +9,7 @@ import { playCornerDraw, playPileLight, playRecordsDrop, type Running } from "..
 import { motionMode, onMotionChange } from "../prefs/motion";
 import { cornerStreets, type CornerSlug } from "../routes/corners";
 import { countLine, HIDDEN_ROWS_LINE, MARK_LEGEND, stageLabel } from "./count";
+import { countAsOf } from "./freshness";
 import { CreditLine } from "./CreditLine";
 import { RecordLayer, type RecordLayerHandle } from "./RecordLayer";
 import { RoadLabels, RoadLayer } from "./RoadLayer";
@@ -231,6 +232,13 @@ export function CornerStage({
   }, [pile, ready]);
 
   const hidden = pile?.rowsHidden === true;
+  const asOf = pile
+    ? countAsOf({
+        retrievedAt: pile.corner.retrievedAt,
+        checkedAt: pile.corner.refresh?.checkedAt,
+        changedAt: pile.corner.refresh?.changedAt,
+      })
+    : undefined;
   const count =
     pile && live
       ? countLine({
@@ -239,6 +247,7 @@ export function CornerStage({
           windowStart: pile.corner.windowStart,
           windowEnd: pile.corner.windowEnd,
           neighboursPublic: live.neighboursPublic,
+          asOf,
         })
       : null;
 
@@ -282,6 +291,7 @@ export function CornerStage({
           cornerStreets(corner),
           pile && live ? live.recordsTotal : null,
           radiusM,
+          asOf,
         )}
         className={`reticle shrink-0 overflow-hidden border border-line bg-bg ${
           secondScreen
@@ -311,7 +321,13 @@ export function CornerStage({
               </div>
             </>
           )}
-          <RecordLayer ref={painter} points={points} matching={matching} streets={labels} />
+          <RecordLayer
+            ref={painter}
+            points={points}
+            matching={matching}
+            streets={labels}
+            asOf={asOf}
+          />
           {overlay}
           {geometry === "failed" && (
             <p className="absolute inset-0 grid place-items-center p-6 text-center text-body text-ink-dim">

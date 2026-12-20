@@ -111,6 +111,49 @@ describe("CornerStage", () => {
     ).toHaveAccessibleName("Halsted St and Roosevelt Rd. 384 crashes on file within 40 m.");
   });
 
+  it("dates the count line and the text alternatives by the later of the bake and the check", async () => {
+    const base = pile("chi-halsted-roosevelt", [{ x: 1, y: 2 }])!;
+    // Fixture times: a bake, then a later good check by the daily refresh.
+    const dated: CornerPile = {
+      ...base,
+      corner: {
+        ...base.corner,
+        retrievedAt: "2026-12-16T04:39:52Z",
+        refresh: { added: 0, checkedAt: "2026-12-17T10:37:05Z" },
+      },
+    };
+    render(<CornerStage corner="chi-halsted-roosevelt" pile={dated} live={live(384)} />);
+    expect(screen.getByTestId("count-line")).toHaveTextContent(
+      "384 crashes on file as of Dec 17, 2026, within 40 m, Jan 2024 to Nov 2026.",
+    );
+    expect(screen.getByTestId("stage")).toHaveAccessibleName(
+      "Halsted St and Roosevelt Rd. 384 crashes on file as of Dec 17, 2026, within 40 m.",
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("record-layer")).toHaveAccessibleName(
+        /^1 crash on file as of Dec 17, 2026, drawn as one mark\.$/,
+      ),
+    );
+  });
+
+  it("dates the count by the refresh's last insert when no later check was saved", () => {
+    const base = pile("chi-halsted-roosevelt", [{ x: 1, y: 2 }])!;
+    const dated: CornerPile = {
+      ...base,
+      corner: {
+        ...base.corner,
+        retrievedAt: "2026-12-16T04:39:52Z",
+        refresh: {
+          added: 1,
+          checkedAt: "2026-12-17T10:37:05Z",
+          changedAt: "2026-12-18T10:37:31Z",
+        },
+      },
+    };
+    render(<CornerStage corner="chi-halsted-roosevelt" pile={dated} live={live(384)} />);
+    expect(screen.getByTestId("count-line")).toHaveTextContent("on file as of Dec 18, 2026,");
+  });
+
   it("draws the centre cross dim, keeping the accent colour for a person's story", async () => {
     render(<CornerStage corner="chi-halsted-roosevelt" pile={undefined} live={undefined} />);
     await waitFor(() => expect(document.querySelector("[data-centre]")).not.toBeNull());

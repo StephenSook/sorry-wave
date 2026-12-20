@@ -15,7 +15,8 @@
     "name": "chi-halsted-roosevelt crash records",
     "value": 384,
     "tag": "MEASURED",
-    "source": "data/snapshots/chi-halsted-roosevelt/records.json rows with hypot(x, y) <= data/snapshots/chi-halsted-roosevelt/manifest.json radius_m"
+    "source": "data/snapshots/chi-halsted-roosevelt/records.json rows with hypot(x, y) <= data/snapshots/chi-halsted-roosevelt/manifest.json radius_m",
+    "asOf": "2026-12-16"
   },
   {
     "name": "chi-halsted-roosevelt radius (m)",
@@ -39,7 +40,8 @@
     "name": "ga-chastain-frey crash records",
     "value": 226,
     "tag": "SOURCED",
-    "source": "data/snapshots/ga-chastain-frey/manifest.json row_count (private rows)"
+    "source": "data/snapshots/ga-chastain-frey/manifest.json row_count (private rows)",
+    "asOf": "2026-12-16"
   },
   {
     "name": "ga-chastain-frey radius (m)",
@@ -63,7 +65,8 @@
     "name": "ga-frey-skipspann crash records",
     "value": 98,
     "tag": "SOURCED",
-    "source": "data/snapshots/ga-frey-skipspann/manifest.json row_count (private rows)"
+    "source": "data/snapshots/ga-frey-skipspann/manifest.json row_count (private rows)",
+    "asOf": "2026-12-16"
   },
   {
     "name": "ga-frey-skipspann radius (m)",
@@ -87,7 +90,8 @@
     "name": "nyc-atlantic-flatbush crash records",
     "value": 674,
     "tag": "MEASURED",
-    "source": "data/snapshots/nyc-atlantic-flatbush/records.json rows with hypot(x, y) <= data/snapshots/nyc-atlantic-flatbush/manifest.json radius_m"
+    "source": "data/snapshots/nyc-atlantic-flatbush/records.json rows with hypot(x, y) <= data/snapshots/nyc-atlantic-flatbush/manifest.json radius_m",
+    "asOf": "2026-12-16"
   },
   {
     "name": "nyc-atlantic-flatbush radius (m)",
@@ -111,7 +115,8 @@
     "name": "Crash records at all corners",
     "value": 1382,
     "tag": "SOURCED",
-    "source": "sum of \"chi-halsted-roosevelt crash records\", \"ga-chastain-frey crash records\", \"ga-frey-skipspann crash records\", \"nyc-atlantic-flatbush crash records\""
+    "source": "sum of \"chi-halsted-roosevelt crash records\", \"ga-chastain-frey crash records\", \"ga-frey-skipspann crash records\", \"nyc-atlantic-flatbush crash records\"",
+    "asOf": "2026-12-16"
   },
   {
     "name": "Generated speech, not human recordings: takes",
@@ -511,7 +516,7 @@
   },
   {
     "name": "Convex files",
-    "value": 52,
+    "value": 53,
     "tag": "MEASURED",
     "source": "npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)",
     "files": [
@@ -539,6 +544,7 @@
       "convex/photonWebhook.ts",
       "convex/presence.ts",
       "convex/proof.ts",
+      "convex/recordsRefresh.ts",
       "convex/rooms.ts",
       "convex/schema.ts",
       "convex/seed.ts",

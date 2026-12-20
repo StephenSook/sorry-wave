@@ -11,6 +11,7 @@ import beforeTuning from "../../../data/evals/setB/before-tuning.json";
 import score from "../../../data/evals/setB/result.json";
 import heldOut from "../../../data/evals/setB2/result.json";
 import { CornerTitle } from "../../components/CornerName";
+import { countAsOf, freshnessLine, isoDay, totalAsOf } from "../../components/freshness";
 import { Page } from "../../components/Page";
 import { PageHeading } from "../../components/PageHeading";
 import type { TimingName } from "../../telemetry";
@@ -100,10 +101,20 @@ function Speed({ timings }: { timings: Timings }) {
   );
 }
 
-function Digest({ hash }: { hash: string }) {
+/** ", on file as of 2026-12-16" for a corner's count, or nothing when no day is known. */
+function onFileDay(c: {
+  retrievedAt: string | null;
+  checkedAt: string | null;
+  changedAt: string | null;
+}): string {
+  const asOf = countAsOf(c);
+  return asOf === undefined ? "" : `, on file as of ${isoDay(asOf)}`;
+}
+
+function Digest({ hash, label = "sha256" }: { hash: string; label?: string }) {
   return (
     <p className="mt-2 text-sm text-ink-dim">
-      sha256 <code className="break-all select-all">{hash}</code>
+      {label} <code className="break-all select-all">{hash}</code>
     </p>
   );
 }
@@ -155,6 +166,8 @@ function Scorecard({
 }) {
   const { corners, kernelParity } = summary;
   const total = corners.reduce((sum, c) => sum + c.recordsTotal, 0);
+  // The oldest corner's day. The link goes to each corner's own date.
+  const asOf = totalAsOf(corners);
   const save = timings?.find((t) => t.name === "convex.save_account");
   const saved = save && save.p50 !== null ? { ...save, p50: save.p50 } : null;
   return (
@@ -169,7 +182,9 @@ function Scorecard({
           </strong>
           <span>
             {corners.length
-              ? `crash records at ${corners.length} ${corners.length === 1 ? "corner" : "corners"}`
+              ? `crash records at ${corners.length} ${corners.length === 1 ? "corner" : "corners"}${
+                  asOf === undefined ? "" : ` as of ${isoDay(asOf)}`
+                }`
               : "No snapshots yet"}
           </span>
         </a>
@@ -313,6 +328,8 @@ export function ProofPage({
   // from queries of their own: after each render, finish the move's anchor and heading focus.
   // Once that is done, settleLate() returns at once.
   useLayoutEffect(() => settleLate());
+  // The freshness lines judge each check's age against this page load's clock.
+  const [now] = useState(() => Date.now());
   if (!summary)
     return (
       <Page>
@@ -388,12 +405,16 @@ export function ProofPage({
                 <strong className="mr-2 font-display text-4xl font-light text-accent tabular-nums">
                   {c.recordsTotal}
                 </strong>{" "}
-                crashes within {c.radiusM} m
+                crashes within {c.radiusM} m{onFileDay(c)}
               </p>
               <p className="tabular-nums">
                 {c.windowStart} to {c.windowEnd}
               </p>
-              <Digest hash={c.snapshotSha256} />
+              <p className="text-sm text-ink-dim" data-testid={`fresh-${c.slug}`}>
+                {freshnessLine(c, now)}
+              </p>
+              {/* The seeded file's hash: records the daily refresh adds are not in that file. */}
+              <Digest hash={c.snapshotSha256} label="Snapshot sha256" />
             </li>
           ))}
         </ul>

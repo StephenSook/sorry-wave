@@ -111,6 +111,11 @@ async function replies() {
   const t = setup();
   await seed(t, CHI, CHI_ROWS);
   await seed(t, GA, GA_ROWS);
+  // The daily refresh's dates on the Chicago corner: a good check, then a failed one.
+  const at = (hours: number) => new Date(NOW - hours * 60 * 60 * 1000).toISOString();
+  await t.mutation(internal.seed.refreshChecked, { slug: CHI, at: at(28), ok: true });
+  const reason = "The city's data site did not answer.";
+  await t.mutation(internal.seed.refreshChecked, { slug: CHI, at: at(4), ok: false, reason });
   const list = await t.query(api.corners.list, {});
   const pileChicago = await t.query(api.corners.pile, { slug: CHI });
   const pileGeorgia = await t.query(api.corners.pile, { slug: GA });

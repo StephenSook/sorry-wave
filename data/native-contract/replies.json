@@ -54,6 +54,14 @@
         }
       ],
       "radiusM": 40,
+      "refresh": {
+        "added": 0,
+        "checkedAt": "2026-12-16T11:00:00.000Z",
+        "failure": {
+          "at": "2026-12-17T11:00:00.000Z",
+          "reason": "The city's data site did not answer."
+        }
+      },
       "retrievedAt": "2026-12-16T04:39:52Z",
       "slug": "chi-halsted-roosevelt",
       "snapshotSha256": "7748f1ebc4bdbd3782e37495af9053e2724c7b9542ed4e71374f96e2720c7b3b",

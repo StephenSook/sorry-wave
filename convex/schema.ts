@@ -123,6 +123,33 @@ export const cornerFields = {
    * field existed lack it and stay shown.
    */
   staging: v.optional(v.literal(true)),
+  /**
+   * The daily refresh's state (docs/RECORDS-REFRESH.md). Bookkeeping, not part of the snapshot:
+   * snapshotSha256, rowCount and keysSha256 stay the bake's, and fingerprint the file the seed
+   * read, not the live table. The shown count is rowCount + added.
+   */
+  refresh: v.optional(
+    v.object({
+      /** Records the refresh inserted since the corner's last seed. */
+      added: v.number(),
+      /** The last run that read the corner's source in full and finished with no error. */
+      checkedAt: v.optional(v.string()),
+      /**
+       * The last time the shown records changed: a run that inserted some, or a seed that
+       * discarded or replaced some. Written in the same transaction, so a count that changed is
+       * dated even when the run stopped before checkedAt.
+       */
+      changedAt: v.optional(v.string()),
+      /** The last failed run after checkedAt. `reason` only for an error class the job knows. */
+      failure: v.optional(v.object({ at: v.string(), reason: v.optional(v.string()) })),
+    }),
+  ),
+  /**
+   * The bake's date window, kept the first time the refresh widens windowStart or windowEnd to
+   * a record it inserted, so a seed that discards those records puts the bake's window back.
+   * Refresh bookkeeping: the page never reads it (convex/corners.ts).
+   */
+  bakeWindow: v.optional(v.object({ windowStart: v.string(), windowEnd: v.string() })),
 };
 
 /** The values a snapshot sets on a crash record. */
@@ -154,6 +181,18 @@ export const recordFields = {
    * page never reads it, so a seed that stops partway shows nothing of the new snapshot.
    */
   staged: v.optional(v.object({ snapshotSha256: v.string(), ...recordValueFields })),
+  /**
+   * When the daily refresh (convex/recordsRefresh.ts) inserted the record, as an ISO time.
+   * Seeded records lack it, and seed:finishRecords drops it when a bake takes the record over.
+   */
+  addedAt: v.optional(v.string()),
+  /**
+   * True on a record seed:upsertRecords inserted hidden that has never shown. When the snapshot
+   * that staged it is replaced or finished without it, the record is deleted, so a key the
+   * public never saw cannot stop the refresh from inserting it (seed:refreshOnFile).
+   * seed:finishRecords drops it when the record shows.
+   */
+  unpublished: v.optional(v.literal(true)),
 };
 
 /** What an account's arrow landed on: crashes (or neighbours) that moved the same way, or none. */

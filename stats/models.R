@@ -90,6 +90,15 @@ credit <- function(id) {
   jsonlite::fromJSON(sub(";$", "", value))
 }
 
+# The one day all four snapshots were retrieved. Two days would need two dates in the report.
+snapshot_day <- function() {
+  files <- Sys.glob("data/snapshots/*/manifest.json")
+  days <- vapply(files, function(f) substr(jsonlite::read_json(f)$retrieved_at, 1, 10), "")
+  stopifnot(length(files) == 4, grepl("^[0-9]{4}-[0-9]{2}-[0-9]{2}$", days),
+            length(unique(days)) == 1)
+  unname(days[1])
+}
+
 report_data <- function() {
   data <- recount()
   require_match(data)
@@ -101,7 +110,7 @@ report_data <- function() {
   coverage <- as.integer(sub(".*until [A-Za-z]+ ([0-9]{4})\\.", "\\1", note))
   stopifnot(is.finite(coverage))
   complete <- chi$annual[chi$annual$year > coverage, ]
-  list(corners = corners, georgia = data$georgia, eras = eras,
+  list(asOf = snapshot_day(), corners = corners, georgia = data$georgia, eras = eras,
        nycChanges = before_after(nyc$annual, eras$year),
        chicagoCitywide = c(list(years = complete$year), trend(complete)))
 }

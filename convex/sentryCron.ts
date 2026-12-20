@@ -1,4 +1,5 @@
-// Sentry cron check-ins for the clerk sweep, over Sentry's HTTP check-in API. The first
+// Sentry cron check-ins for the clerk sweep and the crash-record refresh, over Sentry's HTTP
+// check-in API. The first
 // check-in of a run carries the monitor's schedule, so Sentry creates or updates the
 // monitor from this file. Reads SENTRY_DSN; without it the sweep still runs and nothing
 // is sent. A check-in never stops the sweep: its failures are logged, not thrown.
@@ -22,6 +23,16 @@ export const CLERK_SWEEP_MONITOR_CONFIG = {
   timezone: "UTC",
 } as const;
 
+/** A monitor's schedule as Sentry's check-in API takes it. */
+export type MonitorConfig = {
+  readonly schedule:
+    | { readonly type: "interval"; readonly value: number; readonly unit: "minute" }
+    | { readonly type: "crontab"; readonly value: string };
+  readonly checkin_margin: number;
+  readonly max_runtime: number;
+  readonly timezone: "UTC";
+};
+
 export type CheckInStatus = "in_progress" | "ok" | "error";
 
 /**
@@ -43,20 +54,21 @@ export function checkInUrl(dsn: string | undefined, slug: string): string | null
   return `https://${url.host}/api/${projectId}/cron/${encodeURIComponent(slug)}/${encodeURIComponent(url.username)}/`;
 }
 
-/** Sends one check-in. Returns whether Sentry accepted it; never throws. */
+/**
+ * Sends one check-in; the first of a run carries the monitor's config. Returns whether Sentry
+ * accepted it; never throws.
+ */
 export async function sendCheckIn(
   url: string,
   checkInId: string,
   status: CheckInStatus,
+  config: MonitorConfig = CLERK_SWEEP_MONITOR_CONFIG,
 ): Promise<boolean> {
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), CHECK_IN_TIMEOUT_MS);
   try {
     const query = new URLSearchParams({ check_in_id: checkInId, status });
-    const body =
-      status === "in_progress"
-        ? { status, monitor_config: CLERK_SWEEP_MONITOR_CONFIG }
-        : { status };
+    const body = status === "in_progress" ? { status, monitor_config: config } : { status };
     const response = await fetch(`${url}?${query}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -78,18 +90,22 @@ export async function sendCheckIn(
  * Runs a job between two check-ins that share one id: in_progress before, then ok, or
  * error and the job's own error rethrown. With no URL it only runs the job.
  */
-export async function withCheckIns<T>(url: string | null, run: () => Promise<T>): Promise<T> {
+export async function withCheckIns<T>(
+  url: string | null,
+  run: () => Promise<T>,
+  config: MonitorConfig = CLERK_SWEEP_MONITOR_CONFIG,
+): Promise<T> {
   if (url === null) return run();
   const checkInId = crypto.randomUUID();
-  await sendCheckIn(url, checkInId, "in_progress");
+  await sendCheckIn(url, checkInId, "in_progress", config);
   let result: T;
   try {
     result = await run();
   } catch (error) {
-    await sendCheckIn(url, checkInId, "error");
+    await sendCheckIn(url, checkInId, "error", config);
     throw error;
   }
-  await sendCheckIn(url, checkInId, "ok");
+  await sendCheckIn(url, checkInId, "ok", config);
   return result;
 }
 

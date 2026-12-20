@@ -47,8 +47,14 @@ function cornerFacts(slug) {
     : sourced(name, m.row_count, `${file} row_count (private rows)`);
   if (count.value !== m.row_count)
     throw Error(`${records}: in-radius count differs from ${file} row_count`);
+  // The day the count was on file: the bake's retrieval day, in UTC. scripts/check-facts.mjs
+  // fails any public count that does not say "as of" this day.
+  const asOf = /^\d{4}-\d{2}-\d{2}T/.test(m.retrieved_at ?? "")
+    ? m.retrieved_at.slice(0, 10)
+    : null;
+  if (!asOf) throw Error(`${file}: no retrieved_at to date its count`);
   return [
-    count,
+    { ...count, asOf },
     sourced(`${slug} radius (m)`, m.radius_m, `${file} radius_m`),
     sourced(`${slug} first date`, m.window_start, `${file} window_start`),
     sourced(`${slug} last date`, m.window_end, `${file} window_end`),
@@ -595,6 +601,22 @@ function unverified() {
     }));
 }
 
+/**
+ * /proof's scorecard adds the corners up. The sum is as sure as its least sure part, and on file
+ * as of its oldest corner's day, like totalAsOf in src/components/freshness.ts: a later day would
+ * date one corner's records by another corner's bake.
+ */
+export function cornersTotal(counts) {
+  return {
+    ...(counts.every((f) => f.tag === "MEASURED") ? measured : sourced)(
+      "Crash records at all corners",
+      counts.reduce((sum, f) => sum + f.value, 0),
+      `sum of ${counts.map((f) => `"${f.name}"`).join(", ")}`,
+    ),
+    asOf: counts.map((f) => f.asOf).sort()[0],
+  };
+}
+
 async function generate() {
   const slugs = readdirSync("data/corners")
     .filter((f) => f.endsWith(".json"))
@@ -603,19 +625,13 @@ async function generate() {
   if (!slugs.length) throw Error("No corner files");
   const { CORNER_SLUGS } = await load("./src/routes/corners.ts");
   const corners = slugs.flatMap(cornerFacts);
-  // /proof's scorecard adds the corners up. The sum is as sure as its least sure part.
   const counts = corners.filter((f) => f.name.endsWith(" crash records"));
   if (counts.length !== slugs.length) throw Error("A corner has no crash record count");
-  const total = (counts.every((f) => f.tag === "MEASURED") ? measured : sourced)(
-    "Crash records at all corners",
-    counts.reduce((sum, f) => sum + f.value, 0),
-    `sum of ${counts.map((f) => `"${f.name}"`).join(", ")}`,
-  );
   const facts = [
     measured("Snapshot corners", slugs.length, "data/corners/*.json file count"),
     measured("Routed corners", CORNER_SLUGS.length, "src/routes/corners.ts CORNER_SLUGS length"),
     ...corners,
-    total,
+    cornersTotal(counts),
     ...(await speechFacts()),
     ...textFacts(),
     ...heldOutFacts(),

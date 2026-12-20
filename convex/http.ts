@@ -1,6 +1,7 @@
 import { httpRouter } from "convex/server";
 import { httpAction } from "./_generated/server";
 import { api, internal } from "./_generated/api";
+import { countAsOf, totalAsOf } from "../src/components/freshness";
 import { rateLimiter } from "./limits";
 import { serveModel } from "./models";
 import { webhook as photonWebhook } from "./photonWebhook";
@@ -32,11 +33,15 @@ const publicApi = httpAction(async (ctx, request): Promise<Response> => {
 
   const proof = await ctx.runQuery(api.proof.summary, {});
   if (path === "/proof") return Response.json(proof);
-  if (path === "/stats")
+  // Each count with the time it was on file as of (src/components/freshness.ts countAsOf), and
+  // the total with the oldest of them (totalAsOf): no corner in it is older than its date.
+  if (path === "/stats") {
     return Response.json({
       corners: proof.corners.length,
       records: proof.corners.reduce((sum, c) => sum + c.recordsTotal, 0),
+      as_of: totalAsOf(proof.corners) ?? null,
     });
+  }
 
   const corner = proof.corners.find((c) => c.slug === match?.[1]);
   if (!corner) return missing();
@@ -46,7 +51,13 @@ const publicApi = httpAction(async (ctx, request): Promise<Response> => {
     window_end: corner.windowEnd,
     snapshot_sha256: corner.snapshotSha256,
   };
-  if (match?.[2]) return Response.json({ ...snapshot, records: corner.recordsTotal });
+  if (match?.[2]) {
+    return Response.json({
+      ...snapshot,
+      records: corner.recordsTotal,
+      as_of: countAsOf(corner) ?? null,
+    });
+  }
   return Response.json({
     slug: corner.slug,
     title: corner.title,
