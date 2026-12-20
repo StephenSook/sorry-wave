@@ -66,9 +66,9 @@ function Words({ model, texting = false }: { model: boolean; texting?: boolean }
       </p>
       {model && (
         <p>
-          When spoken words could mean more than one street, a model reached through AssemblyAI may
-          mark one. It gets up to 600 characters of what you said since you tapped Tell what
-          happened, and the corner&apos;s street names. You still tap the street.
+          On the website, when spoken words could mean more than one street, a model reached through
+          AssemblyAI may mark one. It gets up to 600 characters of what you said since you tapped
+          Tell what happened, and the corner&apos;s street names. You still tap the street.
         </p>
       )}
       <p>

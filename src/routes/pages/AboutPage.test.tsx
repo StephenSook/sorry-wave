@@ -29,7 +29,9 @@ it("replaces both placeholders with the crash and speech sources and a link to P
   expect(screen.queryByText("Not built yet")).toBeNull();
 });
 
-const MODEL = "a model reached through AssemblyAI may mark one";
+// The phone apps open this section too, and only the website runs the street check.
+const MODEL =
+  "On the website, when spoken words could mean more than one street, a model reached through AssemblyAI may mark one.";
 
 it("says where spoken and typed words go, before the judge steps", () => {
   render(<AboutPage connected />);
