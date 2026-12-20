@@ -1,13 +1,13 @@
 // Crash records and movement keys, in the kernel's terms. Framework-free: accounts.add and
 // proof.kernelParity in Convex and the parity check in the browser all count with these two
-// functions, so the two runtimes feed the kernel the same bytes.
+// functions, so the two runtimes count by one rule and one encoding.
 //
 // A movement key is "<legId>:<maneuver>". accounts.add writes one on each account. A crash can
 // hold several: one for each way its vehicles moved. The record is drawn under the first of them
 // (movementKey, which convex/seed.ts stores) and counted, once, under every one. The kernel's own
 // key is `fromLeg << 8 | turn`, with fromLeg the leg's index in the corner's leg list.
 
-import { NON_TURN, TURN, type KernelRecord, type SorryKernel } from "./api";
+import { NON_TURN, RECORD_BYTES, TURN, type KernelRecord, type SorryKernel } from "./api";
 
 /** The ways the vehicles of a crash moved. Both are absent when none was placed and moved. */
 export interface Movements {
@@ -87,8 +87,8 @@ export function toKernelRecords(
 
 /**
  * Loads the corner's legs and records into the kernel, then asks it how many crashes hold a
- * vehicle that moved the same way as each key: `sw_count_same_movement`. A key on a leg the corner does not have,
- * or with a maneuver that is not a turn, counts 0.
+ * vehicle that moved the same way as each key: `sw_count_same_movement`. A key on a leg the
+ * corner does not have, or with a maneuver that is not a turn, counts 0.
  */
 export function countSameMovements(
   kernel: SorryKernel,
@@ -100,15 +100,24 @@ export function countSameMovements(
     throw new Error("the kernel refused this corner's legs");
   }
   const legIds = legs.map((l) => l.legId);
-  const points = toKernelRecords(legIds, records);
-  if (kernel.loadRecords(points) !== points.length) {
-    throw new Error("the kernel refused this corner's records");
-  }
-  return keys.map((key) => {
+  const wanted = keys.map((key) => {
     const parts = splitMovementKey(key);
     const leg = parts === null ? -1 : legIds.indexOf(parts.legId);
     const turn = parts === null ? null : turnOf(parts.maneuver);
-    if (leg === -1 || turn === null) return 0;
-    return kernel.countSameMovement(kernel.movementKey(leg, turn));
+    return leg === -1 || turn === null ? null : kernel.movementKey(leg, turn);
   });
+  const counts = keys.map(() => 0);
+  // A crash can be several points, so a large corner can hold more than the kernel takes at once.
+  const points = toKernelRecords(legIds, records);
+  const atOnce = Math.floor(kernel.bufferBytes / RECORD_BYTES);
+  for (let from = 0; from < points.length; from += atOnce) {
+    const batch = points.slice(from, from + atOnce);
+    if (kernel.loadRecords(batch) !== batch.length) {
+      throw new Error("the kernel refused this corner's records");
+    }
+    wanted.forEach((key, i) => {
+      if (key !== null) counts[i]! += kernel.countSameMovement(key);
+    });
+  }
+  return counts;
 }

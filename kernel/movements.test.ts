@@ -5,7 +5,7 @@
 
 import { readFile } from "node:fs/promises";
 import { beforeAll, describe, expect, it } from "vitest";
-import { SorryKernel } from "../src/kernel/api";
+import { RECORD_BYTES, SorryKernel } from "../src/kernel/api";
 import {
   countSameMovements,
   movedThatWay,
@@ -105,6 +105,27 @@ describe.each(Object.entries(ON_FILE))("countSameMovements on %s", (slug, want) 
     ]);
     expect(counts).toEqual([0, 0, 0]);
   });
+});
+
+it("counts every crash when a corner holds more movements than the kernel takes at once", async () => {
+  const kernel = await freshKernel();
+  const atOnce = Math.floor(kernel.bufferBytes / RECORD_BYTES);
+  const legs = [
+    { legId: "a-n", bearingDeg: 0 },
+    { legId: "b-e", bearingDeg: 90 },
+  ];
+  // Two movements a crash: one crash past a full load, so the last crash is split across loads.
+  const crashes = Math.ceil(atOnce / 2);
+  expect(crashes * 2).toBeGreaterThan(atOnce);
+  const record = { x: 0, y: 0, movementKey: "a-n:LEFT", otherMovements: ["b-e:RIGHT"] };
+  const records = Array.from({ length: crashes }, () => record);
+  const keys = ["a-n:LEFT", "b-e:RIGHT", "b-e:LEFT"];
+  expect(countSameMovements(kernel, legs, records, keys)).toEqual([crashes, crashes, 0]);
+});
+
+it("counts 0 everywhere at a corner with no records", async () => {
+  const legs = [{ legId: "a-n", bearingDeg: 0 }];
+  expect(countSameMovements(await freshKernel(), legs, [], ["a-n:LEFT"])).toEqual([0]);
 });
 
 describe("movementFieldsOf", () => {

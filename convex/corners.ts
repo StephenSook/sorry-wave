@@ -21,8 +21,7 @@ import { localDate, zoneOfCity } from "./localDate";
 import { cornerLexicon } from "./parse/corners";
 import { scrubKept } from "./parse/scrub";
 import { cornerFields, roomKind, roomLive, sourceKind } from "./schema";
-import { cornerTally } from "./tallies";
-import { movementFieldsOf } from "../src/kernel/movements";
+import { cornerTally, movementsShown } from "./tallies";
 
 // Convex functions read their deployment's environment variables through process.env.
 // Declared here because the browser typecheck reaches this file through _generated/api.
@@ -194,7 +193,7 @@ export const pile = query({
           x: r.x,
           y: r.y,
           collisionType: null,
-          ...(r.source === "gdot" ? {} : movementFieldsOf(r.vehicles)),
+          ...movementsShown(r),
         })),
     };
   },

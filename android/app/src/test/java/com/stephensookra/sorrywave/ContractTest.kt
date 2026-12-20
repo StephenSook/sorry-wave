@@ -90,7 +90,7 @@ class ContractTest {
     @Test fun theReleasedAppDecodesEveryReply() {
         val r = json.decodeFromString<ShippedReplies>(sent)
         assertEquals(2, r.list.size)
-        assertEquals(2, r.pileChicago.records.size)
+        assertEquals(3, r.pileChicago.records.size)
         assertEquals(1, r.pileGeorgia.records.size)
         assertTrue(r.reading.usable)
         assertEquals(1, r.matches.size)
@@ -104,7 +104,7 @@ class ContractTest {
     @Test fun thisBuildDecodesEveryReply() {
         val r = json.decodeFromString<Replies>(sent)
         assertEquals("ga-chastain-frey", r.pileGeorgia.corner.slug)
-        assertEquals(2, r.pileChicago.records.size)
+        assertEquals(3, r.pileChicago.records.size)
         assertTrue(r.reading.usable)
         assertEquals(1, r.matches.size)
         assertTrue(r.mint.ok && !r.mintRefused.ok)

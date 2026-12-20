@@ -60,7 +60,7 @@ final class ContractTests: XCTestCase {
 
     func testThisBuildDecodesEveryServerReply() throws {
         let sent = try JSONDecoder().decode(Replies.self, from: serverReplies())
-        XCTAssertEqual(sent.pileChicago.records.count, 2)
+        XCTAssertEqual(sent.pileChicago.records.count, 3)
         XCTAssertEqual(sent.pileGeorgia.corner.slug, "ga-chastain-frey")
         XCTAssertEqual(sent.reading.choices?.isEmpty, false)
         XCTAssertNotNil(sent.currentLanded.live?.landed)
@@ -73,7 +73,7 @@ final class ContractTests: XCTestCase {
 
     func testTheReleasedAppDecodesEveryServerReply() throws {
         let sent = try JSONDecoder().decode(Shipped.Replies.self, from: serverReplies())
-        XCTAssertEqual(sent.pileChicago.records.count, 2)
+        XCTAssertEqual(sent.pileChicago.records.count, 3)
         XCTAssertEqual(sent.pileGeorgia.records.count, 1)
         XCTAssertEqual(sent.reading.choices?.isEmpty, false)
         XCTAssertNotNil(sent.currentLanded.live?.landed)

@@ -72,7 +72,7 @@ function compareKeys(a: string | undefined, b: string | undefined) {
 }
 
 /** A shown record's movements: none for a Georgia (gdot) row, whatever is stored on it. */
-function movementsShown(r: Shown) {
+export function movementsShown(r: Pick<Shown, "source" | "vehicles">) {
   return r.source === "gdot" ? {} : movementFieldsOf(r.vehicles);
 }
 
@@ -183,9 +183,7 @@ function sameCounts(a: Record<string, number>, b: Record<string, number>) {
 /**
  * Stored points are read only with current counts, when they carry the same stamp, there is
  * one point per shown record, and each movement holds as many points as the counts give it. So
- * a cut or partly written points list is never what the kernel runs on. A judge door with
- * Georgia (gdot) rows, which count under no movement, never passes and is counted from its
- * records; the judge door is in Chicago.
+ * a cut or partly written points list is never what the kernel runs on.
  */
 function pointsCurrent(
   stored: Pick<Doc<"cornerPoints">, "version" | "snapshotSha256" | "points"> | null,

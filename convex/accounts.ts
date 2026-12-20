@@ -40,7 +40,8 @@ import { approachLabel, heardLine } from "./photonText";
 import { MAX_TEXT_CHARS, ownedRoom, refuse, writableRoom } from "./rooms";
 import { engine, matchBasis, partyKind, pile, seat, stamp, turnClass } from "./schema";
 import { placeMovement, type PlacedMove } from "../src/kernel/place";
-import { countSameMovements, movementFieldsOf } from "../src/kernel/movements";
+import { countSameMovements } from "../src/kernel/movements";
+import { movementsShown } from "./tallies";
 
 /** The grammar's output version. Raise it when parseFinal would read a sentence differently. */
 export const PARSE_VERSION = 5;
@@ -124,7 +125,7 @@ async function matchesOnFile(
     .collect();
   const shown = records
     .filter((r) => !r.removed)
-    .map((r) => ({ x: r.x, y: r.y, ...movementFieldsOf(r.vehicles) }));
+    .map((r) => ({ x: r.x, y: r.y, ...movementsShown(r) }));
   const [count] = countSameMovements(kernel, corner.legs, shown, [movementKey]);
   return count;
 }
