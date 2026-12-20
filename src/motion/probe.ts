@@ -5,7 +5,8 @@
 //   window.__corner.canvas   how many canvas frames the record layer drew, and the slowest one.
 //   performance mark "bb:core-ready"   the first frame that shows the corner's roads.
 //   performance marks "bb:arrow-land" and "bb:pile-lit"   a person's arrow landing, and the
-//                            first frame after it in which the pile looks different.
+//                            first frame after it that shows the pile lit (already lit when
+//                            the match showed before Save).
 //   performance mark "bb:scrub-warm"   the scrub's patterns are compiled (warmScrub).
 //
 // It holds timings only, never a record or anything a person said.
@@ -93,8 +94,18 @@ export const SCRUB_WARM_MARK = "bb:scrub-warm";
 
 /** Set when a person's arrow lands. */
 export const ARROW_LAND_MARK = "bb:arrow-land";
-/** Set on the first frame after a land in which the pile looks different. */
+/** Set on the first frame after a land that shows the pile lit. */
 export const PILE_LIT_MARK = "bb:pile-lit";
+
+/**
+ * Ends the last land's turn: a later lit frame (an arrow waiting for Save) does not complete
+ * it. A land that lit nothing, as at a corner whose records carry no movement, leaves no lit
+ * mark behind it, so the next lit pile would otherwise mark it.
+ */
+export function clearLand(): void {
+  performance.clearMarks(ARROW_LAND_MARK);
+  performance.clearMarks(PILE_LIT_MARK);
+}
 
 /** Marks a land, clearing the marks of any earlier one. */
 export function markLand(): void {

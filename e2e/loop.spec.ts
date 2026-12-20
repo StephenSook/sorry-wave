@@ -126,23 +126,26 @@ async function markPixels(page: Page): Promise<{ accent: number; ink: number }> 
 const accentPixels = async (page: Page) => (await markPixels(page)).accent;
 
 // The fill and the ring count (unit tests in RecordLayer.test.tsx): this checks that the accent
-// reaches the real canvas only after a land.
-test("after a land, the record layer shows the accent on the matching marks, and none before", async ({
+// reaches the real canvas once the arrow waits for Save, and stays when the story lands.
+test("the record layer shows the accent on the matching marks before Save and after the land, and none before the arrow", async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await openCorner(page, "&judge");
   await expect(page.getByTestId("record-layer")).toHaveAttribute("data-spots", /^[1-9]/);
-  // Before a story lands, the marks are white rings (drawn, so the canvas is not blank) with
-  // no accent.
+  // Before there is an arrow, the marks are white rings (drawn, so the canvas is not blank)
+  // with no accent.
   await expect.poll(async () => (await markPixels(page)).ink).toBeGreaterThan(100);
   expect(await accentPixels(page)).toBe(0);
   await typeAndDraw(page, TEXT);
   await page.getByRole("button", { name: WEST_ON_ROOSEVELT }).click();
+  await expect(page.getByTestId("record-layer")).toHaveAttribute("data-lit", /^[1-9]/);
+  await expect.poll(() => accentPixels(page)).toBeGreaterThan(30);
   await save(page, false);
   try {
+    await expect(page.getByTestId("voice-arrow")).toHaveAttribute("data-look", "landed");
     await expect(page.getByTestId("record-layer")).toHaveAttribute("data-lit", /^[1-9]/);
-    await expect.poll(() => accentPixels(page)).toBeGreaterThan(30);
+    expect(await accentPixels(page)).toBeGreaterThan(30);
   } finally {
     await removeSaved(page);
   }
@@ -212,4 +215,51 @@ test("reduced motion: the arrow lands with a fade, the ring stays clear and the 
   expect(await landToLit(page)).toBeGreaterThanOrEqual(0);
   // No ring pulse under reduced motion: the ring stays clear.
   await expect(page.getByTestId("land-ring")).toHaveCSS("opacity", "0");
+});
+
+test.describe("on a 1440 x 900 screen", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test("before Save, the arrow, the match line and the whole card are on screen together", async ({
+    page,
+  }) => {
+    await openCorner(page, "&judge");
+    await typeAndDraw(page, TEXT);
+    await page.getByRole("button", { name: WEST_ON_ROOSEVELT }).click();
+    const card = page.getByRole("region", { name: "Check your words" });
+    await expect(card).toBeFocused();
+    // The finished card: its words checked and Save ready, so it has its full height.
+    await expect(card.getByRole("group", { name: "Kept" })).toBeVisible();
+    await expect(card.getByRole("button", { name: "Save", exact: true })).toBeEnabled();
+    await expect(page.getByTestId("waiting-match")).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId("voice-arrow")).toBeInViewport({ ratio: 1 });
+    await expect(card).toBeInViewport({ ratio: 1 });
+    // The drawing's top is on screen too, not scrolled off for the card. The record layer
+    // covers the drawing; its box is measured from the top of the screen.
+    const drawing = await page.getByTestId("record-layer").boundingBox();
+    expect(drawing?.y).toBeGreaterThanOrEqual(0);
+    await card.getByRole("button", { name: "Don't save" }).click();
+  });
+});
+
+test.describe("on a phone held sideways, 844 x 390", () => {
+  test.use({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true });
+
+  test("before Save, the card beside the drawing comes to the top of the screen", async ({
+    page,
+  }) => {
+    await openCorner(page, "&judge");
+    await typeAndDraw(page, TEXT);
+    await page.getByRole("button", { name: WEST_ON_ROOSEVELT }).click();
+    const card = page.getByRole("region", { name: "Check your words" });
+    await expect(card).toBeFocused();
+    await expect(card.getByRole("button", { name: "Save", exact: true })).toBeEnabled();
+    // Side by side, the drawing ends above the card's top, yet it is not above the card: the
+    // card, too tall to fit with the drawing, comes to the top as before.
+    await expect.poll(async () => (await card.boundingBox())?.y).toBeLessThan(390 / 4);
+    await expect(card.getByRole("heading", { name: "Check your words" })).toBeInViewport({
+      ratio: 1,
+    });
+    await card.getByRole("button", { name: "Don't save" }).click();
+  });
 });
