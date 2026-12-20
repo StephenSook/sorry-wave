@@ -19,6 +19,7 @@ async function renderSheet(props: Partial<ConsentSheetProps> = {}) {
   render(
     <ConsentSheet
       heard={HEARD}
+      kind="public"
       matchesArrow={(reading) => reading.movement === "RIGHT"}
       corner={ATLANTIC_FLATBUSH}
       onConfirm={onConfirm}
@@ -41,6 +42,7 @@ describe("ConsentSheet scroll", () => {
     Element.prototype.scrollIntoView = scrolled;
     try {
       const props = {
+        kind: "public" as const,
         matchesArrow: (reading: { movement: string }) => reading.movement === "RIGHT",
         corner: ATLANTIC_FLATBUSH,
         onConfirm: vi.fn(),
@@ -156,6 +158,18 @@ describe("ConsentSheet", () => {
     expect(onConfirm.mock.calls[0][1].publicCorner).toBe(true);
   });
 
+  it("in a judge room, says the story stays out of the public count", async () => {
+    const { onConfirm } = await renderSheet({ kind: "judge" });
+    expect(screen.queryByText("Show it on the public corner")).toBeNull();
+    const box = screen.getByRole("checkbox", {
+      name: "Share it in the judge room, outside the public count",
+    });
+    expect(box).not.toBeChecked();
+    fireEvent.click(box);
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(onConfirm.mock.calls[0][1].publicCorner).toBe(true);
+  });
+
   it("saves once, however many times Save is pressed", async () => {
     const { onConfirm } = await renderSheet();
     const save = screen.getByRole("button", { name: "Save" });
@@ -188,6 +202,7 @@ describe("ConsentSheet", () => {
     const onConfirm = vi.fn<ConsentSheetProps["onConfirm"]>();
     const { rerender } = render(
       <ConsentSheet
+        kind="public"
         heard={HEARD}
         matchesArrow={(reading) => reading.movement === "RIGHT"}
         corner={ATLANTIC_FLATBUSH}
@@ -199,6 +214,7 @@ describe("ConsentSheet", () => {
     const next = "a bus turning left almost hit me on Flatbush";
     rerender(
       <ConsentSheet
+        kind="public"
         heard={next}
         matchesArrow={(reading) => reading.movement === "LEFT"}
         corner={ATLANTIC_FLATBUSH}
@@ -219,6 +235,7 @@ describe("ConsentSheet", () => {
       const onConfirm = vi.fn<ConsentSheetProps["onConfirm"]>();
       render(
         <ConsentSheet
+          kind="public"
           heard={HEARD}
           matchesArrow={(reading) => reading.movement === "RIGHT"}
           corner={ATLANTIC_FLATBUSH}

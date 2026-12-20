@@ -13,6 +13,8 @@ export interface ConsentSheetProps {
   heard: string;
   corner: CornerLexicon;
   matchesArrow: (reading: Movement) => boolean;
+  /** The room the story is saved in. A judge room's story never joins the public count. */
+  kind: "public" | "judge";
   /** Advances only when the server refuses a save of this draft. */
   attempt?: number;
   /**
@@ -34,6 +36,12 @@ interface Draft {
 }
 
 const NOTHING_REMOVED: Removed[] = [];
+
+/** The box that shares the story, named for where it would show. */
+const SHARE_LABEL = {
+  public: "Show it on the public corner",
+  judge: "Share it in the judge room, outside the public count",
+} as const;
 
 function fresh(heard: string, attempt: number): Draft {
   return { heard, attempt, gone: [], publicCorner: false, saved: false };
@@ -59,6 +67,7 @@ export function ConsentSheet({
   heard,
   corner,
   matchesArrow,
+  kind,
   attempt = 0,
   onConfirm,
   onCancel,
@@ -211,7 +220,7 @@ export function ConsentSheet({
           }}
           className="size-5 accent-accent"
         />
-        Show it on the public corner
+        {SHARE_LABEL[kind]}
       </label>
 
       <p className="text-body text-ink-dim">We don't store your audio.</p>
