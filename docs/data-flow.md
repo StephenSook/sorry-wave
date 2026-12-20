@@ -236,8 +236,9 @@ replay. It never receives a person's words or audio.
   speech action has no Sentry client.
 - **Cron check-ins.** The clerk sweep cron runs `convex/sentryCron.ts`, which
   sends Sentry's HTTP check-ins for the `clerk-sweep` monitor: `in_progress`
-  with the schedule, then `ok` or `error`, sharing one random check-in id. They
-  carry the monitor name and status only. Without `SENTRY_DSN` none are sent.
+  with the schedule, then `ok` or `error`. Both carry one random check-in id in
+  the body, the status and the monitor name, and nothing about a story or a
+  person. The id is also in the Convex log. Without `SENTRY_DSN` none are sent.
   The daily records refresh sends the same kind to `corner-records-refresh`, a
   monitor that is disabled in Sentry and records none (`docs/monitors.md`).
 - **Replay.** `REPLAY_ENABLED` in `src/sentry.ts` selects the test build only.

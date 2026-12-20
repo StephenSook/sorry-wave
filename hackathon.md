@@ -41,6 +41,15 @@ The log below is history, newest first; an older entry can describe something th
 
 ## Log
 
+### 2026-12-20 - Sentry reported 131 sweep timeouts that were not real
+
+- From 2026-12-16 through the 11:05 UTC run today, the clerk sweep's monitor held 559 good check-ins and 131 timeouts. No run was missed and none failed: each full day has 144 good check-ins, one every 10 minutes, which is all of them.
+- The fault was mine. I sent each run's check-in id in the URL, and for a JSON check-in Sentry's code reads only the body. With no id, Sentry pairs an `ok` with the latest open check-in. When it handles the `ok` first, there is none to pair, so the run's `in_progress` stays open and times out. In the last 50 check-ins, every timeout sits just after the `ok` of the same run.
+- The id now goes in the body (`convex/sentryCron.ts`). My tests had passed the whole time because they read the id from the URL too. They now read only the body, and failed on the old code first.
+- I read this in Sentry's public code. The proof is a day on production with no new timeout, and that day has not passed yet.
+- A review by another model found two ways the new tests could still pass with an id missing, and that a log call that threw would have stopped the job. With either id taken out again, the tests now fail. The log line moved inside the error handler.
+- CI now fails when a file in `convex/_generated` is not what Convex generates (`scripts/check-generated.sh`). The first push of the road-user change lacked the generated lines, and no check noticed; I found it before the merge. The same review showed that the new check could pass without having checked anything when run out of order, so it now refuses.
+
 ### 2026-12-20 - the first daily crash-record run passed, and Sentry was not watching it
 
 - The daily refresh ran on production for the first time at 10:37 UTC. Chicago and New York both passed with nothing new: 384 and 674 crash records on file as of 2026-12-20. The two Georgia corners did not change, as designed. The numbers are in `docs/RECORDS-REFRESH.md`.

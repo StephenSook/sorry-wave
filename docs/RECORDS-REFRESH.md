@@ -80,7 +80,7 @@ What does not change:
 ## Sentry check-ins
 
 - The job runs inside `withCheckIns` on the monitor `corner-records-refresh`: `in_progress`, then `ok` when every Socrata corner checked with no error, or `error` when any corner failed.
-- `sendCheckIn` in `convex/sentryCron.ts` takes the monitor's config as an argument, so the clerk sweep and this job each send their own schedule. The clerk sweep's check-ins stay byte-identical (a test pins them).
+- `sendCheckIn` in `convex/sentryCron.ts` takes the monitor's config as an argument, so the clerk sweep and this job each send their own schedule. Both jobs send the same body: one random id a run, the status, and the schedule on the first check-in (tests pin it).
 - Georgia sends nothing and is never read. "Monitor-only" here means the site shows the bake's own Georgia dates and says it is updated by hand. A check of GDOT's published date would be a request to GDOT and needs its own decision.
 
 ## Dates on every surface
