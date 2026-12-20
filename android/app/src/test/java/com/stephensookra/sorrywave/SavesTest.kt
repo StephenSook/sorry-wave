@@ -90,7 +90,8 @@ class SavesTest {
         assertEquals(Saves.FAILED_LATE, saves.note(here))
         assertEquals(SaveOutcome.Landed(story("b")), saves.save(here, false) { story("b") })
         assertEquals(listOf("b"), saves.ids(here))
-        assertNull(saves.note(here))
+        // With no wait at all, this save was late too. Its line replaces the old failure.
+        assertEquals(Saves.SAVED_LATE, saves.note(here))
     }
 
     @Test fun everyStoryKeepsItsOwnTakeItBack() = runBlocking {
