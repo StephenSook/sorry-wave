@@ -76,6 +76,8 @@ describe("routes", () => {
     ["/c/chi-halsted-roosevelt/stories", "Stories"],
     ["/proof", "Proof"],
     ["/about", "About"],
+    ["/privacy", "Privacy"],
+    ["/support", "Support"],
     ["/nope", "Page not found"],
     ["/c/not-a-corner", "Page not found"],
     ["/c/not-a-corner/stories", "Page not found"],
@@ -87,8 +89,27 @@ describe("routes", () => {
     expect(headings[0].textContent).toBe(name);
   });
 
+  // Their heading also shows while they load and when they fail, so it proves neither loaded.
+  it.each([
+    ["/privacy", "There are no accounts"],
+    ["/support", "Issues are public"],
+  ])("loads the page itself at %s", async (path, words) => {
+    at(path);
+    render(<UnconfiguredApp />);
+    expect(await screen.findByText(new RegExp(words))).toBeVisible();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+  });
+
   it("has a banner, a main region and a skip link on every page", () => {
-    for (const path of ["/", "/c/ga-chastain-frey", "/proof", "/about", "/nope"]) {
+    for (const path of [
+      "/",
+      "/c/ga-chastain-frey",
+      "/proof",
+      "/about",
+      "/privacy",
+      "/support",
+      "/nope",
+    ]) {
       at(path);
       const view = render(<UnconfiguredApp />);
       expect(screen.getByRole("banner")).toBeInTheDocument();

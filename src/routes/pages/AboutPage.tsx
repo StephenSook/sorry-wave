@@ -1,15 +1,15 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { Page } from "../../components/Page";
 import { PageHeading } from "../../components/PageHeading";
+import { PageSection, TEXT_LINK as link } from "../../components/PageSection";
 import { JUDGE_SAMPLES } from "../../corner/samples";
 import { judgeRoomPath } from "../judgeRoom";
 import { Link } from "../Link";
 import { paths } from "../match";
 
 const sample = JUDGE_SAMPLES["chi-halsted-roosevelt"];
-const link = "text-accent underline underline-offset-4 hover:text-ink";
 
 // Match ProofPage's HTTP origin. The local Vite and Convex servers use different ports.
 function apiOrigin() {
@@ -50,25 +50,6 @@ function Sample() {
         </span>
       </div>
     </div>
-  );
-}
-
-function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
-  return (
-    <section
-      id={id}
-      aria-labelledby={`${id}-title`}
-      tabIndex={-1}
-      className="flex scroll-mt-8 flex-col gap-4 outline-none"
-    >
-      <h2
-        id={`${id}-title`}
-        className="font-display text-lg leading-tight font-normal tracking-[0.15em] text-ink uppercase"
-      >
-        {title}
-      </h2>
-      {children}
-    </section>
   );
 }
 
@@ -125,17 +106,25 @@ export function AboutPage({ connected }: { connected: boolean }) {
   return (
     <Page className="gap-12 text-body text-ink-body">
       <PageHeading>About</PageHeading>
-      <Section id="what-is-real" title="What is real">
+      <PageSection id="what-is-real" title="What is real">
         <p>Crash counts come from public city and state crash records.</p>
         <p>Speech tests replay transcripts of generated voices. They use no human recordings.</p>
         <Link to={paths.proof()} className={`self-start ${link}`}>
           See the evidence on Proof
         </Link>
-      </Section>
-      <Section id="words" title="Where your words go">
+      </PageSection>
+      <PageSection id="words" title="Where your words go">
         {connected ? <WordsWithSwitch /> : <Words model={false} />}
-      </Section>
-      <Section id="judges" title="For judges">
+        <div className="flex flex-wrap gap-x-8 gap-y-2">
+          <Link to={paths.privacy()} className={link}>
+            Read the privacy page
+          </Link>
+          <Link to={paths.support()} className={link}>
+            Get support
+          </Link>
+        </div>
+      </PageSection>
+      <PageSection id="judges" title="For judges">
         <ol className="max-w-2xl list-decimal space-y-5 pl-6 text-ink marker:font-display marker:text-accent *:border-t *:border-line *:pt-3 *:pl-2 [&>li>p]:text-ink-body">
           <li>
             <Link to={room} target="_blank" rel="noopener" className={link}>
@@ -182,7 +171,7 @@ export function AboutPage({ connected }: { connected: boolean }) {
               })}
           </li>
         </ol>
-      </Section>
+      </PageSection>
     </Page>
   );
 }

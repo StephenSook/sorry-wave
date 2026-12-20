@@ -17,6 +17,12 @@ const heading = (name: string) => async (page: Page) => {
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
 };
 
+// A page in its own download shows its heading first: wait for words from the page itself too.
+const text = (name: string, words: string) => async (page: Page) => {
+  await heading(name)(page);
+  await expect(page.getByText(words).first()).toBeVisible();
+};
+
 const corner = (slug: string) => async (page: Page) => {
   await expect(page.getByTestId("loop")).toHaveAttribute("data-ready", "true", { timeout: 15_000 });
   // The count of open tabs, so its markup is part of the audit.
@@ -58,6 +64,8 @@ const VIEWS: View[] = [
     },
   },
   { name: "about", path: "/about", ready: heading("About") },
+  { name: "privacy", path: "/privacy", ready: text("Privacy", "There are no accounts") },
+  { name: "support", path: "/support", ready: text("Support", "Issues are public") },
 ];
 
 /** The violations axe finds on the page as it stands, one line each, and how many rules passed. */

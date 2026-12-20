@@ -19,8 +19,19 @@
 //    depends on must be installed there. README.md must say "Vector search is not used" exactly
 //    while no shipped code defines a vector index or runs a vector search, and must not say it
 //    once one does.
+// 6. Every sentence on the privacy page must have a proof in scripts/privacy-evidence.json that
+//    still holds in the code (scripts/privacy-claims.mjs).
+// 7. SECURITY.md and the support page must both send a security problem to GitHub's private
+//    form, never to an issue that asks for one. Whether the form is open is a repository
+//    setting this cannot read (checked by hand: on since 2026-12-20).
 // Usage: node scripts/check-claims.mjs [--selftest] [--about-file <path>]
 import { runCheck } from "./check-cli.mjs";
+import {
+  PRIVACY_EVIDENCE,
+  PRIVACY_PAGE,
+  privacyLines,
+  privacyProblems,
+} from "./privacy-claims.mjs";
 import { execFileSync } from "node:child_process";
 import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -319,6 +330,7 @@ const WORKOS_ENV_FILES = [
   "hackathon.md",
   "docs/data-flow.md",
   "src/routes/pages/ProofPage.tsx",
+  PRIVACY_PAGE,
 ];
 const WORKOS_PRODUCTION = /\bWorkOS(?:'s)?\s+prod(?:uction)?\b|\bprod(?:uction)?\s+WorkOS\b/i;
 
@@ -794,15 +806,45 @@ function check() {
     bad++;
   }
 
+  const privacy = privacyProblems(
+    readFileSync(PRIVACY_PAGE, "utf8"),
+    JSON.parse(readFileSync(PRIVACY_EVIDENCE, "utf8")),
+    new Map(files.filter(isText).map((f) => [f, readFileSync(f, "utf8")])),
+  );
+  for (const p of privacy.problems) {
+    console.error(`FAIL: ${PRIVACY_PAGE}: ${p}`);
+    bad++;
+  }
+
+  for (const p of reportProblems(REPORT_PAGES.map((f) => [f, readFileSync(f, "utf8")]))) {
+    console.error(`FAIL: ${p}`);
+    bad++;
+  }
+
   if (bad > 0) {
     console.error(`check-claims: ${bad} problem(s).`);
     return 1;
   }
   console.log(
     `check-claims: clean, ${shipped.length} shipped files, ${listed.length} env names,` +
-      ` ${vendors.found.length} vendor mentions on ${surfaces.length} surfaces.`,
+      ` ${vendors.found.length} vendor mentions on ${surfaces.length} surfaces,` +
+      ` ${privacy.lines} privacy sentences with their evidence.`,
   );
   return 0;
+}
+
+const REPORT_FORM = "https://github.com/StephenSook/sorry-wave/security/advisories/new";
+const REPORT_PAGES = ["SECURITY.md", "src/routes/pages/SupportPage.tsx"];
+
+/** `pages` are [file, text] pairs: the places that say how to report a security problem. */
+function reportProblems(pages) {
+  const problems = [];
+  for (const [file, text] of pages) {
+    if (!text.includes(REPORT_FORM)) problems.push(`${file} does not link ${REPORT_FORM}`);
+    if (/open an? (?:\S+ )?issue that says only\s+["&]\S*security/i.test(text))
+      problems.push(`${file} asks for a security problem in a public issue`);
+  }
+  return problems;
 }
 
 function selftest() {
@@ -829,6 +871,19 @@ function selftest() {
     ["FIRECRAWL_API_KEY"],
   );
   expect(
+    "a page with the private report form passes",
+    reportProblems([["a.md", `Use ${REPORT_FORM}. Do not open an issue.`]]),
+    [],
+  );
+  expect(
+    "a page without the form, or asking for a public security issue, fails",
+    reportProblems([
+      ["a.md", 'Please open a GitHub issue that says only "security report".'],
+      ["b.tsx", `${REPORT_FORM} open an issue that says only &quot;security report&quot;`],
+    ]).map((p) => p.split(" ").slice(0, 3).join(" ")),
+    ["a.md does not", "a.md asks for", "b.tsx asks for"],
+  );
+  expect(
     "the Firecrawl Convex component counts",
     PARTNER_EVIDENCE.firecrawl.some((re) => re.test('from "@firecrawl/firecrawl-convex"')),
     true,
@@ -844,6 +899,7 @@ function selftest() {
     "hackathon.md",
     "docs/data-flow.md",
     "src/routes/pages/ProofPage.tsx",
+    PRIVACY_PAGE,
   ].map((f) => [f, "It runs in the WorkOS staging\n(test) environment."]);
   expect("every clerk surface names the WorkOS environment", workosEnvProblems(envOk), []);
   expect(
@@ -1060,7 +1116,7 @@ function selftest() {
     vectorProblems([["convex/a.ts", "await ctx['vectorSearch']('t', 'i', {})"]], NO_VECTOR).length,
     1,
   );
-  return ok | vendorSelftest();
+  return ok | vendorSelftest() | privacySelftest();
 }
 
 /** The base surfaces for the vendor selftest: every name is either invoked or excepted. */
@@ -1156,6 +1212,204 @@ function vendorSelftest() {
     }
   }
   return failed;
+}
+
+/** Each way a privacy sentence can lose its evidence, and the one clean page. */
+function privacySelftest() {
+  const many = Array.from({ length: 30 }, (_, i) => `Sentence ${i}.`);
+  const page = (lines) =>
+    `const S = [{ lines: [${lines.map((l) => JSON.stringify(l)).join(",")}] }];`;
+  const proof = (over = {}) =>
+    many.map((line, i) => ({
+      line,
+      proof: [{ file: "convex/a.ts", has: "kept for 24 h" }],
+      ...over[i],
+    }));
+  const files = new Map([
+    ["convex/a.ts", "// kept for\nkept for\n  24 h"],
+    ["convex/b.ts", "export const b = 1;"],
+    ["convex/b.test.ts", "document.cookie"],
+    ["convex/c.ts", "// deleted after a day\n/*\n * never sold\n */\nexport const c = 1;"],
+    ["convex/e.xml", "<a>\n  <b /> <!-- no location -->\n</a>"],
+    ["docs/d.md", "kept for 24 h"],
+    [PRIVACY_PAGE, "We never sell it."],
+  ]);
+  const absent = (pattern, minFiles = 2) => ({
+    proof: [{ absent: pattern, in: ["convex"], minFiles }],
+  });
+  const cases = [
+    ["every privacy sentence has evidence", page(many), proof(), null],
+    [
+      "a new privacy sentence fails",
+      page([...many, "We never keep anything."]),
+      proof(),
+      /no proof/,
+    ],
+    [
+      "an entry with no sentence fails",
+      page(many.slice(0, 30)),
+      [...proof(), { line: "Gone.", proof: [] }],
+      /not on the page/,
+    ],
+    [
+      "a reworded sentence fails",
+      page(many),
+      proof({ 3: { line: "Sentence three." } }),
+      /no proof/,
+    ],
+    [
+      "a cited text the code lost fails",
+      page(many),
+      proof({ 0: { proof: [{ file: "convex/a.ts", has: "kept for 48 h" }] } }),
+      /no longer has/,
+    ],
+    [
+      "a cited file that is gone fails",
+      page(many),
+      proof({ 0: { proof: [{ file: "convex/z.ts", has: "x" }] } }),
+      /not a tracked file/,
+    ],
+    [
+      "an empty citation fails",
+      page(many),
+      proof({ 0: { proof: [{ file: "convex/a.ts", has: " " }] } }),
+      /empty text/,
+    ],
+    [
+      "a pattern that is absent passes, tests aside",
+      page(many),
+      proof({ 0: absent("document\\.cookie") }),
+      null,
+    ],
+    ["a pattern the code has fails", page(many), proof({ 0: absent("export const b") }), /has \//],
+    [
+      "a walk of too few files fails",
+      page(many),
+      proof({ 0: absent("document\\.cookie", 9) }),
+      /read 4 files/,
+    ],
+    [
+      "a path with no file fails, even when another path has enough",
+      page(many),
+      proof({ 0: { proof: [{ absent: "zzz", in: ["convex", "ios"], minFiles: 2 }] } }),
+      /no file under ios/,
+    ],
+    [
+      "a line comment is no proof",
+      page(many),
+      proof({ 0: { proof: [{ file: "convex/c.ts", has: "deleted after a day" }] } }),
+      /no longer has/,
+    ],
+    [
+      "a block comment is no proof",
+      page(many),
+      proof({ 0: { proof: [{ file: "convex/c.ts", has: "never sold" }] } }),
+      /no longer has/,
+    ],
+    [
+      "an XML comment is no proof",
+      page(many),
+      proof({ 0: { proof: [{ file: "convex/e.xml", has: "no location" }] } }),
+      /no longer has/,
+    ],
+    [
+      "the page is no proof of itself",
+      page(many),
+      proof({ 0: { proof: [{ file: PRIVACY_PAGE, has: "We never sell it." }] } }),
+      /not code/,
+    ],
+    [
+      "a reading from a day to come fails",
+      page(many),
+      proof({
+        0: {
+          proof: [
+            { file: "convex/a.ts", has: "24 h" },
+            { measured: "m", read: "2999-01-01" },
+          ],
+        },
+      }),
+      /no day/,
+    ],
+    [
+      "a document is no proof",
+      page(many),
+      proof({ 0: { proof: [{ file: "docs/d.md", has: "kept for 24 h" }] } }),
+      /not code/,
+    ],
+    [
+      "a test is no proof",
+      page(many),
+      proof({ 0: { proof: [{ file: "convex/b.test.ts", has: "document.cookie" }] } }),
+      /not code/,
+    ],
+    [
+      "a proof with no text fails beside a reading",
+      page(many),
+      proof({ 0: { proof: [{ has: null }, { measured: "m", read: "2026-12-20" }] } }),
+      /unknown kind/,
+    ],
+    [
+      "a day that does not exist fails",
+      page(many),
+      proof({
+        0: {
+          proof: [
+            { file: "convex/a.ts", has: "24 h" },
+            { measured: "m", read: "2026-02-31" },
+          ],
+        },
+      }),
+      /no day/,
+    ],
+    ["a sentence said twice fails", page([...many, many[0]]), proof(), /one sentence twice/],
+    [
+      "a fact outside the code passes when its entry says why",
+      page(many),
+      proof({ 0: { outside: "a setting", proof: [{ measured: "m", read: "2026-12-20" }] } }),
+      null,
+    ],
+    [
+      "a company's words alone fail",
+      page(many),
+      proof({ 0: { proof: [{ says: "https://x", read: "2026-12-20", quote: "q" }] } }),
+      /rests on no code/,
+    ],
+    [
+      "a reading with no day fails",
+      page(many),
+      proof({ 0: { proof: [{ file: "convex/a.ts", has: "24 h" }, { measured: "m" }] } }),
+      /no day/,
+    ],
+    [
+      "a sentence built from parts fails",
+      "const S = [{ lines: [`a ${b}`] }];",
+      proof(),
+      /not a plain string/,
+    ],
+    ["a page that reads as empty fails", "export {};", proof(), /0 sentences read/],
+  ];
+  let failed = 0;
+  for (const [label, source, evidence, want] of cases) {
+    const { problems } = privacyProblems(source, evidence, files);
+    const pass = want === null ? problems.length === 0 : problems.some((p) => want.test(p));
+    console.log(`selftest ${pass ? "ok" : "FAILED"}: ${label}`);
+    if (!pass) {
+      failed = 1;
+      console.error(`  problems: ${problems.join("; ") || "none"}`);
+    }
+  }
+  const read = privacyLines(page(many)).lines.length;
+  console.log(`selftest ${read === 30 ? "ok" : "FAILED"}: 30 sentences are read from the page`);
+  return failed | (read === 30 ? 0 : 1);
+}
+
+/** Text files evidence may cite. The rest (images, models, fonts) are never read. */
+function isText(f) {
+  return (
+    /\.(?:[cm]?[jt]sx?|swift|kts?|xml|plist|xcprivacy|md|html|json)$/.test(f) &&
+    !f.startsWith("data/")
+  );
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

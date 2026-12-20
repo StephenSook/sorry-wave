@@ -197,10 +197,14 @@ test("at 320 px with a 20 px browser font the header fits on every kind of page"
     "/c/chi-halsted-roosevelt/stories",
     "/proof",
     "/about",
+    "/privacy",
+    "/support",
   ]) {
     await ready(page, path);
     expect(await page.evaluate(() => document.documentElement.style.fontSize), path).toBe("20px");
     if (path === "/proof") await expect(page.getByTestId("corner-label")).toBeVisible();
+    if (path === "/privacy") await expect(page.getByText("There are no accounts")).toBeVisible();
+    if (path === "/support") await expect(page.getByText("Issues are public")).toBeVisible();
     const { width, wide } = await pageWidth(page, 320);
     expect(
       width,

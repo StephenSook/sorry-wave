@@ -32,6 +32,8 @@ describe("matchRoute", () => {
     expect(matchRoute("/")).toEqual({ name: "home" });
     expect(matchRoute("/proof")).toEqual({ name: "proof" });
     expect(matchRoute("/about")).toEqual({ name: "about" });
+    expect(matchRoute("/privacy")).toEqual({ name: "privacy" });
+    expect(matchRoute("/support")).toEqual({ name: "support" });
   });
 
   it("matches a corner, its room and its stories", () => {
@@ -74,6 +76,8 @@ describe("matchRoute", () => {
       "/c/ga-chastain-frey/stories/extra",
       "/proof/extra",
       "/about/judges",
+      "/privacy/x",
+      "/support/x",
       "/c/%E0%A4%A",
     ]) {
       expect(matchRoute(path), path).toEqual({ name: "not-found" });
@@ -87,6 +91,8 @@ describe("matchRoute", () => {
     expect(matchRoute(paths.stories("ga-chastain-frey")).name).toBe("stories");
     expect(matchRoute(paths.proof()).name).toBe("proof");
     expect(matchRoute(paths.about()).name).toBe("about");
+    expect(matchRoute(paths.privacy()).name).toBe("privacy");
+    expect(matchRoute(paths.support()).name).toBe("support");
     expect(paths.judges()).toBe("/about#judges");
   });
 });
