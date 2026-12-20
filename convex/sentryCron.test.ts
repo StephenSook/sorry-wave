@@ -14,23 +14,37 @@ import {
 
 const DSN = "https://abc123publickey@o4500.ingest.us.sentry.io/4511";
 const URL_ = "https://o4500.ingest.us.sentry.io/api/4511/cron/clerk-sweep/abc123publickey/";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
-type Call = { url: string; body: { status: string; monitor_config?: unknown } };
+type Call = {
+  url: string;
+  type: string | null;
+  body: { check_in_id?: string; status: string; monitor_config?: unknown };
+};
 
 function stubSentry(status = 202): Call[] {
   const calls: Call[] = [];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init: RequestInit) => {
-      calls.push({ url, body: JSON.parse(String(init.body)) });
+      const type = new Headers(init.headers).get("content-type");
+      calls.push({ url, type, body: JSON.parse(String(init.body)) });
       return new Response("", { status });
     }),
   );
   return calls;
 }
 
-const query = (call: Call) => Object.fromEntries(new URL(call.url).searchParams);
-const base = (call: Call) => call.url.split("?")[0];
+/**
+ * What Sentry reads of a check-in. Its route takes a JSON request's values from the body alone and
+ * ignores the query (getsentry/relay, relay-server/src/endpoints/monitor.rs), so these tests read
+ * the body alone too. An id sent only in the query once passed here and never reached Sentry.
+ */
+function read(call: Call) {
+  expect(call.type).toBe("application/json");
+  expect(call.url, "nothing in the query, where Sentry would not see it").not.toContain("?");
+  return call.body;
+}
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -63,16 +77,13 @@ describe("withCheckIns", () => {
   it("sends in_progress with the monitor config, then ok, under one check-in id", async () => {
     const calls = stubSentry();
     expect(await withCheckIns(URL_, async () => 7)).toBe(7);
-    expect(calls.map((c) => query(c).status)).toEqual(["in_progress", "ok"]);
-    expect(calls.map(base)).toEqual([URL_, URL_]);
-    const ids = calls.map((c) => query(c).check_in_id);
-    expect(ids[0]).toMatch(/^[0-9a-f-]{36}$/);
-    expect(ids[1]).toBe(ids[0]);
-    expect(calls[0].body).toEqual({
-      status: "in_progress",
-      monitor_config: CLERK_SWEEP_MONITOR_CONFIG,
-    });
-    expect(calls[1].body).toEqual({ status: "ok" });
+    expect(calls.map((c) => c.url)).toEqual([URL_, URL_]);
+    const id = read(calls[0]).check_in_id;
+    expect(id).toMatch(UUID);
+    expect(calls.map(read)).toEqual([
+      { check_in_id: id, status: "in_progress", monitor_config: CLERK_SWEEP_MONITOR_CONFIG },
+      { check_in_id: id, status: "ok" },
+    ]);
     expect(CLERK_SWEEP_MONITOR_CONFIG.schedule).toEqual({
       type: "interval",
       value: 10,
@@ -84,8 +95,26 @@ describe("withCheckIns", () => {
     const calls = stubSentry();
     const boom = new Error("sweep failed");
     await expect(withCheckIns(URL_, () => Promise.reject(boom))).rejects.toBe(boom);
-    expect(calls.map((c) => query(c).status)).toEqual(["in_progress", "error"]);
-    expect(query(calls[1]).check_in_id).toBe(query(calls[0]).check_in_id);
+    const id = read(calls[0]).check_in_id;
+    expect(id).toMatch(UUID);
+    expect(calls.map(read)).toEqual([
+      { check_in_id: id, status: "in_progress", monitor_config: CLERK_SWEEP_MONITOR_CONFIG },
+      { check_in_id: id, status: "error" },
+    ]);
+  });
+
+  it("gives each run its own id, and logs it once", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const calls = stubSentry();
+    await withCheckIns(URL_, async () => 1);
+    await withCheckIns(URL_, async () => 2);
+    const ids = calls.map((c) => read(c).check_in_id);
+    expect(ids).toEqual([ids[0], ids[0], ids[2], ids[2]]);
+    expect(ids[2]).not.toBe(ids[0]);
+    expect(log.mock.calls).toEqual([
+      [`sentryCron: check-in ${ids[0]}`],
+      [`sentryCron: check-in ${ids[2]}`],
+    ]);
   });
 
   it("runs the job and sends nothing with no URL", async () => {
@@ -136,7 +165,7 @@ describe("sentryCron.clerkSweep", () => {
     const t = convexTest(schema, modules);
     rateLimiter.register(t);
     expect(await t.action(internal.sentryCron.clerkSweep, {})).toBe(0);
-    expect(calls.map((c) => `${base(c)} ${query(c).status}`)).toEqual([
+    expect(calls.map((c) => `${c.url} ${read(c).status}`)).toEqual([
       `${URL_} in_progress`,
       `${URL_} ok`,
     ]);

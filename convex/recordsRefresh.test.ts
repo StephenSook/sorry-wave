@@ -271,16 +271,18 @@ describe("the daily refresh", () => {
 
     // Sentry: in_progress with the monitor's crontab, then ok, once a run.
     const sentry = fake.calls.filter((c) => c.url.host.endsWith("sentry.io"));
-    expect(sentry.map((c) => c.url.searchParams.get("status"))).toEqual([
-      "in_progress",
-      "ok",
-      "in_progress",
-      "ok",
-    ]);
+    const bodies = sentry.map((c) => c.body as { check_in_id: string; status: string });
+    expect(bodies.map((b) => b.status)).toEqual(["in_progress", "ok", "in_progress", "ok"]);
+    // One id a run, in the body: Sentry ignores the query of a JSON request (sentryCron.test.ts).
+    const ids = bodies.map((b) => b.check_in_id);
+    expect(ids[0]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(ids).toEqual([ids[0], ids[0], ids[2], ids[2]]);
+    expect(ids[2]).not.toBe(ids[0]);
     expect(sentry.every((c) => c.url.pathname.includes(`/cron/${RECORDS_REFRESH_MONITOR}/`))).toBe(
       true,
     );
     expect(sentry[0].body).toEqual({
+      check_in_id: ids[0],
       status: "in_progress",
       monitor_config: {
         schedule: { type: "crontab", value: "37 10 * * *" },
@@ -310,7 +312,7 @@ describe("the daily refresh", () => {
     expect(fake.cityCalls().filter((c) => c.url.host === "data.cityofnewyork.us")).toHaveLength(1);
     const statuses = fake.calls
       .filter((c) => c.url.host.endsWith("sentry.io"))
-      .map((c) => c.url.searchParams.get("status"));
+      .map((c) => (c.body as { status: string }).status);
     expect(statuses).toEqual(["in_progress", "error"]);
   });
 
@@ -674,7 +676,7 @@ describe("the refresh's edges", () => {
       checkedAt: expect.any(String),
     });
     const sent = calls.filter((c) => c.url.host.endsWith("sentry.io"));
-    expect(sent.at(-1)?.url.searchParams.get("status")).toBe("error");
+    expect((sent.at(-1)?.body as { status: string }).status).toBe("error");
   });
 
   it("fails a pull that lists under half of the records on file, and keeps the last check", async () => {
