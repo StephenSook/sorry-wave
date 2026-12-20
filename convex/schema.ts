@@ -161,7 +161,10 @@ export const recordValueFields = {
   y: v.number(),
   collisionType: v.union(v.string(), v.null()),
   vehicles: v.array(vehicle),
-  /** `${leg}:${maneuver}` of the first placed vehicle that turned or went straight. */
+  /**
+   * `${leg}:${maneuver}` of the first placed vehicle that turned or went straight: the movement
+   * the record is drawn under. It counts under every way its vehicles moved, read from `vehicles`.
+   */
   movementKey: v.optional(v.string()),
   /** Null when the source does not say (Georgia). */
   pedBike: v.union(v.boolean(), v.null()),

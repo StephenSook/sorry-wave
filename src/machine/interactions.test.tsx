@@ -25,6 +25,7 @@ vi.mock("./useHistory", () => ({
           y: -24.99,
           date: "2015-09-23",
           movementKey: "halsted-s:STRAIGHT",
+          otherMovements: ["halsted-s:LEFT"],
         },
       ],
     },
@@ -100,4 +101,17 @@ it("relights the same movement after Clear without a new public record", async (
   } finally {
     context.mockRestore();
   }
+});
+
+it("says when a crash matches by another of its vehicles", () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  const view = (key: string, id: number) => (
+    <TimeMachine corner="chi-halsted-roosevelt" land={{ key, id }} fail={vi.fn()} />
+  );
+  const { rerender } = render(view("halsted-s:LEFT", 1));
+  fireEvent.click(screen.getByRole("button", { name: "Records" }));
+  expect(screen.getByText("Match: another vehicle in this crash")).toBeVisible();
+  expect(screen.getByRole("button", { name: /1 matches.*Clear/ })).toBeVisible();
+  rerender(view("halsted-s:STRAIGHT", 2));
+  expect(screen.getByText("Match")).toBeVisible();
 });

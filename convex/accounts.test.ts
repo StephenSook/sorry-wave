@@ -2,7 +2,8 @@
 // tests, not anyone's account; the name "Jordan Avery", the plate and the 555-01xx phone
 // number are invented. Rooms, device keys and the accounts inserted by hand are TEST DATA too.
 // The Chicago crash rows are the committed City of Chicago snapshot
-// (data/snapshots/chi-halsted-roosevelt/records.json); the Georgia corner has no rows here.
+// (data/snapshots/chi-halsted-roosevelt/records.json); the Georgia corner has no rows here. The
+// three New York rows are from the committed NYC snapshot.
 import { readFileSync } from "node:fs";
 import { convexTest } from "convex-test";
 import rateLimiter from "@convex-dev/rate-limiter/test";
@@ -21,9 +22,11 @@ import { approachLabel, heardLine, readAt } from "./photonText";
 import { MAX_TEXT_CHARS } from "./rooms";
 import { KERNEL_SHA256 } from "../src/kernel/artifact";
 import { keyListSha256 } from "../data/record-checks.mjs";
+import { loadCorner } from "../scripts/seed-core.mjs";
 
 const CHI = "chi-halsted-roosevelt";
 const CHI_SHA = "7748f1ebc4bdbd3782e37495af9053e2724c7b9542ed4e71374f96e2720c7b3b";
+const NYC = "nyc-atlantic-flatbush";
 const GA = "ga-chastain-frey";
 const GA_SHA = "42badfed6105fdeb3a82710a4acc511762cba54654a4db284ac0abd231217fbd";
 const KEY = "a".repeat(64);
@@ -64,6 +67,13 @@ interface SnapshotRow {
 const CHI_ROWS = JSON.parse(
   readFileSync(new URL(`../data/snapshots/${CHI}/records.json`, import.meta.url), "utf8"),
 ) as SnapshotRow[];
+
+const NYC_ROWS = JSON.parse(
+  readFileSync(new URL(`../data/snapshots/${NYC}/records.json`, import.meta.url), "utf8"),
+) as SnapshotRow[];
+
+/** TEST DATA. One vehicle of a crash record. */
+const v = (leg: string, maneuver: string) => ({ leg, maneuver: maneuver as never });
 
 function setup() {
   const t = convexTest(schema, modules);
@@ -106,6 +116,26 @@ async function seedChicago(t: T, rows: SnapshotRow[] = CHI_ROWS) {
     snapshotSha256: CHI_SHA,
     sourceKeys: rows.map((r) => r.sourceKey),
   });
+}
+
+/** Atlantic Ave x Flatbush Ave, from its own committed files, with only the given rows. */
+async function seedNewYork(t: T, rows: SnapshotRow[]) {
+  const { cornerArgs } = loadCorner(NYC, { dataDir: "data", privateDir: "none" });
+  const { createOnly, ...corner } = cornerArgs as Record<string, unknown>;
+  void createOnly;
+  const snapshotSha256 = corner.snapshotSha256 as string;
+  const sourceKeys = rows.map((r) => r.sourceKey);
+  await t.mutation(internal.seed.upsertCorner, {
+    ...(corner as Parameters<typeof t.mutation<typeof internal.seed.upsertCorner>>[1]),
+    ...(await keyList(sourceKeys)),
+  });
+  await t.mutation(internal.seed.upsertRecords, {
+    slug: NYC,
+    snapshotSha256,
+    fileSha256: snapshotSha256,
+    records: rows,
+  });
+  await t.mutation(internal.seed.finishRecords, { slug: NYC, snapshotSha256, sourceKeys });
 }
 
 /** Chastain Rd x Frey Rd (data/corners/ga-chastain-frey.json), drawn with dots, no rows. */
@@ -604,6 +634,46 @@ describe("accounts.add: flood limits", () => {
     expect(await refusal(add(t, roomId, LEFT_TEXT))).toBe("SLOW_DOWN");
     expect(await accountRows(t)).toHaveLength(before);
     expect((await addAs(t, device(3))).held).toBe(true);
+  });
+});
+
+describe("accounts.add: a crash counts under every way its vehicles moved", () => {
+  it("does not say First here at Atlantic and Flatbush over three real crashes", async () => {
+    // The three crashes on file where a car turned left from Flatbush's south-east side. In each,
+    // another vehicle is written first, so the record is drawn under that one's movement.
+    const rows = NYC_ROWS.filter((r) =>
+      r.vehicles.some((v) => v.leg === "flatbush-se" && v.maneuver === "LEFT"),
+    );
+    expect(rows).toHaveLength(3);
+    expect(rows.map((r) => r.vehicles[0]!.maneuver)).toEqual(["STRAIGHT", "STRAIGHT", "STRAIGHT"]);
+    const t = setup();
+    await seedNewYork(t, rows);
+    const roomId = await openRoom(t, "public", KEY, NYC);
+    const text = "A car on Flatbush turning left onto Atlantic almost hit me while I was walking.";
+    expect(await add(t, roomId, text, PUBLIC, { fromLeg: "flatbush-se" })).toMatchObject({
+      fromLeg: "flatbush-se",
+      movement: "LEFT",
+      stamp: "MATCH",
+      matchCount: 3,
+      basis: "records",
+    });
+  });
+
+  it("counts a crash under the second vehicle's movement too, and once when two moved alike", async () => {
+    // TEST DATA: real Chicago rows with their vehicles replaced.
+    const ways: SnapshotRow["vehicles"][] = [
+      [v("roosevelt-w", "STRAIGHT"), v("roosevelt-e", "LEFT")],
+      [v("roosevelt-e", "LEFT"), v("roosevelt-e", "LEFT")],
+      [v("roosevelt-e", "STRAIGHT")],
+    ];
+    const t = setup();
+    await seedChicago(
+      t,
+      ways.map((vehicles, i) => ({ ...CHI_ROWS[i]!, vehicles })),
+    );
+    const roomId = await openRoom(t);
+    const saved = await add(t, roomId, LEFT_TEXT, PUBLIC, { fromLeg: "roosevelt-e" });
+    expect(saved).toMatchObject({ stamp: "MATCH", matchCount: 2 });
   });
 });
 

@@ -4,6 +4,7 @@ import type { api } from "../../convex/_generated/api";
 import { OSM_CREDIT } from "../../data/attribution";
 import { useGeometry } from "../corner/useGeometry";
 import { legLabels, roadPaths, type Pt } from "../corner/geometry";
+import { movedThatWay } from "../kernel/movements";
 import { markCoreReady, resetProbe } from "../motion/probe";
 import { playCornerDraw, playPileLight, playRecordsDrop, type Running } from "../motion/timeline";
 import { motionMode, onMotionChange } from "../prefs/motion";
@@ -66,8 +67,8 @@ export function CornerStage({
   /** The talk panel: under the legend on a wide screen, under the count line on a phone. */
   aside?: ReactNode;
   /**
-   * A landed arrow's movement key: records that moved the same way light (pile.light), the
-   * rest dim. A new `id` lights again. Only records with a movement can match, so a corner
+   * A landed arrow's movement key: records with a vehicle that moved the same way light
+   * (pile.light), the rest dim. A new `id` lights again. Only records with a movement can match, so a corner
    * drawn with dots never lights by movement.
    */
   light?: StageLight | null;
@@ -93,7 +94,7 @@ export function CornerStage({
   const lightKey = light?.movementKey ?? null;
   const matching = useMemo(() => {
     if (lightKey === null || pile?.corner.sourceKind !== "arrows" || !records) return null;
-    return records.map((r) => "movementKey" in r && r.movementKey === lightKey);
+    return records.map((r) => movedThatWay(r, lightKey));
   }, [lightKey, pile, records]);
 
   // Read once; a later switch to reduced motion only ever finishes motions, never restarts them.

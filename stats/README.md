@@ -38,7 +38,7 @@ Rscript -e 'p <- installed.packages(lib.loc=Sys.getenv("R_LIBS_USER")); stopifno
 
 ## How to read the numbers
 
-- A movement is the first placed vehicle going straight, turning left or right, or making a U-turn. This follows `movementKeyOf` in `convex/seed.ts`. Each movement share uses all in-radius records, including unassigned crashes. Wilson bounds and shares in JSON are fractions.
+- A movement is the first placed vehicle going straight, turning left or right, or making a U-turn. This follows `movementKeyOf` in `convex/seed.ts`. Fisher's test needs each crash in one group, so the report keeps that rule. The site's match line counts a crash under every way its vehicles moved (`movementFieldsOf` in `src/kernel/movements.ts`), so its number can be higher. Each movement share uses all in-radius records, including unassigned crashes. Wilson bounds and shares in JSON are fractions.
 - Leg IDs come from `data/corners/`. The manifests supply the date windows. R groups timestamps by the city's local year and keeps full years, including zero counts. The Poisson rate ratio is the exponent of the year coefficient. Its interval uses the model standard error on the log scale.
 - Chicago's full window includes years with limited district coverage. The second estimate starts with the first full year after citywide reporting began, per `data/attribution.ts`.
 - The NYC comparison excludes both change years and divides the later rate by the earlier rate. It uses an exact Poisson interval with years as exposure. [The date excerpt](nyc-eras.txt) is from lines 10 and 11 of `src/machine/a11y.tsx` at `c9c06474a3bb670eb366b66d2c8228adaa6865f9` on `cx-machine`. R reads the source directly when present. The excerpt keeps this branch independent.

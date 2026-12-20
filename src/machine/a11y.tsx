@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { animate } from "./motion";
 import { motionMode } from "../prefs/motion";
-import type { Glyph } from "./glyphs";
+import { matchesKey, type Glyph } from "./glyphs";
 import { movementWords } from "./words";
 
 const dot = "https://www.nyc.gov/html/dot/downloads/pdf/";
@@ -87,10 +87,7 @@ export function Records({
       </thead>
       <tbody>
         {rows.map((g) => (
-          <tr
-            key={g.id}
-            className={selected && g.key === selected ? "text-accent" : "text-ink-body"}
-          >
+          <tr key={g.id} className={matchesKey(g, selected) ? "text-accent" : "text-ink-body"}>
             <td className="p-2">
               <button onClick={() => choose(g)} className="min-h-11 text-left underline">
                 {new Date(g.occurredAt).toISOString().slice(0, 10)}
@@ -101,7 +98,11 @@ export function Records({
             </td>
             <td>
               {movementWords(g.key)}
-              {selected && g.key === selected && <small className="block">Match</small>}
+              {matchesKey(g, selected) && (
+                <small className="block">
+                  {g.key === selected ? "Match" : "Match: another vehicle in this crash"}
+                </small>
+              )}
               <small className="block text-ink-dim">
                 {g.x} m E, {g.y} m N
               </small>

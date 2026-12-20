@@ -1,4 +1,4 @@
-import { splitMovementKey } from "../kernel/movements";
+import { splitMovementKey, type Movements } from "../kernel/movements";
 
 // x and y are already relative to the centre of the corner. Only z changes units.
 export const HEIGHT = 82;
@@ -53,8 +53,7 @@ type Row = {
   x: number;
   y: number;
   date: string;
-  movementKey?: string;
-};
+} & Movements;
 type Pile = {
   corner: { sourceKind: string; legs: readonly { legId: string; bearingDeg: number }[] };
   records: readonly Row[];
@@ -65,9 +64,17 @@ export type Glyph = Pick<Row, "x" | "y"> & {
   occurredAt: number;
   z: number;
   kind: "dot" | "arrow";
+  /** The movement the arrow is drawn under. */
   key?: string;
+  /** The other ways the crash's vehicles moved: it matches these too. */
+  others?: readonly string[];
   bearing?: number;
 };
+
+/** Whether a vehicle of this crash moved this way, the arrow's own or another. */
+export function matchesKey(g: Glyph, key: string | undefined): boolean {
+  return key !== undefined && (g.key === key || g.others?.includes(key) === true);
+}
 
 /** The maneuvers drawn as an arrow: the ones seed:movementKeyOf writes a movement for. */
 const ARROW_MANEUVERS: ReadonlySet<string> = new Set(["STRAIGHT", "RIGHT", "LEFT", "U_TURN"]);
@@ -75,22 +82,34 @@ const ARROW_MANEUVERS: ReadonlySet<string> = new Set(["STRAIGHT", "RIGHT", "LEFT
 export function glyphs({ corner, records, rowsHidden }: Pile, axis: Axis): Glyph[] {
   if (rowsHidden) return [];
   const out: Glyph[] = [];
-  for (const { _id, x, y, date, movementKey: key } of records) {
+  for (const { _id, x, y, date, movementKey, otherMovements } of records) {
     const occurredAt = dayStart(date);
     // A record without a readable day has no place on the time axis, so it is not drawn.
     if (occurredAt === null) continue;
-    out.push(glyph({ id: _id, x, y, occurredAt, z: dateZ(axis, occurredAt) }, key));
+    const point = { id: _id, x, y, occurredAt, z: dateZ(axis, occurredAt) };
+    out.push(glyph(point, movementKey, otherMovements));
   }
   return out;
 
-  function glyph(point: Omit<Glyph, "kind">, key: string | undefined): Glyph {
+  function glyph(
+    point: Omit<Glyph, "kind">,
+    key: string | undefined,
+    others: readonly string[] | undefined,
+  ): Glyph {
     // Georgia rows carry no movement, so they always stay dots. The server writes a record's
     // movement only from one of its own vehicles that was placed on a leg and went straight or
     // turned (seed:movementKeyOf), so the key alone says which leg the arrow comes from.
     const parts = corner.sourceKind === "arrows" && key ? splitMovementKey(key) : null;
     if (parts && ARROW_MANEUVERS.has(parts.maneuver)) {
       const leg = corner.legs.find((l) => l.legId === parts.legId);
-      if (leg) return { ...point, kind: "arrow", key, bearing: leg.bearingDeg };
+      if (leg)
+        return {
+          ...point,
+          kind: "arrow",
+          key,
+          ...(others === undefined ? {} : { others }),
+          bearing: leg.bearingDeg,
+        };
     }
     return { ...point, kind: "dot" };
   }

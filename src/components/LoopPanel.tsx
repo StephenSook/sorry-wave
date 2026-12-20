@@ -34,7 +34,7 @@ import {
   type ArrowEngine,
   type Segment,
 } from "../corner/arrow";
-import { countSameMovements, type MovementRecord } from "../kernel/movements";
+import { countSameMovements, movedThatWay, type MovementRecord } from "../kernel/movements";
 import type { SorryKernel } from "../kernel/api";
 import { streetOfLeg, type PlaceLeg, type PlacedMove } from "../kernel/place";
 import { useKernelLoader } from "../kernel/useKernel";
@@ -790,9 +790,7 @@ export default function LoopPanel({
   const sharedKey = step.kind === "idle" && legs ? parseMovement(search, legs) : null;
   const sharedStamp = useMemo<ServerStamp | undefined>(() => {
     if (!sharedKey || !pile || pile.rowsHidden || pile.corner.sourceKind !== "arrows") return;
-    const count = pile.records.filter(
-      (r) => "movementKey" in r && r.movementKey === sharedKey,
-    ).length;
+    const count = pile.records.filter((r) => movedThatWay(r, sharedKey)).length;
     return count > 0 ? { kind: "MATCH", count, basis: "records" } : { kind: "FIRST_HERE" };
   }, [pile, sharedKey]);
   const lightKey = landedKey ?? sharedKey;

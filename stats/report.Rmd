@@ -157,6 +157,7 @@ R counts records inside each corner's radius. Georgia rows are private, so only 
 ## Movements and pedestrian or cyclist records
 
 Each crash counts once. We use the first vehicle with a known approach and a straight path, turn or U-turn.
+The site's match line counts a crash under every way one of its vehicles moved, so its number can be higher.
 "From" gives the street and compass side. Unassigned means no vehicle qualified.
 
 Each share uses **all crashes at that corner**. The Wilson 95% interval shows uncertainty around that share.

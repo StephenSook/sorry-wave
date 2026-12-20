@@ -7,7 +7,7 @@ import { manifests, whatIsReal } from "../data/proof";
 import { KERNEL_SHA256 } from "../src/kernel/artifact";
 import { getKernel } from "./kernel";
 import { refuse } from "./rooms";
-import { countSameMovements, type MovementRecord } from "../src/kernel/movements";
+import { countSameMovements, movementsIn, type MovementRecord } from "../src/kernel/movements";
 import { cornerTally } from "./tallies";
 import { refreshedSlug } from "./seed";
 
@@ -51,7 +51,7 @@ export const kernelParity = query({
 });
 
 /**
- * The judge-door corner's shown records as the kernel reads them (point and movement), from its
+ * The judge-door corner's shown records as the kernel reads them (point and movements), from its
  * stored tally, or from the records themselves when it has no current tally (convex/tallies.ts).
  */
 async function judgeDoorPoints(ctx: QueryCtx, corner: Doc<"corners">) {
@@ -67,7 +67,7 @@ async function compareCounts(
 ) {
   const tally = new Map<string, number>();
   for (const r of records) {
-    if (r.movementKey !== undefined) tally.set(r.movementKey, (tally.get(r.movementKey) ?? 0) + 1);
+    for (const key of movementsIn(r)) tally.set(key, (tally.get(key) ?? 0) + 1);
   }
   const keys =
     requested ??
