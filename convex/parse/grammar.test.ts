@@ -1180,6 +1180,14 @@ describe("parseFinal: the mover's heading", () => {
     ["I was driving westbound on Roosevelt and made a left onto Halsted.", 270],
     ["A car heading east on Roosevelt turned left onto Halsted. Sorry for the long story.", 90],
     ["Actually a car heading east on Roosevelt turned left onto Halsted.", 90],
+    // A compass word in an address names the street, not a way anyone went.
+    ["A car heading east on Roosevelt turned left onto South Halsted Street.", 90],
+    ["I was driving west on Roosevelt and turned left onto South Halsted.", 270],
+    // The speaker on the street, then their heading, then their own turn.
+    ["I was on Roosevelt heading east and turned left onto Halsted.", 90],
+    // The same road user goes on to turn: "and it turned", "slowed down and turned".
+    ["So there was this car heading west on Roosevelt and it turned left onto Halsted.", 270],
+    ["An eastbound car on Roosevelt slowed down and turned left onto Halsted.", 90],
   ])("reads %j as heading %i along its from-street", (text, deg) => {
     expect(heading(text)).toBe(deg);
   });
@@ -1209,6 +1217,21 @@ describe("parseFinal: the mover's heading", () => {
     // Doubt with no heading named: only the take-back words catch these.
     "A car heading east on Roosevelt turned left onto Halsted, wait, or was it the other way.",
     "A car heading east on Roosevelt turned left onto Halsted, no, the other way.",
+    // Another road user's heading, when the speaker turned.
+    "A car on Roosevelt heading east almost hit me as I turned left onto Halsted.",
+    "An oncoming car on Roosevelt heading east almost hit me as I turned left onto Halsted.",
+    // A heading said in one clause, while another road user turned in the next.
+    "The eastbound car on Roosevelt stopped and a bus turned left onto Halsted.",
+    "The eastbound car on Roosevelt stopped and the one across from it turned left onto Halsted.",
+    "The eastbound car on Roosevelt stopped and the one coming the other way turned left onto Halsted.",
+    // A second heading said bare, with no verb: a range, a choice, or a spoken correction.
+    "A car on Roosevelt going east to west turned left onto Halsted.",
+    "A car on Roosevelt heading east or west turned left onto Halsted.",
+    "a car heading east on roosevelt no west turned left onto halsted",
+    // The way put in doubt with no compass word.
+    "a car heading east on roosevelt turned left onto halsted no the other way",
+    // Taken back with no compass word and no other doubt.
+    "A car heading east on Roosevelt turned left onto Halsted. Actually, I am not sure about that.",
     // A heading after the turn is the way out, not the way in.
     "A car on Roosevelt turned left onto Halsted heading north.",
     // About another street than the one the turn came from.
