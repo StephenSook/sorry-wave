@@ -53,6 +53,18 @@ function plural(n: number, one: string, many: string): string {
 }
 
 /**
+ * The first sentence of countLine. The phone apps show it too, so its words are also in
+ * data/native-contract/freshness.json (convex/nativeFreshness.test.ts).
+ */
+export function recordsLine(input: Omit<CountInput, "neighboursPublic">): string {
+  const records = wholeAtLeast(input.recordsTotal, 0, "recordsTotal");
+  const radius = wholeAtLeast(input.radiusM, 1, "radiusM");
+  const window = `${monthYear(input.windowStart)} to ${monthYear(input.windowEnd)}`;
+  const counted = onFile(records, input.asOf);
+  return `${counted}${input.asOf === undefined ? "" : ","} within ${radius} m, ${window}.`;
+}
+
+/**
  * "384 crashes on file as of Dec 19, 2026, within 40 m, Aug 2015 to Dec 2026. 7 near-miss
  * reports from people." Without `asOf`, the first sentence has no day and no comma before
  * "within".
@@ -60,12 +72,8 @@ function plural(n: number, one: string, many: string): string {
  * counts published reports, not distinct people.
  */
 export function countLine(input: CountInput): string {
-  const records = wholeAtLeast(input.recordsTotal, 0, "recordsTotal");
-  const radius = wholeAtLeast(input.radiusM, 1, "radiusM");
+  const first = recordsLine(input);
   const neighbours = wholeAtLeast(input.neighboursPublic, 0, "neighboursPublic");
-  const window = `${monthYear(input.windowStart)} to ${monthYear(input.windowEnd)}`;
-  const counted = onFile(records, input.asOf);
-  const first = `${counted}${input.asOf === undefined ? "" : ","} within ${radius} m, ${window}.`;
   const second =
     neighbours === 0
       ? "0 near-miss reports from people yet."

@@ -41,7 +41,7 @@ The log below is history, newest first; an older entry can describe something th
 
 ## Log
 
-### 2026-12-19 - the road user beside a parked vehicle or a place is the one named
+### 2026-12-20 - the road user beside a parked vehicle or a place is the one named
 
 - "A cyclist next to a parked truck turned right" was saved as a truck, and "A cyclist near another bus stop" as a bus. A new last step, `convex/parse/roadUsers.ts`, now names the cyclist. It runs after the parser has picked the turn, the correction and the streets, and it can change only the road user's name, so none of those can move. The rules and every story are in `docs/PARTY-IDENTITY.md`.
 - Two narrow fixes came first and are parked, #141 and #143. Both changed how the parser finds the subject, so each review round found stories that read worse than before. This time the design page came first. A review of its first version found eight problems before any code existed, and the design that was built is the smaller one that was left.
@@ -52,6 +52,18 @@ The log below is history, newest first; an older entry can describe something th
 - A second review, by another model, broke it again with plain words: "but never mind", "it was another car", "my fault, a jogger did". I made up 26 more, and 19 also read worse than main. The step had a list of ways to take a name back, and no such list can be complete. So I turned it around: it now lists what is harmless to hear after the turn, and one word outside that list keeps main's name. 130 new ways to take the name back found no story that reads worse. The price is 23,855 fewer stories named right than before that review. They read as on main.
 - A third review found the same hole on the other side, in the words before the clause: "The truck that nearly hit, but just missed, a cyclist beside a stopped truck turned right" named the cyclist. So those words must now be harmless too. My own attack then found a full stop that started the check afresh inside "Chastain Rd." and "5 p.m.", so nothing starts it afresh now. Neither change cost one of the 31,899 stories. A fourth review, by the second model again, found nothing. Each of 141 planted faults fails a test.
 - Set B2's fingerprint now covers the new file too; the test that checks what the grammar imports caught that it had to. `PARSE_VERSION` is now 5, and B2's eighth to eleventh scorings match the seventh in every number.
+
+### 2026-12-20 - the write-up pictures show the dated counts
+
+- The pictures from the live site were one release behind: they said "226 crashes on file within 40 m", and the site now says "226 crashes on file as of Dec 16, 2026, within 40 m". All of them are built again from the deployed site.
+- `tools/writeup/capture.py` now asks the site's public API for each count and its day, and the page must show both. It stops if the site shows fewer records than `docs/facts.json`, or if a Georgia count changed, since nothing adds to those two corners.
+- The numbers picture was titled "What the site holds today." With a daily job that title goes stale, so it is now "What is on file.", and each count says its day.
+
+### 2026-12-19 - the phone apps say which day a count is from
+
+- The iOS and Android corner screens now read "384 crashes on file as of Dec 16, 2026, within 40 m, Aug 2015 to Nov 2026." Under it is the site's own line about how fresh that is: the last daily check for Chicago and New York, or Georgia's "Updated by hand."
+- The words are not typed three times on trust. The site's functions write ten corners and their lines to `data/native-contract/freshness.json`, and each app's tests must build the same words from the same corners.
+- This is iOS build 5 and Android versionCode 3. Neither is built for release or published yet.
 
 ### 2026-12-19 - a daily job adds new crash records, and every count says its day
 

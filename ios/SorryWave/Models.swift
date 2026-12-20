@@ -28,6 +28,13 @@ struct Leg: Codable, Identifiable {
     let bearingDeg: Double
 }
 
+/// The daily refresh's dates on a corner; none on one it never reads (Georgia).
+struct Refresh: Codable {
+    struct Failure: Codable { let reason: String? }
+    let checkedAt, changedAt: String?
+    let failure: Failure?
+}
+
 struct Corner: Codable {
     let _id: String
     let _creationTime: Double
@@ -38,6 +45,7 @@ struct Corner: Codable {
     let eraNotes: String?
     let snapshotSha256: String
     let retrievedAt: String?
+    let refresh: Refresh?
     let windowStart, windowEnd: String
     let attribution: [String]
     let judgeDoor: Bool

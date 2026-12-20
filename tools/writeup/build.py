@@ -10,7 +10,7 @@ import tempfile
 from pathlib import Path
 
 from boards import boards, check_words, extras, facts_of, sample_of
-from capture import SITE, capture, digest, require
+from capture import SITE, capture, digest, live_counts, require
 from PIL import Image
 from playwright.sync_api import sync_playwright
 
@@ -188,12 +188,13 @@ def main():
         shutil.copyfile(pinned(args.mermaid, "mermaid"), work / "mermaid.min.js")
         shutil.copyfile(HERE / "boards.css", work / "boards.css")
         browser = pw.chromium.launch(executable_path=args.chromium)
-        shots = capture(browser, work, facts, sample)
-        specs = list(boards(ROOT, shots))
+        live = live_counts(browser, facts)
+        shots = capture(browser, work, facts, live, sample)
+        specs = list(boards(ROOT, shots, live))
         pngs = [render(browser, work, spec) for spec in specs]
         browser.close()
 
-        captions = extras(facts, sample)
+        captions = extras(facts, live, sample)
         out = work / "out"
         out.mkdir()
         rows = []

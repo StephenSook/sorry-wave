@@ -28,6 +28,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.withContext
+import java.time.Instant
 
 val Background = Color(0xFF070912)
 val Panel = Color(0xFF10131C)
@@ -148,7 +149,8 @@ private fun CornerScreen(repo: ConvexRepository, pile: Pile, kind: String, typin
     if (typing) Tell(repo, corner, kind, saved, typing = true) { saved = it }
     Subscription({ repo.live(corner.slug) }) { live ->
         if (live == null) Text("Corner unavailable.") else {
-            Text(countLine(live.recordsTotal.toInt(), corner.radiusM.toInt(), corner.windowStart, corner.windowEnd))
+            Text(corner.countLine(live.recordsTotal.toInt()))
+            Text(corner.freshnessLine(Instant.now()), style = type.bodySmall, color = Muted)
             val n = live.neighboursPublic.toInt()
             Text(if (n == 1) "1 neighbor" else "$n neighbors", color = Gold)
         }
