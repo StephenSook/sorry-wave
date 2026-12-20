@@ -103,8 +103,8 @@ function TextStep() {
   if (useQuery(api.photon.status)?.on !== true) return null;
   return (
     <p>
-      <strong>Text it instead</strong>: send it from iMessage. Judges share a few lines. If all are
-      taken, it says so.
+      <strong>Text it instead</strong>: send it from iMessage, so not from an Android phone. Judges
+      share a few lines. If all are taken, it says so.
     </p>
   );
 }

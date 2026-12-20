@@ -153,6 +153,7 @@ it("offers judges the text line only while texting is on", () => {
     const view = render(<AboutPage connected />);
     const judges = screen.getByRole("region", { name: "For judges" });
     expect(/Text it instead.*iMessage.*all are taken/.test(judges.textContent)).toBe(shown);
+    expect(judges.textContent.includes("not from an Android phone")).toBe(shown);
     view.unmount();
   }
 });
