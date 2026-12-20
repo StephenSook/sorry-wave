@@ -228,18 +228,38 @@ test.describe("on a 1440 x 900 screen", () => {
     await page.getByRole("button", { name: WEST_ON_ROOSEVELT }).click();
     const card = page.getByRole("region", { name: "Check your words" });
     await expect(card).toBeFocused();
-    const match = page
-      .getByRole("status")
-      .filter({ hasText: /Same way as \d+ on file|First here/ });
-    await expect(match).toBeInViewport({ ratio: 1 });
+    // The finished card: its words checked and Save ready, so it has its full height.
+    await expect(card.getByRole("group", { name: "Kept" })).toBeVisible();
+    await expect(card.getByRole("button", { name: "Save", exact: true })).toBeEnabled();
+    await expect(page.getByTestId("waiting-match")).toBeInViewport({ ratio: 1 });
     await expect(page.getByTestId("voice-arrow")).toBeInViewport({ ratio: 1 });
-    await expect(card.getByRole("button", { name: "Save", exact: true })).toBeInViewport({
-      ratio: 1,
-    });
+    await expect(card).toBeInViewport({ ratio: 1 });
     // The drawing's top is on screen too, not scrolled off for the card. The record layer
     // covers the drawing; its box is measured from the top of the screen.
     const drawing = await page.getByTestId("record-layer").boundingBox();
     expect(drawing?.y).toBeGreaterThanOrEqual(0);
+    await card.getByRole("button", { name: "Don't save" }).click();
+  });
+});
+
+test.describe("on a phone held sideways, 844 x 390", () => {
+  test.use({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true });
+
+  test("before Save, the card beside the drawing comes to the top of the screen", async ({
+    page,
+  }) => {
+    await openCorner(page, "&judge");
+    await typeAndDraw(page, TEXT);
+    await page.getByRole("button", { name: WEST_ON_ROOSEVELT }).click();
+    const card = page.getByRole("region", { name: "Check your words" });
+    await expect(card).toBeFocused();
+    await expect(card.getByRole("button", { name: "Save", exact: true })).toBeEnabled();
+    // Side by side, the drawing ends above the card's top, yet it is not above the card: the
+    // card, too tall to fit with the drawing, comes to the top as before.
+    await expect.poll(async () => (await card.boundingBox())?.y).toBeLessThan(390 / 4);
+    await expect(card.getByRole("heading", { name: "Check your words" })).toBeInViewport({
+      ratio: 1,
+    });
     await card.getByRole("button", { name: "Don't save" }).click();
   });
 });

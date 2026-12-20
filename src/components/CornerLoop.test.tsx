@@ -14,7 +14,7 @@ import { CORNER_LEXICONS } from "../../convex/parse/corners";
 import { parseFinal } from "../../convex/parse/grammar";
 import * as cornerFiles from "../corner/cornerFiles";
 import { SorryKernel } from "../kernel/api";
-import { PILE_LIT_MARK } from "../motion/probe";
+import { markLand, PILE_LIT_MARK } from "../motion/probe";
 import { playPileLight } from "../motion/timeline";
 import { PUSH_EVERY_MS } from "../room/pusher";
 import * as replay from "../speech/replay";
@@ -724,7 +724,10 @@ describe("CornerLoop: typed", () => {
     // Before Save: the records that went the same way light, and the line says how many.
     const line = await screen.findByText("Same way as 2 on file");
     expect(line).toBeVisible();
-    expect(within(line.closest("[role=status]")!).getByText("Match")).toBeVisible();
+    expect(within(line.closest("[data-testid=waiting-match]")!).getByText("Match")).toBeVisible();
+    // Focus goes to the card, so the card carries the line: read once, with the card.
+    expect(sheet).toHaveAccessibleDescription("Match Same way as 2 on file");
+    expect(line.closest("[role=status]")).toBeNull();
     expect(line.compareDocumentPosition(sheet) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await waitFor(() =>
       expect(screen.getByTestId("record-layer")).toHaveAttribute("data-lit", "2"),
@@ -773,6 +776,20 @@ describe("CornerLoop: typed", () => {
     // The same records stay lit: no second light, so no flash of the dimmed marks.
     expect(screen.getByTestId("record-layer")).toHaveAttribute("data-lit", "2");
     expect(runs()).toBe(lit);
+  });
+
+  it("never marks an earlier land lit with the arrow waiting for Save", async () => {
+    // A land that lit nothing, as at a corner whose records carry no movement.
+    markLand();
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    await typeIt(SENTENCE);
+    fireEvent.click(await screen.findByRole("button", { name: "From the west on Roosevelt Rd" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("record-layer")).toHaveAttribute("data-lit", "2"),
+    );
+    await act(() => new Promise((resolve) => setTimeout(resolve, 500)));
+    expect(performance.getEntriesByName(PILE_LIT_MARK, "mark")).toHaveLength(0);
   });
 
   it("shows no match before Save at a corner with no turn data", async () => {

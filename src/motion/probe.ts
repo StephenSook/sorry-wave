@@ -97,6 +97,16 @@ export const ARROW_LAND_MARK = "bb:arrow-land";
 /** Set on the first frame after a land that shows the pile lit. */
 export const PILE_LIT_MARK = "bb:pile-lit";
 
+/**
+ * Ends the last land's turn: a later lit frame (an arrow waiting for Save) does not complete
+ * it. A land that lit nothing, as at a corner whose records carry no movement, leaves no lit
+ * mark behind it, so the next lit pile would otherwise mark it.
+ */
+export function clearLand(): void {
+  performance.clearMarks(ARROW_LAND_MARK);
+  performance.clearMarks(PILE_LIT_MARK);
+}
+
 /** Marks a land, clearing the marks of any earlier one. */
 export function markLand(): void {
   performance.clearMarks(ARROW_LAND_MARK);

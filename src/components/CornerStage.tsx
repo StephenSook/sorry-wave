@@ -5,7 +5,7 @@ import { OSM_CREDIT } from "../../data/attribution";
 import { useGeometry } from "../corner/useGeometry";
 import { legLabels, roadPaths, type Pt } from "../corner/geometry";
 import { movedThatWay } from "../kernel/movements";
-import { markCoreReady, resetProbe } from "../motion/probe";
+import { clearLand, markCoreReady, resetProbe } from "../motion/probe";
 import {
   lightAt,
   pileLightMs,
@@ -27,11 +27,13 @@ export type CornerLive = FunctionReturnType<typeof api.corners.live>;
 
 /**
  * An arrow for the pile to light: landed, shared in a link, or waiting for Save. A new `id`
- * lights again, unless the same records are already lit for the same movement.
+ * lights again, except when the arrow that waited for Save lands on the same records.
  */
 export interface StageLight {
   id: string;
   movementKey: string;
+  /** Not saved yet: its light never marks a land lit (the probe and the match cue). */
+  waiting?: boolean;
 }
 
 type Intro = "none" | "reduce" | "full";
@@ -194,11 +196,13 @@ export function CornerStage({
   }, [roads, points, matching]);
 
   // M5 pile.light, in the same commit as the land, so its first frame follows within a tick.
-  // A new id lights again, except over the same records already lit for the same movement:
-  // the match showed before Save, and the save keeps it lit rather than flash the dimmed marks
-  // back. The end frame is painted again, so the land still gets its lit mark.
+  // A new id lights again, except when the arrow that waited for Save lands on the same
+  // records: the match already showed, and the save keeps it lit rather than flash the dimmed
+  // marks back. Its end frame is painted again on the next frame, after the land is marked, so
+  // the land still gets its lit mark. A waiting arrow's own light never marks a land lit.
   const lightId = light?.id ?? null;
-  const shown = useRef<{ matching: boolean[]; run: Running } | null>(null);
+  const waitingLight = light?.waiting === true;
+  const shown = useRef<{ matching: boolean[]; run: Running; waiting: boolean } | null>(null);
   useLayoutEffect(() => {
     const now = shown.current;
     if (lightId === null || matching === null || painter.current === null) {
@@ -206,16 +210,20 @@ export function CornerStage({
       shown.current = null;
       return;
     }
-    if (now !== null && now.matching === matching) {
-      now.run.finish();
-      painter.current.light(lightAt(pileLightMs(motionMode()), motionMode()));
-      return;
+    if (now !== null && now.waiting && !waitingLight && now.matching === matching) {
+      shown.current = { ...now, waiting: false };
+      const frame = requestAnimationFrame(() => {
+        now.run.finish();
+        painter.current?.light(lightAt(pileLightMs(motionMode()), motionMode()));
+      });
+      return () => cancelAnimationFrame(frame);
     }
     now?.run.kill();
+    if (waitingLight) clearLand();
     if (dropping.current !== null) dropping.current.finish();
     const run = playPileLight(motionMode(), (frame) => painter.current?.light(frame));
-    shown.current = { matching, run };
-  }, [lightId, matching]);
+    shown.current = { matching, run, waiting: waitingLight };
+  }, [lightId, matching, waitingLight]);
   useLayoutEffect(
     () => () => {
       shown.current?.run.kill();

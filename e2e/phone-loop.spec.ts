@@ -137,7 +137,7 @@ test("before Save, the arrow, the match line and the card's heading are on scree
   const card = page.getByRole("region", { name: "Check your words" });
   await expect(card).toBeFocused();
   // The moment to see: the arrow on the lit records, with how many went the same way.
-  const match = page.getByRole("status").filter({ hasText: /Same way as \d+ on file|First here/ });
+  const match = page.getByTestId("waiting-match");
   await expect(match).toBeInViewport({ ratio: 1 });
   await expect(page.getByTestId("voice-arrow")).toBeInViewport({ ratio: 1 });
   await expect(card.getByRole("heading", { name: "Check your words" })).toBeInViewport({

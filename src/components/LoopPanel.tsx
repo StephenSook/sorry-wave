@@ -2,6 +2,7 @@ import {
   useCallback,
   useDeferredValue,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -816,23 +817,32 @@ export default function LoopPanel({
     if (step.kind !== "idle") replaceMovement(path);
   }, [step.kind, path]);
   useLayoutEffect(() => {
-    const id = landedId ?? (previewKey ? `waiting:${previewKey}` : lightKey);
-    onLight(lightKey && id ? { id, movementKey: lightKey } : null);
+    const waiting = landedId === null && previewKey !== null;
+    const id = landedId ?? (waiting ? `waiting:${previewKey}` : lightKey);
+    onLight(lightKey && id ? { id, movementKey: lightKey, ...(waiting ? { waiting } : {}) } : null);
   }, [landedId, previewKey, lightKey, onLight]);
+  const waitingMatchId = useId();
 
   // Keep the drawing in view with the match line and the card's heading: the arrow on the lit
-  // records is the moment to see. Stacked on a phone, the drawing's top goes to the top of the
-  // screen and Save is a short scroll below. Side by side, the same when the whole card still
-  // fits on screen with it; otherwise the card's top goes to the top, as before.
+  // records is the moment to see. Stacked (the drawing above the card, as on a phone held
+  // upright), the drawing's top goes to the top of the screen and Save is a short scroll below.
+  // Side by side, the same when the whole card fits on screen with it; otherwise the card's top
+  // goes to the top, as before. The sheet calls this again once its words are checked, so the
+  // fit is measured on the finished card.
   const revealCard = useCallback(
     (card: HTMLElement) => {
       const drawing = host?.getBoundingClientRect();
       const box = card.getBoundingClientRect();
-      const stacked = drawing !== undefined && drawing.bottom <= box.top + 1;
+      const pad = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+      const stacked =
+        drawing !== undefined &&
+        drawing.left < box.right &&
+        box.left < drawing.right &&
+        drawing.bottom <= box.top + 1;
       const fits =
         drawing !== undefined &&
         drawing.top <= box.top &&
-        box.bottom - drawing.top <= window.innerHeight;
+        box.bottom - drawing.top + pad <= window.innerHeight;
       if (host && (stacked || fits)) host.scrollIntoView?.({ block: "start" });
       else card.scrollIntoView?.({ block: "start" });
     },
@@ -1046,9 +1056,14 @@ export default function LoopPanel({
         (sheetStep.kind === "confirm" || sheetStep.kind === "saving") &&
         lexicon && (
           <>
+            {/* Not a live region: focus goes to the card, which reads this line with it. */}
             {waitingStamp && (
-              <div role="status" className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1">
-                <Stamp kind={waitingStamp.kind} />
+              <div
+                id={waitingMatchId}
+                data-testid="waiting-match"
+                className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1"
+              >
+                <Stamp kind={waitingStamp.kind} />{" "}
                 {waitingStamp.kind === "MATCH" && (
                   <span className="text-body text-ink-body">
                     {matchLine(waitingStamp.count, waitingStamp.basis)}
@@ -1059,6 +1074,7 @@ export default function LoopPanel({
             <ConsentSheet
               key={step.told.heard}
               reveal={revealCard}
+              describedBy={waitingStamp ? waitingMatchId : undefined}
               attempt={step.attempt}
               heard={step.told.heard}
               corner={lexicon}
