@@ -102,7 +102,10 @@ export async function motions(page: Page): Promise<Motion[]> {
   });
 }
 
-/** The performance mark landInJudgeRoom sets just before it taps the street. */
+/**
+ * The performance mark landInJudgeRoom sets just before it taps the street, after every
+ * arrow.follow from "Draw it" ended.
+ */
 const PICK_MARK = "e2e:pick";
 
 /**
@@ -143,9 +146,24 @@ export async function landInJudgeRoom(page: Page, opened?: () => Promise<void>):
   await openCorner(page, "&judge");
   await opened?.();
   await typeAndDraw(page, TEXT);
-  // loopMotionsEnded counts only an arrow.follow that started after this mark.
+  const street = page.getByRole("button", { name: WEST_ON_ROOSEVELT });
+  await expect(street).toBeVisible();
+  await expect(page.getByTestId("arrow-path")).toHaveCount(2);
+  // The street is tapped once the drawing has settled, as a person would. Every earlier
+  // arrow.follow has then ended before the mark, so loopMotionsEnded, which counts only a follow
+  // that starts at the mark or later, never takes one of them for the tap's.
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        if (matchMedia("(prefers-reduced-motion: reduce)").matches) return true;
+        const probe = (window as unknown as { __corner?: { motion: Motion[] } }).__corner;
+        const follows = probe?.motion.filter((m) => m.name === "arrow.follow") ?? [];
+        return follows.length > 0 && follows.every((m) => m.endedAt !== null);
+      }),
+    )
+    .toBe(true);
   await page.evaluate((mark) => performance.mark(mark), PICK_MARK);
-  await page.getByRole("button", { name: WEST_ON_ROOSEVELT }).click();
+  await street.click();
   await save(page, true);
   await expect(page.getByTestId("voice-arrow")).toHaveAttribute("data-look", "landed");
 }
