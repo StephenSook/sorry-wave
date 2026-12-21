@@ -38,6 +38,8 @@ message check.
 - Keys never enter the repository, a browser bundle or a log. Server secrets live in Convex
   environment variables. `.env.production` holds only public `VITE_` values.
 - No em dashes or en dashes in user-facing text or docs.
+- `hackathon.md` stays at 11,500 characters or fewer, with a few lines per session. The full
+  notes of a session go to `docs/BUILD-LOG.md`.
 - Every partner, technology and number the README names must be wired in shipped code.
 - Write a failing test first, then the code. A test that skips in CI is treated as a failure.
 - Sorry Wave stays free on the web, iOS and Android while Georgia crash data shows: no paid

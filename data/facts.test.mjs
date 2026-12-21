@@ -140,26 +140,35 @@ describe("numbers in public copy", () => {
     expect(bad.errors).toHaveLength(4);
   });
 
-  it("checks hackathon.md above the dated log, counts the log, and names historical gaps", () => {
-    const log = read("hackathon.md");
-    const result = scan("hackathon.md", log, facts());
+  it("checks the full log above its dated entries, counts them, and names historical gaps", () => {
+    const log = read("docs/BUILD-LOG.md");
+    const result = scan("docs/BUILD-LOG.md", log, facts());
     expect(result.errors).toEqual([]);
     expect(result.warnings.join(" ")).toMatch(/NOT VERIFIED.*3 of 3/);
     expect(result.logCount).toBeGreaterThan(0);
     const above = log.replace("\n## Log\n", "\nWe heard 8888 stories.\n\n## Log\n");
-    expect(scan("hackathon.md", above, facts()).errors.join(" ")).toContain("8888");
+    expect(scan("docs/BUILD-LOG.md", above, facts()).errors.join(" ")).toContain("8888");
     const inLog = log.replace("\n## Log\n", "\n## Log\n\nA run took 8888 ms.\n");
-    expect(scan("hackathon.md", inLog, facts()).errors).toEqual([]);
+    expect(scan("docs/BUILD-LOG.md", inLog, facts()).errors).toEqual([]);
   });
 
-  it("checks all of hackathon.md when the Log heading is missing", () => {
+  it("checks the whole full log when the Log heading is missing", () => {
     const text = "Intro\n\n### 2026-12-16 - a run\nWe heard 8888 stories.\n";
-    expect(scan("hackathon.md", text, facts()).errors.join(" ")).toContain("8888");
+    expect(scan("docs/BUILD-LOG.md", text, facts()).errors.join(" ")).toContain("8888");
+  });
+
+  it("checks every number in hackathon.md, its log entries included, but not their SHAs", () => {
+    const log = read("hackathon.md");
+    expect(scan("hackathon.md", log, facts()).errors).toEqual([]);
+    const planted = log + "\n### 2026-12-22 - 1234567\n\nWe heard 8888 stories.\n";
+    const { errors } = scan("hackathon.md", planted, facts());
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toContain("8888");
   });
 
   it("does not hide a larger number ending in the digits of a historical claim", () => {
     expect(
-      scan("hackathon.md", "32 planted in the real files", facts()).errors.join(" "),
+      scan("docs/BUILD-LOG.md", "32 planted in the real files", facts()).errors.join(" "),
     ).toContain("32");
   });
 

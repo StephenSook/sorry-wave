@@ -581,12 +581,12 @@ function unverified() {
   const items = [
     ["README.md", "one public query", "The backend now exports additional queries"],
     ["README.md", "one internal mutation", "The backend now exports additional mutations"],
-    ["hackathon.md", "2 planted in the real files", "No saved mutation run"],
-    ["hackathon.md", "10 planted violations, each caught", "No matching deploy test report"],
-    ["hackathon.md", "passes 3 of 3 on the live URL", "No saved live run"],
-    ["hackathon.md", "fails 2 of 3 against a deployment with no site", "No saved control run"],
+    ["docs/BUILD-LOG.md", "2 planted in the real files", "No saved mutation run"],
+    ["docs/BUILD-LOG.md", "10 planted violations, each caught", "No matching deploy test report"],
+    ["docs/BUILD-LOG.md", "passes 3 of 3 on the live URL", "No saved live run"],
+    ["docs/BUILD-LOG.md", "fails 2 of 3 against a deployment with no site", "No saved control run"],
     [
-      "hackathon.md",
+      "docs/BUILD-LOG.md",
       "one Playwright smoke test",
       "The starter home spec contains a browser test and an HTTP test",
     ],
