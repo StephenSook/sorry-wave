@@ -2,11 +2,15 @@
 
 **Say what happened at the corner where you nearly got hit, and see it land beside every crash on file there. Your words are never made public.**
 
-[Open the live site](https://moonlit-salmon-276.convex.site) · [Steps for judges](https://moonlit-salmon-276.convex.site/about#judges) · No login, no key
+[Open the live site](https://moonlit-salmon-276.convex.site) · [Watch the demo film](https://youtu.be/MX6D5hiVt-U) · [Steps for judges](https://moonlit-salmon-276.convex.site/about#judges) · No login, no key
 
 ![A 3D render of Halsted St and Roosevelt Rd in Chicago: yellow points rise from a lidar scan of the street, one for each crash record, higher for later dates](docs/images/writeup/hero.webp)
 
 _Halsted St and Roosevelt Rd, Chicago: 384 crash records on file as of 2026-12-16, each raised to the height of its date over a lidar scan._
+
+[![Sorry Wave demo film: the arrow drawn on Halsted St and Roosevelt Rd, Same way as 9 on file](docs/images/writeup/film-thumb.jpg)](https://youtu.be/MX6D5hiVt-U)
+
+_The demo film. I filmed it on the live site, in the judge room._
 
 ## The corner by campus
 
