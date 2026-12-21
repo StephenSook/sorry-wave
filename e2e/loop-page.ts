@@ -102,15 +102,36 @@ export async function motions(page: Page): Promise<Motion[]> {
   });
 }
 
-/** Waits until every loop motion ran and ended, and returns them. */
+/** The performance mark landInJudgeRoom sets just before it taps the street. */
+const PICK_MARK = "e2e:pick";
+
+/**
+ * Waits until the land's own loop motions ran and ended, and returns them: an arrow.follow that
+ * started at the street tap or later (one from "Draw it" does not count), an arrow.land and a
+ * pile.light, with no loop motion still running. Needs the mark landInJudgeRoom sets.
+ */
 export async function loopMotionsEnded(page: Page): Promise<Motion[]> {
-  await expect
-    .poll(async () => {
-      const list = await motions(page);
-      return LOOP_MOTIONS.filter((name) => list.some((m) => m.name === name && m.endedAt !== null))
-        .length;
-    })
-    .toBe(LOOP_MOTIONS.length);
+  const state = async () => {
+    const { list, pickAt } = await page.evaluate((mark) => {
+      const probe = (window as unknown as { __corner?: { motion: Motion[] } }).__corner;
+      const [pick] = performance.getEntriesByName(mark);
+      return { list: probe?.motion.map((m) => ({ ...m })) ?? [], pickAt: pick?.startTime ?? null };
+    }, PICK_MARK);
+    const loop = list.filter((m) => LOOP_MOTIONS.includes(m.name));
+    return {
+      pickMarked: pickAt !== null,
+      followSincePick:
+        pickAt !== null && loop.some((m) => m.name === "arrow.follow" && m.startedAt >= pickAt),
+      named: [...new Set(loop.map((m) => m.name))].sort(),
+      running: loop.filter((m) => m.endedAt === null).map((m) => m.name),
+    };
+  };
+  await expect.poll(state).toEqual({
+    pickMarked: true,
+    followSincePick: true,
+    named: [...LOOP_MOTIONS].sort(),
+    running: [],
+  });
   return (await motions(page)).filter((m) => LOOP_MOTIONS.includes(m.name));
 }
 
@@ -122,6 +143,8 @@ export async function landInJudgeRoom(page: Page, opened?: () => Promise<void>):
   await openCorner(page, "&judge");
   await opened?.();
   await typeAndDraw(page, TEXT);
+  // loopMotionsEnded counts only an arrow.follow that started after this mark.
+  await page.evaluate((mark) => performance.mark(mark), PICK_MARK);
   await page.getByRole("button", { name: WEST_ON_ROOSEVELT }).click();
   await save(page, true);
   await expect(page.getByTestId("voice-arrow")).toHaveAttribute("data-look", "landed");
