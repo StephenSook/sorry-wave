@@ -4,6 +4,8 @@ These images go with the README write-up. Each one is a real capture of the depl
 
 No image shows anyone's words. The only sentence in a capture is the site's own judge sample from `src/corner/samples.ts`, typed in the judge room and never saved.
 
+One file here is not built by `build.py`: `film-thumb.jpg` (1280x720), the demo film's thumbnail, which the README links to the film. It is one held frame of an uncut take of the live site's judge room, cropped to the drawing and the Match row, with the film's wordmark and one line beside them. The film's own project made it, so a rebuild leaves it in place and does not list it below.
+
 Last built: <!-- stamp -->. [captions.json](captions.json) holds every caption by file name without its extension. Each caption is 140 characters or fewer.
 
 ## Files

@@ -13,7 +13,7 @@
 - **Auth:** none
 - **AI models:** assemblyai-stt-3-7-realtime, assemblyai-stt-3-7, gemini-2.5-flash-lite
 - **Started:** 2026-12-16T04:07:51Z
-- **Last updated:** 2026-12-21T01:41:34Z
+- **Last updated:** 2026-12-21T03:26:16Z
 
 ## Partner evidence
 
@@ -707,12 +707,22 @@ Judges can try the sample in one tap, the match shows before Save, Text it inste
 - My first fix stopped a running motion when an arrow landed. That dropped the motion from the page's timing probe, and the timing test failed with 2 of the 3 loop motions. The fix now finishes the motion instead.
 - The timing test counted any arrow motion that had ended, even one from before the tap. It now counts only one that starts after the tap, and a planted fault that drops the tap's motion fails it every time (`e2e/loop-page.ts`).
 
+### 2026-12-20 - 49e50c7
+
+The 1:50 demo film is public on YouTube: [Sorry Wave: your near miss, on the real corner](https://youtu.be/MX6D5hiVt-U).
+
+#### The demo film
+
+- I filmed it on the live site, in the judge room. The web takes ran on cb67fe5 and e984fff, and nothing from them was kept public.
+- The README links it from its top line and from the film's thumbnail (`docs/images/writeup/film-thumb.jpg`).
+
 #### How things stand on 2026-12-20
 
 The entries above are history, oldest first; an older entry can describe something that has changed since. This is how things stand now:
 - Five GitHub workflows (android, ci, deploy, ios, live) with 16 jobs and 29 `uses:` steps, each pinned to a digest. Older entries count fewer workflows and jobs.
 - Text it instead (Photon) is on in production, from iMessage only, voice notes texted to the line included.
 - In the judge room, Try the sample fills in the corner's sample and draws it in one tap. At Chicago and New York the match shows before Save.
+- The 1:50 demo film is public at https://youtu.be/MX6D5hiVt-U.
 - The street check through AssemblyAI's LLM Gateway is on in production. It reserves its cost against the same daily cap as speech.
 - `npm run seed:prod -- --deployment moonlit-salmon-276` loads the corner snapshots into production.
 - A saved story can be taken back from the page right after it saves. A story saved by text is taken back by replying TAKE BACK with the number its Saved message gives.
