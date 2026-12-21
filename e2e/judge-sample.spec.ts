@@ -37,6 +37,48 @@ test("in the judge room, Try the sample fills the box and draws in one tap", asy
   await card.getByRole("button", { name: "Don't save" }).click();
 });
 
+type TapFrame = { start: string; arrows: number };
+const FRAMES = 30;
+
+test("in the judge room, the street a person taps is the only arrow drawn from the first frame", async ({
+  page,
+}) => {
+  await openCorner(page, "&judge");
+  await page.getByRole("button", { name: "Try the sample" }).click();
+  await expect(page.getByTestId("arrow-path")).toHaveCount(2);
+  // Every painted frame from the tap on: where the arrow's approach starts, and how many arrows.
+  await page.evaluate((count) => {
+    const frames: TapFrame[] = [];
+    Object.assign(window, { tapFrames: frames });
+    const sample = () => {
+      const approach = document.querySelector(
+        '[data-testid="arrow-path"] [data-segment="approach"]',
+      );
+      frames.push({
+        start: approach?.getAttribute("d")?.split("L")[0] ?? "",
+        arrows: document.querySelectorAll('[data-testid="arrow-path"]').length,
+      });
+      if (frames.length < count) requestAnimationFrame(sample);
+    };
+    document.addEventListener("click", () => requestAnimationFrame(sample), {
+      capture: true,
+      once: true,
+    });
+  }, FRAMES);
+  await page.getByRole("button", { name: WEST_ON_ROOSEVELT }).click();
+  const card = page.getByRole("region", { name: "Check your words" });
+  await expect(card).toBeVisible();
+  const frames = () =>
+    page.evaluate(() => (window as unknown as { tapFrames: TapFrame[] }).tapFrames);
+  await expect.poll(async () => (await frames()).length).toBe(FRAMES);
+  const approach = page.getByTestId("arrow-path").locator('[data-segment="approach"]');
+  const start = (await approach.getAttribute("d"))?.split("L")[0];
+  expect(start).toMatch(/^M-?[\d.]+ -?[\d.]+$/);
+  // The other street's arrow, even for one frame, shows a movement the person did not choose.
+  expect(await frames()).toEqual(Array.from({ length: FRAMES }, () => ({ start, arrows: 1 })));
+  await card.getByRole("button", { name: "Don't save" }).click();
+});
+
 test("from the years view, Try the sample brings the drawing back with focus on a street", async ({
   page,
 }) => {

@@ -38,6 +38,29 @@ function arcKey(moves: readonly PlacedMove[]): string {
   return moves.map((m) => m.arc.join(",")).join("|");
 }
 
+/** Which arrow a move draws: its approach and its exit. */
+function moveKey(move: PlacedMove): string {
+  return `${move.fromLeg}-${move.toLeg}`;
+}
+
+/**
+ * Where each next arrow starts. An arrow already on screen starts where it is drawn, so an
+ * option the person chooses stays put. Any other takes, in order, the place of an arrow that
+ * goes away, so one reading still moves to the next; with none left it grows from its start.
+ */
+function followStarts(
+  shownKeys: readonly string[],
+  shownArcs: readonly number[][],
+  nextKeys: readonly string[],
+): (number[] | null)[] {
+  const leaving = shownArcs.filter((_, i) => !nextKeys.includes(shownKeys[i]));
+  let next = 0;
+  return nextKeys.map((key) => {
+    const same = shownKeys.indexOf(key);
+    return (same >= 0 ? shownArcs[same] : undefined) ?? leaving[next++] ?? null;
+  });
+}
+
 /**
  * A person's arrow on the corner, drawn over the records in SVG metres like the roads. It
  * follows each new reading of the words (arrow.follow), and lands (arrow.land) once the account
@@ -60,6 +83,8 @@ export function VoiceArrow({
   const ringRef = useRef<SVGCircleElement>(null);
   /** The paths on screen right now, one per arrow, mid-motion included. */
   const shown = useRef<number[][]>([]);
+  /** Which arrow each of those paths draws, in the same order. */
+  const shownKeys = useRef<string[]>([]);
   const proxy = useRef({ t: 1 });
   const following = useRef<Running | null>(null);
   const landing = useRef<Running | null>(null);
@@ -78,13 +103,18 @@ export function VoiceArrow({
   // arrow.follow: from what is on screen to where the newest reading puts it.
   useLayoutEffect(() => {
     const to = moves.map((m) => m.arc);
+    const keys = moves.map(moveKey);
     if (to.length === 0 || look === "landed") {
       following.current?.finish();
       shown.current = to.map((a) => [...a]);
+      shownKeys.current = keys;
       return;
     }
     play("tick");
-    const from = shown.current;
+    // Matched by arrow, not by place in the list: a chosen option must never start its motion
+    // from the drawing of the option before it.
+    const from = followStarts(shownKeys.current, shown.current, keys);
+    shownKeys.current = keys;
     const mode = motionMode();
     const step = (t: number) => {
       to.forEach((arc, i) => {

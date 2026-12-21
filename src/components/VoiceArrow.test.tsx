@@ -1,5 +1,7 @@
 import { render, screen } from "@testing-library/react";
+import { gsap } from "gsap";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { arrowParts } from "../corner/arrow";
 import type { PlacedMove } from "../kernel/place";
 import { cornerProbe, resetProbe } from "../motion/probe";
 import { LiveWords } from "./LiveWords";
@@ -47,6 +49,47 @@ describe("VoiceArrow", () => {
       />,
     );
     expect(screen.getAllByTestId("arrow-path")).toHaveLength(2);
+  });
+
+  // The first frame of arrow.follow is drawn before paint; the tween moves on from it later.
+  const drawn = () =>
+    [...screen.getByTestId("voice-arrow").querySelectorAll("[data-segment]")].map((p) =>
+      p.getAttribute("d"),
+    );
+  /** Plays the tweens running now to their end, as time does on a real page. */
+  const settle = () =>
+    gsap.globalTimeline.getChildren(false, true, false).forEach((t) => t.progress(1));
+
+  it.each([
+    ["the second", 1],
+    ["the first", 0],
+  ])("starts %s option, once chosen, from its own drawing, never from another option's", (_, i) => {
+    const options = [move("roosevelt-e", "halsted-s", 40), move("roosevelt-w", "halsted-n")];
+    const chosen = options[i];
+    const { rerender } = render(<VoiceArrow moves={options} look="draft" engine="typed" />);
+    settle();
+    rerender(<VoiceArrow moves={[chosen]} look="solid" engine="typed" />);
+    expect(drawn()).toEqual(arrowParts(chosen.arc).map((p) => p.d));
+  });
+
+  it("moves one arrow from where it was to where a new reading puts it", () => {
+    const before = move("roosevelt-w", "halsted-n");
+    const { rerender } = render(<VoiceArrow moves={[before]} look="draft" engine="voice" />);
+    settle();
+    rerender(
+      <VoiceArrow moves={[move("roosevelt-e", "halsted-s", 40)]} look="draft" engine="voice" />,
+    );
+    expect(drawn()).toEqual(arrowParts(before.arc).map((p) => p.d));
+  });
+
+  it("keeps an arrow that stays where it is, and moves a new one from the one going away", () => {
+    const [going, staying, coming] = [0, 40, 80].map((dx, i) => move(`leg-${i}`, "halsted-n", dx));
+    const { rerender } = render(
+      <VoiceArrow moves={[going, staying]} look="draft" engine="voice" />,
+    );
+    settle();
+    rerender(<VoiceArrow moves={[staying, coming]} look="draft" engine="voice" />);
+    expect(drawn()).toEqual([staying, going].flatMap((m) => arrowParts(m.arc).map((p) => p.d)));
   });
 
   it("lights the parts of the arrow that lit words moved", () => {
