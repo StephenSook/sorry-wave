@@ -1909,6 +1909,46 @@ describe("CornerLoop: replay", () => {
   });
 });
 
+// A fresh clone: Georgia's rows never enter the repo, so its corners answer null (corners.pile).
+describe("CornerLoop: a corner with no crash records on this server", () => {
+  const NONE = "No crash records are loaded for this corner.";
+  const OPEN = "Open Halsted St and Roosevelt Rd";
+
+  it("says so and opens the Chicago corner instead of waiting for ever", async () => {
+    queries["corners:pile"] = null;
+    queries["corners:live"] = null;
+    render(<CornerLoop corner="ga-chastain-frey" kind="public" />);
+    expect(await screen.findByText(NONE)).toBeVisible();
+    expect(screen.getByRole("link", { name: OPEN })).toHaveAttribute(
+      "href",
+      "/c/chi-halsted-roosevelt",
+    );
+    expect(screen.queryByTestId("loop")).toBeNull();
+  });
+
+  it("offers no link from the Chicago corner to itself", async () => {
+    queries["corners:pile"] = null;
+    render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+    expect(await screen.findByText(NONE)).toBeVisible();
+    expect(screen.queryByRole("link", { name: OPEN })).toBeNull();
+  });
+
+  it("says nothing of it while the records load, and opens the loop once they are in", async () => {
+    const pile = queries["corners:pile"];
+    queries["corners:pile"] = undefined;
+    const view = render(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+    expect(await screen.findByTestId("loop")).toHaveAttribute("data-ready", "false");
+    expect(screen.queryByText(NONE)).toBeNull();
+    queries["corners:pile"] = null;
+    view.rerender(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+    expect(await screen.findByText(NONE)).toBeVisible();
+    queries["corners:pile"] = pile;
+    view.rerender(<CornerLoop corner="chi-halsted-roosevelt" kind="public" />);
+    await waitFor(() => expect(screen.getByTestId("loop")).toHaveAttribute("data-ready", "true"));
+    expect(screen.queryByText(NONE)).toBeNull();
+  });
+});
+
 describe("CornerLoop: geometry recovery", () => {
   const LOADING = "The corner is loading. The arrow draws when it is ready.";
   /** A judge room whose first geometry download failed and whose second waits for `arrive`. */

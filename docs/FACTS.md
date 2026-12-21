@@ -176,7 +176,7 @@ Partner counts include each shipped file once per partner, including type import
 
 - **Model tested against the live street check: switch**: false (SOURCED). `data/evals/gateway/candidates/assemblyai-gemma-4-31b/compare.json switch`
 
-- **Convex files**: 53 (MEASURED). `npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)`
+- **Convex files**: 54 (MEASURED). `npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)`
   - `convex/accounts.ts`
   - `convex/clerk.ts`
   - `convex/clerkData.ts`
@@ -227,6 +227,7 @@ Partner counts include each shipped file once per partner, including type import
   - `src/main.tsx`
   - `src/room/useRoomClient.ts`
   - `src/routes/pages/AboutPage.tsx`
+  - `src/routes/pages/HomePage.tsx`
   - `src/routes/pages/ProofPage.tsx`
   - `src/routes/pages/StoryList.tsx`
   - `src/routes/pages/storyWords.ts`

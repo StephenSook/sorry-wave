@@ -18,6 +18,7 @@ vi.mock("convex/react", () => ({
   useQuery: (ref: unknown, args: unknown) => {
     const name = getFunctionName(ref as never);
     asked.push({ name, args });
+    if (queries[name] instanceof Error) throw queries[name];
     return queries[name];
   },
 }));
@@ -211,6 +212,46 @@ describe("HomePage", () => {
       "href",
       "/c/ga-chastain-frey",
     );
+  });
+
+  const onFile = (...slugs: string[]) => slugs.map((slug) => ({ slug }));
+
+  it("keeps Tell yours on the campus corner when its crash records are on file", () => {
+    setQueries({ neighboursPublic: 0 });
+    queries["corners:list"] = onFile(
+      "chi-halsted-roosevelt",
+      "ga-chastain-frey",
+      "nyc-atlantic-flatbush",
+    );
+    render(<HomePage health={{ kind: "ok" }} />);
+    expect(screen.getByRole("link", { name: "Tell yours" })).toHaveAttribute(
+      "href",
+      "/c/ga-chastain-frey",
+    );
+  });
+
+  // A fresh clone has no Georgia rows: they never enter the repo (data/README.md).
+  it("opens the Chicago corner from Tell yours when the campus corner has no crash records", () => {
+    setQueries({ neighboursPublic: 0 });
+    queries["corners:list"] = onFile("chi-halsted-roosevelt", "nyc-atlantic-flatbush");
+    render(<HomePage health={{ kind: "ok" }} />);
+    expect(screen.getByRole("link", { name: "Tell yours" })).toHaveAttribute(
+      "href",
+      "/c/chi-halsted-roosevelt",
+    );
+  });
+
+  it("keeps the page and Tell yours when the list of corners fails", () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    setQueries({ neighboursPublic: 0 });
+    queries["corners:list"] = new Error("TEST: the query failed");
+    render(<HomePage health={{ kind: "ok" }} />);
+    expect(screen.getByText(LINE)).toBeVisible();
+    expect(screen.getByRole("link", { name: "Tell yours" })).toHaveAttribute(
+      "href",
+      "/c/ga-chastain-frey",
+    );
+    logged.mockRestore();
   });
 
   it("sends a plain visitor to the judge room from one link only, which says so", () => {

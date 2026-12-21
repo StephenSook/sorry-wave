@@ -147,6 +147,10 @@ You need Node.js 22.14 or later (see `.nvmrc`) and npm.
    npm run dev
    ```
 
+5. Open the Chicago judge room at http://127.0.0.1:5173/c/chi-halsted-roosevelt?judge. Georgia's
+   crash rows are not in this repository, so on a fresh clone its two corners show the streets
+   only, and Tell yours on the home page opens the Chicago corner.
+
 Voice and the corner clerk stay off until the local backend has their server settings, set
 with `npx convex env set NAME value`. Voice needs `ASSEMBLYAI_API_KEY` and
 `SW_DAILY_USD_CAP`. The clerk needs `SW_CLERK_MODE=agent` (or `workos`, the organization API key fallback) and the
@@ -245,7 +249,7 @@ What exists today:
 
 | Partner    | Call                                                                                             | Where                              | What it does for you                                                                                                                                                                        |
 | ---------- | ------------------------------------------------------------------------------------------------ | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Convex     | `useQuery(api.corners.live, { slug: corner })`                                                   | `src/components/CornerLoop.tsx:23` | Every open screen's count moves when the clerk publishes a public story                                                                                                                     |
+| Convex     | `useQuery(api.corners.live, { slug: corner })`                                                   | `src/components/CornerLoop.tsx:45` | Every open screen's count moves when the clerk publishes a public story                                                                                                                     |
 | Convex     | `app.use(staticHosting, { httpPrefix: "/" })`                                                    | `convex/convex.config.ts:14`       | Serves this site                                                                                                                                                                            |
 | Convex     | `app.use(rateLimiter)`                                                                           | `convex/convex.config.ts:15`       | Caps each action that costs money or can be flooded, each on its own window, from a minute to a day. Paid speech, texted voice notes and the street check also stop at the daily dollar cap |
 | Convex     | `app.use(geospatial)`                                                                            | `convex/convex.config.ts:19`       | Keeps every corner's centre in a geospatial index                                                                                                                                           |

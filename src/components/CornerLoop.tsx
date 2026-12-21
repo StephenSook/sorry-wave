@@ -5,13 +5,35 @@ import { usePile } from "../corner/usePile";
 import { YearsView } from "../machine/SeeTheYears";
 import { useYearsLand, yearsSupported } from "../machine/yearsLand";
 import type { RoomKind } from "../room/device";
-import type { CornerSlug } from "../routes/corners";
-import { leaveJudgeRoom } from "../routes/judgeRoom";
+import { cornerName, type CornerSlug } from "../routes/corners";
+import { JUDGE_ROOM_CORNER, leaveJudgeRoom } from "../routes/judgeRoom";
+import { Link } from "../routes/Link";
+import { paths } from "../routes/match";
 import { CornerStage, type StageLight } from "./CornerStage";
 import { ViewSwitch, type CornerView } from "./ViewSwitch";
 
 // The talk panel, its parser, scrub and speech client load after the corner has drawn.
 const LoopPanel = lazy(() => import("./LoopPanel"));
+
+/**
+ * In place of the talk panel on a server that holds no crash records for the corner, as on a
+ * fresh clone, which has no Georgia rows. The panel would wait there for ever.
+ */
+function NoRecords({ corner }: { corner: CornerSlug }) {
+  return (
+    <div className="flex flex-col items-start gap-2 text-body text-ink-body">
+      <p>No crash records are loaded for this corner.</p>
+      {corner !== JUDGE_ROOM_CORNER && (
+        <Link
+          to={paths.corner(JUDGE_ROOM_CORNER)}
+          className="inline-flex min-h-11 items-center text-accent underline underline-offset-4 hover:text-ink"
+        >
+          Open {cornerName(JUDGE_ROOM_CORNER)}
+        </Link>
+      )}
+    </div>
+  );
+}
 
 /**
  * A corner page's drawing with the loop on it: the records and counts from Convex, a layer
@@ -78,15 +100,19 @@ export function CornerLoop({ corner, kind }: { corner: CornerSlug; kind: RoomKin
       wide={years && wide}
       aside={
         <Suspense fallback={null}>
-          <LoopPanel
-            corner={corner}
-            kind={kind}
-            pile={pile}
-            host={host}
-            onLight={setLight}
-            onTelling={showNow}
-            onYears={yearsAvailable ? showYears : undefined}
-          />
+          {pile === null ? (
+            <NoRecords corner={corner} />
+          ) : (
+            <LoopPanel
+              corner={corner}
+              kind={kind}
+              pile={pile}
+              host={host}
+              onLight={setLight}
+              onTelling={showNow}
+              onYears={yearsAvailable ? showYears : undefined}
+            />
+          )}
           {kind === "judge" && (
             <button
               type="button"
