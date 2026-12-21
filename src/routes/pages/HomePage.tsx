@@ -1,4 +1,6 @@
+import { useQuery } from "convex/react";
 import { Component, lazy, Suspense, useState, type ReactNode } from "react";
+import { api } from "../../../convex/_generated/api";
 import { Feedback } from "../../components/Feedback";
 import { CornerName } from "../../components/CornerName";
 import {
@@ -69,6 +71,23 @@ function MapPicker() {
   );
 }
 
+/**
+ * The main button. It opens the campus corner, or the Chicago one on a server that holds no
+ * crash records for the campus: Georgia's rows never enter the repo, so a fresh clone has none.
+ */
+function TellYours() {
+  const onFile = useQuery(api.corners.list);
+  const campus = onFile === undefined || onFile.some(({ slug }) => slug === CAMPUS_CORNER);
+  return (
+    <Link
+      to={paths.corner(campus ? CAMPUS_CORNER : JUDGE_ROOM_CORNER)}
+      className="inline-flex min-h-12 items-center self-start rounded-full border-2 border-accent bg-accent px-5 font-display text-button tracking-wider text-on-accent uppercase"
+    >
+      Tell yours
+    </Link>
+  );
+}
+
 function Arrow() {
   return (
     <svg
@@ -111,12 +130,7 @@ export function HomePage({ health }: { health: Health }) {
           {/* Without a backend the corner page only draws the streets: nowhere to tell. */}
           {health.kind !== "not-configured" ? (
             <>
-              <Link
-                to={paths.corner(CAMPUS_CORNER)}
-                className="inline-flex min-h-12 items-center self-start rounded-full border-2 border-accent bg-accent px-5 font-display text-button tracking-wider text-on-accent uppercase"
-              >
-                Tell yours
-              </Link>
+              <TellYours />
               <p className="text-micro text-ink-dim">
                 Judging?{" "}
                 <Link

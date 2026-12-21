@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { getFunctionName } from "convex/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ConnectedApp, UnconfiguredApp } from "./App";
 
@@ -35,7 +36,9 @@ describe("home page", () => {
   });
 
   it("shows live when the health query answers", () => {
-    useQuery.mockReturnValue({ ok: true, lastCheckedAt: null });
+    useQuery.mockImplementation((ref: never) =>
+      getFunctionName(ref) === "health:status" ? { ok: true, lastCheckedAt: null } : undefined,
+    );
     render(<ConnectedApp />);
     const status = screen.getByTestId("backend-status");
     expect(status).toHaveAttribute("data-state", "ok");

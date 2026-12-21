@@ -147,6 +147,10 @@ You need Node.js 22.14 or later (see `.nvmrc`) and npm.
    npm run dev
    ```
 
+5. Open the Chicago judge room at http://127.0.0.1:5173/c/chi-halsted-roosevelt?judge. Georgia's
+   crash rows are not in this repository, so on a fresh clone its two corners show the streets
+   only, and Tell yours on the home page opens the Chicago corner.
+
 Voice and the corner clerk stay off until the local backend has their server settings, set
 with `npx convex env set NAME value`. Voice needs `ASSEMBLYAI_API_KEY` and
 `SW_DAILY_USD_CAP`. The clerk needs `SW_CLERK_MODE=agent` (or `workos`, the organization API key fallback) and the
