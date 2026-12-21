@@ -151,7 +151,8 @@ private fun CornerScreen(repo: ConvexRepository, pile: Pile, kind: String, typin
             Text(corner.countLine(live.recordsTotal.toInt()))
             Text(corner.freshnessLine(Instant.now()), style = type.bodySmall, color = Muted)
             val n = live.neighboursPublic.toInt()
-            Text(if (n == 1) "1 neighbor" else "$n neighbors", color = Gold)
+            // neighboursPublic counts published reports, not people (src/components/count.ts).
+            Text(if (n == 1) "1 near-miss report" else "$n near-miss reports", color = Gold)
         }
     }
     val assets = context.assets
