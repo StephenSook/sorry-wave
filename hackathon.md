@@ -51,7 +51,7 @@ A person can take a texted story back by its number, find the nearest corner fro
 
 ### 2026-12-18 - 3602b1b
 
-The Stories tab lists a corner's real stories by movement and month, and visitors' words no longer show on any public page (`convex/stories.ts`, `convex/parse/scrub.ts`, `convex/publicWords.test.ts`). Convex features: indexes, paginated queries.
+The Stories tab lists a corner's real stories by movement and month. A person's words are not public, even when the story is, with one exception: in a judge room, anyone with the link to its Big screen sees the words while the story is told (`convex/stories.ts`, `convex/parse/scrub.ts`, `convex/publicWords.test.ts`). Convex features: indexes, paginated queries.
 
 ### 2026-12-18 - a2e7953
 
@@ -71,7 +71,7 @@ New crash records for Chicago and New York arrive in a daily job, and every coun
 
 ### 2026-12-20 - 69b9572
 
-The daily crash-record job passed its first production run. Fixed clerk timeouts in Sentry that were not real (`convex/sentryCron.ts`, `e2e-live/refresh.spec.ts`).
+The daily crash-record job passed its first production run. Each clerk check-in now sends its id where Sentry reads it, after most timeouts shown there proved false. A day later Sentry still showed one new timeout, which is open (`convex/sentryCron.ts`, `e2e-live/refresh.spec.ts`).
 
 ### 2026-12-20 - b3fbd66
 
@@ -83,4 +83,4 @@ Judges can try the sample with a single tap, and the match shows before Save. Th
 
 ### 2026-12-21 - cbba820
 
-The signed Android app is on GitHub Releases, and it says "near-miss reports" instead of "neighbors". The iPhone app is with Apple for review (`android/app/src/main/java/com/stephensookra/sorrywave/MainActivity.kt`, `README.md`).
+The signed Android app is on GitHub Releases, and it says "near-miss reports" instead of "neighbors". The iPhone app is with Apple for review. CI on `cbba820` passed 2,965 unit tests and an end-to-end suite of 155 (`android/app/src/main/java/com/stephensookra/sorrywave/MainActivity.kt`, `README.md`).

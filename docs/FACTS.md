@@ -298,6 +298,10 @@ Partner counts include each shipped file once per partner, including type import
 
 - **Pinned workflow steps**: 29 (MEASURED). `.github/workflows uses: steps, each pinned to a digest`
 
+- **Unit tests passed in CI at cbba820**: 2965 (SOURCED). `GitHub Actions run 50738286550, CI on main at cbba820 (2026-12-21), the Unit tests job's Vitest total`
+
+- **End-to-end suite passed in CI at cbba820**: 155 (SOURCED). `GitHub Actions run 50738286550, CI on main at cbba820 (2026-12-21), the End-to-end job's Playwright total, the seed step included`
+
 - **No saved mutation run**: 2 planted in the real files (NOT VERIFIED). `docs/BUILD-LOG.md`
 
 - **No matching deploy test report**: 10 planted violations, each caught (NOT VERIFIED). `docs/BUILD-LOG.md`

@@ -576,6 +576,23 @@ function workflowFacts() {
   ];
 }
 
+/** Test counts hackathon.md quotes: what CI printed for one named commit, not today's count. */
+function ciFacts() {
+  const run = "GitHub Actions run 50738286550, CI on main at cbba820 (2026-12-21)";
+  return [
+    sourced(
+      "Unit tests passed in CI at cbba820",
+      2965,
+      `${run}, the Unit tests job's Vitest total`,
+    ),
+    sourced(
+      "End-to-end suite passed in CI at cbba820",
+      155,
+      `${run}, the End-to-end job's Playwright total, the seed step included`,
+    ),
+  ];
+}
+
 // These are frozen quotations, never a way to learn new allowed values from the copy.
 function unverified() {
   const items = [
@@ -638,6 +655,7 @@ async function generate() {
     ...gatewayFacts(),
     ...partnerFacts(),
     ...otherFacts(),
+    ...ciFacts(),
     ...unverified(),
   ];
   console.log(`facts: ${slugs.length} corners, ${facts.length} facts`);
