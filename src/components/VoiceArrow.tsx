@@ -53,7 +53,10 @@ function followStarts(
   shownArcs: readonly number[][],
   nextKeys: readonly string[],
 ): (number[] | null)[] {
-  const leaving = shownArcs.filter((_, i) => !nextKeys.includes(shownKeys[i]));
+  // Only paths that belong to a known arrow: a path with no key is not on screen as an arrow.
+  const leaving = shownKeys.flatMap((key, i) =>
+    nextKeys.includes(key) || !shownArcs[i] ? [] : [shownArcs[i]],
+  );
   let next = 0;
   return nextKeys.map((key) => {
     const same = shownKeys.indexOf(key);
@@ -104,10 +107,13 @@ export function VoiceArrow({
   useLayoutEffect(() => {
     const to = moves.map((m) => m.arc);
     const keys = moves.map(moveKey);
+    // Stop the last motion first: left running, it draws its own arrows into these groups.
+    following.current?.kill();
+    following.current = null;
     if (to.length === 0 || look === "landed") {
-      following.current?.finish();
       shown.current = to.map((a) => [...a]);
       shownKeys.current = keys;
+      shown.current.forEach((arc, i) => draw(i, arc));
       return;
     }
     play("tick");
@@ -176,11 +182,12 @@ export function VoiceArrow({
         <g ref={arrowRef} fill="none" strokeLinecap="round" strokeLinejoin="round">
           {moves.map((m, i) => (
             <g
-              key={`${m.fromLeg}-${m.toLeg}`}
+              key={moveKey(m)}
               ref={(el) => {
                 groups.current[i] = el;
               }}
               data-testid="arrow-path"
+              data-from-leg={m.fromLeg}
               opacity={moves.length > 1 ? 0.7 : 1}
             >
               {arrowParts(m.arc).map((part) => {

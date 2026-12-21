@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { arrowParts } from "../corner/arrow";
 import type { PlacedMove } from "../kernel/place";
 import { cornerProbe, resetProbe } from "../motion/probe";
+import { lerpArc } from "../motion/timeline";
 import { LiveWords } from "./LiveWords";
 import { VoiceArrow } from "./VoiceArrow";
 
@@ -48,7 +49,9 @@ describe("VoiceArrow", () => {
         engine="typed"
       />,
     );
-    expect(screen.getAllByTestId("arrow-path")).toHaveLength(2);
+    expect(
+      screen.getAllByTestId("arrow-path").map((path) => path.getAttribute("data-from-leg")),
+    ).toEqual(["roosevelt-w", "roosevelt-e"]);
   });
 
   // The first frame of arrow.follow is drawn before paint; the tween moves on from it later.
@@ -90,6 +93,37 @@ describe("VoiceArrow", () => {
     settle();
     rerender(<VoiceArrow moves={[staying, coming]} look="draft" engine="voice" />);
     expect(drawn()).toEqual([staying, going].flatMap((m) => arrowParts(m.arc).map((p) => p.d)));
+  });
+
+  it("lands the arrow it is given, even while another one was still moving", () => {
+    const east = move("roosevelt-e", "halsted-s", 40);
+    const west = move("roosevelt-w", "halsted-n");
+    const { rerender } = render(<VoiceArrow moves={[east]} look="draft" engine="voice" />);
+    // No settle: east's follow is still running when a landing for west arrives.
+    rerender(<VoiceArrow moves={[west]} look="landed" engine="voice" />);
+    expect(drawn()).toEqual(arrowParts(west.arc).map((p) => p.d));
+    settle();
+    expect(drawn()).toEqual(arrowParts(west.arc).map((p) => p.d));
+  });
+
+  it("lands an arrow still moving at the end of its own path", () => {
+    const west = move("roosevelt-w", "halsted-n");
+    const { rerender } = render(<VoiceArrow moves={[west]} look="solid" engine="typed" />);
+    rerender(<VoiceArrow moves={[west]} look="landed" engine="typed" />);
+    expect(drawn()).toEqual(arrowParts(west.arc).map((p) => p.d));
+  });
+
+  it("grows an arrow that comes back from its own start, after a move away was cut short", async () => {
+    const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+    const stays = move("leg-a", "halsted-n");
+    const back = move("leg-b", "halsted-s", 40);
+    const { rerender } = render(<VoiceArrow moves={[stays, back]} look="draft" engine="voice" />);
+    // Real time, so GSAP's own ticker runs: a new reading arrives mid-motion, then the old returns.
+    await wait(80);
+    rerender(<VoiceArrow moves={[stays]} look="draft" engine="voice" />);
+    await wait(250);
+    rerender(<VoiceArrow moves={[stays, back]} look="draft" engine="voice" />);
+    expect(drawn().slice(3)).toEqual(arrowParts(lerpArc(null, back.arc, 0)).map((p) => p.d));
   });
 
   it("lights the parts of the arrow that lit words moved", () => {

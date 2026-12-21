@@ -37,7 +37,7 @@ test("in the judge room, Try the sample fills the box and draws in one tap", asy
   await card.getByRole("button", { name: "Don't save" }).click();
 });
 
-type TapFrame = { start: string; arrows: number };
+type TapFrame = { fromLeg: string | null; start: string; arrows: number };
 const FRAMES = 30;
 
 test("in the judge room, the street a person taps is the only arrow drawn from the first frame", async ({
@@ -46,16 +46,27 @@ test("in the judge room, the street a person taps is the only arrow drawn from t
   await openCorner(page, "&judge");
   await page.getByRole("button", { name: "Try the sample" }).click();
   await expect(page.getByTestId("arrow-path")).toHaveCount(2);
-  // Every painted frame from the tap on: where the arrow's approach starts, and how many arrows.
+  // Where each option's approach starts, read before the tap. An arrow grows from its start,
+  // so the start holds while it draws.
+  const startOf = async (fromLeg: string) =>
+    (
+      await page
+        .locator(`[data-testid="arrow-path"][data-from-leg="${fromLeg}"] [data-segment="approach"]`)
+        .getAttribute("d")
+    )?.split("L")[0];
+  const west = await startOf("roosevelt-w");
+  expect(west).toMatch(/^M-?[\d.]+ -?[\d.]+$/);
+  expect(await startOf("roosevelt-e")).not.toBe(west);
+  // Every painted frame from the tap on: which arrow, where its approach starts, how many.
   await page.evaluate((count) => {
     const frames: TapFrame[] = [];
     Object.assign(window, { tapFrames: frames });
     const sample = () => {
-      const approach = document.querySelector(
-        '[data-testid="arrow-path"] [data-segment="approach"]',
-      );
+      const arrow = document.querySelector('[data-testid="arrow-path"]');
       frames.push({
-        start: approach?.getAttribute("d")?.split("L")[0] ?? "",
+        fromLeg: arrow?.getAttribute("data-from-leg") ?? null,
+        start:
+          arrow?.querySelector('[data-segment="approach"]')?.getAttribute("d")?.split("L")[0] ?? "",
         arrows: document.querySelectorAll('[data-testid="arrow-path"]').length,
       });
       if (frames.length < count) requestAnimationFrame(sample);
@@ -71,11 +82,10 @@ test("in the judge room, the street a person taps is the only arrow drawn from t
   const frames = () =>
     page.evaluate(() => (window as unknown as { tapFrames: TapFrame[] }).tapFrames);
   await expect.poll(async () => (await frames()).length).toBe(FRAMES);
-  const approach = page.getByTestId("arrow-path").locator('[data-segment="approach"]');
-  const start = (await approach.getAttribute("d"))?.split("L")[0];
-  expect(start).toMatch(/^M-?[\d.]+ -?[\d.]+$/);
   // The other street's arrow, even for one frame, shows a movement the person did not choose.
-  expect(await frames()).toEqual(Array.from({ length: FRAMES }, () => ({ start, arrows: 1 })));
+  expect(await frames()).toEqual(
+    Array.from({ length: FRAMES }, () => ({ fromLeg: "roosevelt-w", start: west, arrows: 1 })),
+  );
   await card.getByRole("button", { name: "Don't save" }).click();
 });
 
