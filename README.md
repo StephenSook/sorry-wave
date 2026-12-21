@@ -43,7 +43,7 @@ _Tell what happened, see the arrow drawn on the real corner, check it, and it la
 
 Saving in the judge room adds 0 to the public count.
 
-On Android, [get the app from its GitHub release](https://github.com/StephenSook/sorry-wave/releases/tag/android-v1.0-rc2). The page has the file's checksum, so you can check it before you install.
+On Android, [get the app from its GitHub release](https://github.com/StephenSook/sorry-wave/releases/latest). The page has the file's checksum, so you can check it before you install.
 
 On iPhone, [get the app from the App Store](https://apps.apple.com/app/id6848950221). I sent it to Apple for review, and the App Store page opens once Apple approves it.
 
