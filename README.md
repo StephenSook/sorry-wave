@@ -45,6 +45,8 @@ Saving in the judge room adds 0 to the public count.
 
 On Android, [get the app from its GitHub release](https://github.com/StephenSook/sorry-wave/releases/tag/android-v1.0-rc2). The page has the file's checksum, so you can check it before you install.
 
+On iPhone, [get the app from the App Store](https://apps.apple.com/app/id6848950221). I sent it to Apple for review, and the App Store page opens once Apple approves it.
+
 ![Three real screens from the live site: the Chastain Rd and Frey Rd corner with grouped crash marks, the Chicago judge room drawing two candidate arrows and asking which street, and the top of the Proof page](docs/images/writeup/screens.webp)
 
 _The live site: Chastain Rd and Frey Rd with its crash marks, the judge room asking which street, and the top of Proof._
