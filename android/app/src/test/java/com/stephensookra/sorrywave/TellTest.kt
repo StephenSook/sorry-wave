@@ -76,4 +76,27 @@ class TellTest {
         assertEquals("2 other stories told this way, latest in December 2026.", line)
         assertFalse(line!!.contains("planted"))
     }
+
+    @Test fun aFullMatchListSaysAtLeastBecauseTheServerStopsAtItsLimit() {
+        val one = Json { ignoreUnknownKeys = true }.decodeFromString<Story>(
+            """{"accountId":"x","seat":"walker","monthBucket":"2026-12","engine":"typed"}""")
+        fun rows(n: Int, own: Boolean) =
+            List(n) { i -> one.copy(accountId = if (own && i == 0) "me" else "s$i") }
+        assertEquals("At least 49 other stories told this way, latest in December 2026.",
+            othersLineFor(rows(MATCHES_LIMIT, own = true), "me"))
+        assertEquals("At least 50 other stories told this way, latest in December 2026.",
+            othersLineFor(rows(MATCHES_LIMIT, own = false), "me"))
+        assertEquals("49 other stories told this way, latest in December 2026.",
+            othersLineFor(rows(MATCHES_LIMIT - 1, own = false), "me"))
+        assertEquals("48 other stories told this way, latest in December 2026.",
+            othersLineFor(rows(MATCHES_LIMIT - 1, own = true), "me"))
+        assertNull(othersLineFor(null, "me"))
+        assertNull(othersLineFor(rows(1, own = true), "me"))
+    }
+
+    @Test fun theMatchLimitIsTheServersLimit() {
+        val server = java.io.File("../../convex/accounts.ts").readText()
+        assertTrue(server.contains("const MATCHES_LIMIT = $MATCHES_LIMIT;"))
+        assertTrue(server.contains(".take(MATCHES_LIMIT)"))
+    }
 }

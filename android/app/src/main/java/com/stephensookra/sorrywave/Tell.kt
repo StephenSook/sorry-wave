@@ -37,15 +37,28 @@ private fun message(code: String?) = when (code) {
     else -> "Couldn't review these words. Check your connection or edit the story."
 }
 
-/** Other people's stories show as a count and the latest month. Nobody's words are public. */
-internal fun othersLine(others: List<Story>): String? {
+/** The most rows the `matches` query returns (MATCHES_LIMIT in convex/accounts.ts). */
+internal const val MATCHES_LIMIT = 50
+
+/**
+ * Other people's stories show as a count and the latest month. Nobody's words are public.
+ * `capped` means the server stopped at MATCHES_LIMIT, so there may be more: the count says "At least".
+ */
+internal fun othersLine(others: List<Story>, capped: Boolean = false): String? {
     if (others.isEmpty()) return null
     val latest = others.maxOf { it.monthBucket }
     val month = runCatching {
         YearMonth.parse(latest).format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.US))
     }.getOrDefault(latest)
     val noun = if (others.size == 1) "other story" else "other stories"
-    return "${others.size} $noun told this way, latest in $month."
+    val count = if (capped) "At least ${others.size}" else "${others.size}"
+    return "$count $noun told this way, latest in $month."
+}
+
+/** The line for what `matches` returned: the reader's own story left out, capped by the full list. */
+internal fun othersLineFor(stories: List<Story>?, ownAccountId: String): String? {
+    val all = stories.orEmpty()
+    return othersLine(all.filter { it.accountId != ownAccountId }, capped = all.size >= MATCHES_LIMIT)
 }
 
 /** One saved story with its Take it back. `onAnother` is null while the editor is open. */
@@ -63,15 +76,16 @@ private fun StoryCard(
         saved.held -> "Saved. Not counted yet."
         !story.published -> "Saved without sharing."
         kind == "judge" -> "Saved in the judge room."
-        else -> "Shared on this corner."
+        // The clerk publishes a shared story later, so it is sent, not yet shared.
+        else -> "Sent to be shared."
     }, color = Gold)
     val n = saved.matchCount.toInt()
     val noun = if (saved.basis == "records") {
         if (n == 1) "crash" else "crashes"
-    } else if (n == 1) "earlier neighbor" else "earlier neighbors"
+    } else if (n == 1) "earlier near-miss report" else "earlier near-miss reports"
     Text("${saved.movement.name.replace('_', ' ')} · $n matching $noun")
     Subscription({ repo.matches(corner.slug, saved, kind) }) { stories ->
-        othersLine(stories.orEmpty().filter { it.accountId != saved.accountId })?.let { Text(it) }
+        othersLineFor(stories, saved.accountId)?.let { Text(it) }
     }
     SavedActions(busy, onAnother, onTakeBack = {
         busy = true

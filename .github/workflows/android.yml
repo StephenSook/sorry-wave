@@ -1,12 +1,25 @@
 name: Android
 
 on:
+  # convex/accounts.ts: TellTest pins the app's match limit to its MATCHES_LIMIT.
   push:
     paths:
-      ["android/**", "data/corners/**", "data/native-contract/**", ".github/workflows/android.yml"]
+      [
+        "android/**",
+        "data/corners/**",
+        "data/native-contract/**",
+        "convex/accounts.ts",
+        ".github/workflows/android.yml",
+      ]
   pull_request:
     paths:
-      ["android/**", "data/corners/**", "data/native-contract/**", ".github/workflows/android.yml"]
+      [
+        "android/**",
+        "data/corners/**",
+        "data/native-contract/**",
+        "convex/accounts.ts",
+        ".github/workflows/android.yml",
+      ]
 
 permissions:
   contents: read
