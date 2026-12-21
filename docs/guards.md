@@ -93,7 +93,8 @@ text and environment names against shipped code and documented exceptions.
   variable `convex/` reads and no others, each optional, so a new clone deploys
   with none set. Red, exit 1, on the config before it declared any:
   `FAIL: convex/convex.config.ts has no env block`.
-- A file that runs in Node must read `process.env`, not Convex's typed `env`.
+- A file that runs in Node, and every file it loads, must read `process.env`,
+  not Convex's typed `env`. `convex/clerk.ts` loads `convex/limits.ts`, so both do.
   On a local backend, 2026-12-21, a Node action's typed `SW_PAUSE` stayed empty
   after the variable was set, while `process.env` had the new value. Queries,
   mutations and actions outside Node saw each change at once. The self-test
