@@ -120,7 +120,7 @@ Wording:
 - A count is a number followed within three words by "crash", "crashes", "record" or "records" with no other number between, or a number whose value only crash-count facts hold. "One for each crash record" is a rate, not a count: "each", "every" and "per" end the match.
 - A number inside a written day (2026-12-16, Dec 16, 2026) is never a count.
 - Each count's day is the first "as of <day>" after it and before the sentence's next count. A day that opens a clause ("As of <day>, ...", ", and as of <day> ...") dates the next count after it instead, and only that one. So one count's day never stands in for another's. A day in brackets with a number of its own ("(with 228 takes as of <day>)") is that number's, and a sentence ends at its stop even when a closing quote, bracket or bold mark follows it. The day must be the count's fact's `asOf`. A count with no day, another day, or no dated fact fails (`undatedCounts` in `scripts/check-facts.mjs`).
-- Surfaces checked: `README.md`, `hackathon.md` above "## Log", the rendered Proof page, and `docs/images/writeup/captions.json`. The check fails if it reads fewer counts than surfaces.
+- Surfaces checked: `README.md`, `hackathon.md`, `docs/BUILD-LOG.md` above "## Log", the rendered Proof page, and `docs/images/writeup/captions.json`. The check fails if it reads fewer counts than surfaces.
 - The e2e scan of the live Proof page (`e2e/proof.spec.mjs`) runs the same rule with `live`: a later check day passes, an earlier one or none fails.
 - The crash report must hold its "on file as of <day>" line, with the facts' day.
 - Planted counts with no day, a wrong day and no dated fact prove the rule red in `data/facts.test.mjs`.

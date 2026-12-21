@@ -25,6 +25,11 @@ const rules = [
     /https?:\/\/[^\s)<>]+|(?<=\]\()[^\s)]*(?=\))/g,
   ],
   [
+    "commit",
+    "a log entry's heading ends in a short commit SHA; read before the date goes",
+    /(?<=^### \d{4}-\d{2}-\d{2} - )[0-9a-f]{7}$/gm,
+  ],
+  [
     "date",
     "ISO calendar dates and timestamps date the log or snapshot",
     /\b\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])(?:T\d{2}:\d{2}:\d{2}Z)?\b/g,
@@ -91,12 +96,12 @@ export function scan(file, text, facts) {
     );
     text = text.replace(fact.value, blank);
   }
-  // hackathon.md: the sections above "## Log" are the summary a judge reads first and are
-  // checked like any surface. The dated entries below it are a record of past runs, each
-  // checked by its own guard when it was written, so their numbers are counted and printed,
-  // not matched. Without the heading, the whole file is checked.
+  // hackathon.md is checked in full. In docs/BUILD-LOG.md, the full log behind it, the sections
+  // above "## Log" are checked like any surface. The dated entries below it are a record of past
+  // runs, each checked by its own guard when it was written, so their numbers are counted and
+  // printed, not matched. Without the heading, the whole file is checked.
   let logCount = 0;
-  if (file === "hackathon.md") {
+  if (file === "docs/BUILD-LOG.md") {
     const at = text.search(/^## Log$/m);
     if (at >= 0) {
       const log = text.slice(at);
@@ -175,7 +180,7 @@ export function undatedCounts(file, text, facts, { live = false } = {}) {
     if (!file.endsWith(".md") && (name === "ordinal" || name === "code")) continue;
     text = text.replace(rule, blank);
   }
-  if (file === "hackathon.md") {
+  if (file === "docs/BUILD-LOG.md") {
     const at = text.search(/^## Log$/m);
     if (at >= 0) text = text.slice(0, at) + blank(text.slice(at));
   }
@@ -301,6 +306,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const surfaces = [
     ["README.md", read("README.md")],
     ["hackathon.md", read("hackathon.md")],
+    ["docs/BUILD-LOG.md", read("docs/BUILD-LOG.md")],
     ["src/routes/pages/ProofPage.tsx (/proof)", await proofText()],
     ["docs/images/writeup/captions.json", Object.values(captions).join("\n")],
   ];

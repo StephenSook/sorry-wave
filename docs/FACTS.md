@@ -299,12 +299,16 @@ Partner counts include each shipped file once per partner, including type import
 
 - **Pinned workflow steps**: 29 (MEASURED). `.github/workflows uses: steps, each pinned to a digest`
 
-- **No saved mutation run**: 2 planted in the real files (NOT VERIFIED). `hackathon.md`
+- **Unit tests passed in CI at cbba820**: 2965 (SOURCED). `GitHub Actions run 50738286550, CI on main at cbba820 (2026-12-21), the Unit tests job's Vitest total`
 
-- **No matching deploy test report**: 10 planted violations, each caught (NOT VERIFIED). `hackathon.md`
+- **End-to-end suite passed in CI at cbba820**: 155 (SOURCED). `GitHub Actions run 50738286550, CI on main at cbba820 (2026-12-21), the End-to-end job's Playwright total, the seed step included`
 
-- **No saved live run**: passes 3 of 3 on the live URL (NOT VERIFIED). `hackathon.md`
+- **No saved mutation run**: 2 planted in the real files (NOT VERIFIED). `docs/BUILD-LOG.md`
 
-- **No saved control run**: fails 2 of 3 against a deployment with no site (NOT VERIFIED). `hackathon.md`
+- **No matching deploy test report**: 10 planted violations, each caught (NOT VERIFIED). `docs/BUILD-LOG.md`
 
-- **The starter home spec contains a browser test and an HTTP test**: one Playwright smoke test (NOT VERIFIED). `hackathon.md`
+- **No saved live run**: passes 3 of 3 on the live URL (NOT VERIFIED). `docs/BUILD-LOG.md`
+
+- **No saved control run**: fails 2 of 3 against a deployment with no site (NOT VERIFIED). `docs/BUILD-LOG.md`
+
+- **The starter home spec contains a browser test and an HTTP test**: one Playwright smoke test (NOT VERIFIED). `docs/BUILD-LOG.md`
