@@ -117,6 +117,32 @@ describe("VoiceArrow", () => {
     );
   });
 
+  it("grows a new telling's arrow from its own start, never out of the saved arrow", () => {
+    const saved = move("skip-spann-e", "frey-sw", 40);
+    const told = move("frey-n", "skip-spann-e");
+    const { rerender } = render(<VoiceArrow moves={[saved]} look="landed" engine="tap" />);
+    rerender(<VoiceArrow moves={[told]} look="solid" engine="typed" />);
+    expect(drawn()).toEqual(arrowParts(lerpArc(null, told.arc, 0)).map((p) => p.d));
+  });
+
+  it("keeps a saved arrow where it is when the next telling draws the same arrow", () => {
+    const saved = move("roosevelt-w", "halsted-n");
+    const { rerender } = render(<VoiceArrow moves={[saved]} look="landed" engine="typed" />);
+    rerender(<VoiceArrow moves={[saved]} look="solid" engine="typed" />);
+    expect(drawn()).toEqual(arrowParts(saved.arc).map((p) => p.d));
+  });
+
+  it("still moves one reading to the next inside the telling after a saved one", () => {
+    const first = move("leg-a", "halsted-n");
+    const { rerender } = render(
+      <VoiceArrow moves={[move("leg-s", "halsted-s", 80)]} look="landed" engine="voice" />,
+    );
+    rerender(<VoiceArrow moves={[first]} look="draft" engine="voice" />);
+    settle();
+    rerender(<VoiceArrow moves={[move("leg-b", "halsted-s", 40)]} look="draft" engine="voice" />);
+    expect(drawn()).toEqual(arrowParts(first.arc).map((p) => p.d));
+  });
+
   it("grows an arrow that comes back from its own start, after a move away was cut short", async () => {
     const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
     const stays = move("leg-a", "halsted-n");
