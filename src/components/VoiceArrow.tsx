@@ -47,13 +47,16 @@ function moveKey(move: PlacedMove): string {
  * Where each next arrow starts. An arrow already on screen starts where it is drawn, so an
  * option the person chooses stays put. Any other takes, in order, the place of an arrow that
  * goes away, so one reading still moves to the next; with none left it grows from its start.
+ * When the arrows on screen are a saved telling, `moveLeaving` is false: the next telling is a
+ * new one, so none of its arrows moves out of a saved one.
  */
 function followStarts(
   shownKeys: readonly string[],
   shownArcs: readonly number[][],
   nextKeys: readonly string[],
+  moveLeaving: boolean,
 ): (number[] | null)[] {
-  const leaving = shownArcs.filter((_, i) => !nextKeys.includes(shownKeys[i]));
+  const leaving = moveLeaving ? shownArcs.filter((_, i) => !nextKeys.includes(shownKeys[i])) : [];
   let next = 0;
   return nextKeys.map((key) => {
     const same = shownKeys.indexOf(key);
@@ -85,6 +88,8 @@ export function VoiceArrow({
   const shown = useRef<number[][]>([]);
   /** Which arrow each of those paths draws, in the same order. */
   const shownKeys = useRef<string[]>([]);
+  /** Whether those paths are a saved telling's, landed. */
+  const saved = useRef(false);
   const proxy = useRef({ t: 1 });
   const following = useRef<Running | null>(null);
   /** Counts arrow.follow runs: a frame from an older run draws nothing. */
@@ -115,14 +120,16 @@ export function VoiceArrow({
       following.current = null;
       shown.current = to.map((a) => [...a]);
       shownKeys.current = keys;
+      saved.current = look === "landed";
       shown.current.forEach((arc, i) => draw(i, arc));
       return;
     }
     play("tick");
     // Matched by arrow, not by place in the list: a chosen option must never start its motion
-    // from the drawing of the option before it.
-    const from = followStarts(shownKeys.current, shown.current, keys);
+    // from the drawing of the option before it, nor a new telling from the saved arrow.
+    const from = followStarts(shownKeys.current, shown.current, keys, !saved.current);
     shownKeys.current = keys;
+    saved.current = false;
     const mode = motionMode();
     const step = (t: number) => {
       if (run.current !== mine) return;
