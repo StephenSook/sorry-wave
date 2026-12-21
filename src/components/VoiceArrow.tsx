@@ -38,6 +38,29 @@ function arcKey(moves: readonly PlacedMove[]): string {
   return moves.map((m) => m.arc.join(",")).join("|");
 }
 
+/** Which arrow a move draws: its approach and its exit. */
+function moveKey(move: PlacedMove): string {
+  return `${move.fromLeg}-${move.toLeg}`;
+}
+
+/**
+ * Where each next arrow starts. An arrow already on screen starts where it is drawn, so an
+ * option the person chooses stays put. Any other takes, in order, the place of an arrow that
+ * goes away, so one reading still moves to the next; with none left it grows from its start.
+ */
+function followStarts(
+  shownKeys: readonly string[],
+  shownArcs: readonly number[][],
+  nextKeys: readonly string[],
+): (number[] | null)[] {
+  const leaving = shownArcs.filter((_, i) => !nextKeys.includes(shownKeys[i]));
+  let next = 0;
+  return nextKeys.map((key) => {
+    const same = shownKeys.indexOf(key);
+    return (same >= 0 ? shownArcs[same] : undefined) ?? leaving[next++] ?? null;
+  });
+}
+
 /**
  * A person's arrow on the corner, drawn over the records in SVG metres like the roads. It
  * follows each new reading of the words (arrow.follow), and lands (arrow.land) once the account
@@ -60,8 +83,12 @@ export function VoiceArrow({
   const ringRef = useRef<SVGCircleElement>(null);
   /** The paths on screen right now, one per arrow, mid-motion included. */
   const shown = useRef<number[][]>([]);
+  /** Which arrow each of those paths draws, in the same order. */
+  const shownKeys = useRef<string[]>([]);
   const proxy = useRef({ t: 1 });
   const following = useRef<Running | null>(null);
+  /** Counts arrow.follow runs: a frame from an older run draws nothing. */
+  const run = useRef(0);
   const landing = useRef<Running | null>(null);
   const key = arcKey(moves);
 
@@ -78,15 +105,27 @@ export function VoiceArrow({
   // arrow.follow: from what is on screen to where the newest reading puts it.
   useLayoutEffect(() => {
     const to = moves.map((m) => m.arc);
+    const keys = moves.map(moveKey);
+    // A motion still running belongs to the last arrows. From here on its frames draw nothing,
+    // so it never paints them into these groups or into `shown`, even for one frame.
+    const mine = ++run.current;
     if (to.length === 0 || look === "landed") {
+      // Its end still counts as run: the landing puts each arrow at the end of its path.
       following.current?.finish();
+      following.current = null;
       shown.current = to.map((a) => [...a]);
+      shownKeys.current = keys;
+      shown.current.forEach((arc, i) => draw(i, arc));
       return;
     }
     play("tick");
-    const from = shown.current;
+    // Matched by arrow, not by place in the list: a chosen option must never start its motion
+    // from the drawing of the option before it.
+    const from = followStarts(shownKeys.current, shown.current, keys);
+    shownKeys.current = keys;
     const mode = motionMode();
     const step = (t: number) => {
+      if (run.current !== mine) return;
       to.forEach((arc, i) => {
         const at = lerpArc(from[i] ?? null, arc, t);
         shown.current[i] = at;
@@ -146,11 +185,12 @@ export function VoiceArrow({
         <g ref={arrowRef} fill="none" strokeLinecap="round" strokeLinejoin="round">
           {moves.map((m, i) => (
             <g
-              key={`${m.fromLeg}-${m.toLeg}`}
+              key={moveKey(m)}
               ref={(el) => {
                 groups.current[i] = el;
               }}
               data-testid="arrow-path"
+              data-from-leg={m.fromLeg}
               opacity={moves.length > 1 ? 0.7 : 1}
             >
               {arrowParts(m.arc).map((part) => {
