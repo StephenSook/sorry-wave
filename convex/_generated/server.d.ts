@@ -30,6 +30,25 @@ import type { DataModel } from "./dataModel.js";
 type Env = {
   readonly CONVEX_CLOUD_URL: string;
   readonly CONVEX_SITE_URL: string;
+  readonly ASSEMBLYAI_API_KEY: string | undefined;
+  readonly PHOTON_API_KEY: string | undefined;
+  readonly PHOTON_PROJECT_ID: string | undefined;
+  readonly PHOTON_WEBHOOK_SECRET: string | undefined;
+  readonly SENTRY_DSN: string | undefined;
+  readonly SW_CLERK_BLUEPRINT_ID: string | undefined;
+  readonly SW_CLERK_BLUEPRINT_SCOPED: string | undefined;
+  readonly SW_CLERK_KEY: string | undefined;
+  readonly SW_CLERK_KEY_REVOKED: string | undefined;
+  readonly SW_CLERK_KEY_SCOPED: string | undefined;
+  readonly SW_CLERK_MODE: string | undefined;
+  readonly SW_CLERK_ORG_ID: string | undefined;
+  readonly SW_DAILY_USD_CAP: string | undefined;
+  readonly SW_GATEWAY: string | undefined;
+  readonly SW_GDOT_PUBLIC: string | undefined;
+  readonly SW_PAUSE: string | undefined;
+  readonly SW_PHOTON: string | undefined;
+  readonly SW_PHOTON_HMAC_KEY: string | undefined;
+  readonly WORKOS_API_KEY: string | undefined;
 };
 
 /**

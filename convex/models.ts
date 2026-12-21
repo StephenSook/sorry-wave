@@ -3,12 +3,8 @@
 // and AR Quick Look may then download the file instead of opening it. This route proxies
 // exactly eight files (two per corner the site shows) from the site's own /models/ path
 // with the right content type.
-import { httpAction } from "./_generated/server";
+import { env, httpAction } from "./_generated/server";
 import { rateLimiter } from "./limits";
-
-// The browser typecheck reaches this file through convex/_generated/api and
-// has no Node types, so the one global used here is declared locally.
-declare const process: { env: Record<string, string | undefined> };
 
 /** The corners the site shows. A test keeps this equal to the site's corner list. */
 export const MODEL_SLUGS = [
@@ -46,7 +42,7 @@ export const serveModel = httpAction(async (ctx, request): Promise<Response> => 
   // The deployment's own site URL, never the request's Host header. This route is served
   // under /api (convex.config.ts), and /models/ on the same host belongs to the static
   // site, so this fetch reads the file and never calls the route again.
-  const site = process.env.CONVEX_SITE_URL;
+  const site = env.CONVEX_SITE_URL;
   if (!site) return Response.json({ error: "Unavailable" }, { status: 503 });
   const bad = () => Response.json({ error: "Bad gateway" }, { status: 502 });
   // A hung read would hold the action until Convex's own limit. Abort it, like speech.ts.

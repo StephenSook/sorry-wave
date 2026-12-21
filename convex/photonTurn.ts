@@ -9,7 +9,7 @@
 import { ConvexError, v } from "convex/values";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { internalAction, type ActionCtx } from "./_generated/server";
+import { env, internalAction, type ActionCtx } from "./_generated/server";
 import { CONFIRM_MARGIN_MS, SAVE_POLL_MS, SAVE_WAIT_MS } from "./limits";
 import { photon, photonOn } from "./photon";
 import {
@@ -380,7 +380,7 @@ async function save(
     // The account is saved; only the count missed it.
     console.error("photon save: count failed");
   }
-  const site = process.env.CONVEX_SITE_URL ?? "";
+  const site = env.CONVEX_SITE_URL ?? "";
   const link = `${site}/c/${slug}${room === "judge" ? "?judge" : ""}`;
   const text = savedLine(slug, link, held, takeBackCode(accountId));
   return { text, saved: true, accountId };
@@ -399,7 +399,7 @@ async function refused(ctx: ActionCtx, spaceId: string, rev: number, draft: Draf
 
 /** The thread's stand-in for a device key: stable per thread, and not the person's number. */
 async function threadKey(spaceId: string): Promise<string | null> {
-  const secret = process.env.SW_PHOTON_HMAC_KEY;
+  const secret = env.SW_PHOTON_HMAC_KEY;
   return secret ? await handleKey(`space:${spaceId}`, secret) : null;
 }
 

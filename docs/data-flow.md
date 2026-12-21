@@ -11,7 +11,7 @@ A person can tell a story without signing in. Saving it and publishing it are se
 3. The token action accepts a device key hash. It sends the service key, access
    limits and session settings to the token endpoint. The request body omits
    the device hash, recording and transcript. The caller gets a short-lived token
-   (`convex/speech.ts:12-16,107-145,153-164`).
+   (`convex/speech.ts:10-13,136-204`).
 4. The browser gives the streaming client that token, a model and a list of
    prompt words. It sends 16 kHz mono audio, including up to three seconds
    buffered during connection, directly to the speech service
@@ -156,9 +156,9 @@ See [AssemblyAI documentation](https://www.assemblyai.com/docs).
 - The browser connects through the provider in `src/main.tsx:33-51`, with convex-helpers'
   query cache inside it, so a corner's pile stays subscribed between pages (`src/corner/usePile.ts`).
   The server hosts the site and registers the rate limiter
-  (`convex/convex.config.ts:9-11`).
+  (`convex/convex.config.ts:44-45`).
 - For a token request, the limiter uses the supplied hash as a device key and
-  updates usage counters (`convex/speech.ts:84-108,127-132`). It receives no audio.
+  updates usage counters (`convex/speech.ts:106-134`). It receives no audio.
   The public `speech.usage` query reads only the day's two shared counters, sessions
   and worst-case charge, for /proof: no device key, words or times.
 - Seed operations write street corners and crash records

@@ -2,11 +2,8 @@
 // threat table in SECURITY.md can point at each limit by name.
 import { DAY, MINUTE, RateLimiter } from "@convex-dev/rate-limiter";
 import { components } from "./_generated/api";
+import { env } from "./_generated/server";
 import { PRESENCE_DAILY_HEARTBEATS } from "./presenceRules";
-
-// The browser typecheck reaches this file through convex/_generated/api and
-// has no Node types, so the one global used here is declared locally.
-declare const process: { env: Record<string, string | undefined> };
 
 /**
  * The most accounts one pile (public, or judge) counts in a day, site-wide: the plan's daily
@@ -175,7 +172,7 @@ export const SPEND_PERIOD_MS = DAY;
  * finite number. A null cap refuses every paid mint: the switch fails closed.
  */
 export function dailySpendCapMicroUsd(): number | null {
-  const raw = (process.env.SW_DAILY_USD_CAP ?? "").trim();
+  const raw = (env.SW_DAILY_USD_CAP ?? "").trim();
   if (raw === "") return null;
   const dollars = Number(raw);
   if (!Number.isFinite(dollars) || dollars <= 0) return null;
@@ -184,5 +181,5 @@ export function dailySpendCapMicroUsd(): number | null {
 
 /** True when the SW_PAUSE switch is set: every paid call is refused. */
 export function paused(): boolean {
-  return process.env.SW_PAUSE === "1";
+  return env.SW_PAUSE === "1";
 }

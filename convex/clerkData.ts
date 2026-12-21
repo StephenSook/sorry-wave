@@ -1,14 +1,12 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import { internalMutation, internalQuery, query, type MutationCtx } from "./_generated/server";
+import { env, internalMutation, internalQuery, query, type MutationCtx } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
 import { CLERK_RETRY_DELAYS, CLERK_STALE_MS, CLERK_SWEEP_BATCH } from "./limits";
 import { cornerLexicon } from "./parse/corners";
 import { scrubKept } from "./parse/scrub";
 import { ownedRoom, refuse } from "./rooms";
 import { clerkAction, clerkOutcome } from "./schema";
-
-declare const process: { env: Record<string, string | undefined> };
 
 // Only the fields the clerk needs leave the database runtime. Kept words stay here.
 export const story = internalQuery({
@@ -116,7 +114,7 @@ export const status = query({
 
 /** How the clerk checks its credential, so /proof can say which. Off is any other value. */
 const clerkMode = (): "agent" | "workos" | "bypass" | "off" => {
-  const mode = process.env.SW_CLERK_MODE;
+  const mode = env.SW_CLERK_MODE;
   return mode === "agent" || mode === "workos" || mode === "bypass" ? mode : "off";
 };
 

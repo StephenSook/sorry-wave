@@ -104,23 +104,23 @@ Last built: 2026-12-20 03:21 EST. [captions.json](captions.json) holds every cap
 - `Reply YES: convex/photonText.ts:446`
 - `Match: src/components/TalkControl.tsx:87`
 - `React: src/main.tsx:26`
-- `Convex: convex/convex.config.ts:11`
-- `static hosting: convex/convex.config.ts:14`
-- `Queries: convex/corners.ts:165`
+- `Convex: convex/convex.config.ts:12`
+- `static hosting: convex/convex.config.ts:44`
+- `Queries: convex/corners.ts:161`
 - `mutations: convex/accounts.ts:181`
-- `actions: convex/speech.ts:140`
+- `actions: convex/speech.ts:136`
 - `crons: convex/crons.ts:6`
-- `components: convex/convex.config.ts:21`
+- `components: convex/convex.config.ts:51`
 - `AssemblyAI: src/speech/stream.ts:153`
-- `Speech to text: convex/speech.ts:14`
-- `Photon: convex/convex.config.ts:17`
-- `The text line: convex/photonSeats.ts:124`
-- `WorkOS Agent Auth: convex/clerk.ts:102`
+- `Speech to text: convex/speech.ts:10`
+- `Photon: convex/convex.config.ts:47`
+- `The text line: convex/photonSeats.ts:125`
+- `WorkOS Agent Auth: convex/clerk.ts:105`
 - `staging (test): src/routes/pages/ProofPage.tsx:565`
 - `Mastra: convex/mastraEvalRun.ts:144`
 - `scorers, daily: convex/crons.ts:25`
 - `Sentry: src/sentry.ts:25`
-- `cron check-ins: convex/sentryCron.ts:100`
+- `cron check-ins: convex/sentryCron.ts:96`
 
 The WorkOS staging (test) environment is what the site's own Proof page says (`WorkOS clerk (staging)`). The build does not read the deployment's keys.
 

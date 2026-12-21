@@ -3,13 +3,9 @@
 import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import { calculateRateLimit } from "@convex-dev/rate-limiter";
-import { action, internalMutation, query } from "./_generated/server";
+import { action, env, internalMutation, query } from "./_generated/server";
 import { dailySpendCapMicroUsd, paused, rateLimiter, SPEND_PERIOD_MS } from "./limits";
 import { scheduleWatchdog, writableRoom } from "./rooms";
-
-// The browser typecheck reaches this file through convex/_generated/api and
-// has no Node types, so the one global used here is declared locally.
-declare const process: { env: Record<string, string | undefined> };
 
 export const TOKEN_URL = "https://token.assemblyai.com/v1/token";
 export const SPEECH_MODEL = "assemblyai-stt-3-7-realtime";
@@ -152,7 +148,7 @@ export const mintToken = action({
       return { ok: false, reason: "SPEND_LIMIT" };
     }
 
-    const apiKey = process.env.ASSEMBLYAI_API_KEY;
+    const apiKey = env.ASSEMBLYAI_API_KEY;
     if (!apiKey) {
       console.error("speech.mintToken: ASSEMBLYAI_API_KEY is not set");
       return { ok: false, reason: "UPSTREAM" };

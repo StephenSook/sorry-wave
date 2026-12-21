@@ -7,7 +7,7 @@
 // run fails with that reason and waits for the next day.
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import { internalAction, type ActionCtx } from "./_generated/server";
+import { env, internalAction, type ActionCtx } from "./_generated/server";
 import chicagoCorner from "../data/corners/chi-halsted-roosevelt.json";
 import nycCorner from "../data/corners/nyc-atlantic-flatbush.json";
 import { MAX_KEYS_PER_LOOKUP, MAX_RECORDS_PER_CALL } from "./seed";
@@ -22,10 +22,6 @@ import {
   type Adapter,
   type Row,
 } from "./socrataParse";
-
-// The browser typecheck reaches this file through convex/_generated/api and has no Node
-// types, so the one global used here is declared locally.
-declare const process: { env: Record<string, string | undefined> };
 
 export const RECORDS_REFRESH_MONITOR = "corner-records-refresh";
 export const REFRESH_HOUR_UTC = 10;
@@ -369,7 +365,7 @@ async function refreshAll(ctx: ActionCtx, limits: Limits): Promise<CornerResult[
  * True on a local backend (`npm run dev:backend`, the e2e and CI runs), which runs the crons too.
  * Convex sets CONVEX_CLOUD_URL on every deployment.
  */
-export function isLocalDeployment(url = process.env.CONVEX_CLOUD_URL): boolean {
+export function isLocalDeployment(url = env.CONVEX_CLOUD_URL): boolean {
   return /^https?:\/\/(?:127\.0\.0\.1|localhost|0\.0\.0\.0|\[::1\])(?::\d+)?(?:\/|$)/.test(
     url ?? "",
   );
@@ -395,7 +391,7 @@ export const run = internalAction({
       return [];
     }
     return await withCheckIns(
-      checkInUrl(process.env.SENTRY_DSN, RECORDS_REFRESH_MONITOR),
+      checkInUrl(env.SENTRY_DSN, RECORDS_REFRESH_MONITOR),
       async () => {
         const results = await refreshAll(ctx, {
           paceMs: args.paceMs ?? GOV_PACE_MS,

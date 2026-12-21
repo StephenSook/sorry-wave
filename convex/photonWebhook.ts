@@ -10,7 +10,7 @@
 
 import { verifyWebhook } from "@photon-ai/api";
 import { internal } from "./_generated/api";
-import { httpAction } from "./_generated/server";
+import { env, httpAction } from "./_generated/server";
 import { photonOn } from "./photon";
 import {
   handleKey,
@@ -33,8 +33,8 @@ const API_VERSION = "2026-07-01";
 
 export const webhook = httpAction(async (ctx, request) => {
   const on = photonOn();
-  const secret = process.env.PHOTON_WEBHOOK_SECRET;
-  const hmacSecret = process.env.SW_PHOTON_HMAC_KEY;
+  const secret = env.PHOTON_WEBHOOK_SECRET;
+  const hmacSecret = env.SW_PHOTON_HMAC_KEY;
   if (!secret || !hmacSecret) {
     // Off and unconfigured: acknowledge and keep nothing, so Photon does not retry.
     if (!on) return reply(200, "off");

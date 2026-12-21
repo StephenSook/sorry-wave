@@ -16,20 +16,16 @@
 // sets rowsHidden, and `live` still counts them, so the page can say how many there are.
 import { type Infer, v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
-import { query, type QueryCtx } from "./_generated/server";
+import { env, query, type QueryCtx } from "./_generated/server";
 import { localDate, zoneOfCity } from "./localDate";
 import { cornerLexicon } from "./parse/corners";
 import { scrubKept } from "./parse/scrub";
 import { cornerFields, roomKind, roomLive, sourceKind } from "./schema";
 import { cornerTally, movementsShown } from "./tallies";
 
-// Convex functions read their deployment's environment variables through process.env.
-// Declared here because the browser typecheck reaches this file through _generated/api.
-declare const process: { env: Record<string, string | undefined> };
-
 /** The Georgia kill switch. Fails closed: only the exact value "1" shows Georgia rows. */
 function gdotRowsPublic(): boolean {
-  return process.env.SW_GDOT_PUBLIC === "1";
+  return env.SW_GDOT_PUBLIC === "1";
 }
 
 /**

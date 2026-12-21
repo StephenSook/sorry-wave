@@ -7,6 +7,9 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { action, internalAction, type ActionCtx } from "./_generated/server";
 import { CLERK_RETRY_DELAYS as delays, rateLimiter } from "./limits";
 
+// Not the typed env from _generated/server: this file runs in Node, where Convex gives
+// process.env a new object on every call and the typed one keeps the first, so a changed
+// variable would not be seen.
 declare const process: { env: Record<string, string | undefined> };
 
 type Story = {

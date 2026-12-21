@@ -671,14 +671,62 @@ export function envNamesInExample(text) {
     .map((m) => m[1]);
 }
 
+// Convex's typed env object, imported from its generated server file.
+const TYPED_ENV =
+  /import\s*(?:type\s*)?\{[^}]*\benv\b[^}]*\}\s*from\s*["'][./]*_generated\/server["']/;
+
 /** Env names a JS or TS source reads, by dot or by quoted bracket. */
 // `app.env.NAME` is a Convex app binding its env var to a component (convex/convex.config.ts).
+// A bare `env.NAME` counts only in a file that imports Convex's env object.
 export function jsEnvReads(source) {
-  const names = [];
-  const re =
-    /(?:process\.env|import\.meta\.env|\bapp\.env)(?:\.([A-Z][A-Z0-9_]*)|\[\s*["'`]([A-Z][A-Z0-9_]*)["'`]\s*\])/g;
-  for (const m of source.matchAll(re)) names.push(m[1] ?? m[2]);
-  return names;
+  const bare = TYPED_ENV.test(source) ? "|(?<![\\w$.])env" : "";
+  const re = new RegExp(
+    `(?:process\\.env|import\\.meta\\.env|\\bapp\\.env${bare})` +
+      "(?:\\.([A-Z][A-Z0-9_]*)|\\[\\s*[\"'`]([A-Z][A-Z0-9_]*)[\"'`]\\s*\\])",
+    "g",
+  );
+  return [...source.matchAll(re)].map((m) => m[1] ?? m[2]);
+}
+
+const ENV_CONFIG = "convex/convex.config.ts";
+/** Set by Convex on every deployment. An app cannot declare them. */
+const PLATFORM_ENV = new Set(["CONVEX_CLOUD_URL", "CONVEX_SITE_URL"]);
+
+/**
+ * The backend's env vars are declared in convex/convex.config.ts: exactly the ones convex/ reads,
+ * each optional, so a new clone deploys with none of them set. `sources` is [file, text] pairs.
+ */
+export function declaredEnvProblems(config, sources) {
+  const block = config.match(/\benv:\s*\{([\s\S]*?)\n\s*\},?\n/)?.[1];
+  if (block === undefined) return [`${ENV_CONFIG} has no env block`];
+  const declared = new Map(
+    [...block.matchAll(/^\s*([A-Z][A-Z0-9_]*):\s*(.*)$/gm)].map((m) => [m[1], m[2]]),
+  );
+  const problems = [];
+  const read = new Set();
+  for (const [file, src] of sources) {
+    if (!file.startsWith("convex/") || file === ENV_CONFIG) continue;
+    // Convex's Node runtime gives process.env a new object on every call, and the typed object
+    // keeps the first one. A changed variable would not reach a Node file that reads it.
+    if (/^\s*["']use node["']/.test(src) && TYPED_ENV.test(src))
+      problems.push(`${file} runs in Node and imports env; read process.env there instead`);
+    // `process.env.NAME = "1"` sets a switch for a library. It is not a read.
+    for (const name of jsEnvReads(src.replace(/\benv\.[A-Z][A-Z0-9_]*\s*=(?!=)/g, ""))) {
+      if (PLATFORM_ENV.has(name) || read.has(name)) continue;
+      read.add(name);
+      if (!declared.has(name))
+        problems.push(`${file} reads ${name}, which ${ENV_CONFIG} does not declare`);
+    }
+  }
+  for (const [name, type] of declared) {
+    if (!read.has(name))
+      problems.push(`${ENV_CONFIG} declares ${name}, but nothing in convex/ reads it`);
+    if (!type.startsWith("v.optional("))
+      problems.push(
+        `${ENV_CONFIG} declares ${name} without v.optional, so a new clone cannot deploy`,
+      );
+  }
+  return problems;
 }
 
 /** Env names a source reads: JS reads plus shell expansions (scripts set the latter). */
@@ -760,6 +808,11 @@ function check() {
         bad++;
       }
     }
+  }
+
+  for (const problem of declaredEnvProblems(config, sources)) {
+    console.error(`FAIL: ${problem}`);
+    bad++;
   }
 
   const about = aboutFileArg(process.argv.slice(2));
@@ -887,6 +940,57 @@ function selftest() {
     "the Firecrawl Convex component counts",
     PARTNER_EVIDENCE.firecrawl.some((re) => re.test('from "@firecrawl/firecrawl-convex"')),
     true,
+  );
+  expect(
+    "reads through Convex's typed env object count, only where the file imports it",
+    [
+      jsEnvReads('import { env, query } from "./_generated/server";\nenv.SW_A; my.env.NO; envs.NO'),
+      jsEnvReads("const env = { ...base };\ndelete env.NOT_A_READ;"),
+    ],
+    [["SW_A"], []],
+  );
+  const envConfig = (body) => `const app = defineApp({\n  env: {\n${body}  },\n});\n`;
+  const envReader = (body) => [
+    ["convex/a.ts", `import { env } from "./_generated/server";\n${body}`],
+    ["src/b.ts", "import.meta.env.VITE_ONLY_IN_THE_BROWSER"],
+  ];
+  expect(
+    "declared env vars that match the backend's reads pass",
+    declaredEnvProblems(
+      envConfig("    // A note.\n    SW_A: v.optional(v.string()),\n"),
+      envReader('env.SW_A; env.CONVEX_SITE_URL; process.env.TOOL_SWITCH = "1";'),
+    ),
+    [],
+  );
+  expect(
+    "a read that is not declared, a declared name nothing reads, and a required one all fail",
+    declaredEnvProblems(
+      envConfig("    SW_A: v.string(),\n    SW_UNUSED: v.optional(v.string()),\n"),
+      envReader("env.SW_A; process.env.SW_MISSED"),
+    ),
+    [
+      "convex/a.ts reads SW_MISSED, which convex/convex.config.ts does not declare",
+      "convex/convex.config.ts declares SW_A without v.optional, so a new clone cannot deploy",
+      "convex/convex.config.ts declares SW_UNUSED, but nothing in convex/ reads it",
+    ],
+  );
+  expect(
+    "a Node file that reads the typed env object fails, and one that reads process.env passes",
+    [
+      '"use node";\nimport { action, env } from "./_generated/server";\nenv.SW_A;',
+      '"use node";\nimport { action } from "./_generated/server";\nprocess.env.SW_A;',
+    ].map(
+      (src) =>
+        declaredEnvProblems(envConfig("    SW_A: v.optional(v.string()),\n"), [
+          ["convex/n.ts", src],
+        ]).length,
+    ),
+    [1, 0],
+  );
+  expect(
+    "a config with no env block fails",
+    declaredEnvProblems("const app = defineApp({});", envReader("env.SW_A")).length,
+    1,
   );
   expect(
     "bracket env reads found",

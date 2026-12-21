@@ -13,6 +13,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
   action,
+  env,
   internalAction,
   internalMutation,
   internalQuery,
@@ -44,8 +45,8 @@ const EXPIRE_BATCH = 500;
 
 /** The Photon API client, or null when the deployment lacks its credentials. */
 export function photonApi(): { client: Photon; projectId: string } | null {
-  const apiKey = process.env.PHOTON_API_KEY;
-  const projectId = process.env.PHOTON_PROJECT_ID;
+  const apiKey = env.PHOTON_API_KEY;
+  const projectId = env.PHOTON_PROJECT_ID;
   if (!apiKey || !projectId) return null;
   return { client: new Photon({ headers: { Authorization: `Bearer ${apiKey}` } }), projectId };
 }
@@ -96,7 +97,7 @@ export const optIn = action({
     const handle = normalizeHandle(args.handle);
     if (handle === null) return { ok: false as const, reason: "BAD_NUMBER" as const };
     const api = photonApi();
-    const secret = process.env.SW_PHOTON_HMAC_KEY;
+    const secret = env.SW_PHOTON_HMAC_KEY;
     if (api === null || !secret) {
       console.error("photon optIn: not configured");
       return { ok: false as const, reason: "UPSTREAM" as const };
@@ -448,7 +449,7 @@ export const sweep = internalAction({
  */
 async function reconcile(ctx: ActionCtx, now: number): Promise<void> {
   const api = photonApi();
-  const secret = process.env.SW_PHOTON_HMAC_KEY;
+  const secret = env.SW_PHOTON_HMAC_KEY;
   if (api === null || !secret) return;
   const page = await api.client.projects.platforms.imessage.assignments.list({
     path: { projectId: api.projectId },
