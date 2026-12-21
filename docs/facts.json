@@ -516,7 +516,7 @@
   },
   {
     "name": "Convex files",
-    "value": 53,
+    "value": 54,
     "tag": "MEASURED",
     "source": "npm run facts (scripts/check-claims.mjs isShipped, scripts/facts.mjs partnerUses)",
     "files": [
@@ -570,6 +570,7 @@
       "src/main.tsx",
       "src/room/useRoomClient.ts",
       "src/routes/pages/AboutPage.tsx",
+      "src/routes/pages/HomePage.tsx",
       "src/routes/pages/ProofPage.tsx",
       "src/routes/pages/StoryList.tsx",
       "src/routes/pages/storyWords.ts"

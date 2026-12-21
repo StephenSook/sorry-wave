@@ -11,7 +11,7 @@ import {
 import { Page } from "../../components/Page";
 import { Eyebrow, PageHeading } from "../../components/PageHeading";
 import { HealthStatus, type Health } from "../../HealthStatus";
-import { CAMPUS_CORNER, CORNER_SLUGS, cornerRegion } from "../corners";
+import { CAMPUS_CORNER, CORNER_SLUGS, cornerRegion, type CornerSlug } from "../corners";
 import { JUDGE_ROOM_CORNER, judgeRoomPath } from "../judgeRoom";
 import { Link } from "../Link";
 import { paths } from "../match";
@@ -24,17 +24,18 @@ const HomeNotices = lazy(() =>
 );
 
 /** A chunk that fails to load, or a query that throws, takes only its own part away. */
-class PartBoundary extends Component<{ children: ReactNode; failed: string }, { failed: boolean }> {
+class PartBoundary extends Component<
+  { children: ReactNode; failed: ReactNode },
+  { failed: boolean }
+> {
   state = { failed: false };
   static getDerivedStateFromError() {
     return { failed: true };
   }
   render() {
-    return this.state.failed ? (
-      <p className="text-body text-ink-dim">{this.props.failed}</p>
-    ) : (
-      this.props.children
-    );
+    const { children, failed } = this.props;
+    if (!this.state.failed) return children;
+    return typeof failed === "string" ? <p className="text-body text-ink-dim">{failed}</p> : failed;
   }
 }
 
@@ -71,6 +72,17 @@ function MapPicker() {
   );
 }
 
+function TellLink({ corner }: { corner: CornerSlug }) {
+  return (
+    <Link
+      to={paths.corner(corner)}
+      className="inline-flex min-h-12 items-center self-start rounded-full border-2 border-accent bg-accent px-5 font-display text-button tracking-wider text-on-accent uppercase"
+    >
+      Tell yours
+    </Link>
+  );
+}
+
 /**
  * The main button. It opens the campus corner, or the Chicago one on a server that holds no
  * crash records for the campus: Georgia's rows never enter the repo, so a fresh clone has none.
@@ -78,14 +90,7 @@ function MapPicker() {
 function TellYours() {
   const onFile = useQuery(api.corners.list);
   const campus = onFile === undefined || onFile.some(({ slug }) => slug === CAMPUS_CORNER);
-  return (
-    <Link
-      to={paths.corner(campus ? CAMPUS_CORNER : JUDGE_ROOM_CORNER)}
-      className="inline-flex min-h-12 items-center self-start rounded-full border-2 border-accent bg-accent px-5 font-display text-button tracking-wider text-on-accent uppercase"
-    >
-      Tell yours
-    </Link>
-  );
+  return <TellLink corner={campus ? CAMPUS_CORNER : JUDGE_ROOM_CORNER} />;
 }
 
 function Arrow() {
@@ -130,7 +135,9 @@ export function HomePage({ health }: { health: Health }) {
           {/* Without a backend the corner page only draws the streets: nowhere to tell. */}
           {health.kind !== "not-configured" ? (
             <>
-              <TellYours />
+              <PartBoundary failed={<TellLink corner={CAMPUS_CORNER} />}>
+                <TellYours />
+              </PartBoundary>
               <p className="text-micro text-ink-dim">
                 Judging?{" "}
                 <Link
