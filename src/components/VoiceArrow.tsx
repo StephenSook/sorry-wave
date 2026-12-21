@@ -53,10 +53,7 @@ function followStarts(
   shownArcs: readonly number[][],
   nextKeys: readonly string[],
 ): (number[] | null)[] {
-  // Only paths that belong to a known arrow: a path with no key is not on screen as an arrow.
-  const leaving = shownKeys.flatMap((key, i) =>
-    nextKeys.includes(key) || !shownArcs[i] ? [] : [shownArcs[i]],
-  );
+  const leaving = shownArcs.filter((_, i) => !nextKeys.includes(shownKeys[i]));
   let next = 0;
   return nextKeys.map((key) => {
     const same = shownKeys.indexOf(key);
@@ -90,6 +87,8 @@ export function VoiceArrow({
   const shownKeys = useRef<string[]>([]);
   const proxy = useRef({ t: 1 });
   const following = useRef<Running | null>(null);
+  /** Counts arrow.follow runs: a frame from an older run draws nothing. */
+  const run = useRef(0);
   const landing = useRef<Running | null>(null);
   const key = arcKey(moves);
 
@@ -107,10 +106,13 @@ export function VoiceArrow({
   useLayoutEffect(() => {
     const to = moves.map((m) => m.arc);
     const keys = moves.map(moveKey);
-    // Stop the last motion first: left running, it draws its own arrows into these groups.
-    following.current?.kill();
-    following.current = null;
+    // A motion still running belongs to the last arrows. From here on its frames draw nothing,
+    // so it never paints them into these groups or into `shown`, even for one frame.
+    const mine = ++run.current;
     if (to.length === 0 || look === "landed") {
+      // Its end still counts as run: the landing puts each arrow at the end of its path.
+      following.current?.finish();
+      following.current = null;
       shown.current = to.map((a) => [...a]);
       shownKeys.current = keys;
       shown.current.forEach((arc, i) => draw(i, arc));
@@ -123,6 +125,7 @@ export function VoiceArrow({
     shownKeys.current = keys;
     const mode = motionMode();
     const step = (t: number) => {
+      if (run.current !== mine) return;
       to.forEach((arc, i) => {
         const at = lerpArc(from[i] ?? null, arc, t);
         shown.current[i] = at;

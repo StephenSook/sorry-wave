@@ -111,6 +111,10 @@ describe("VoiceArrow", () => {
     const { rerender } = render(<VoiceArrow moves={[west]} look="solid" engine="typed" />);
     rerender(<VoiceArrow moves={[west]} look="landed" engine="typed" />);
     expect(drawn()).toEqual(arrowParts(west.arc).map((p) => p.d));
+    // A landing ends the follow at its path, so the follow counts as run (e2e timing reads it).
+    expect(cornerProbe().motion.find((m) => m.name === "arrow.follow")?.endedAt).toEqual(
+      expect.any(Number),
+    );
   });
 
   it("grows an arrow that comes back from its own start, after a move away was cut short", async () => {
