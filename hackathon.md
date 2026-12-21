@@ -13,7 +13,7 @@
 - **Auth:** none
 - **AI models:** assemblyai-stt-3-7-realtime, assemblyai-stt-3-7, gemini-2.5-flash-lite
 - **Started:** 2026-12-16T04:07:51Z
-- **Last updated:** 2026-12-20T20:38:47Z
+- **Last updated:** 2026-12-21T01:41:34Z
 
 ## Partner evidence
 
@@ -675,11 +675,44 @@ Fixed a false "First here" on real crash records, sent visitors' stories to a co
 - /privacy says that this mail arrives in a Gmail inbox, so Google holds it too, with no set end date. Like every sentence there, it has an entry in `scripts/privacy-evidence.json`.
 - At 320 px wide with a 20 px browser font, the address made the page 322 px wide, and the header test failed. The address may now break anywhere, as the long links on About and Proof do.
 
+### 2026-12-20 - e440be4
+
+Judges can try the sample in one tap, the match shows before Save, Text it instead says it needs iMessage, and the arrow no longer shows the wrong street for a moment (`src/components/TalkControl.tsx`, `src/components/LoopPanel.tsx`, `src/components/CornerStage.tsx`, `src/components/VoiceArrow.tsx`, `src/components/TextItInstead.tsx`).
+
+#### Text it instead needs iMessage
+
+- Photon's guide for its shared line says to send an iMessage (a blue bubble), not an SMS. An Android phone has no iMessage, so it cannot use the line.
+- The panel now says "It works only from iMessage, so not from an Android phone." before it asks for a number. The line it gives reads "Text what happened to <line> from iMessage." The About judge steps and the README say the same (`src/components/TextItInstead.tsx`, `src/routes/pages/AboutPage.tsx`).
+
+#### The match shows before Save
+
+- At Chicago and New York, the arrow that waits for Save lights the crash records that went the same way. A row right above Check your words shows Match and "Same way as N on file". It uses the count a shared link uses, so it says what the saved story will say.
+- Save only counts it, and the records stay lit through the land. Georgia's records carry no movement, so nothing shows there before Save.
+- The link in the address bar changes only after Save, so Don't save leaves no trace.
+- On a phone the drawing stays on screen above the card when the card opens. Browser tests at 390 x 844 and 1440 x 900 check that the arrow, the match row and the card's heading are on screen together before Save (`src/components/LoopPanel.tsx`, `src/components/CornerStage.tsx`, `src/components/ConsentSheet.tsx`).
+- An outside review of the first version found five medium and two low problems. Six were fixed, each with a test. The seventh asked to change "First here" for a movement with no records, which already matches what a saved story and a shared link say, so it stayed. A second review found nothing medium or worse.
+
+#### Try the sample, in one tap
+
+- The judge room's start row has Try the sample beside Type it. One tap fills the typed box with the corner's sample and draws it. At Chicago and New York the street question then opens with focus on a street. The About judge steps and the README say to tap it (`src/components/TalkControl.tsx`, `src/components/LoopPanel.tsx`).
+- The button waits only for the corner's streets and words. If the first download of the street drawing failed, a tap loads it again, and the loop says "The corner is loading. The arrow draws when it is ready." Changing the words drops a telling that is waiting, so the box and the arrow never tell two stories.
+- Review found two problems before this shipped: a tap before the corner loaded lost the drawing, and starting from the years view lost keyboard focus. Each now has a test that failed first.
+
+#### The arrow showed the other street for 0.2 s
+
+- In the judge room, after Try the sample, a tap on From the west on Roosevelt Rd showed the other option's arrow, from the east turning south, for about 0.2 s before the chosen one. A frame-by-frame look at the demo film at 60 fps caught it.
+- The arrow matched the paths on screen to the next ones by their place in a list. The street question drew east, then west; choosing west left one arrow, which started from the first place, the east drawing. Arrows are now matched by the street they come from and the street they leave by (`src/components/VoiceArrow.tsx`).
+- A second case was older: after a Save, the next telling on the same page grew its arrow out of the saved arrow. A new telling now grows each arrow from its own start.
+- Two browser tests record every painted frame: one after the street tap, one after a Save and then Try the sample. Both failed on the old code. In the first, 9 frames slid from the east drawing to the west one.
+- My first fix stopped a running motion when an arrow landed. That dropped the motion from the page's timing probe, and the timing test failed with 2 of the 3 loop motions. The fix now finishes the motion instead.
+- The timing test counted any arrow motion that had ended, even one from before the tap. It now counts only one that starts after the tap, and a planted fault that drops the tap's motion fails it every time (`e2e/loop-page.ts`).
+
 #### How things stand on 2026-12-20
 
 The entries above are history, oldest first; an older entry can describe something that has changed since. This is how things stand now:
 - Five GitHub workflows (android, ci, deploy, ios, live) with 16 jobs and 29 `uses:` steps, each pinned to a digest. Older entries count fewer workflows and jobs.
-- Text it instead (Photon) is on in production, voice notes texted to the line included.
+- Text it instead (Photon) is on in production, from iMessage only, voice notes texted to the line included.
+- In the judge room, Try the sample fills in the corner's sample and draws it in one tap. At Chicago and New York the match shows before Save.
 - The street check through AssemblyAI's LLM Gateway is on in production. It reserves its cost against the same daily cap as speech.
 - `npm run seed:prod -- --deployment moonlit-salmon-276` loads the corner snapshots into production.
 - A saved story can be taken back from the page right after it saves. A story saved by text is taken back by replying TAKE BACK with the number its Saved message gives.
