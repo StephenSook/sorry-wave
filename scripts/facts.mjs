@@ -576,17 +576,34 @@ function workflowFacts() {
   ];
 }
 
+/** Test counts hackathon.md quotes: what CI printed for one named commit, not today's count. */
+function ciFacts() {
+  const run = "GitHub Actions run 50738286550, CI on main at cbba820 (2026-12-21)";
+  return [
+    sourced(
+      "Unit tests passed in CI at cbba820",
+      2965,
+      `${run}, the Unit tests job's Vitest total`,
+    ),
+    sourced(
+      "End-to-end suite passed in CI at cbba820",
+      155,
+      `${run}, the End-to-end job's Playwright total, the seed step included`,
+    ),
+  ];
+}
+
 // These are frozen quotations, never a way to learn new allowed values from the copy.
 function unverified() {
   const items = [
     ["README.md", "one public query", "The backend now exports additional queries"],
     ["README.md", "one internal mutation", "The backend now exports additional mutations"],
-    ["hackathon.md", "2 planted in the real files", "No saved mutation run"],
-    ["hackathon.md", "10 planted violations, each caught", "No matching deploy test report"],
-    ["hackathon.md", "passes 3 of 3 on the live URL", "No saved live run"],
-    ["hackathon.md", "fails 2 of 3 against a deployment with no site", "No saved control run"],
+    ["docs/BUILD-LOG.md", "2 planted in the real files", "No saved mutation run"],
+    ["docs/BUILD-LOG.md", "10 planted violations, each caught", "No matching deploy test report"],
+    ["docs/BUILD-LOG.md", "passes 3 of 3 on the live URL", "No saved live run"],
+    ["docs/BUILD-LOG.md", "fails 2 of 3 against a deployment with no site", "No saved control run"],
     [
-      "hackathon.md",
+      "docs/BUILD-LOG.md",
       "one Playwright smoke test",
       "The starter home spec contains a browser test and an HTTP test",
     ],
@@ -638,6 +655,7 @@ async function generate() {
     ...gatewayFacts(),
     ...partnerFacts(),
     ...otherFacts(),
+    ...ciFacts(),
     ...unverified(),
   ];
   console.log(`facts: ${slugs.length} corners, ${facts.length} facts`);

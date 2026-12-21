@@ -736,33 +736,45 @@
     "source": ".github/workflows uses: steps, each pinned to a digest"
   },
   {
+    "name": "Unit tests passed in CI at cbba820",
+    "value": 2965,
+    "tag": "SOURCED",
+    "source": "GitHub Actions run 50738286550, CI on main at cbba820 (2026-12-21), the Unit tests job's Vitest total"
+  },
+  {
+    "name": "End-to-end suite passed in CI at cbba820",
+    "value": 155,
+    "tag": "SOURCED",
+    "source": "GitHub Actions run 50738286550, CI on main at cbba820 (2026-12-21), the End-to-end job's Playwright total, the seed step included"
+  },
+  {
     "name": "No saved mutation run",
     "value": "2 planted in the real files",
     "tag": "NOT VERIFIED",
-    "source": "hackathon.md"
+    "source": "docs/BUILD-LOG.md"
   },
   {
     "name": "No matching deploy test report",
     "value": "10 planted violations, each caught",
     "tag": "NOT VERIFIED",
-    "source": "hackathon.md"
+    "source": "docs/BUILD-LOG.md"
   },
   {
     "name": "No saved live run",
     "value": "passes 3 of 3 on the live URL",
     "tag": "NOT VERIFIED",
-    "source": "hackathon.md"
+    "source": "docs/BUILD-LOG.md"
   },
   {
     "name": "No saved control run",
     "value": "fails 2 of 3 against a deployment with no site",
     "tag": "NOT VERIFIED",
-    "source": "hackathon.md"
+    "source": "docs/BUILD-LOG.md"
   },
   {
     "name": "The starter home spec contains a browser test and an HTTP test",
     "value": "one Playwright smoke test",
     "tag": "NOT VERIFIED",
-    "source": "hackathon.md"
+    "source": "docs/BUILD-LOG.md"
   }
 ]

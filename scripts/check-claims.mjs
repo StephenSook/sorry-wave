@@ -24,6 +24,8 @@
 // 7. SECURITY.md and the support page must both send a security problem to GitHub's private
 //    form, never to an issue that asks for one. Whether the form is open is a repository
 //    setting this cannot read (checked by hand: on since 2026-12-20).
+// 8. hackathon.md stays short enough to read in one go (LOG_LIMIT). The detail of each session
+//    goes to docs/BUILD-LOG.md, which rule 3 reads like every file in docs/.
 // Usage: node scripts/check-claims.mjs [--selftest] [--about-file <path>]
 import { runCheck } from "./check-cli.mjs";
 import {
@@ -161,7 +163,7 @@ const VENDOR_EXCEPTIONS = [
     reason: REVYL_REASON,
   },
   {
-    file: "hackathon.md",
+    file: "docs/BUILD-LOG.md",
     name: "Revyl",
     phrase:
       "**Revyl (testing only):** the iOS simulator build and the Android debug and signed" +
@@ -171,7 +173,7 @@ const VENDOR_EXCEPTIONS = [
     reason: REVYL_REASON,
   },
   {
-    file: "hackathon.md",
+    file: "docs/BUILD-LOG.md",
     name: "Revyl",
     phrase: "credit Revyl as test tooling only",
     reason: REVYL_REASON,
@@ -200,23 +202,26 @@ const VENDOR_EXCEPTIONS = [
     phrase: "Entire (session checkpoints)",
     reason: ENTIRE_REASON,
   },
+  // The two header lines hackathon.md and the full log share.
+  ...["hackathon.md", "docs/BUILD-LOG.md"].flatMap((file) => [
+    {
+      file,
+      name: "Entire",
+      phrase: "**Partner stack:** convex, workos, photon, mastra, assemblyai, entire",
+      reason: ENTIRE_REASON,
+    },
+    {
+      file,
+      name: "Entire",
+      phrase:
+        "**Entire:** build tooling: coding sessions are recorded as checkpoints in a separate" +
+        " private repository; public commits carry an `Entire-Checkpoint` id" +
+        " (`.entire/settings.json`)",
+      reason: ENTIRE_REASON,
+    },
+  ]),
   {
-    file: "hackathon.md",
-    name: "Entire",
-    phrase: "**Partner stack:** convex, workos, photon, mastra, assemblyai, entire",
-    reason: ENTIRE_REASON,
-  },
-  {
-    file: "hackathon.md",
-    name: "Entire",
-    phrase:
-      "**Entire:** build tooling: coding sessions are recorded as checkpoints in a separate" +
-      " private repository; public commits carry an `Entire-Checkpoint` id" +
-      " (`.entire/settings.json`)",
-    reason: ENTIRE_REASON,
-  },
-  {
-    file: "hackathon.md",
+    file: "docs/BUILD-LOG.md",
     name: "Entire",
     phrase:
       "Entire session capture enabled with checkpoints sent to a separate private repo" +
@@ -286,7 +291,7 @@ const VENDOR_EXCEPTIONS = [
       "Identifies who labeled the held-out evaluation comments. The app runs the local grammar.",
   },
   {
-    file: "hackathon.md",
+    file: "docs/BUILD-LOG.md",
     name: "Firecrawl",
     phrase:
       "a Convex action searched official agency sites with the Firecrawl component and read" +
@@ -296,7 +301,7 @@ const VENDOR_EXCEPTIONS = [
       " 2026-12-18; no shipped code calls Firecrawl since",
   },
   ...["ElevenLabs", "Cartesia", "Deepgram"].map((name) => ({
-    file: "hackathon.md",
+    file: "docs/BUILD-LOG.md",
     name,
     phrase: TEST_VOICES_PHRASE,
     reason: TEST_VOICES_REASON,
@@ -328,6 +333,7 @@ const WORKOS_ENV_FILES = [
   "README.md",
   "SECURITY.md",
   "hackathon.md",
+  "docs/BUILD-LOG.md",
   "docs/data-flow.md",
   "src/routes/pages/ProofPage.tsx",
   PRIVACY_PAGE,
@@ -821,6 +827,11 @@ function check() {
     bad++;
   }
 
+  for (const p of logProblems(readFileSync("hackathon.md", "utf8"))) {
+    console.error(`FAIL: ${p}`);
+    bad++;
+  }
+
   if (bad > 0) {
     console.error(`check-claims: ${bad} problem(s).`);
     return 1;
@@ -831,6 +842,22 @@ function check() {
       ` ${privacy.lines} privacy sentences with their evidence.`,
   );
   return 0;
+}
+
+/**
+ * Most characters hackathon.md may hold. Build Break's reader takes the first 12,000 of the file
+ * (waynesutton/buildbreak, convex/aiScanner.ts, read 2026-12-21), so a longer log is cut off
+ * partway and its newest sessions are never read.
+ */
+export const LOG_LIMIT = 11_500;
+
+export function logProblems(text) {
+  return text.length > LOG_LIMIT
+    ? [
+        `hackathon.md has ${text.length} characters, over ${LOG_LIMIT}: ` +
+          "shorten its entries and move the detail to docs/BUILD-LOG.md",
+      ]
+    : [];
 }
 
 const REPORT_FORM = "https://github.com/StephenSook/sorry-wave/security/advisories/new";
@@ -897,6 +924,7 @@ function selftest() {
     "README.md",
     "SECURITY.md",
     "hackathon.md",
+    "docs/BUILD-LOG.md",
     "docs/data-flow.md",
     "src/routes/pages/ProofPage.tsx",
     PRIVACY_PAGE,
@@ -1116,6 +1144,8 @@ function selftest() {
     vectorProblems([["convex/a.ts", "await ctx['vectorSearch']('t', 'i', {})"]], NO_VECTOR).length,
     1,
   );
+  expect("a log at the limit passes", logProblems("a".repeat(LOG_LIMIT)), []);
+  expect("a log one character over fails", logProblems("a".repeat(LOG_LIMIT + 1)).length, 1);
   return ok | vendorSelftest() | privacySelftest();
 }
 
