@@ -11,7 +11,7 @@
 import { PhotonComponent } from "@photon-ai/convex";
 import { v } from "convex/values";
 import { components, internal } from "./_generated/api";
-import { query } from "./_generated/server";
+import { env, query } from "./_generated/server";
 
 /** Replies of one turn go out at least this far apart, in order. */
 const PACING_MS = 700;
@@ -25,7 +25,7 @@ export const photon: PhotonComponent = new PhotonComponent(components.photon, {
 
 /** The switch. Fails closed: only the exact value "1" turns Text it instead on. */
 export function photonOn(): boolean {
-  return process.env.SW_PHOTON === "1";
+  return env.SW_PHOTON === "1";
 }
 
 /** Whether the site offers Text it instead, so the panel shows only while it works. */

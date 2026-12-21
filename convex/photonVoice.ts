@@ -10,15 +10,11 @@
 
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import { internalAction, type ActionCtx } from "./_generated/server";
+import { env, internalAction, type ActionCtx } from "./_generated/server";
 import { dailySpendCapMicroUsd, paused, PHOTON_VOICE_MAX_MS } from "./limits";
 import { photonOn } from "./photon";
 import { failure, photonApi } from "./photonSeats";
 import { scrubThread, voiceKeyterms } from "./photonText";
-
-// The browser typecheck reaches this file through convex/_generated/api and has no Node
-// types, so the one global used here is declared locally.
-declare const process: { env: Record<string, string | undefined> };
 
 const API = "https://api.assemblyai.com";
 export const VOICE_MODEL = "assemblyai-stt-3-7";
@@ -132,7 +128,7 @@ export const hear = internalAction({
   args: { messageId: v.string() },
   returns: v.null(),
   handler: async (ctx, { messageId }) => {
-    const apiKey = process.env.ASSEMBLYAI_API_KEY;
+    const apiKey = env.ASSEMBLYAI_API_KEY;
     const photon = photonApi();
     const cap = dailySpendCapMicroUsd();
     const open = photonOn() && !paused() && cap !== null && !!apiKey && photon !== null;
@@ -191,7 +187,7 @@ export const poll = internalAction({
   args: { messageId: v.string(), transcriptId: v.string(), attempt: v.number() },
   returns: v.null(),
   handler: async (ctx, { messageId, transcriptId, attempt }) => {
-    const apiKey = process.env.ASSEMBLYAI_API_KEY;
+    const apiKey = env.ASSEMBLYAI_API_KEY;
     let status = "unknown";
     let text: unknown;
     if (apiKey) {
@@ -245,7 +241,7 @@ export const sweep = internalAction({
       before,
       limit: VOICE_SWEEP_BATCH,
     });
-    const apiKey = process.env.ASSEMBLYAI_API_KEY;
+    const apiKey = env.ASSEMBLYAI_API_KEY;
     if (!apiKey) return null;
     const due = await ctx.runQuery(internal.photonData.voiceJobsDue, {
       before,

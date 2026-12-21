@@ -4,12 +4,8 @@
 // nothing is sent. A check-in never stops the sweep: its failures are logged, not thrown.
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import { internalAction } from "./_generated/server";
+import { env, internalAction } from "./_generated/server";
 import { CLERK_SWEEP_MINUTES } from "./limits";
-
-// The browser typecheck reaches this file through convex/_generated/api and
-// has no Node types, so the one global used here is declared locally.
-declare const process: { env: Record<string, string | undefined> };
 
 export const CLERK_SWEEP_MONITOR = "clerk-sweep";
 export const CHECK_IN_TIMEOUT_MS = 5_000;
@@ -123,7 +119,7 @@ export const clerkSweep = internalAction({
   args: {},
   returns: v.number(),
   handler: async (ctx): Promise<number> =>
-    withCheckIns(checkInUrl(process.env.SENTRY_DSN, CLERK_SWEEP_MONITOR), () =>
+    withCheckIns(checkInUrl(env.SENTRY_DSN, CLERK_SWEEP_MONITOR), () =>
       ctx.runMutation(internal.clerkData.sweepPending, {}),
     ),
 });

@@ -4,8 +4,8 @@ import { DAY, MINUTE, RateLimiter } from "@convex-dev/rate-limiter";
 import { components } from "./_generated/api";
 import { PRESENCE_DAILY_HEARTBEATS } from "./presenceRules";
 
-// The browser typecheck reaches this file through convex/_generated/api and
-// has no Node types, so the one global used here is declared locally.
+// Not the typed env from _generated/server: the clerk loads this file in Node, where the typed
+// object would keep old values (convex/clerk.ts says why).
 declare const process: { env: Record<string, string | undefined> };
 
 /**

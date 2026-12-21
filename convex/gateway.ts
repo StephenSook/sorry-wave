@@ -4,7 +4,7 @@
 // checked proposal inside GATEWAY_TIMEOUT_MS leaves the grammar's arrow as it is.
 import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
-import { action, internalMutation, query } from "./_generated/server";
+import { action, env, internalMutation, query } from "./_generated/server";
 import { dailySpendCapMicroUsd, paused, rateLimiter, SPEND_PERIOD_MS } from "./limits";
 import { cornerLexicon } from "./parse/corners";
 import {
@@ -17,10 +17,6 @@ import {
 } from "./parse/gatewayCheck";
 import type { Maneuver } from "./parse/grammar";
 import { maneuver } from "./schema";
-
-// The browser typecheck reaches this file through convex/_generated/api and
-// has no Node types, so the one global used here is declared locally.
-declare const process: { env: Record<string, string | undefined> };
 
 export { GATEWAY_TIMEOUT_MS };
 const MAX_TEXT = 2000;
@@ -102,7 +98,7 @@ export const claimCheck = internalMutation({
 
 /** The switch. Fails closed: only the exact value "1" turns the check on. */
 function gatewayOn(): boolean {
-  return process.env.SW_GATEWAY === "1";
+  return env.SW_GATEWAY === "1";
 }
 
 /** Whether this deployment runs the check, so /about mentions the model only while it does. */
@@ -135,7 +131,7 @@ export const check = action({
     if (capMicroUsd === null || capMicroUsd < microUsd) {
       return { ok: false, reason: "SPEND_LIMIT" };
     }
-    const apiKey = process.env.ASSEMBLYAI_API_KEY;
+    const apiKey = env.ASSEMBLYAI_API_KEY;
     if (!apiKey) {
       console.error("gateway.check: ASSEMBLYAI_API_KEY is not set");
       return { ok: false, reason: "UPSTREAM" };
