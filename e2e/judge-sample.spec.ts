@@ -138,10 +138,14 @@ test("after a saved arrow, the sample's arrows grow from their own starts, never
     })),
   );
   expect(settled.map((s) => s.fromLeg).sort()).toEqual(["roosevelt-e", "roosevelt-w"]);
-  // Frames before the sample's drafts show the saved arrow alone; after, only the drafts.
-  const drafts = (await frames()).filter((frame) => frame.length === 2);
-  expect(drafts.length).toBeGreaterThanOrEqual(FRAMES - 5);
-  expect(drafts).toEqual(drafts.map(() => settled));
+  // Frames before the sample's drafts show at most the saved arrow; from the first draft frame
+  // on, every frame is the two drafts at their own starts.
+  const all = await frames();
+  const first = all.findIndex((frame) => frame.length === 2);
+  expect(first).toBeGreaterThanOrEqual(0);
+  expect(first).toBeLessThanOrEqual(5);
+  expect(all.slice(0, first).every((frame) => frame.length <= 1)).toBe(true);
+  expect(all.slice(first)).toEqual(all.slice(first).map(() => settled));
 });
 
 test("from the years view, Try the sample brings the drawing back with focus on a street", async ({
